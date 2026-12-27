@@ -304,6 +304,11 @@ cd deps/app-robot-description-setup-assistant/backend && pytest
 cd deps/app-robot-description-setup-assistant/frontend && npm test
 ```
 
+CI ([`ci.yml`](.github/workflows/ci.yml)) builds the workspace, tests the catalog and
+starts the app on every pull request. To publish a release, set the same version in
+every `robot_*/package.xml` on `master`, wait for the mesh bundle build, and push the
+matching tag, such as `v0.2.0` ([`release.yml`](.github/workflows/release.yml)).
+
 ---
 
 ## How the main flows work
@@ -349,6 +354,7 @@ python3 scripts/generate_catalog.py     # rewrites config/catalog/arms/<vendor>.
 | [`scripts/generate_catalog.py`](scripts/generate_catalog.py) | Enumerate each vendor's `urdf/*.urdf.xacro` (with a matching `config/<type>/`), read DOF from `joint_limits.yaml`, and emit `config/catalog/arms/<vendor>.yml`. Idempotent. |
 | [`scripts/make_placeholder.py`](scripts/make_placeholder.py) | Generate a 400×300 dark-gray PNG card placeholder using only the Python stdlib (no Pillow). |
 | [`scripts/test_generate_catalog.py`](scripts/test_generate_catalog.py) | Tests for the catalog generator. |
+| [`scripts/smoke_test.py`](scripts/smoke_test.py) | Check a running app end to end: web page, catalog, URDFs and meshes through the C++ node. Used by CI. |
 
 ---
 

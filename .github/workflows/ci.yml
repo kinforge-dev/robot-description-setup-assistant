@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+  workflow_call: # release.yml runs the same checks
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # run.sh and bootstrap.sh expect the repo at <workspace>/src/<repo>.
+  REPO: src/robot-description-setup-assistant
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    container: ros:humble
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ${{ env.REPO }}
+
+      - name: Fetch the submodules
+        run: |
+          git config --global --add safe.directory '*'
+          "$REPO/bootstrap.sh"
+
+      - name: Install dependencies from package.xml
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl python3-pytest python3-venv python3-yaml xz-utils
+          # GitHub sometimes refuses one of the index files (HTTP 503).
+          n=0
+          until rosdep update; do [ $((n+=1)) -lt 5 ] || exit 1; sleep 30; done
+          # parallel_gripper_controller drives a real Robotiq gripper and has no
+          # Humble release. The description does not use it.
+          rosdep install --ignore-src -y --skip-keys parallel_gripper_controller --from-paths \
+            "$REPO"/robot_* "$REPO"/deps/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions \
+            "$REPO/deps/ros2_robotiq_gripper/robotiq_description"
+
+      - name: Build
+        run: BUILD=1 "$REPO/bootstrap.sh"
+
+      - name: Test the C++ catalog
+        run: |
+          source install/setup.bash
+          colcon test --merge-install --packages-select robot_catalog_core \
+            --event-handlers console_direct+
+          colcon test-result --verbose
+
+      - name: Test the catalog generator
+        run: python3 -m pytest -p no:launch_testing -p no:launch_ros "$REPO/scripts"
+
+      - name: Check that the catalog matches the submodules
+        run: |
+          cd "$REPO"
+          python3 scripts/generate_catalog.py
+          git diff --exit-code -- robot_description_setup_assistant/config/catalog
+
+      - name: Start the app and use it
+        run: |
+          # The mesh bundle has its own workflow; the app also runs without it.
+          SKIP_MESH_BUNDLE=1 "$REPO/run.sh" > "$RUNNER_TEMP/run.log" 2>&1 &
+          python3 "$REPO/scripts/smoke_test.py" http://127.0.0.1:8000 --wait 300 ||
+            { cat "$RUNNER_TEMP/run.log"; exit 1; }
