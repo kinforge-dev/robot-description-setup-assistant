@@ -1,6 +1,6 @@
 # Robot Description Setup Assistant (RDSA)
 
-> Browse a **495-robot** catalog of industrial & collaborative arms, grippers, and
+> Browse a **458-robot** catalog of industrial & collaborative arms, grippers, and
 > mounts — preview any of them in **3D in the browser**, pose them live or by hand,
 > compose **arm + end-effector + base** assemblies, and export a ready-to-launch
 > ROS 2 **bringup package** — all from one web app.
@@ -39,7 +39,7 @@ and a **React + three.js** single-page app renders everything in the browser.
 
 | | |
 |---|---|
-| 🤖 **495 components** | 488 arms (KUKA · FANUC · Yaskawa · ABB · Universal Robots), 2 Robotiq grippers, 5 bases |
+| 🤖 **458 components** | 451 arms (KUKA · FANUC · Yaskawa · ABB · Universal Robots), 2 Robotiq grippers, 5 bases |
 | 🖥️ **Browser 3D** | three.js + `urdf-loader`; visual + lazy collision geometry, camera auto-fit |
 | 🎚️ **Two posing modes** | client-side joint sliders / collision-aware randomize, **or** mirror a live ROS `/joint_states` graph over WebSocket |
 | 🧩 **Assembly builder** | pick arm + end-effector + base; composition stays `N + M`, never enumerated |
@@ -71,16 +71,16 @@ category, payload/reach range, DOF, collaborative-only, tags, and free-text sear
 
 ## The catalog
 
-495 entries are served from `robot_description_setup_assistant/config/catalog/`
+458 entries are served from `robot_description_setup_assistant/config/catalog/`
 (a directory of `*.yml` files merged by the loader).
 
-### Arms — 488
+### Arms — 451
 
 | Brand | Count | Source package |
 |---|--:|---|
 | KUKA | 169 | `deps/kuka_robot_descriptions` |
 | FANUC | 111 | `deps/fanuc_robot_descriptions` |
-| Yaskawa Motoman | 100 | `deps/yaskawa_robot_descriptions` |
+| Yaskawa Motoman | 63 | `deps/yaskawa_robot_descriptions` |
 | ABB | 99 | `deps/abb_robot_descriptions` |
 | Universal Robots | 9 | `deps/ur_robot_descriptions` |
 
