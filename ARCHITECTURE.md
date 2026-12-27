@@ -28,8 +28,8 @@ The repo is a ROS 2 Humble workspace. The **web UI** is the only front-end:
 | MoveIt / Qt / RViz | **Not used** |
 
 Catalog data: `robot_description_setup_assistant/config/catalog/` (a directory of
-`*.yml` merged by the loader) — **495 entries**: 488 arms (KUKA 169, FANUC 111,
-Yaskawa 100, ABB 99, Universal Robots 9), 2 Robotiq end-effectors, and 5 bases,
+`*.yml` merged by the loader) — **458 entries**: 451 arms (KUKA 169, FANUC 111,
+Yaskawa 63, ABB 99, Universal Robots 9), 2 Robotiq end-effectors, and 5 bases,
 across 8 categories (`franka` declared but empty). A legacy single-file
 `config/robots.yaml` is kept only as a fallback.
 

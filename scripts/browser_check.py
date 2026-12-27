@@ -23,6 +23,12 @@ ROBOTS = ["irb_120_3_0_6", "m_10ia", "kr_10_r1420", "ar1440", "ur3"]
 ASSEMBLY = {"Arm": "ur3", "End-effector": "robotiq_2f85", "Base": "pedestal_small"}
 # The software renderer of a CI machine is slow.
 TIMEOUT_MS = 90_000
+# The same "random" pose every time, well away from the one the robot starts in.
+FIXED_RANDOM = """() => {
+  let n = 0;
+  window.realRandom = Math.random;
+  Math.random = () => [0.2, 0.75, 0.3, 0.8, 0.65][n++ % 5];
+}"""
 
 
 def picture(page: Page, out: Path, name: str) -> Image.Image:
@@ -38,10 +44,20 @@ def picture(page: Page, out: Path, name: str) -> Image.Image:
     return image
 
 
+def different(a: Image.Image, b: Image.Image) -> int:
+    """Number of pixels that clearly differ."""
+    return sum(value > 24 for value in ImageChops.difference(a, b).convert("L").tobytes())
+
+
+def drawn(image: Image.Image) -> int:
+    """Number of pixels that are not background, which is what the corner shows."""
+    return different(image, Image.new("RGB", image.size, image.getpixel((2, 2))))
+
+
 def changed(a: Image.Image, b: Image.Image) -> float:
-    """Share of the pixels that clearly differ."""
-    pixels = ImageChops.difference(a, b).convert("L").tobytes()
-    return sum(value > 24 for value in pixels) / len(pixels)
+    """How much of what is drawn differs. Small robots fill little of the picture."""
+    assert min(drawn(a), drawn(b)) > 1000, "the 3D view is empty"
+    return different(a, b) / drawn(b)
 
 
 def main() -> int:
@@ -73,11 +89,15 @@ def main() -> int:
             card = page.locator(f'.robot-card:has(img[src="/api/robots/{robot}/image"])')
             card.click()
             before = picture(page, args.out, robot)
+            still = changed(before, picture(page, args.out, robot))
+            assert still < 0.01, f"{robot}: the 3D view changes by itself ({still:.0%})"
+            page.evaluate(FIXED_RANDOM)
             page.get_by_role("button", name="Randomize pose").click()
+            page.evaluate("Math.random = window.realRandom")
             after = picture(page, args.out, f"{robot}_moved")
             share = changed(before, after)
-            assert share > 0.005, f"{robot}: the 3D view did not change ({share:.2%})"
-            print(f"{robot}: shown and moved, {share:.0%} of the picture changed")
+            assert share > 0.2, f"{robot}: the joints did not move ({share:.0%} changed)"
+            print(f"{robot}: shown and moved, {share:.0%} of the view changed")
             page.keyboard.press("Escape")
             page.locator(".viewer-canvas").wait_for(state="detached")
 
@@ -89,9 +109,9 @@ def main() -> int:
             view = picture(page, args.out, f"assembly_{part}")
             if last is not None:
                 share = changed(last, view)
-                assert share > 0.001, f"{robot} does not show in the assembly ({share:.2%})"
+                assert share > 0.02, f"{robot} does not show in the assembly ({share:.0%} changed)"
+                print(f"assembly: {part} {robot} added, {share:.0%} of the view changed")
             last = view
-            print(f"assembly: {part} {robot} shown")
         browser.close()
     assert not problems, "\n".join(problems)
     return 0
