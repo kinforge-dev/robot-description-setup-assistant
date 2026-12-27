@@ -1,0 +1,64 @@
+name: Release
+
+# Push a tag such as v1.2.0 to publish a release. run.sh downloads the mesh
+# bundle for the tagged commit, so that bundle must be published first
+# (build-meshes.yml does it on every push to master that needs a new one).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version in every package.xml
+        run: |
+          for f in robot_*/package.xml; do
+            version="$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$f")"
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error file=$f::Tag $GITHUB_REF_NAME does not match version $version"
+              exit 1
+            fi
+          done
+
+      - name: Check that the mesh bundle is published
+        id: bundle
+        run: |
+          # The bundle id also covers the converter scripts in the app submodule.
+          git submodule update --init --depth 1 deps/app-robot-description-setup-assistant
+          tag="meshes-$(bash scripts/mesh-bundle.sh hash)"
+          if ! gh release view "$tag" > /dev/null; then
+            echo "::error::Mesh bundle $tag is not published. Run the build-meshes workflow first."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the GitHub release
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.tag }}
+        run: |
+          cat > notes.md <<EOF
+          The source archives below do not contain the submodules. Install with git:
+
+          \`\`\`bash
+          git clone --branch $GITHUB_REF_NAME https://github.com/$GITHUB_REPOSITORY.git
+          cd ${GITHUB_REPOSITORY#*/} && BUILD=1 ./bootstrap.sh && ./run.sh
+          \`\`\`
+
+          Clone it into the \`src/\` folder of a ROS 2 Humble workspace. \`run.sh\` downloads the
+          mesh bundle [$BUNDLE](https://github.com/$GITHUB_REPOSITORY/releases/tag/$BUNDLE).
+          EOF
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest --generate-notes --notes-file notes.md

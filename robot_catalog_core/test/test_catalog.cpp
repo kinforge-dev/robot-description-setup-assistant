@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
+#include <yaml-cpp/yaml.h>
 #include <cstdlib>
+#include <filesystem>
+#include <set>
+#include <string>
 #include "robot_catalog_core/catalog.hpp"
 #include "robot_catalog_core/json.hpp"
 
@@ -12,6 +16,26 @@ static std::string yaml_path() {
   return p ? p : "";
 }
 
+// Ids under `key` in the catalog files, read without the code under test. The
+// catalog grows, so the tests compare with its content and not fixed counts.
+static std::set<std::string> ids_in_yaml(const std::string& key) {
+  std::set<std::string> ids;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(yaml_path())) {
+    if (entry.path().extension() != ".yml") continue;
+    for (const auto& item : YAML::LoadFile(entry.path().string())[key]) {
+      ids.insert(item.first.as<std::string>());
+    }
+  }
+  return ids;
+}
+
+template <typename T>
+static std::set<std::string> ids_of(const T& items) {
+  std::set<std::string> ids;
+  for (const auto& item : items) ids.insert(item.id);
+  return ids;
+}
+
 class CatalogTest : public ::testing::Test {
 protected:
   RobotCatalogCore cat;
@@ -19,8 +43,9 @@ protected:
 };
 
 TEST_F(CatalogTest, LoadsAllRobotsAndCategories) {
-  EXPECT_EQ(cat.getAllRobots().size(), 27u);  // 20 arms + 2 EE + 5 bases
-  EXPECT_EQ(cat.getCategories().size(), 5u);
+  ASSERT_FALSE(ids_in_yaml("robots").empty());
+  EXPECT_EQ(ids_of(cat.getAllRobots()), ids_in_yaml("robots"));
+  EXPECT_EQ(ids_of(cat.getCategories()), ids_in_yaml("categories"));
 }
 
 TEST_F(CatalogTest, Ur3Fields) {
@@ -41,7 +66,7 @@ TEST_F(CatalogTest, FilterByCategory) {
 }
 
 TEST_F(CatalogTest, EmptyFilterReturnsAll) {
-  EXPECT_EQ(cat.filterRobots(RobotFilter{}).size(), 27u);
+  EXPECT_EQ(cat.filterRobots(RobotFilter{}).size(), ids_in_yaml("robots").size());
 }
 
 TEST_F(CatalogTest, SearchCaseInsensitive) {

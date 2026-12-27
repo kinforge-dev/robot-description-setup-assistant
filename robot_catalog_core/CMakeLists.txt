@@ -23,7 +23,8 @@ ament_export_dependencies(ament_index_cpp)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  ament_add_gtest(test_catalog test/test_catalog.cpp)
+  ament_add_gtest(test_catalog test/test_catalog.cpp
+    ENV RDSA_ROBOTS_YAML=${CMAKE_CURRENT_SOURCE_DIR}/../robot_description_setup_assistant/config/catalog)
   target_link_libraries(test_catalog robot_catalog_core yaml-cpp)
 endif()
 ament_package()
