@@ -58,23 +58,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  iontec_ultra_kr_120_r2700:
-    type: arm
-    display_name: KUKA Iontec Ultra Kr 120 R2700
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/iontec_ultra_kr_120_r2700.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr6_r1840_2:
     type: arm
     display_name: KUKA Kr6 R1840 2
@@ -347,23 +330,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_120_r2700_2:
-    type: arm
-    display_name: KUKA Kr 120 R2700 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_120_r2700_2.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_120_r2700_extra_ha:
     type: arm
     display_name: KUKA Kr 120 R2700 Extra Ha
@@ -405,23 +371,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_120_r2900_extra.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_120_r3100_2:
-    type: arm
-    display_name: KUKA Kr 120 R3100 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_120_r3100_2.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -483,23 +432,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_120_r3900_2_k_ultra:
-    type: arm
-    display_name: KUKA Kr 120 R3900 2 K Ultra
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_120_r3900_2_k_ultra.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_120_r3900_k_ultra:
     type: arm
     display_name: KUKA Kr 120 R3900 K Ultra
@@ -524,23 +456,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_125_2.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_12_r1810_2:
-    type: arm
-    display_name: KUKA Kr 12 R1810 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_12_r1810_2.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -660,23 +575,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_150_r2700_extra.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_150_r3100_2:
-    type: arm
-    display_name: KUKA Kr 150 R3100 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_150_r3100_2.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -1146,23 +1044,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_20_r3100:
-    type: arm
-    display_name: KUKA Kr 20 R3100
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_20_r3100.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_210_2:
     type: arm
     display_name: KUKA Kr 210 2
@@ -1248,23 +1129,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_210_r2700_2:
-    type: arm
-    display_name: KUKA Kr 210 R2700 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_210_r2700_2.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_210_r2700_extra:
     type: arm
     display_name: KUKA Kr 210 R2700 Extra
@@ -1272,23 +1136,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_210_r2700_extra.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_210_r2700_prime:
-    type: arm
-    display_name: KUKA Kr 210 R2700 Prime
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_210_r2700_prime.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -1401,23 +1248,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_240_l210_2:
-    type: arm
-    display_name: KUKA Kr 240 L210 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_240_l210_2.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_240_pa:
     type: arm
     display_name: KUKA Kr 240 Pa
@@ -1435,23 +1265,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_240_r2500_prime:
-    type: arm
-    display_name: KUKA Kr 240 R2500 Prime
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_240_r2500_prime.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_240_r2700_prime:
     type: arm
     display_name: KUKA Kr 240 R2700 Prime
@@ -1459,23 +1272,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_240_r2700_prime.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_240_r2900_2_f:
-    type: arm
-    display_name: KUKA Kr 240 R2900 2 F
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_240_r2900_2_f.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -1537,57 +1333,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_240_r3330:
-    type: arm
-    display_name: KUKA Kr 240 R3330
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_240_r3330.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_240_r3700_2:
-    type: arm
-    display_name: KUKA Kr 240 R3700 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_240_r3700_2.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_250_r2700_2:
-    type: arm
-    display_name: KUKA Kr 250 R2700 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_250_r2700_2.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_270_r2700_ultra:
     type: arm
     display_name: KUKA Kr 270 R2700 Ultra
@@ -1622,23 +1367,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_280_r3080:
-    type: arm
-    display_name: KUKA Kr 280 R3080
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_280_r3080.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_3:
     type: arm
     display_name: KUKA Kr 3
@@ -1663,23 +1391,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_300_r2500_ultra.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_300_r2700_2:
-    type: arm
-    display_name: KUKA Kr 300 R2700 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_300_r2700_2.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -1748,57 +1459,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_30_l16.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_30_r2100:
-    type: arm
-    display_name: KUKA Kr 30 R2100
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_30_r2100.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_340_r3330:
-    type: arm
-    display_name: KUKA Kr 340 R3330
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_340_r3330.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_340_r3400_2:
-    type: arm
-    display_name: KUKA Kr 340 R3400 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_340_r3400_2.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -1962,23 +1622,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_480_r3330_mt_f:
-    type: arm
-    display_name: KUKA Kr 480 R3330 Mt F
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_480_r3330_mt_f.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_480_r3330_mt_f_k:
     type: arm
     display_name: KUKA Kr 480 R3330 Mt F K
@@ -1986,23 +1629,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_480_r3330_mt_f_k.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_480_r3400_2:
-    type: arm
-    display_name: KUKA Kr 480 R3400 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_480_r3400_2.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -2115,74 +1741,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_500_r2800_2:
-    type: arm
-    display_name: KUKA Kr 500 R2800 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_500_r2800_2.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_500_r2830:
-    type: arm
-    display_name: KUKA Kr 500 R2830
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_500_r2830.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_50_r2100:
-    type: arm
-    display_name: KUKA Kr 50 R2100
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_50_r2100.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_50_r2500:
-    type: arm
-    display_name: KUKA Kr 50 R2500
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_50_r2500.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_510_r3080:
     type: arm
     display_name: KUKA Kr 510 R3080
@@ -2190,23 +1748,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_510_r3080.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_560_r3100_2:
-    type: arm
-    display_name: KUKA Kr 560 R3100 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_560_r3100_2.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -2258,23 +1799,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_5_sixx_r850.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_600_r2830:
-    type: arm
-    display_name: KUKA Kr 600 R2830
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_600_r2830.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
@@ -2455,40 +1979,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_6_r1840_2_arc_hw:
-    type: arm
-    display_name: KUKA Kr 6 R1840 2 Arc Hw
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_6_r1840_2_arc_hw.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_6_r2010_2_arc_hw_e:
-    type: arm
-    display_name: KUKA Kr 6 R2010 2 Arc Hw E
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_6_r2010_2_arc_hw_e.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_6_r700_2:
     type: arm
     display_name: KUKA Kr 6 R700 2
@@ -2574,23 +2064,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_700_pa:
-    type: arm
-    display_name: KUKA Kr 700 Pa
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_700_pa.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 4
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_70_r2100:
     type: arm
     display_name: KUKA Kr 70 R2100
@@ -2608,23 +2081,6 @@ robots:
     - kuka_robot_descriptions
     tags:
     - industrial
-  kr_800_r2800_2:
-    type: arm
-    display_name: KUKA Kr 800 R2800 2
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_800_r2800_2.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
   kr_8_r1420_arc_hw:
     type: arm
     display_name: KUKA Kr 8 R1420 Arc Hw
@@ -2632,74 +2088,6 @@ robots:
     image_path: resources/graphics/placeholder.png
     urdf_package: kuka_robot_descriptions
     urdf_path: urdf/kr_8_r1420_arc_hw.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_8_r1440_2_arc_hw:
-    type: arm
-    display_name: KUKA Kr 8 R1440 2 Arc Hw
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_8_r1440_2_arc_hw.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_8_r1440_2_arc_hw_e:
-    type: arm
-    display_name: KUKA Kr 8 R1440 2 Arc Hw E
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_8_r1440_2_arc_hw_e.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_8_r1620_hp:
-    type: arm
-    display_name: KUKA Kr 8 R1620 Hp
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_8_r1620_hp.urdf.xacro
-    xacro_args: ''
-    category: kuka
-    attach:
-      tool_frame: tool0
-    specifications:
-      degrees_of_freedom: 6
-    required_packages:
-    - kuka_robot_descriptions
-    tags:
-    - industrial
-  kr_8_r1640_2_arc_hw:
-    type: arm
-    display_name: KUKA Kr 8 R1640 2 Arc Hw
-    description: KUKA industrial robot
-    image_path: resources/graphics/placeholder.png
-    urdf_package: kuka_robot_descriptions
-    urdf_path: urdf/kr_8_r1640_2_arc_hw.urdf.xacro
     xacro_args: ''
     category: kuka
     attach:
