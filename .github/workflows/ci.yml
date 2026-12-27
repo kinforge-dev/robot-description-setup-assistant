@@ -19,6 +19,24 @@ env:
   REPO: src/robot-description-setup-assistant
 
 jobs:
+  lint:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the submodule commits are on a branch or tag
+        run: scripts/check-submodules.sh
+
+      - name: Check the Python, shell, XML and workflow files
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxml2-utils shellcheck
+          pipx run ruff==0.17.8 check --select E,F,W --line-length 100 .
+          git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+          git ls-files -z '*.xml' '*.xacro' '*.urdf' | xargs -0 xmllint --noout
+          pipx run --spec actionlint-py==1.7.12.25 actionlint
+
   build-and-test:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -59,6 +77,16 @@ jobs:
             --event-handlers console_direct+
           colcon test-result --verbose
 
+      - name: Test the C++ catalog with memory checks and strict warnings
+        run: |
+          source install/setup.bash
+          cmake -S "$REPO/robot_catalog_core" -B "$RUNNER_TEMP/checked" -DCMAKE_BUILD_TYPE=Debug \
+            "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-sanitize-recover=all"
+          cmake --build "$RUNNER_TEMP/checked"
+          "$RUNNER_TEMP/checked/test_catalog"
+        env:
+          RDSA_ROBOTS_YAML: ${{ github.workspace }}/src/robot-description-setup-assistant/robot_description_setup_assistant/config/catalog
+
       - name: Test the catalog generator
         run: python3 -m pytest -p no:launch_testing -p no:launch_ros "$REPO/scripts"
 
@@ -68,9 +96,34 @@ jobs:
           python3 scripts/generate_catalog.py
           git diff --exit-code -- robot_description_setup_assistant/config/catalog
 
-      - name: Start the app and use it
+      - name: Start the app and check every catalog entry
         run: |
           # The mesh bundle has its own workflow; the app also runs without it.
-          SKIP_MESH_BUNDLE=1 "$REPO/run.sh" > "$RUNNER_TEMP/run.log" 2>&1 &
-          python3 "$REPO/scripts/smoke_test.py" http://127.0.0.1:8000 --wait 300 ||
-            { cat "$RUNNER_TEMP/run.log"; exit 1; }
+          SKIP_MESH_BUNDLE=1 setsid "$REPO/run.sh" > "$RUNNER_TEMP/run.log" 2>&1 &
+          python3 "$REPO/scripts/smoke_test.py" http://127.0.0.1:8000 --wait 300
+
+      - name: Build and launch packages downloaded from the app
+        run: |
+          source install/setup.bash
+          "$REPO/scripts/test_packages.sh" http://127.0.0.1:8000 \
+            irb_120_3_0_6 m_10ia kr_10_r1420 ar1440 ur3
+
+      - name: Use the app in a browser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1 pillow==11.3.0
+          "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/browser/bin/python" "$REPO/scripts/browser_test.py" \
+            http://127.0.0.1:8000 --out "$RUNNER_TEMP/screenshots"
+
+      - name: Show the log of the app
+        if: failure()
+        run: cat "$RUNNER_TEMP/run.log" || true
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore

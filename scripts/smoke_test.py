@@ -1,35 +1,93 @@
 #!/usr/bin/env python3
 """Check a running app (run.sh) end to end: web page, backend and C++ node.
 
+Every catalog entry must have a URDF that is one tree, the frames to attach other parts
+to, meshes the app can serve, and a package to download.
+
     python3 scripts/smoke_test.py http://127.0.0.1:8000 --wait 60
 """
 from __future__ import annotations
 
 import argparse
+import io
 import json
-import re
 import sys
 import time
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
 
-CATALOG = (
-    Path(__file__).resolve().parent.parent
-    / "robot_description_setup_assistant" / "config" / "catalog"
-)
-# One arm per description package, plus a gripper and a base.
-ROBOTS = [
-    "irb_120_3_0_6", "m_10ia", "kr_10_r1420", "ar1440", "ur3",
-    "robotiq_2f85", "floor_plate",
-]
+REPO = Path(__file__).resolve().parent.parent
+CATALOG = REPO / "robot_description_setup_assistant" / "config" / "catalog"
+WORKERS = 4
 
 
 def get(url: str) -> bytes:
     with urllib.request.urlopen(url, timeout=60) as response:
         return response.read()
+
+
+def known_broken() -> set[str]:
+    """Models whose own repository lists them as not being one tree yet."""
+    lists = REPO.glob("deps/*/test/known_invalid_models.txt")
+    return {name for path in lists for name in path.read_text().split()}
+
+
+def roots(urdf: ET.Element) -> list[str]:
+    """Links that no joint leads to. A robot has exactly one."""
+    children = [j.find("child").get("link") for j in urdf.findall("joint")]
+    links = [link.get("name") for link in urdf.findall("link")]
+    assert len(children) == len(set(children)), "a link has two parents"
+    return [name for name in links if name not in children]
+
+
+def check_entry(base: str, robot: dict, broken: set[str]) -> tuple[str, set[str]]:
+    """Return what is wrong with a catalog entry ("" if nothing) and the meshes it uses."""
+    url = f"{base}/api/robots/{robot['id']}"
+    try:
+        if robot["image_path"]:
+            assert get(f"{url}/image"), "empty image"
+        result = json.loads(get(f"{url}/urdf"))
+        assert not result["error"], result["error"]
+        urdf = ET.fromstring(result["urdf_xml"])
+        if robot["id"] not in broken:
+            assert len(roots(urdf)) == 1, f"not one tree: {roots(urdf)}"
+        if robot["type"] == "arm":
+            moving = [j for j in urdf.findall("joint") if j.get("type") != "fixed"]
+            assert moving, "no moving joints"
+        links = {link.get("name") for link in urdf.findall("link")}
+        for frame in ("tool_frame", "mount_frame"):
+            name = robot["attach"][frame]
+            assert not name or name in links, f"{frame} {name} is not a link"
+        with zipfile.ZipFile(io.BytesIO(get(f"{url}/package"))) as package:
+            for name in package.namelist():
+                if name.endswith(".py"):
+                    compile(package.read(name), name, "exec")
+                elif name.endswith(".xml"):
+                    ET.fromstring(package.read(name))
+    except (AssertionError, OSError, ValueError, SyntaxError, ET.ParseError) as error:
+        return f"{robot['id']}: {error}", set()
+    names = {mesh.get("filename") for mesh in urdf.iter("mesh")}
+    return "", {name.removeprefix("package://") for name in names}
+
+
+def check_mesh(base: str, name: str) -> str:
+    """Return what is wrong with a mesh. The app refuses very large ones on purpose."""
+    try:
+        with urllib.request.urlopen(f"{base}/meshes/{name}", timeout=60) as response:
+            start = response.read(2)
+    except urllib.error.HTTPError as error:
+        return "" if error.code == 413 else f"{name}: {error}"
+    except OSError as error:
+        return f"{name}: {error}"
+    if start == b"\x1f\x8b":
+        return f"{name}: still gzip-compressed"
+    return "" if start else f"{name}: empty"
 
 
 def wait_until_up(base: str, seconds: float) -> None:
@@ -58,19 +116,20 @@ def main() -> int:
     expected: set[str] = set()
     for path in CATALOG.rglob("*.yml"):
         expected |= set((yaml.safe_load(path.read_text()) or {}).get("robots") or {})
-    served = {r["id"] for r in json.loads(get(f"{base}/api/robots"))}
+    robots = json.loads(get(f"{base}/api/robots"))
+    served = {robot["id"] for robot in robots}
     assert served == expected, f"catalog differs: {sorted(served ^ expected)[:10]}"
-    print(f"catalog: {len(served)} entries")
+    assert len(robots) == len(served), "two entries have the same id"
 
-    for robot in ROBOTS:
-        result = json.loads(get(f"{base}/api/robots/{robot}/urdf"))
-        urdf = result["urdf_xml"]
-        assert "<robot" in urdf and not result["error"], f"{robot}: {result['error']}"
-        meshes = re.findall(r'filename="package://([^"]+)"', urdf)
-        if meshes:
-            assert get(f"{base}/meshes/{meshes[0]}"), f"{robot}: empty mesh"
-        print(f"{robot}: URDF ok, {len(meshes)} mesh references")
-    return 0
+    broken = known_broken()
+    with ThreadPoolExecutor(WORKERS) as pool:
+        results = list(pool.map(lambda robot: check_entry(base, robot, broken), robots))
+        meshes = sorted(set().union(*(used for _, used in results)))
+        bad = [error for error, _ in results if error]
+        bad += [error for error in pool.map(lambda name: check_mesh(base, name), meshes) if error]
+    print("\n".join(bad))
+    print(f"{len(robots)} entries and {len(meshes)} meshes checked, {len(bad)} problems")
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":
