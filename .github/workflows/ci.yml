@@ -41,7 +41,9 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends curl python3-pytest python3-venv python3-yaml xz-utils
           rosdep update
-          rosdep install --ignore-src -y --from-paths \
+          # parallel_gripper_controller drives a real Robotiq gripper and has no
+          # Humble release. The description does not use it.
+          rosdep install --ignore-src -y --skip-keys parallel_gripper_controller --from-paths \
             "$REPO"/robot_* "$REPO"/deps/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions \
             "$REPO/deps/ros2_robotiq_gripper/robotiq_description"
 
