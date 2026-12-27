@@ -354,7 +354,10 @@ python3 scripts/generate_catalog.py     # rewrites config/catalog/arms/<vendor>.
 | [`scripts/generate_catalog.py`](scripts/generate_catalog.py) | Enumerate each vendor's `urdf/*.urdf.xacro` (with a matching `config/<type>/`), read DOF from `joint_limits.yaml`, and emit `config/catalog/arms/<vendor>.yml`. Idempotent. |
 | [`scripts/make_placeholder.py`](scripts/make_placeholder.py) | Generate a 400×300 dark-gray PNG card placeholder using only the Python stdlib (no Pillow). |
 | [`scripts/test_generate_catalog.py`](scripts/test_generate_catalog.py) | Tests for the catalog generator. |
-| [`scripts/smoke_test.py`](scripts/smoke_test.py) | Check a running app end to end: web page, catalog, URDFs and meshes through the C++ node. Used by CI. |
+| [`scripts/smoke_test.py`](scripts/smoke_test.py) | Check every catalog entry of a running app: URDF, meshes and package download. Used by CI. |
+| [`scripts/browser_test.py`](scripts/browser_test.py) | Use a running app in a real browser: 3D view, joints and assembly builder. Used by CI. |
+| [`scripts/test_packages.sh`](scripts/test_packages.sh) | Download packages from a running app, build and launch them. Used by CI. |
+| [`scripts/check-submodules.sh`](scripts/check-submodules.sh) | Check that every submodule commit is on a branch or tag. Used by CI. |
 
 ---
 
