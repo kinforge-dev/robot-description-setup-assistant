@@ -2,12 +2,12 @@ name: Build mesh bundle
 
 # Generate the optimized Draco GLB meshes ONCE in CI and publish them as a
 # GitHub Release asset, so end users never run the (slow) conversion. The bundle
-# is keyed to the description submodule commits; run.sh / scripts/mesh-bundle.sh
+# is keyed to the description submodule commits and converter; run.sh / scripts/mesh-bundle.sh
 # download the matching asset.
 #
 # Runs on a host runner (not a container) so we can free disk: the description
-# meshes decompress to ~17 GiB of COLLADA, which overflows the small container
-# disk.
+# meshes decompress to ~2 GB of COLLADA and CI fetches the submodules with their
+# full history, which overflows the small container disk.
 on:
   workflow_dispatch: {}
   push:
@@ -82,7 +82,7 @@ jobs:
           curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
           sudo apt-get install -y --no-install-recommends nodejs
           sudo npm install -g @gltf-transform/cli
-          pip3 install --user trimesh pycollada numpy
+          pip3 install --user trimesh pycollada numpy meshoptimizer
 
       - name: Build description packages (ament share dirs for the converter)
         shell: bash
@@ -90,7 +90,7 @@ jobs:
           source /opt/ros/humble/setup.bash
           rosdep update || true
           rosdep install --from-paths deps --ignore-src -y -r || true
-          # --symlink-install so the 17 GiB of meshes are NOT copied into install/.
+          # --symlink-install so the ~2 GB of meshes are NOT copied into install/.
           colcon build --symlink-install --parallel-workers 2 \
             --packages-select \
               abb_robot_descriptions fanuc_robot_descriptions \

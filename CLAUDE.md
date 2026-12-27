@@ -14,3 +14,6 @@
 
 - **No AI co-author trailers.** NEVER add `Co-Authored-By: Claude ...` (or any AI/assistant
   co-author) trailer to commit messages or PR bodies. Keep commits authored solely by the user.
+- **Issue first, then PR.** ALWAYS open a GitHub issue before opening a pull request, then open the
+  PR for that issue and link it (`Closes #<issue>`). When the change lives in a submodule, open the
+  issue and the PR in that submodule's repository.
