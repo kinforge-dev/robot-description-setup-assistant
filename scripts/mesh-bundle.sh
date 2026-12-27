@@ -6,11 +6,12 @@
 # but generating them is slow and the source COLLADA lives in the (large) robot
 # description submodules. So we generate ONCE in CI and publish the result as a
 # GitHub Release asset; end users just download it. The bundle is keyed to the
-# description submodule commits, so a download is only re-fetched when the
-# underlying meshes actually change.
+# description submodule commits and to the converter scripts, so a download is
+# only re-fetched when the meshes or the way they are converted change.
 #
 # Subcommands:
-#   hash    print the bundle id (sha of the description submodule commits)
+#   hash    print the bundle id (sha of the description submodule commits and
+#           the converter scripts)
 #   fetch   ensure meshes-opt/ matches the current id: reuse, else download the
 #           matching release asset, else fall back to local generation
 #   build   generate meshes-opt/ locally via optimize_meshes.py (offline path)
@@ -25,11 +26,13 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # repo root
 OUT="$HERE/meshes-opt"
 HASH_FILE="$OUT/.bundle-hash"
 ARCHIVE="$HERE/meshes-opt.tar.gz"
-CONVERTER="$HERE/deps/app-robot-description-setup-assistant/backend/scripts/optimize_meshes.py"
+CONVERTER_DIR="$HERE/deps/app-robot-description-setup-assistant/backend/scripts"
+CONVERTER="$CONVERTER_DIR/optimize_meshes.py"
 REPO_SLUG="${RDSA_REPO_SLUG:-sshaizkhan/robot-description-setup-assistant}"
 
 # Submodules whose COLLADA meshes feed the GLB bundle. The bundle id is derived
-# from their checked-out commits — change any of them and the id changes.
+# from their checked-out commits and from the converter scripts — change any of
+# them and the id changes.
 MESH_SUBMODULES=(
   deps/abb_robot_descriptions
   deps/fanuc_robot_descriptions
@@ -45,6 +48,10 @@ mesh_hash() {
     line="$(git -C "$HERE" submodule status "$path" 2>/dev/null || true)"
     # submodule status: "[ +-]<sha> <path> (...)"; strip the status marker.
     sha="$(printf '%s' "$line" | sed -E 's/^[ +-]//' | awk '{print $1}')"
+    acc+="$path:${sha:-missing}"$'\n'
+  done
+  for path in optimize_meshes.py mesh_slim.py; do
+    sha="$(sha256sum "$CONVERTER_DIR/$path" 2>/dev/null | awk '{print $1}')" || true
     acc+="$path:${sha:-missing}"$'\n'
   done
   printf '%s' "$acc" | sha256sum | cut -c1-16
@@ -65,7 +72,8 @@ cmd_build() {
   fi
   command -v python3 >/dev/null 2>&1 || { echo "[mesh-bundle] python3 missing" >&2; return 1; }
   echo "[mesh-bundle] generating GLBs locally (this is slow)…"
-  python3 "$CONVERTER" --out "$OUT"
+  # --force: files already in $OUT came from other meshes or another converter.
+  python3 "$CONVERTER" --out "$OUT" --force
   echo "$hash" > "$HASH_FILE"
 }
 

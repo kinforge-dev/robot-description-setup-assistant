@@ -47,7 +47,8 @@ set_daegz ""
 
 echo "[bootstrap] initializing submodules…"
 git submodule sync --recursive
-git submodule update --init --recursive
+# Shallow: the description repos' history still holds the old, much larger meshes.
+git submodule update --init --recursive --depth 1
 
 # Make sure each daegz submodule's .dae are decompressed. Handles both a fresh
 # clone (filter now applies) and a prior bad clone (re-materialize gzipped ones).
