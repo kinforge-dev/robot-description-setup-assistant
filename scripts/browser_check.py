@@ -2,7 +2,7 @@
 """Use a running app (run.sh) in a real browser, as a user would.
 
     pip install playwright pillow && playwright install --with-deps chromium
-    python3 scripts/browser_test.py http://127.0.0.1:8000 --out screenshots
+    python3 scripts/browser_check.py http://127.0.0.1:8000 --out screenshots
 
 Opens one arm of each brand in the 3D viewer, moves its joints, and builds an assembly
 of a base, an arm and a gripper. Fails on errors in the page and on an empty 3D view.
