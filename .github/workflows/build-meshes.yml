@@ -82,7 +82,11 @@ jobs:
           curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
           sudo apt-get install -y --no-install-recommends nodejs
           sudo npm install -g @gltf-transform/cli
-          pip3 install --user trimesh pycollada numpy meshoptimizer
+          # In a venv: meshoptimizer is built from source, and Ubuntu's old
+          # setuptools and packaging leak into that build outside of one.
+          python3 -m venv "$RUNNER_TEMP/meshes-venv"
+          "$RUNNER_TEMP/meshes-venv/bin/pip" install --upgrade pip
+          "$RUNNER_TEMP/meshes-venv/bin/pip" install trimesh pycollada numpy 'meshoptimizer>=0.2.30a0'
 
       - name: Build description packages (ament share dirs for the converter)
         shell: bash
@@ -102,7 +106,8 @@ jobs:
         run: |
           source /opt/ros/humble/setup.bash
           source install/setup.bash
-          python3 deps/app-robot-description-setup-assistant/backend/scripts/optimize_meshes.py \
+          "$RUNNER_TEMP/meshes-venv/bin/python" \
+            deps/app-robot-description-setup-assistant/backend/scripts/optimize_meshes.py \
             --out meshes-opt
 
       - name: Pack bundle
