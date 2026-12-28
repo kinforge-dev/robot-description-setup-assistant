@@ -64,6 +64,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", help="address of the running app")
     parser.add_argument("--out", type=Path, default=Path("screenshots"))
+    parser.add_argument("--bundle", action="store_true",
+                        help="fail if the viewer does not use the mesh bundle")
     parser.add_argument("--chromium", help="path of a browser to use instead of Playwright's")
     args = parser.parse_args()
     base = args.base.rstrip("/")
@@ -77,9 +79,12 @@ def main() -> int:
         page.set_default_timeout(TIMEOUT_MS)
         problems: list[str] = []
         page.on("pageerror", lambda error: problems.append(f"page error: {error}"))
+        web_meshes: list[str] = []
+        page.on("response", lambda r: web_meshes.append(r.url)
+                if r.ok and r.url.endswith(".glb") else None)
         # Without the mesh bundle the app looks for it once and gets a 404.
         page.on("response", lambda r: problems.append(f"{r.status} {r.url}")
-                if r.status >= 400 and "/meshes-opt/" not in r.url
+                if r.status >= 400 and (args.bundle or "/meshes-opt/" not in r.url)
                 and not r.url.endswith("/image") else None)
         page.goto(base)
         page.get_by_role("button", name="Browse robots").click()
@@ -114,6 +119,7 @@ def main() -> int:
             last = view
         browser.close()
     assert not problems, "\n".join(problems)
+    assert web_meshes or not args.bundle, "the viewer did not load any mesh of the bundle"
     return 0
 
 

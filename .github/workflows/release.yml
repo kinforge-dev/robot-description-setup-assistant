@@ -2,7 +2,7 @@ name: Release
 
 # Push a tag such as v1.2.0 to publish a release. run.sh downloads the mesh
 # bundle for the tagged commit, so that bundle must be published first
-# (build-meshes.yml does it on every push to master that needs a new one).
+# (ci.yml does it on every push to master that needs a new one).
 on:
   push:
     tags: ["v*"]
@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   ci:
+    permissions:
+      contents: write # ci.yml can publish meshes, but does that only on master
     uses: ./.github/workflows/ci.yml
 
   publish:
@@ -37,11 +39,11 @@ jobs:
       - name: Check that the mesh bundle is published
         id: bundle
         run: |
-          # The bundle id also covers the converter scripts in the app submodule.
-          git submodule update --init --depth 1 deps/app-robot-description-setup-assistant
+          # The bundle id is made of the meshes and the converter in the submodules.
+          ./bootstrap.sh
           tag="meshes-$(bash scripts/mesh-bundle.sh hash)"
           if ! gh release view "$tag" > /dev/null; then
-            echo "::error::Mesh bundle $tag is not published. Run the build-meshes workflow first."
+            echo "::error::Mesh bundle $tag is not published. Wait for the CI run on master."
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

@@ -116,8 +116,8 @@ else
 fi
 
 # --- 3.5 optimized meshes (GLB bundle for the web viewer) -------------------
-# Download the prebuilt Draco GLB bundle (keyed to the description submodule
-# commits), or generate it locally as an offline fallback, so large robots
+# Download the prebuilt Draco GLB bundle (keyed to the meshes and the
+# converter), or generate it locally as an offline fallback, so large robots
 # render. ROS-only users can skip with SKIP_MESH_BUNDLE=1.
 if [ "${SKIP_MESH_BUNDLE:-0}" != "1" ]; then
   bash "$HERE/scripts/mesh-bundle.sh" fetch \
