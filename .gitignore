@@ -11,6 +11,8 @@ __pycache__/
 # Web page
 node_modules/
 /frontend/dist/
+/frontend/dist-hosted/
+/site/
 *.tsbuildinfo
 
 # Meshes for the browser. tools/mesh-bundle.sh downloads or makes them.

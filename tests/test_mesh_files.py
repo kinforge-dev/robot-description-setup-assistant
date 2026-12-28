@@ -94,6 +94,23 @@ def test_cut_off_files_are_found(repo, tmp_path):
     assert m.bad_glbs(out, ids) == ["ur_description/meshes/a.dae"]
 
 
+def test_the_license_texts_go_with_the_meshes(repo, tmp_path):
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit, match="no license"):
+        m.write_licenses(out, repo)
+    for submodule, _ in m.PACKAGES.values():
+        commit(repo / submodule, {"LICENSE": "all of it"})
+    commit(repo, {"LICENSE": "the page", "LICENSES/Apache-2.0.txt": "Draco"})
+    ur = {"meshes/ur20/LICENSE.txt": "only this robot", "LICENSES/BSD.txt": "b",
+          "THIRD_PARTY.md": "sources"}
+    commit(repo / m.PACKAGES["ur_description"][0], ur)
+    m.write_licenses(out, repo)
+    written = {path.relative_to(out / "licenses").as_posix()
+               for path in out.rglob("*") if path.is_file()}
+    assert written == {f"{package}/LICENSE" for package in m.PACKAGES} | {
+        f"ur_description/{name}" for name in ur} | {"rdsa/LICENSE", "rdsa/LICENSES/Apache-2.0.txt"}
+
+
 def test_missing_submodule_is_an_error(tmp_path):
     (tmp_path / "vendor").mkdir()
     with pytest.raises(SystemExit, match="bootstrap"):

@@ -61,7 +61,7 @@ set_daegz ""
 
 echo "[bootstrap] initializing submodules…"
 git submodule sync --recursive
-# Shallow: the description repos' history still holds the old, much larger meshes.
+# Shallow: nothing here needs the history of the robot packages.
 git submodule update --init --recursive --depth 1 --jobs 4
 
 # Make sure each daegz submodule's .dae are decompressed. Handles both a fresh

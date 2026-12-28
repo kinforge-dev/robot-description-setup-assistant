@@ -1,5 +1,6 @@
 import robots from "../resources/start-robots.webp";
 import { Logo } from "./Logo";
+import { BASE, HOSTED, REPOSITORY } from "./site";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
 interface StartScreenProps {
@@ -38,6 +39,13 @@ export function StartScreen({
             Build an assembly
           </button>
         </div>
+        {HOSTED && (
+          <p className="start-source">
+            <a href={REPOSITORY}>Source code and limits on GitHub</a>.{" "}
+            <a href={`${BASE}licenses.html`}>Licenses of the robot models</a>. Not affiliated
+            with any robot manufacturer.
+          </p>
+        )}
       </div>
       <img className="start-robots" src={robots} alt="" />
     </div>

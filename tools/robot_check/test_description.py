@@ -109,7 +109,9 @@ def test_kinematic_tree(model, args, tmp_path):
     while link in by_child:
         chain.append(by_child[link].get("name"))
         link = by_child[link].find("parent").get("link")
-    moving = {j.get("name") for j in joints if j.get("type") != "fixed"}
+    # Parts beside the arm that follow a joint, such as a balancer, need not lead to tool0.
+    moving = {j.get("name") for j in joints
+              if j.get("type") != "fixed" and j.find("mimic") is None}
     assert moving <= set(chain), f"tool0 does not move with {moving - set(chain)}"
 
 
@@ -195,12 +197,12 @@ def test_links_touch(model, args):
 
 @every_model
 def test_wrist_stays_level(model, args):
-    """On arms whose rods hold the wrist (mimic joints), the flange points down in any pose."""
+    """On four-axis arms whose rods hold the wrist, the flange points down in any pose."""
     joints = ET.fromstring(expand(model, args)).findall("joint")
-    if not any(j.find("mimic") is not None for j in joints):
-        return
     by_child = {j.find("child").get("link"): j for j in joints}
     moving = [j for j in joints if j.get("type") != "fixed" and j.find("mimic") is None]
+    if len(moving) != 4 or not any(j.find("mimic") is not None for j in joints):
+        return
     for share in (0.0, 0.3, 0.6, 1.0):
         angles = {}
         for joint in moving:

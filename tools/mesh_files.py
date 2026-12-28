@@ -6,7 +6,7 @@ A bundle stores these ids in sources.json, so meshes that did not change can be 
 
     python3 tools/mesh_files.py id            # id of the bundle for this checkout
     python3 tools/mesh_files.py prune <dir>   # delete the .glb that are out of date
-    python3 tools/mesh_files.py finish <dir>  # check the .glb, write the lists of them
+    python3 tools/mesh_files.py finish <dir>  # check the .glb, add the lists and the licenses
 
 Used by mesh-bundle.sh. Reads the commits that are checked out, not uncommitted changes.
 """
@@ -15,6 +15,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +32,7 @@ PACKAGES = {
     "yaskawa_robot_descriptions": ("vendor/yaskawa_robot_descriptions", ""),
 }
 CONVERTER = ["tools/optimize_meshes.py", "tools/mesh_slim.py", "tools/mesh-tools.txt"]
+LICENSE_FILE = re.compile(r"(^|/)(LICENSE[^/]*|LICENSES/.*|THIRD_PARTY\.md)$")
 TEXTURES = (".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff")
 
 
@@ -113,6 +116,23 @@ def bad_glbs(out: Path, ids: dict[str, str]) -> list[str]:
     return bad
 
 
+def write_licenses(out: Path, repo: Path = REPO) -> None:
+    """Copy the license texts to <out>/licenses/<package>/, because they must go with the meshes."""
+    shutil.rmtree(out / "licenses", ignore_errors=True)
+    # Also those of this repository, for the page and the Draco decoder in it.
+    files = {"rdsa": (repo, ["LICENSE", "LICENSES/Apache-2.0.txt"])}
+    for package, (submodule, _) in PACKAGES.items():
+        names = [name for name in committed_files(repo / submodule) if LICENSE_FILE.search(name)]
+        if not names:
+            raise SystemExit(f"{submodule} has no license file")
+        files[package] = (repo / submodule, names)
+    for package, (folder, names) in files.items():
+        for name in names:
+            target = out / "licenses" / package / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(folder / name, target)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["id", "prune", "finish"])
@@ -129,6 +149,7 @@ def main() -> int:
             print(f"{len(bad)} meshes have no valid .glb:", *bad, sep="\n  ", file=sys.stderr)
             return 1
         write_lists(args.out, ids)
+        write_licenses(args.out)
         print(f"{len(ids)} meshes checked")
     return 0
 

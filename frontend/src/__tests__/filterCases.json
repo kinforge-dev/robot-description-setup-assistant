@@ -1,0 +1,79 @@
+{
+  "robots": [
+    {
+      "id": "cobot",
+      "type": "arm",
+      "display_name": "Acme Cobot",
+      "description": "Acme collaborative robot",
+      "category": "acme",
+      "specifications": {
+        "degrees_of_freedom": 6,
+        "payload_kg": 0.0,
+        "reach_mm": 0.0,
+        "weight_kg": 0.0,
+        "repeatability_mm": 0.0,
+        "collaborative": true
+      }
+    },
+    {
+      "id": "hand",
+      "type": "end_effector",
+      "display_name": "Hand",
+      "description": "Tools & More end-effector",
+      "category": "tools",
+      "specifications": {
+        "degrees_of_freedom": 0,
+        "payload_kg": 5.0,
+        "reach_mm": 0.0,
+        "weight_kg": 0.0,
+        "repeatability_mm": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "m_10ia",
+      "type": "arm",
+      "display_name": "Acme M-10iA/7L",
+      "description": "Acme industrial robot",
+      "category": "acme",
+      "specifications": {
+        "degrees_of_freedom": 6,
+        "payload_kg": 7.0,
+        "reach_mm": 1633.0,
+        "weight_kg": 0.0,
+        "repeatability_mm": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "stand",
+      "type": "base",
+      "display_name": "Stand",
+      "description": "Bases base",
+      "category": "bases",
+      "specifications": {
+        "degrees_of_freedom": 0,
+        "payload_kg": 0.0,
+        "reach_mm": 0.0,
+        "weight_kg": 0.0,
+        "repeatability_mm": 0.0,
+        "collaborative": false
+      }
+    }
+  ],
+  "cases": [
+    {"filter": {}, "found": ["cobot", "hand", "m_10ia", "stand"]},
+    {"filter": {"type": "base"}, "found": ["stand"]},
+    {"filter": {"category": "acme"}, "found": ["cobot", "m_10ia"]},
+    {"filter": {"degrees_of_freedom": 6}, "found": ["cobot", "m_10ia"]},
+    {"filter": {"collaborative_only": true}, "found": ["cobot"]},
+    {"filter": {"min_payload": 6}, "found": ["m_10ia"]},
+    {"filter": {"max_payload": 6}, "found": ["hand"]},
+    {"filter": {"min_reach": 1000, "max_reach": 2000}, "found": ["m_10ia"]},
+    {"filter": {"min_payload": 0}, "found": ["hand", "m_10ia"]},
+    {"filter": {"search_text": "m10ia"}, "found": ["m_10ia"]},
+    {"filter": {"search_text": "7l ACME"}, "found": ["m_10ia"]},
+    {"filter": {"search_text": "collaborative"}, "found": ["cobot"]},
+    {"filter": {"search_text": "acme nothing"}, "found": []}
+  ]
+}

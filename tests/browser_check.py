@@ -6,6 +6,7 @@
 
 Opens one arm of each brand in the 3D viewer, moves its joints, and builds an assembly
 of a base, an arm and a gripper. Fails on errors in the page and on an empty 3D view.
+With --hosted, it does the same with the website that rdsa.hosted writes.
 """
 from __future__ import annotations
 
@@ -14,12 +15,13 @@ import io
 import json
 import sys
 import urllib.request
+import zipfile
 from pathlib import Path
 
 from PIL import Image, ImageChops
 from playwright.sync_api import Page, sync_playwright
 
-ROBOTS = ["irb_120_3_0_6", "m_10ia", "kr_10_r1420", "ar1440", "ur3"]
+ROBOTS = ["irb_120_3_0_6", "m_10ia", "kr_10_r1420", "gp7", "ur3"]
 ASSEMBLY = {"Arm": "ur3", "End-effector": "robotiq_2f85", "Base": "pedestal_small"}
 # The software renderer of a CI machine is slow.
 TIMEOUT_MS = 90_000
@@ -60,7 +62,7 @@ def changed(a: Image.Image, b: Image.Image) -> float:
     return different(a, b) / drawn(b)
 
 
-def check_download(page: Page, slow: str, failing: str) -> None:
+def check_download(page: Page, slow: str, failing: str, hosted: bool) -> None:
     """The download is for the model in view: not before it is there, not for a broken one."""
     link = page.get_by_role("link", name="Download ROS 2 package")
     href = link.get_attribute("href")
@@ -68,14 +70,18 @@ def check_download(page: Page, slow: str, failing: str) -> None:
     chosen = page.locator('.robot-card[aria-pressed="true"]')
 
     held = []
-    page.route(f"**/api/assembly/urdf?arm={slow}*", held.append)
-    page.route(f"**/api/assembly/urdf?arm={failing}*", lambda route: route.fulfill(
-        json={"urdf_xml": "", "mesh_base": "/meshes", "error": "a test"}))
+    if hosted:
+        page.route(f"**/data/models/{slow}_*.urdf", held.append)
+        page.route(f"**/data/models/{failing}_*.urdf", lambda route: route.abort())
+    else:
+        page.route(f"**/api/assembly/urdf?arm={slow}*", held.append)
+        page.route(f"**/api/assembly/urdf?arm={failing}*", lambda route: route.fulfill(
+            json={"urdf_xml": "", "mesh_base": "/meshes", "error": "a test"}))
     back = chosen.locator("img").get_attribute("src")
-    page.locator(f'.robot-card:has(img[src="/api/robots/{slow}/image"])').click()
+    page.locator(f'.robot-card:has(img[src*="/robots/{slow}/image"])').click()
     page.wait_for_timeout(500)
     assert not link.count(), "a download is offered before its model is there"
-    page.locator(f'.robot-card:has(img[src="/api/robots/{failing}/image"])').click()
+    page.locator(f'.robot-card:has(img[src*="/robots/{failing}/image"])').click()
     page.get_by_role("alert").wait_for()
     held.pop().continue_()  # the answer for the arm that is no longer chosen
     page.wait_for_timeout(500)
@@ -84,7 +90,12 @@ def check_download(page: Page, slow: str, failing: str) -> None:
     page.locator(f'.robot-card:has(img[src="{back}"])').click()
     link.wait_for()
     assert link.get_attribute("href") == href, "the download is not the one of the model"
-    print("download: only for the model in view")
+    with page.expect_download() as download:
+        link.click()
+    names = zipfile.ZipFile(download.value.path()).namelist()
+    folder = download.value.suggested_filename.removesuffix(".zip")
+    assert f"{folder}/package.xml" in names, f"the download holds {names}"
+    print("download: only for the model in view, and it is a package")
 
 
 def check_draft(page: Page, out: Path, others: str) -> None:
@@ -112,7 +123,7 @@ def check_filters(page: Page) -> None:
     page.get_by_role("button", name="7", exact=True).click()
     for tab, robot in {"End-effectors": "robotiq_2f85", "Bases": "table_mount"}.items():
         page.get_by_role("tab", name=tab).click()
-        page.locator(f'.robot-card:has(img[src="/api/robots/{robot}/image"])').wait_for()
+        page.locator(f'.robot-card:has(img[src*="/robots/{robot}/image"])').wait_for()
     page.get_by_role("tab", name="All").click()
     page.get_by_role("button", name="Clear filters").click()
     print("filters: those for arms do not hide grippers and bases")
@@ -124,11 +135,14 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=Path("screenshots"))
     parser.add_argument("--bundle", action="store_true",
                         help="fail if the viewer does not use the mesh bundle")
+    parser.add_argument("--hosted", action="store_true",
+                        help="this is the website without a server (rdsa.hosted)")
     parser.add_argument("--chromium", help="path of a browser to use instead of Playwright's")
     args = parser.parse_args()
     base = args.base.rstrip("/")
     args.out.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(f"{base}/api/robots") as response:
+    catalog = "data/robots.json" if args.hosted else "api/robots"
+    with urllib.request.urlopen(f"{base}/{catalog}") as response:
         names = {robot["id"]: robot["display_name"] for robot in json.load(response)}
 
     with sync_playwright() as playwright:
@@ -137,6 +151,8 @@ def main() -> int:
         page.set_default_timeout(TIMEOUT_MS)
         problems: list[str] = []
         page.on("pageerror", lambda error: problems.append(f"page error: {error}"))
+        asked: list[str] = []
+        page.on("request", lambda r: asked.append(r.url) if r.url.startswith("http") else None)
         web_meshes: list[str] = []
         page.on("response", lambda r: web_meshes.append(r.url)
                 if r.ok and r.url.endswith(".glb") else None)
@@ -144,12 +160,12 @@ def main() -> int:
         page.on("response", lambda r: problems.append(f"{r.status} {r.url}")
                 if r.status >= 400 and (args.bundle or "/meshes-opt/" not in r.url)
                 and not r.url.endswith("/image") else None)
-        page.goto(base)
+        page.goto(f"{base}/")
         page.get_by_role("button", name="Browse robots").click()
 
         for robot in ROBOTS:
             page.locator(".filter-panel input").first.fill(names[robot])
-            card = page.locator(f'.robot-card:has(img[src="/api/robots/{robot}/image"])')
+            card = page.locator(f'.robot-card:has(img[src*="/robots/{robot}/image"])')
             card.click()
             before = picture(page, args.out, robot)
             still = changed(before, picture(page, args.out, robot))
@@ -175,7 +191,7 @@ def main() -> int:
         last = None
         for part, robot in ASSEMBLY.items():
             page.get_by_role("tab", name=part).click()
-            page.locator(f'.robot-card:has(img[src="/api/robots/{robot}/image"])').click()
+            page.locator(f'.robot-card:has(img[src*="/robots/{robot}/image"])').click()
             view = picture(page, args.out, f"assembly_{part}")
             if last is not None:
                 share = changed(last, view)
@@ -183,7 +199,12 @@ def main() -> int:
                 print(f"assembly: {part} {robot} added, {share:.0%} of the view changed")
             last = view
         check_draft(page, args.out, names["ur5"])
-        check_download(page, "ur5", "ur10")
+        live = page.get_by_role("checkbox", name="Live (ROS)").count()
+        assert live == (0 if args.hosted else 1), f"{live} switches for Live (ROS)"
+        check_download(page, "ur5", "ur10", args.hosted)
+        # The website can be in a folder of its host, and must not ask for anything outside.
+        problems += [f"outside of the page: {url}" for url in asked
+                     if not url.startswith(f"{base}/")]
         browser.close()
     assert not problems, "\n".join(problems)
     assert web_meshes or not args.bundle, "the viewer did not load any mesh of the bundle"

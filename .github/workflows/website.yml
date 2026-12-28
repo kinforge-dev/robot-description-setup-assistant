@@ -1,0 +1,51 @@
+name: Website
+
+# Publishes the app as a website on GitHub Pages, for people without ROS. Only when somebody
+# starts it. Needs Settings > Pages > Source: GitHub Actions.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      - name: Build the app and check every catalog entry
+        run: |
+          docker/image.sh build
+          docker/image.sh test
+
+      - name: Write the website
+        run: |
+          docker/image.sh site site
+          du -sh site # GitHub Pages takes 1 GB
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v5

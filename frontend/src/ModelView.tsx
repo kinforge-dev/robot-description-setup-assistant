@@ -4,6 +4,7 @@ import { fetchUrdf, packageUrl, type PartIds, type UrdfResponse } from "./api";
 import { connectJointStates } from "./jointSocket";
 import { CONNECTING, type LiveState } from "./liveJoints";
 import type { SavedPose } from "./pose";
+import { HOSTED } from "./site";
 import { Viewer3D } from "./Viewer3D";
 import { LoadingModel, ViewerFrame } from "./ViewerFrame";
 
@@ -87,14 +88,16 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
       {error && (
         <p id="download-note">No package, because the model could not be loaded.</p>
       )}
-      <label className="switch">
-        <input
-          type="checkbox"
-          checked={live}
-          onChange={(e) => setLive(e.target.checked)}
-        />
-        Live (ROS)
-      </label>
+      {!HOSTED && (
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={live}
+            onChange={(e) => setLive(e.target.checked)}
+          />
+          Live (ROS)
+        </label>
+      )}
     </section>
   );
 

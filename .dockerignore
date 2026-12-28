@@ -2,6 +2,8 @@
 **/.venv
 **/__pycache__
 **/dist
+**/dist-hosted
+site
 **/node_modules
 .cache
 docs

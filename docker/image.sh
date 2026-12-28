@@ -3,6 +3,9 @@
 #
 #   docker/image.sh build [name]   build it (default name: rdsa)
 #   docker/image.sh test [name]    start it, check every catalog entry, stop it
+#   docker/image.sh site OUT [--only ID...]
+#                                  write the website with the image rdsa to the new folder
+#                                  OUT. Needs Node.js. --only takes just these models
 #
 # The test needs python3 with PyYAML. With BROWSER_PYTHON set to a python that has
 # Playwright, it also uses the app in a browser.
@@ -32,5 +35,17 @@ case "${1:-}" in
       "$BROWSER_PYTHON" tests/browser_check.py http://127.0.0.1:8000 "${options[@]}"
     fi
     ;;
-  *) echo "usage: $0 {build|test} [name]" >&2; exit 2 ;;
+  site)
+    out="${2:?the new folder for the website}"
+    shift 2
+    complete_bundle || { echo "ERROR: the website needs all meshes in meshes-opt/" >&2; exit 1; }
+    (cd frontend && npm ci && npm run build:hosted)
+    mkdir -p "$out"
+    # As the user of this folder, so that the files belong to them.
+    docker run --rm --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 \
+      -v "$(cd "$out" && pwd):/site" -v "$PWD/frontend/dist-hosted:/page:ro" rdsa \
+      bash -c '. /ws/install/setup.bash && exec rdsa/.venv/bin/python -m rdsa.hosted /site \
+        --page /page --meshes meshes-opt "$@"' site "$@"
+    ;;
+  *) echo "usage: $0 {build|test} [name] | site OUT [--only ID...]" >&2; exit 2 ;;
 esac

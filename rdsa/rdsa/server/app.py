@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from rdsa.assembly import Assembly, AssemblyError
 from rdsa.catalog import Catalog, Filter, Part
+from rdsa.catalog.answers import brands_json, part_json
 from rdsa.export import package_name, package_zip
 from rdsa.live import JointStateRelay
 
@@ -18,25 +19,6 @@ from .files import in_package, inside
 
 ONE_DAY = {"Cache-Control": "public, max-age=86400"}
 MEDIA_TYPES = {".glb": "model/gltf-binary", ".dae": "model/vnd.collada+xml", ".stl": "model/stl"}
-
-
-def part_json(part: Part) -> dict:
-    specs = part.specifications
-    return {
-        "id": part.id,
-        "type": part.type,
-        "display_name": part.name,
-        "description": part.description,
-        "category": part.brand,
-        "specifications": {
-            "degrees_of_freedom": specs.axes,
-            "payload_kg": specs.payload_kg,
-            "reach_mm": specs.reach_mm,
-            "weight_kg": specs.weight_kg,
-            "repeatability_mm": specs.repeatability_mm,
-            "collaborative": specs.collaborative,
-        },
-    }
 
 
 def file_response(path: Path | None) -> FileResponse:
@@ -95,11 +77,7 @@ def create_app(
 
     @app.get("/api/categories")
     def categories() -> list[dict]:
-        types = {brand.id: set() for brand in catalog.brands}
-        for part in catalog.parts:
-            types[part.brand].add(part.type)
-        return [{"id": brand.id, "display_name": brand.name, "website": brand.website,
-                 "types": sorted(types[brand.id])} for brand in catalog.brands]
+        return brands_json(catalog)
 
     @app.get("/api/robots")
     def robots(response: Response, offset: int = 0, limit: int | None = None) -> list[dict]:
