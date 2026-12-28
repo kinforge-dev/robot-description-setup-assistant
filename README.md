@@ -21,8 +21,8 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 ## What it does
 
 - **Browse.** Search the catalog, or filter it by type, brand, number of axes, payload and reach.
-- **Look closely.** Turn the robot in 3D, move each joint with a slider, and show its collision meshes. *Randomize pose*
-  looks for a pose in which the robot does not hit itself.
+- **Look closely.** Turn the robot in 3D, move each joint with a slider, and show its collision shapes over the picture.
+  *Randomize pose* gives a random pose for a look at the robot.
 - **Combine.** Put an arm on a base and a gripper on its flange. The result is one robot model, with one URDF.
 - **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`.
 - **Export.** Download the robot or the whole assembly as a ROS 2 package, with a launch file for
@@ -206,6 +206,8 @@ and the meshes for the browser.
 - **Payload, reach and weight are for choosing a robot, not for planning a cell.** They were collected from the
   [RoboDK library](https://robodk.com/library) and compared with the model names and the robot models. What did not fit is left
   out: 2 arms have no payload, 12 no reach and 6 no weight, and filters for these do not find them.
+- **The app does not check for collisions.** *Randomize pose* tries up to 60 poses and takes the one in which the parts
+  seem to overlap the least, estimated from boxes around the links. *Collision shapes* only shows what the URDF contains.
 - **The assembly builder compares only the mass of the gripper with the payload of the arm**, and warns if it is more. No
   warning does not mean that they go together: the adapter, the workpiece, the mounting and the speed count too.
 - **An assembly has one arm, one gripper and one base**, joined at their flanges without an offset.

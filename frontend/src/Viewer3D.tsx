@@ -21,6 +21,7 @@ import {
   homePose,
   jointRange,
   randomPose,
+  randomPoseNote,
   type JointRange,
   type Pose,
   type SavedPose,
@@ -79,6 +80,7 @@ export function Viewer3D({
   const poseRef = savedPose ?? ownPose;
   const [ranges, setRanges] = useState<Record<string, JointRange>>({});
   const [pose, setPose] = useState<Pose>({});
+  const [poseNote, setPoseNote] = useState(""); // about a random pose, until it changes
   const [showGrid, setShowGrid] = useState(true);
   const [showCollision, setShowCollision] = useState(false);
   // Collision geometry is loaded lazily — only after the user first asks for it.
@@ -87,6 +89,9 @@ export function Viewer3D({
   const [loading, setLoading] = useState(true);
   // File names of meshes that failed to load. The rest of the robot still shows.
   const [meshErrors, setMeshErrors] = useState<string[]>([]);
+
+  // The estimate was for the last model. It stays when only the collision shapes are added.
+  useEffect(() => setPoseNote(""), [urdfXml]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -236,6 +241,7 @@ export function Viewer3D({
     applyPose(robotRef.current, next);
     poseRef.current = { key: poseKey, pose: next };
     setPose(next);
+    setPoseNote("");
     stageRef.current?.redraw();
   };
 
@@ -250,6 +256,7 @@ export function Viewer3D({
     if (!robot || !status || Object.keys(status.pose).length === 0) return;
     applyPose(robot, status.pose);
     setPose((old) => ({ ...old, ...status.pose }));
+    setPoseNote("");
     stageRef.current?.redraw();
   }, [status]);
 
@@ -300,12 +307,13 @@ export function Viewer3D({
             <button
               type="button"
               aria-pressed={showCollision}
+              title="Show the collision shapes of the URDF. This does not look for collisions."
               onClick={() => {
                 setCollisionEnabled(true);
                 setShowCollision((on) => !on);
               }}
             >
-              <Box aria-hidden /> Collision
+              <Box aria-hidden /> Collision shapes
             </button>
             <button type="button" onClick={toggleFullscreen}>
               <Expand aria-hidden /> Fullscreen
@@ -320,12 +328,14 @@ export function Viewer3D({
             ranges={ranges}
             pose={pose}
             live={status}
+            note={poseNote}
             onChange={(name, value) => show({ ...pose, [name]: value })}
             onHome={() => showWhole(homePose(ranges))}
             onRandomize={() => {
-              if (robotRef.current) {
-                showWhole(randomPose(robotRef.current, ranges));
-              }
+              if (!robotRef.current) return;
+              const { pose: next, overlaps } = randomPose(robotRef.current, ranges);
+              showWhole(next);
+              setPoseNote(randomPoseNote(overlaps));
             }}
           />
         </>

@@ -6,6 +6,7 @@ interface JointControlsProps {
   ranges: Record<string, JointRange>;
   pose: Pose;
   live: LiveStatus | null; // null while the user moves the joints
+  note?: string; // about the pose
   onChange: (name: string, value: number) => void;
   onHome: () => void;
   onRandomize: () => void;
@@ -15,6 +16,7 @@ export function JointControls({
   ranges,
   pose,
   live,
+  note,
   onChange,
   onHome,
   onRandomize,
@@ -41,10 +43,20 @@ export function JointControls({
             <button type="button" className="button small" onClick={onHome}>
               <Home aria-hidden /> Home
             </button>
-            <button type="button" className="button small" onClick={onRandomize}>
+            <button
+              type="button"
+              className="button small"
+              title="A random pose for a look at the robot. Overlaps are only estimated."
+              onClick={onRandomize}
+            >
               <Shuffle aria-hidden /> Randomize pose
             </button>
           </div>
+        )}
+        {note && (
+          <p className="pose-note" aria-live="polite">
+            {note}
+          </p>
         )}
       </header>
       {joints.map(([name, { min, max, linear }]) => (

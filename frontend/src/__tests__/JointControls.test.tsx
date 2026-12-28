@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { JointControls } from "../JointControls";
 import { failed, liveStatus, type LiveState } from "../liveJoints";
+import { randomPoseNote } from "../pose";
 
 const range = { min: -1, max: 1, linear: false };
 
@@ -29,6 +30,22 @@ describe("JointControls", () => {
     expect(b).toBeEnabled();
     expect(home).toBeInTheDocument();
     expect(note()).toBeNull();
+  });
+
+  it("says what a random pose is worth", () => {
+    render(
+      <JointControls
+        ranges={{ a: range }}
+        pose={{ a: 0 }}
+        live={null}
+        note={randomPoseNote(2)}
+        onChange={vi.fn()}
+        onHome={vi.fn()}
+        onRandomize={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/may overlap/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Randomize pose" })).toBeInTheDocument();
   });
 
   it("is moved by ROS when it sends every joint", () => {

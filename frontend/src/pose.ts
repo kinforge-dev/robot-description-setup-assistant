@@ -81,8 +81,12 @@ function buildAdjacency(robot: URDFRobot): Set<string> {
   return pairs;
 }
 
-/** Count intersecting, non-adjacent link pairs using shrunk world boxes. */
-function selfCollisionCount(
+/**
+ * How many pairs of links may overlap. An estimate for choosing a picture, no collision
+ * check: it compares boxes around the visual meshes, made smaller, and so it both misses
+ * overlaps and finds some that are none.
+ */
+function possibleOverlaps(
   groups: Map<string, THREE.Object3D[]>,
   adjacent: Set<string>,
 ): number {
@@ -110,16 +114,25 @@ function selfCollisionCount(
   return count;
 }
 
-/** Move the robot to a random pose, if possible one where it does not hit itself. */
+/** What a random pose is, for the user. */
+export function randomPoseNote(overlaps: number): string {
+  return overlaps > 0
+    ? "Parts may overlap in this pose. This is an estimate from boxes around the links."
+    : "Chosen by an estimate from boxes around the links, not a collision check.";
+}
+
+const ATTEMPTS = 60;
+
+/** Move the robot to a random pose, the one of some that seems to overlap the least. */
 export function randomPose(
   robot: URDFRobot,
   ranges: Record<string, JointRange>,
-): Pose {
+): { pose: Pose; overlaps: number } {
   const groups = collectLinkMeshes(robot);
   const adjacent = buildAdjacency(robot);
   let best: Pose = {};
   let bestScore = Infinity;
-  for (let attempt = 0; attempt < 60 && bestScore > 0; attempt++) {
+  for (let attempt = 0; attempt < ATTEMPTS && bestScore > 0; attempt++) {
     const pose = Object.fromEntries(
       Object.entries(ranges).map(([name, { min, max }]) => [
         name,
@@ -127,12 +140,12 @@ export function randomPose(
       ]),
     );
     applyPose(robot, pose);
-    const score = selfCollisionCount(groups, adjacent);
+    const score = possibleOverlaps(groups, adjacent);
     if (score < bestScore) {
       bestScore = score;
       best = pose;
     }
   }
   applyPose(robot, best);
-  return best;
+  return { pose: best, overlaps: bestScore };
 }
