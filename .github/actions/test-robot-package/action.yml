@@ -1,5 +1,5 @@
 name: Test a robot package
-description: Builds the package, checks every model and opens one in RViz. Needs a checkout in a container such as ros:humble.
+description: Builds the package, checks every model and opens one in RViz. Needs a checkout in a container such as ros:jazzy.
 
 inputs:
   size-limit-mb:

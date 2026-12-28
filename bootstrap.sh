@@ -20,7 +20,11 @@ set -eo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 WS="$(cd "$HERE/../.." && pwd)"   # repo lives at <ws>/src/<repo>
-ROS_SETUP="${ROS_SETUP:-/opt/ros/humble/setup.bash}"
+# The ROS 2 of this terminal, or else the newest one that is installed.
+for distro in "$ROS_DISTRO" jazzy humble; do
+  [ -z "$ROS_SETUP" ] || break
+  [ ! -f "/opt/ros/$distro/setup.bash" ] || ROS_SETUP="/opt/ros/$distro/setup.bash"
+done
 
 # Submodules whose *.dae are stored gzipped behind the daegz filter.
 DAEGZ_SUBMODULES=(abb fanuc kuka yaskawa)
@@ -89,7 +93,7 @@ PKGS=(
 )
 
 if [ "${BUILD:-0}" = "1" ]; then
-  [ -f "$ROS_SETUP" ] || { echo "[bootstrap] ERROR: ROS not found at $ROS_SETUP (set ROS_SETUP=...)"; exit 1; }
+  [ -f "$ROS_SETUP" ] || { echo "[bootstrap] ERROR: ROS 2 not found: ${ROS_SETUP:-/opt/ros} (set ROS_SETUP=...)"; exit 1; }
   echo "[bootstrap] building ROS workspace at $WS (${BUILD_WORKERS:-1} package(s) at a time)…"
   # shellcheck disable=SC1090
   source "$ROS_SETUP"
@@ -107,7 +111,7 @@ else
 [bootstrap] Submodules ready. Next:
   1. Build the workspace (or re-run as: BUILD=1 ./bootstrap.sh):
        cd "$WS"
-       source "$ROS_SETUP"
+       source "${ROS_SETUP:-/opt/ros/jazzy/setup.bash}"
        colcon build --merge-install --symlink-install --parallel-workers 1 \\
          --packages-select ${PKGS[*]}
   2. Start the app (auto-downloads the prebuilt GLB mesh bundle):

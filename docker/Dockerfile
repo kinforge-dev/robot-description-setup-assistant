@@ -8,7 +8,7 @@ RUN npm ci
 COPY frontend ./
 RUN npm run build
 
-FROM ros:humble AS workspace
+FROM ros:jazzy AS workspace
 WORKDIR /ws
 COPY rdsa src/rdsa
 COPY rdsa_parts src/rdsa_parts
@@ -18,15 +18,15 @@ COPY vendor/abb_robot_descriptions src/abb_robot_descriptions
 COPY vendor/fanuc_robot_descriptions src/fanuc_robot_descriptions
 COPY vendor/kuka_robot_descriptions src/kuka_robot_descriptions
 COPY vendor/yaskawa_robot_descriptions src/yaskawa_robot_descriptions
-RUN . /opt/ros/humble/setup.sh \
+RUN . /opt/ros/jazzy/setup.sh \
   && colcon build --merge-install --parallel-workers 2 --cmake-args -DBUILD_TESTING=OFF
 
-FROM ros:humble-ros-core
+FROM ros:jazzy-ros-core
 LABEL org.opencontainers.image.source=https://github.com/sshaizkhan/robot-description-setup-assistant
 LABEL org.opencontainers.image.description="Browse industrial robots in 3D and download ROS 2 packages"
 LABEL org.opencontainers.image.licenses=BSD-3-Clause
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3-pip python3-venv ros-humble-xacro \
+  && apt-get install -y --no-install-recommends python3-pip python3-venv ros-jazzy-xacro \
   && rm -rf /var/lib/apt/lists/* \
   && useradd --create-home rdsa
 

@@ -38,7 +38,7 @@ These use a running app:
 | `tests/test_packages.sh http://127.0.0.1:8000 ur3+robotiq_2f85` | Downloads packages, builds and launches them |
 | `python3 tests/browser_check.py http://127.0.0.1:8000` | Uses the app in a browser |
 
-CI runs all of them. A [dev container](../.devcontainer) for VS Code is included.
+CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.devcontainer) for VS Code is included.
 
 ## Tools
 

@@ -6,7 +6,7 @@
 #   port default 8000
 #
 # Env toggles:
-#   ROS_SETUP=...       path to ROS setup.bash (default /opt/ros/humble/setup.bash)
+#   ROS_SETUP=...       path to the setup.bash of ROS (default: the one in /opt/ros)
 #   SKIP_MESH_BUNDLE=1  do not get the small meshes for the browser
 #
 # This script does NOT run `colcon build` (low-RAM machine). Build the workspace once
@@ -19,7 +19,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOST="${1:-127.0.0.1}"
 PORT="${2:-8000}"
 WS="$(cd "$HERE/../.." && pwd)"          # repo is <ws>/src/<repo>; <ws> is two up
-ROS_SETUP="${ROS_SETUP:-/opt/ros/humble/setup.bash}"
+# The ROS 2 of this terminal, or else the newest one that is installed.
+for distro in "$ROS_DISTRO" jazzy humble; do
+  [ -z "$ROS_SETUP" ] || break
+  [ ! -f "/opt/ros/$distro/setup.bash" ] || ROS_SETUP="/opt/ros/$distro/setup.bash"
+done
 FRONTEND="$HERE/frontend"
 VENV="$HERE/rdsa/.venv"
 # Local Node toolchain (auto-bootstrapped if npm is absent).
@@ -27,7 +31,7 @@ NODE_VERSION="${NODE_VERSION:-20.18.1}"
 NODE_DIR="$HERE/.cache/node-v${NODE_VERSION}"
 
 # --- 1. ROS environment ----------------------------------------------------
-[ -f "$ROS_SETUP" ] || { echo "[run] ERROR: ROS setup not found: $ROS_SETUP"; exit 1; }
+[ -f "$ROS_SETUP" ] || { echo "[run] ERROR: ROS 2 not found: ${ROS_SETUP:-/opt/ros} (set ROS_SETUP=...)"; exit 1; }
 # shellcheck disable=SC1090
 source "$ROS_SETUP"
 if [ ! -f "$WS/install/share/rdsa_parts/catalog.yaml" ]; then
@@ -39,7 +43,10 @@ fi
 source "$WS/install/setup.bash"
 
 # --- 2. Python packages of the web server ----------------------------------
-if [ ! -f "$VENV/.ready" ] || [ "$HERE/rdsa/requirements.txt" -nt "$VENV/.ready" ]; then
+# The folder has the version in its name, so another ROS 2 with another Python installs them again.
+PYTHON_LIB="$VENV/lib/$(python3 -c 'import sys; print("python%d.%d" % sys.version_info[:2])')"
+if [ ! -f "$VENV/.ready" ] || [ ! -d "$PYTHON_LIB" ] \
+  || [ "$HERE/rdsa/requirements.txt" -nt "$VENV/.ready" ]; then
   echo "[run] installing the Python packages of the web server..."
   # The system packages are visible inside, for rclpy and ament.
   # uv also works where python3-venv is not installed.

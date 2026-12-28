@@ -5,14 +5,19 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
-  workflow_call: # release.yml runs the same checks
+  workflow_call: # release.yml and weekly.yml run the same checks
+    inputs:
+      ros:
+        description: ROS 2 version to build and test with. Only Jazzy gets the Docker image and new meshes
+        type: string
+        default: jazzy
 
 permissions:
   contents: read
   actions: read # to reuse the meshes of an earlier run
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.ros || 'jazzy' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -21,7 +26,7 @@ env:
 
 jobs:
   lint:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -44,7 +49,7 @@ jobs:
 
   # Text and pictures cannot break the app, so a pull request with nothing else skips the build.
   changes:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.files.outputs.docs_only }}
@@ -67,9 +72,9 @@ jobs:
     needs: changes
     # GitHub counts a skipped check as passed, so never skip because "changes" failed.
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 75 # about 5 minutes, 30 when all meshes are converted again
-    container: ros:humble
+    container: ros:${{ inputs.ros || 'jazzy' }}
     outputs:
       mesh_bundle: ${{ steps.meshes.outputs.id }}
       new_meshes: ${{ steps.meshes.outputs.new }}
@@ -94,8 +99,8 @@ jobs:
           # GitHub sometimes refuses one of the index files (HTTP 503).
           n=0
           until rosdep update; do [ $((n+=1)) -lt 5 ] || exit 1; sleep 30; done
-          # parallel_gripper_controller drives a real Robotiq gripper and has no
-          # Humble release. The description does not use it.
+          # parallel_gripper_controller drives a real Robotiq gripper. The description does
+          # not use it, and Humble has no release of it.
           options=(--ignore-src -y --skip-keys parallel_gripper_controller --from-paths
             "$REPO"/rdsa* "$REPO"/vendor/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions
             "$REPO/vendor/ros2_robotiq_gripper/robotiq_description")
@@ -212,15 +217,17 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: screenshots
+          name: screenshots-${{ inputs.ros || 'jazzy' }}
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
 
   # release.yml publishes the same image when a version is released.
   docker:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
-    runs-on: ubuntu-22.04
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -244,8 +251,8 @@ jobs:
     needs: build-and-test
     if: >-
       github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-      && needs.build-and-test.outputs.new_meshes == 'true'
-    runs-on: ubuntu-22.04
+      && needs.build-and-test.outputs.new_meshes == 'true' && (inputs.ros || 'jazzy') == 'jazzy'
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write

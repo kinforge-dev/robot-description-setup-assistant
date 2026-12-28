@@ -71,7 +71,7 @@ jobs:
           cd ${GITHUB_REPOSITORY#*/} && BUILD=1 ./bootstrap.sh && ./run.sh
           \`\`\`
 
-          Clone it into the \`src/\` folder of a ROS 2 Humble workspace. \`run.sh\` downloads the
+          Clone it into the \`src/\` folder of a ROS 2 Jazzy or Humble workspace. \`run.sh\` downloads the
           mesh bundle [$BUNDLE](https://github.com/$GITHUB_REPOSITORY/releases/tag/$BUNDLE).
           EOF
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest --generate-notes --notes-file notes.md
