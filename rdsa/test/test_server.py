@@ -107,3 +107,13 @@ def test_joint_states(client):
 def test_the_relay_is_empty_before_it_starts():
     assert JointStateRelay().latest() == {}
     assert joint_state_to_dict(["a", "b"], [0.5]) == {"a": 0.5}
+
+
+def test_a_broken_tree_gives_a_message_and_no_model(client, workspace):
+    path = workspace / "share/acme_descriptions/urdf/cobot_macro.xacro"
+    path.write_text(path.read_text().replace('<child link="${prefix}tool0"/>',
+                                             '<child link="${prefix}tool_0"/>'))
+    answer = client.get("/api/assembly/urdf", params={"arm": "cobot"}).json()
+    assert answer["urdf_xml"] == ""
+    assert "joint joint_1: child link tool_0 does not exist" in answer["error"]
+    assert "not connected to world: tool0" in answer["error"]

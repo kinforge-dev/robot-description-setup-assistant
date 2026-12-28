@@ -53,7 +53,8 @@ flowchart LR
    </robot>
    ```
 
-4. The program `xacro` turns it into a URDF. The result is kept in memory.
+4. The program `xacro` turns it into a URDF. `assembly` checks that all links form one tree that starts at `world`, and
+   names the joints and links that do not fit. The result is kept in memory.
 5. `urdf-loader` parses the URDF in the browser and asks for the meshes. For `package://<package>/<path>.dae` the viewer
    first looks for a small copy in `/meshes-opt`, then takes the original from `/meshes`.
 

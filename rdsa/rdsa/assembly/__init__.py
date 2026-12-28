@@ -14,11 +14,13 @@ from xml.sax.saxutils import quoteattr
 
 from rdsa.catalog import Part
 
+from .tree import tree_problems
+
 ORDER = ("base", "arm", "end_effector")
 
 
 class AssemblyError(ValueError):
-    """Parts that do not go together, or a description that xacro rejects."""
+    """Parts that do not go together, or a description that is not a robot."""
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,7 @@ class Assembly:
 
 @lru_cache(maxsize=256)
 def expand(text: str) -> str:
+    """Run xacro. The result is one tree that starts at the link "world"."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder, "robot.urdf.xacro")
         path.write_text(text, encoding="utf-8")
@@ -100,4 +103,7 @@ def expand(text: str) -> str:
             raise AssemblyError("xacro took longer than 30 seconds") from error
     if result.returncode != 0:
         raise AssemblyError(f"xacro failed: {result.stderr.strip()}")
+    problems = tree_problems(result.stdout)
+    if problems:
+        raise AssemblyError(f"the parts do not form one robot: {'; '.join(problems)}")
     return result.stdout

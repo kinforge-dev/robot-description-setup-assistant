@@ -4,7 +4,8 @@ import zipfile
 
 import pytest
 
-from rdsa.assembly import Assembly, AssemblyError
+from rdsa.assembly import Assembly, AssemblyError, expand
+from rdsa.assembly.tree import tree_problems
 from rdsa.catalog import Catalog
 from rdsa.export import package_files, package_name, package_zip
 
@@ -72,3 +73,61 @@ def test_the_zip_has_one_folder_with_the_name_of_the_package(of):
     assert package_name(assembly) == "m_10ia_bringup"
     with zipfile.ZipFile(io.BytesIO(package_zip(assembly))) as archive:
         assert {name.split("/")[0] for name in archive.namelist()} == {"m_10ia_bringup"}
+
+
+# ---- the tree check -----------------------------------------------------------------------
+def robot(links: str, *joints: str) -> str:
+    """A URDF from "a b" and "name:parent>child"."""
+    text = "".join(f'<link name="{name}"/>' for name in links.split())
+    for joint in joints:
+        name, ends = joint.split(":")
+        parent, child = ends.split(">")
+        text += (f'<joint name="{name}" type="fixed"><parent link="{parent}"/>'
+                 f'<child link="{child}"/></joint>')
+    return f"<robot name='r'>{text}</robot>"
+
+
+@pytest.mark.parametrize("urdf, message", [
+    (robot("world a", "j:world>a", "k:nowhere>a"), "joint k: parent link nowhere does not exist"),
+    (robot("world a", "j:world>a", "k:a>nowhere"), "joint k: child link nowhere does not exist"),
+    (robot("world a a", "j:world>a"), "more than one link is called a"),
+    (robot("world a b", "j:world>a", "j:a>b"), "more than one joint is called j"),
+    (robot("world a b", "j:world>a", "k:world>b", "l:a>b"), "link b has 2 parents: k, l"),
+    (robot("world a", "j:world>a", "k:a>world"), "cycle: world -> a -> world"),
+    # Only one link has no parent here, so counting them is not enough.
+    (robot("world a b c", "j:world>a", "k:b>c", "l:c>b"), "cycle: b -> c -> b"),
+    (robot("world a b", "j:world>a"), "not connected to world: b"),
+    (robot("a b", "j:a>b"), "no link is called world"),
+    ("<robot><link name='world'/><link/></robot>", "a link has no name"),
+    ("<robot><link name='world'/><joint name='j'/></robot>", "joint j: has no parent link"),
+])
+def test_a_broken_tree_is_reported(urdf, message):
+    assert message in "; ".join(tree_problems(urdf))
+
+
+def test_a_long_list_of_loose_links_is_cut_short():
+    problem, = tree_problems(robot("world " + " ".join(f"l{n}" for n in range(40))))
+    assert problem.endswith("l0, l1, l2, l3, l4 and 35 more")
+
+
+def test_a_wrong_flange_is_an_error_that_names_the_link(of, workspace):
+    path = workspace / "share/acme_descriptions/catalog.yaml"
+    path.write_text(path.read_text().replace("payload_kg: 7", "payload_kg: 7, flange: wrong_frame"))
+    broken = Assembly.of(*(Catalog.installed().get(i) for i in ("m_10ia", "hand")))
+    with pytest.raises(AssemblyError, match="parent link wrong_frame does not exist"):
+        broken.urdf()
+    assert Assembly.of(Catalog.installed().get("m_10ia")).urdf()  # alone it is fine
+
+
+def test_mimic_joints_and_a_prefix_are_fine(of, workspace):
+    path = workspace / "share/other_tools/urdf/all_tools.xacro"
+    path.write_text(path.read_text().replace('<link name="${tf_prefix}hand"/>', """
+      <link name="${tf_prefix}hand"/><link name="${tf_prefix}finger"/>
+      <joint name="${tf_prefix}finger_joint" type="prismatic">
+        <parent link="${tf_prefix}hand"/><child link="${tf_prefix}finger"/>
+        <limit lower="0" upper="1" effort="1" velocity="1"/>
+        <mimic joint="${tf_prefix}joint_1"/>
+      </joint>"""))
+    text = of("m_10ia", "hand", "stand").xacro().replace('name="prefix" default=""',
+                                                         'name="prefix" default="left_"')
+    assert tree(expand(text))["left_finger"] == "left_hand"
