@@ -1,0 +1,133 @@
+name: Weekly checks
+
+# Finds what breaks without a change here: new versions of ROS packages and base images,
+# and links that no longer work. Too slow for every pull request.
+on:
+  schedule:
+    - cron: "43 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/weekly.yml, ".devcontainer/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # run.sh and bootstrap.sh expect the repo at <workspace>/src/<repo>.
+  REPO: src/robot-description-setup-assistant
+
+jobs:
+  ci:
+    if: github.event_name != 'pull_request' # there ci.yml runs by itself
+    permissions:
+      contents: write # ci.yml can publish meshes, but does that only on master
+      actions: read
+    uses: ./.github/workflows/ci.yml
+
+  dev-container:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the dev container
+        run: docker build -t dev .devcontainer
+
+      - name: Check that its tools start
+        run: |
+          docker run --rm dev bash -c '
+            set -e
+            source /opt/ros/humble/setup.bash
+            test "$RMW_IMPLEMENTATION" = rmw_cyclonedds_cpp
+            ros2 pkg prefix "$RMW_IMPLEMENTATION"
+            ros2 pkg prefix moveit_core
+            timeout 60 ros2 topic list
+            colcon version-check --help > /dev/null
+            gz sim --versions'
+
+  jazzy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    env:
+      ROS_SETUP: /opt/ros/jazzy/setup.bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ${{ env.REPO }}
+
+      - name: Fetch the submodules
+        run: |
+          git config --global --add safe.directory '*'
+          "$REPO/bootstrap.sh"
+
+      - name: Install dependencies from package.xml
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl python3-pytest python3-venv python3-yaml xz-utils
+          rosdep update
+          rosdep install --ignore-src -y --skip-keys parallel_gripper_controller --from-paths \
+            "$REPO"/robot_* "$REPO"/deps/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions \
+            "$REPO/deps/ros2_robotiq_gripper/robotiq_description"
+
+      - name: Build
+        run: BUILD=1 BUILD_WORKERS=2 "$REPO/bootstrap.sh"
+
+      - name: Test the C++ catalog
+        run: |
+          source install/setup.bash
+          colcon test --merge-install --packages-select robot_catalog_core \
+            --event-handlers console_direct+
+          colcon test-result --verbose
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Start the app and check every catalog entry
+        run: |
+          source install/setup.bash
+          setsid "$REPO/run.sh" > "$RUNNER_TEMP/run.log" 2>&1 &
+          python3 "$REPO/scripts/smoke_test.py" http://127.0.0.1:8000 --wait 300
+
+      - name: Show the log of the app
+        if: failure()
+        run: cat "$RUNNER_TEMP/run.log" || true
+
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The robot packages and the app are repositories of their own.
+      - name: Get the READMEs of the submodules
+        run: |
+          mkdir submodules
+          git config -f .gitmodules --get-regexp 'url$' | while read -r _ url; do
+            case "$url" in
+              *github.com/sshaizkhan/*)
+                name="$(basename "$url" .git)"
+                curl -fsS --retry 3 -o "submodules/$name.md" \
+                  "https://raw.githubusercontent.com/sshaizkhan/$name/HEAD/README.md" ;;
+            esac
+          done
+          ls submodules
+
+      # Some sites answer 403 or 429 to every program that is not a browser.
+      - name: Check the links
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          args: >-
+            --no-progress --max-retries 4 --retry-wait-time 10 --accept 200..=299,403,429
+            --exclude '^http://(127\.0\.0\.1|localhost)' --exclude '^file://.*/submodules/'
+            './**/*.md'
