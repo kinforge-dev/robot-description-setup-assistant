@@ -4,6 +4,7 @@ robots:
     type: end_effector
     display_name: "Robotiq 2F-85"
     description: "Adaptive 2-finger parallel gripper, 85 mm stroke"
+    image_path: "resources/graphics/robots/robotiq_2f85.webp"
     urdf_package: "robotiq_description"
     urdf_path: "urdf/robotiq_2f_85_gripper.urdf.xacro"
     xacro_args: ""
@@ -23,6 +24,7 @@ robots:
     type: end_effector
     display_name: "Robotiq 2F-140"
     description: "Adaptive 2-finger parallel gripper, 140 mm stroke"
+    image_path: "resources/graphics/robots/robotiq_2f140.webp"
     urdf_package: "robotiq_description"
     urdf_path: "urdf/robotiq_2f_140_gripper.urdf.xacro"
     xacro_args: ""

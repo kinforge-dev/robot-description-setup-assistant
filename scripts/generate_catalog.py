@@ -21,6 +21,7 @@ ARMS_OUT = (
     REPO_ROOT / "robot_description_setup_assistant" / "config" / "catalog" / "arms"
 )
 PLACEHOLDER_IMAGE = "resources/graphics/placeholder.png"
+IMAGES = "resources/graphics/robots"  # made by render_images.py
 
 # vendor key -> metadata. "label" is the human prefix used in display names.
 VENDORS = {
@@ -93,18 +94,65 @@ def scrape_dof(vendor: str, type_: str) -> int:
     return len(set(re.findall(r"joint_\d+", text)))
 
 
-def titleize(type_: str) -> str:
-    """irb_120_3_0_6 -> 'Irb 120 3 0 6' (underscores to spaces, capitalized)."""
-    return " ".join(part.capitalize() for part in type_.split("_"))
+# Words that KUKA does not write in capitals.
+KUKA_WORDS = {"comp", "cybertech", "exclusive", "extra", "iisy", "iiwa", "nano", "press",
+              "prime", "pro", "sixx", "ultra"}
+
+
+def abb_name(type_: str) -> str:
+    """irb_120_3_0_6 -> 'IRB 120-3/0.6' (payload in kg / reach in m)."""
+    m = re.fullmatch(r"(.*[ic]rb_[^_]+)_(\d+(?:_\d)?)_(\d)_(\d+)(.*)", type_)
+    if m and "6400" not in type_:  # there the reach comes before the payload
+        model, payload, meters, rest, variant = m.groups()
+        type_ = f"{model}-{payload.replace('_', '.')}/{meters}.{rest}{variant}"
+    name = type_.replace("_", " ").upper()
+    for word in ("GoFa", "LeanID", "PoWa", "SpotPack", "YuMi"):
+        name = name.replace(word.upper(), word)
+    return name
+
+
+def fanuc_name(type_: str) -> str:
+    """m_10ia_7l -> 'M-10iA/7L'."""
+    family, digits, rest = re.fullmatch(r"([a-z_]+?)_(\d+)(.*)", type_).groups()
+    words = {"mate": "Mate", "paint": "Paint"}
+    family = " ".join(words.get(w, w.upper()) for w in family.split("_"))
+    generation, *variants = rest.split("_")
+    if re.fullmatch(r"i[a-z]", generation):
+        generation = f"i{generation[1:].upper()}"
+    variant = "-".join(variants).upper().replace("0-5", "0.5").replace("IA", "iA")
+    name = f"{family}{' ' if 'Mate' in family else '-'}{digits}{generation}"
+    return f"{name}/{variant}" if variant else name
+
+
+def kuka_name(type_: str) -> str:
+    """kr_210_r2700_2 -> 'KR 210 R2700-2'."""
+    type_ = re.sub(r"^kr(?=\d)", "kr_", type_)
+    name = " ".join(w if w in KUKA_WORDS else w.upper() for w in type_.split("_"))
+    # A single digit at the end of the model is its generation.
+    return re.sub(r"(^KR \d+| [RL]\d+) ([234])\b", r"\1-\2", name)
+
+
+def yaskawa_name(type_: str) -> str:
+    """gp25_12 -> 'GP25-12'."""
+    return "MotoMini" if type_ == "motomini" else type_.replace("_", "-").upper()
+
+
+MODEL_NAMES = {"abb": abb_name, "fanuc": fanuc_name, "kuka": kuka_name, "yaskawa": yaskawa_name}
+
+
+def image_path(type_: str) -> str:
+    path = f"{IMAGES}/{type_}.webp"
+    exists = (REPO_ROOT / "robot_description_setup_assistant" / path).is_file()
+    return path if exists else PLACEHOLDER_IMAGE
 
 
 def build_entry(vendor: str, type_: str) -> dict:
     meta = VENDORS[vendor]
     return {
         "type": "arm",
-        "display_name": f"{meta['label']} {titleize(type_)}",
+        "display_name": f"{meta['label']} {MODEL_NAMES[vendor](type_)}",
         "description": f"{meta['label']} industrial robot",
-        "image_path": PLACEHOLDER_IMAGE,
+        "image_path": image_path(type_),
         "urdf_package": meta["package"],
         "urdf_path": f"urdf/{type_}.urdf.xacro",
         "xacro_args": "",

@@ -22,6 +22,7 @@ static std::string mediaTypeFor(const std::string& path) {
   if (ext == "gltf") return "model/gltf+json";
   if (ext == "png") return "image/png";
   if (ext == "jpg" || ext == "jpeg") return "image/jpeg";
+  if (ext == "webp") return "image/webp";
   if (ext == "gif") return "image/gif";
   if (ext == "svg") return "image/svg+xml";
   return "application/octet-stream";

@@ -9,9 +9,9 @@ categories:
 robots:
   arc_mate_100id:
     type: arm
-    display_name: FANUC Arc Mate 100id
+    display_name: FANUC ARC Mate 100iD
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/arc_mate_100id.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/arc_mate_100id.urdf.xacro
     xacro_args: ''
@@ -26,9 +26,9 @@ robots:
     - industrial
   arc_mate_100id_8l:
     type: arm
-    display_name: FANUC Arc Mate 100id 8l
+    display_name: FANUC ARC Mate 100iD/8L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/arc_mate_100id_8l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/arc_mate_100id_8l.urdf.xacro
     xacro_args: ''
@@ -43,9 +43,9 @@ robots:
     - industrial
   arc_mate_120ib:
     type: arm
-    display_name: FANUC Arc Mate 120ib
+    display_name: FANUC ARC Mate 120iB
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/arc_mate_120ib.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/arc_mate_120ib.urdf.xacro
     xacro_args: ''
@@ -60,9 +60,9 @@ robots:
     - industrial
   arc_mate_120ib_10l:
     type: arm
-    display_name: FANUC Arc Mate 120ib 10l
+    display_name: FANUC ARC Mate 120iB/10L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/arc_mate_120ib_10l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/arc_mate_120ib_10l.urdf.xacro
     xacro_args: ''
@@ -77,9 +77,9 @@ robots:
     - industrial
   arc_mate_120ic:
     type: arm
-    display_name: FANUC Arc Mate 120ic
+    display_name: FANUC ARC Mate 120iC
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/arc_mate_120ic.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/arc_mate_120ic.urdf.xacro
     xacro_args: ''
@@ -94,9 +94,9 @@ robots:
     - industrial
   arc_mate_120ic_12l:
     type: arm
-    display_name: FANUC Arc Mate 120ic 12l
+    display_name: FANUC ARC Mate 120iC/12L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/arc_mate_120ic_12l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/arc_mate_120ic_12l.urdf.xacro
     xacro_args: ''
@@ -111,9 +111,9 @@ robots:
     - industrial
   arc_mate_120id_12l:
     type: arm
-    display_name: FANUC Arc Mate 120id 12l
+    display_name: FANUC ARC Mate 120iD/12L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/arc_mate_120id_12l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/arc_mate_120id_12l.urdf.xacro
     xacro_args: ''
@@ -128,9 +128,9 @@ robots:
     - industrial
   arc_mate_120id_35:
     type: arm
-    display_name: FANUC Arc Mate 120id 35
+    display_name: FANUC ARC Mate 120iD/35
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/arc_mate_120id_35.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/arc_mate_120id_35.urdf.xacro
     xacro_args: ''
@@ -145,9 +145,9 @@ robots:
     - industrial
   cr_15ia:
     type: arm
-    display_name: FANUC Cr 15ia
+    display_name: FANUC CR-15iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/cr_15ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/cr_15ia.urdf.xacro
     xacro_args: ''
@@ -162,9 +162,9 @@ robots:
     - industrial
   cr_35ia:
     type: arm
-    display_name: FANUC Cr 35ia
+    display_name: FANUC CR-35iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/cr_35ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/cr_35ia.urdf.xacro
     xacro_args: ''
@@ -179,9 +179,9 @@ robots:
     - industrial
   cr_35ib:
     type: arm
-    display_name: FANUC Cr 35ib
+    display_name: FANUC CR-35iB
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/cr_35ib.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/cr_35ib.urdf.xacro
     xacro_args: ''
@@ -196,9 +196,9 @@ robots:
     - industrial
   cr_7ia_l:
     type: arm
-    display_name: FANUC Cr 7ia L
+    display_name: FANUC CR-7iA/L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/cr_7ia_l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/cr_7ia_l.urdf.xacro
     xacro_args: ''
@@ -213,9 +213,9 @@ robots:
     - industrial
   crx_10ia:
     type: arm
-    display_name: FANUC Crx 10ia
+    display_name: FANUC CRX-10iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/crx_10ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/crx_10ia.urdf.xacro
     xacro_args: ''
@@ -230,9 +230,9 @@ robots:
     - industrial
   crx_10ia_l:
     type: arm
-    display_name: FANUC Crx 10ia L
+    display_name: FANUC CRX-10iA/L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/crx_10ia_l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/crx_10ia_l.urdf.xacro
     xacro_args: ''
@@ -247,9 +247,9 @@ robots:
     - industrial
   crx_20ia_l:
     type: arm
-    display_name: FANUC Crx 20ia L
+    display_name: FANUC CRX-20iA/L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/crx_20ia_l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/crx_20ia_l.urdf.xacro
     xacro_args: ''
@@ -264,9 +264,9 @@ robots:
     - industrial
   crx_25ia:
     type: arm
-    display_name: FANUC Crx 25ia
+    display_name: FANUC CRX-25iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/crx_25ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/crx_25ia.urdf.xacro
     xacro_args: ''
@@ -281,9 +281,9 @@ robots:
     - industrial
   crx_30ia:
     type: arm
-    display_name: FANUC Crx 30ia
+    display_name: FANUC CRX-30iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/crx_30ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/crx_30ia.urdf.xacro
     xacro_args: ''
@@ -298,9 +298,9 @@ robots:
     - industrial
   crx_5ia:
     type: arm
-    display_name: FANUC Crx 5ia
+    display_name: FANUC CRX-5iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/crx_5ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/crx_5ia.urdf.xacro
     xacro_args: ''
@@ -315,9 +315,9 @@ robots:
     - industrial
   lr_10ia_10:
     type: arm
-    display_name: FANUC Lr 10ia 10
+    display_name: FANUC LR-10iA/10
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/lr_10ia_10.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/lr_10ia_10.urdf.xacro
     xacro_args: ''
@@ -332,9 +332,9 @@ robots:
     - industrial
   lr_mate_200ic:
     type: arm
-    display_name: FANUC Lr Mate 200ic
+    display_name: FANUC LR Mate 200iC
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/lr_mate_200ic.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/lr_mate_200ic.urdf.xacro
     xacro_args: ''
@@ -349,9 +349,9 @@ robots:
     - industrial
   lr_mate_200ic_5h:
     type: arm
-    display_name: FANUC Lr Mate 200ic 5h
+    display_name: FANUC LR Mate 200iC/5H
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/lr_mate_200ic_5h.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/lr_mate_200ic_5h.urdf.xacro
     xacro_args: ''
@@ -366,9 +366,9 @@ robots:
     - industrial
   lr_mate_200id:
     type: arm
-    display_name: FANUC Lr Mate 200id
+    display_name: FANUC LR Mate 200iD
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/lr_mate_200id.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/lr_mate_200id.urdf.xacro
     xacro_args: ''
@@ -383,9 +383,9 @@ robots:
     - industrial
   lr_mate_200id_14l:
     type: arm
-    display_name: FANUC Lr Mate 200id 14l
+    display_name: FANUC LR Mate 200iD/14L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/lr_mate_200id_14l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/lr_mate_200id_14l.urdf.xacro
     xacro_args: ''
@@ -400,9 +400,9 @@ robots:
     - industrial
   lr_mate_200id_4s:
     type: arm
-    display_name: FANUC Lr Mate 200id 4s
+    display_name: FANUC LR Mate 200iD/4S
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/lr_mate_200id_4s.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/lr_mate_200id_4s.urdf.xacro
     xacro_args: ''
@@ -417,9 +417,9 @@ robots:
     - industrial
   lr_mate_200id_4sh:
     type: arm
-    display_name: FANUC Lr Mate 200id 4sh
+    display_name: FANUC LR Mate 200iD/4SH
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/lr_mate_200id_4sh.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/lr_mate_200id_4sh.urdf.xacro
     xacro_args: ''
@@ -434,9 +434,9 @@ robots:
     - industrial
   lr_mate_200id_7l:
     type: arm
-    display_name: FANUC Lr Mate 200id 7l
+    display_name: FANUC LR Mate 200iD/7L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/lr_mate_200id_7l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/lr_mate_200id_7l.urdf.xacro
     xacro_args: ''
@@ -451,9 +451,9 @@ robots:
     - industrial
   lr_mate_200id_er_4ia:
     type: arm
-    display_name: FANUC Lr Mate 200id Er 4ia
+    display_name: FANUC LR Mate 200iD/ER-4iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/lr_mate_200id_er_4ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/lr_mate_200id_er_4ia.urdf.xacro
     xacro_args: ''
@@ -468,9 +468,9 @@ robots:
     - industrial
   m_1000ia:
     type: arm
-    display_name: FANUC M 1000ia
+    display_name: FANUC M-1000iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_1000ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_1000ia.urdf.xacro
     xacro_args: ''
@@ -485,9 +485,9 @@ robots:
     - industrial
   m_10ia:
     type: arm
-    display_name: FANUC M 10ia
+    display_name: FANUC M-10iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_10ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_10ia.urdf.xacro
     xacro_args: ''
@@ -502,9 +502,9 @@ robots:
     - industrial
   m_10ia_10s:
     type: arm
-    display_name: FANUC M 10ia 10s
+    display_name: FANUC M-10iA/10S
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_10ia_10s.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_10ia_10s.urdf.xacro
     xacro_args: ''
@@ -519,9 +519,9 @@ robots:
     - industrial
   m_10ia_12:
     type: arm
-    display_name: FANUC M 10ia 12
+    display_name: FANUC M-10iA/12
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_10ia_12.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_10ia_12.urdf.xacro
     xacro_args: ''
@@ -536,9 +536,9 @@ robots:
     - industrial
   m_10ia_6l:
     type: arm
-    display_name: FANUC M 10ia 6l
+    display_name: FANUC M-10iA/6L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_10ia_6l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_10ia_6l.urdf.xacro
     xacro_args: ''
@@ -553,9 +553,9 @@ robots:
     - industrial
   m_10ia_7l:
     type: arm
-    display_name: FANUC M 10ia 7l
+    display_name: FANUC M-10iA/7L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_10ia_7l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_10ia_7l.urdf.xacro
     xacro_args: ''
@@ -570,9 +570,9 @@ robots:
     - industrial
   m_10ia_8l:
     type: arm
-    display_name: FANUC M 10ia 8l
+    display_name: FANUC M-10iA/8L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_10ia_8l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_10ia_8l.urdf.xacro
     xacro_args: ''
@@ -587,9 +587,9 @@ robots:
     - industrial
   m_10id_10l:
     type: arm
-    display_name: FANUC M 10id 10l
+    display_name: FANUC M-10iD/10L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_10id_10l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_10id_10l.urdf.xacro
     xacro_args: ''
@@ -604,9 +604,9 @@ robots:
     - industrial
   m_10id_12:
     type: arm
-    display_name: FANUC M 10id 12
+    display_name: FANUC M-10iD/12
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_10id_12.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_10id_12.urdf.xacro
     xacro_args: ''
@@ -621,9 +621,9 @@ robots:
     - industrial
   m_10id_16s:
     type: arm
-    display_name: FANUC M 10id 16s
+    display_name: FANUC M-10iD/16S
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_10id_16s.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_10id_16s.urdf.xacro
     xacro_args: ''
@@ -638,9 +638,9 @@ robots:
     - industrial
   m_16ib_20:
     type: arm
-    display_name: FANUC M 16ib 20
+    display_name: FANUC M-16iB/20
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_16ib_20.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_16ib_20.urdf.xacro
     xacro_args: ''
@@ -655,9 +655,9 @@ robots:
     - industrial
   m_1ia_0_5s:
     type: arm
-    display_name: FANUC M 1ia 0 5s
+    display_name: FANUC M-1iA/0.5S
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_1ia_0_5s.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_1ia_0_5s.urdf.xacro
     xacro_args: ''
@@ -672,9 +672,9 @@ robots:
     - industrial
   m_1ia_0_5sl:
     type: arm
-    display_name: FANUC M 1ia 0 5sl
+    display_name: FANUC M-1iA/0.5SL
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_1ia_0_5sl.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_1ia_0_5sl.urdf.xacro
     xacro_args: ''
@@ -689,9 +689,9 @@ robots:
     - industrial
   m_2000ia_1700l:
     type: arm
-    display_name: FANUC M 2000ia 1700l
+    display_name: FANUC M-2000iA/1700L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_2000ia_1700l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_2000ia_1700l.urdf.xacro
     xacro_args: ''
@@ -706,9 +706,9 @@ robots:
     - industrial
   m_2000ia_2300:
     type: arm
-    display_name: FANUC M 2000ia 2300
+    display_name: FANUC M-2000iA/2300
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_2000ia_2300.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_2000ia_2300.urdf.xacro
     xacro_args: ''
@@ -723,9 +723,9 @@ robots:
     - industrial
   m_2000ia_900l:
     type: arm
-    display_name: FANUC M 2000ia 900l
+    display_name: FANUC M-2000iA/900L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_2000ia_900l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_2000ia_900l.urdf.xacro
     xacro_args: ''
@@ -740,9 +740,9 @@ robots:
     - industrial
   m_2000ic_210r:
     type: arm
-    display_name: FANUC M 2000ic 210r
+    display_name: FANUC M-2000iC/210R
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_2000ic_210r.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_2000ic_210r.urdf.xacro
     xacro_args: ''
@@ -757,9 +757,9 @@ robots:
     - industrial
   m_20ia:
     type: arm
-    display_name: FANUC M 20ia
+    display_name: FANUC M-20iA
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20ia.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20ia.urdf.xacro
     xacro_args: ''
@@ -774,9 +774,9 @@ robots:
     - industrial
   m_20ia_10l:
     type: arm
-    display_name: FANUC M 20ia 10l
+    display_name: FANUC M-20iA/10L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20ia_10l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20ia_10l.urdf.xacro
     xacro_args: ''
@@ -791,9 +791,9 @@ robots:
     - industrial
   m_20ia_12l:
     type: arm
-    display_name: FANUC M 20ia 12l
+    display_name: FANUC M-20iA/12L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20ia_12l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20ia_12l.urdf.xacro
     xacro_args: ''
@@ -808,9 +808,9 @@ robots:
     - industrial
   m_20ia_20m:
     type: arm
-    display_name: FANUC M 20ia 20m
+    display_name: FANUC M-20iA/20M
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20ia_20m.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20ia_20m.urdf.xacro
     xacro_args: ''
@@ -825,9 +825,9 @@ robots:
     - industrial
   m_20ia_35m:
     type: arm
-    display_name: FANUC M 20ia 35m
+    display_name: FANUC M-20iA/35M
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20ia_35m.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20ia_35m.urdf.xacro
     xacro_args: ''
@@ -842,9 +842,9 @@ robots:
     - industrial
   m_20ib_25:
     type: arm
-    display_name: FANUC M 20ib 25
+    display_name: FANUC M-20iB/25
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20ib_25.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20ib_25.urdf.xacro
     xacro_args: ''
@@ -859,9 +859,9 @@ robots:
     - industrial
   m_20ib_35s:
     type: arm
-    display_name: FANUC M 20ib 35s
+    display_name: FANUC M-20iB/35S
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20ib_35s.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20ib_35s.urdf.xacro
     xacro_args: ''
@@ -876,9 +876,9 @@ robots:
     - industrial
   m_20id_12l:
     type: arm
-    display_name: FANUC M 20id 12l
+    display_name: FANUC M-20iD/12L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20id_12l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20id_12l.urdf.xacro
     xacro_args: ''
@@ -893,9 +893,9 @@ robots:
     - industrial
   m_20id_25:
     type: arm
-    display_name: FANUC M 20id 25
+    display_name: FANUC M-20iD/25
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20id_25.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20id_25.urdf.xacro
     xacro_args: ''
@@ -910,9 +910,9 @@ robots:
     - industrial
   m_20id_35:
     type: arm
-    display_name: FANUC M 20id 35
+    display_name: FANUC M-20iD/35
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_20id_35.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_20id_35.urdf.xacro
     xacro_args: ''
@@ -927,9 +927,9 @@ robots:
     - industrial
   m_410ib_300:
     type: arm
-    display_name: FANUC M 410ib 300
+    display_name: FANUC M-410iB/300
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_410ib_300.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_410ib_300.urdf.xacro
     xacro_args: ''
@@ -944,9 +944,9 @@ robots:
     - industrial
   m_410ib_700:
     type: arm
-    display_name: FANUC M 410ib 700
+    display_name: FANUC M-410iB/700
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_410ib_700.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_410ib_700.urdf.xacro
     xacro_args: ''
@@ -961,9 +961,9 @@ robots:
     - industrial
   m_410ic_110:
     type: arm
-    display_name: FANUC M 410ic 110
+    display_name: FANUC M-410iC/110
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_410ic_110.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_410ic_110.urdf.xacro
     xacro_args: ''
@@ -978,9 +978,9 @@ robots:
     - industrial
   m_410ic_185:
     type: arm
-    display_name: FANUC M 410ic 185
+    display_name: FANUC M-410iC/185
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_410ic_185.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_410ic_185.urdf.xacro
     xacro_args: ''
@@ -995,9 +995,9 @@ robots:
     - industrial
   m_6ib:
     type: arm
-    display_name: FANUC M 6ib
+    display_name: FANUC M-6iB
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_6ib.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_6ib.urdf.xacro
     xacro_args: ''
@@ -1012,9 +1012,9 @@ robots:
     - industrial
   m_710ib_45:
     type: arm
-    display_name: FANUC M 710ib 45
+    display_name: FANUC M-710iB/45
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710ib_45.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710ib_45.urdf.xacro
     xacro_args: ''
@@ -1029,9 +1029,9 @@ robots:
     - industrial
   m_710ic_12l:
     type: arm
-    display_name: FANUC M 710ic 12l
+    display_name: FANUC M-710iC/12L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710ic_12l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710ic_12l.urdf.xacro
     xacro_args: ''
@@ -1046,9 +1046,9 @@ robots:
     - industrial
   m_710ic_20l:
     type: arm
-    display_name: FANUC M 710ic 20l
+    display_name: FANUC M-710iC/20L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710ic_20l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710ic_20l.urdf.xacro
     xacro_args: ''
@@ -1063,9 +1063,9 @@ robots:
     - industrial
   m_710ic_20m:
     type: arm
-    display_name: FANUC M 710ic 20m
+    display_name: FANUC M-710iC/20M
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710ic_20m.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710ic_20m.urdf.xacro
     xacro_args: ''
@@ -1080,9 +1080,9 @@ robots:
     - industrial
   m_710ic_45m:
     type: arm
-    display_name: FANUC M 710ic 45m
+    display_name: FANUC M-710iC/45M
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710ic_45m.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710ic_45m.urdf.xacro
     xacro_args: ''
@@ -1097,9 +1097,9 @@ robots:
     - industrial
   m_710ic_50:
     type: arm
-    display_name: FANUC M 710ic 50
+    display_name: FANUC M-710iC/50
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710ic_50.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710ic_50.urdf.xacro
     xacro_args: ''
@@ -1114,9 +1114,9 @@ robots:
     - industrial
   m_710ic_50s:
     type: arm
-    display_name: FANUC M 710ic 50s
+    display_name: FANUC M-710iC/50S
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710ic_50s.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710ic_50s.urdf.xacro
     xacro_args: ''
@@ -1131,9 +1131,9 @@ robots:
     - industrial
   m_710ic_70:
     type: arm
-    display_name: FANUC M 710ic 70
+    display_name: FANUC M-710iC/70
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710ic_70.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710ic_70.urdf.xacro
     xacro_args: ''
@@ -1148,9 +1148,9 @@ robots:
     - industrial
   m_710id_50m:
     type: arm
-    display_name: FANUC M 710id 50m
+    display_name: FANUC M-710iD/50M
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710id_50m.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710id_50m.urdf.xacro
     xacro_args: ''
@@ -1165,9 +1165,9 @@ robots:
     - industrial
   m_710id_70:
     type: arm
-    display_name: FANUC M 710id 70
+    display_name: FANUC M-710iD/70
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_710id_70.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_710id_70.urdf.xacro
     xacro_args: ''
@@ -1182,9 +1182,9 @@ robots:
     - industrial
   m_800ia_60:
     type: arm
-    display_name: FANUC M 800ia 60
+    display_name: FANUC M-800iA/60
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_800ia_60.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_800ia_60.urdf.xacro
     xacro_args: ''
@@ -1199,9 +1199,9 @@ robots:
     - industrial
   m_900ia_350:
     type: arm
-    display_name: FANUC M 900ia 350
+    display_name: FANUC M-900iA/350
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_900ia_350.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_900ia_350.urdf.xacro
     xacro_args: ''
@@ -1216,9 +1216,9 @@ robots:
     - industrial
   m_900ia_600:
     type: arm
-    display_name: FANUC M 900ia 600
+    display_name: FANUC M-900iA/600
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_900ia_600.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_900ia_600.urdf.xacro
     xacro_args: ''
@@ -1233,9 +1233,9 @@ robots:
     - industrial
   m_900ib_260l:
     type: arm
-    display_name: FANUC M 900ib 260l
+    display_name: FANUC M-900iB/260L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_900ib_260l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_900ib_260l.urdf.xacro
     xacro_args: ''
@@ -1250,9 +1250,9 @@ robots:
     - industrial
   m_900ib_280:
     type: arm
-    display_name: FANUC M 900ib 280
+    display_name: FANUC M-900iB/280
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_900ib_280.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_900ib_280.urdf.xacro
     xacro_args: ''
@@ -1267,9 +1267,9 @@ robots:
     - industrial
   m_900ib_280l:
     type: arm
-    display_name: FANUC M 900ib 280l
+    display_name: FANUC M-900iB/280L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_900ib_280l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_900ib_280l.urdf.xacro
     xacro_args: ''
@@ -1284,9 +1284,9 @@ robots:
     - industrial
   m_900ib_360:
     type: arm
-    display_name: FANUC M 900ib 360
+    display_name: FANUC M-900iB/360
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_900ib_360.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_900ib_360.urdf.xacro
     xacro_args: ''
@@ -1301,9 +1301,9 @@ robots:
     - industrial
   m_900ib_400l:
     type: arm
-    display_name: FANUC M 900ib 400l
+    display_name: FANUC M-900iB/400L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_900ib_400l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_900ib_400l.urdf.xacro
     xacro_args: ''
@@ -1318,9 +1318,9 @@ robots:
     - industrial
   m_900ib_700:
     type: arm
-    display_name: FANUC M 900ib 700
+    display_name: FANUC M-900iB/700
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/m_900ib_700.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/m_900ib_700.urdf.xacro
     xacro_args: ''
@@ -1335,9 +1335,9 @@ robots:
     - industrial
   p_200_la_hb:
     type: arm
-    display_name: FANUC P 200 La Hb
+    display_name: FANUC P-200/LA-HB
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/p_200_la_hb.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/p_200_la_hb.urdf.xacro
     xacro_args: ''
@@ -1352,9 +1352,9 @@ robots:
     - industrial
   p_200_la_ol_hb:
     type: arm
-    display_name: FANUC P 200 La Ol Hb
+    display_name: FANUC P-200/LA-OL-HB
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/p_200_la_ol_hb.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/p_200_la_ol_hb.urdf.xacro
     xacro_args: ''
@@ -1369,9 +1369,9 @@ robots:
     - industrial
   p_200_la_or_hb:
     type: arm
-    display_name: FANUC P 200 La Or Hb
+    display_name: FANUC P-200/LA-OR-HB
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/p_200_la_or_hb.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/p_200_la_or_hb.urdf.xacro
     xacro_args: ''
@@ -1386,9 +1386,9 @@ robots:
     - industrial
   p_250ib_lh:
     type: arm
-    display_name: FANUC P 250ib Lh
+    display_name: FANUC P-250iB/LH
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/p_250ib_lh.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/p_250ib_lh.urdf.xacro
     xacro_args: ''
@@ -1403,9 +1403,9 @@ robots:
     - industrial
   p_250ib_rh:
     type: arm
-    display_name: FANUC P 250ib Rh
+    display_name: FANUC P-250iB/RH
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/p_250ib_rh.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/p_250ib_rh.urdf.xacro
     xacro_args: ''
@@ -1420,9 +1420,9 @@ robots:
     - industrial
   p_350ia_45_rh:
     type: arm
-    display_name: FANUC P 350ia 45 Rh
+    display_name: FANUC P-350iA/45-RH
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/p_350ia_45_rh.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/p_350ia_45_rh.urdf.xacro
     xacro_args: ''
@@ -1437,9 +1437,9 @@ robots:
     - industrial
   p_50ib_10l:
     type: arm
-    display_name: FANUC P 50ib 10l
+    display_name: FANUC P-50iB/10L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/p_50ib_10l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/p_50ib_10l.urdf.xacro
     xacro_args: ''
@@ -1454,9 +1454,9 @@ robots:
     - industrial
   paint_mate_200ia_5l:
     type: arm
-    display_name: FANUC Paint Mate 200ia 5l
+    display_name: FANUC Paint Mate 200iA/5L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/paint_mate_200ia_5l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/paint_mate_200ia_5l.urdf.xacro
     xacro_args: ''
@@ -1471,9 +1471,9 @@ robots:
     - industrial
   r_1000ia_100f:
     type: arm
-    display_name: FANUC R 1000ia 100f
+    display_name: FANUC R-1000iA/100F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_1000ia_100f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_1000ia_100f.urdf.xacro
     xacro_args: ''
@@ -1488,9 +1488,9 @@ robots:
     - industrial
   r_1000ia_130f:
     type: arm
-    display_name: FANUC R 1000ia 130f
+    display_name: FANUC R-1000iA/130F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_1000ia_130f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_1000ia_130f.urdf.xacro
     xacro_args: ''
@@ -1505,9 +1505,9 @@ robots:
     - industrial
   r_1000ia_80f:
     type: arm
-    display_name: FANUC R 1000ia 80f
+    display_name: FANUC R-1000iA/80F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_1000ia_80f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_1000ia_80f.urdf.xacro
     xacro_args: ''
@@ -1522,9 +1522,9 @@ robots:
     - industrial
   r_2000ia_165f:
     type: arm
-    display_name: FANUC R 2000ia 165f
+    display_name: FANUC R-2000iA/165F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ia_165f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ia_165f.urdf.xacro
     xacro_args: ''
@@ -1539,9 +1539,9 @@ robots:
     - industrial
   r_2000ia_200f:
     type: arm
-    display_name: FANUC R 2000ia 200f
+    display_name: FANUC R-2000iA/200F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ia_200f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ia_200f.urdf.xacro
     xacro_args: ''
@@ -1556,9 +1556,9 @@ robots:
     - industrial
   r_2000ia_200fo:
     type: arm
-    display_name: FANUC R 2000ia 200fo
+    display_name: FANUC R-2000iA/200FO
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ia_200fo.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ia_200fo.urdf.xacro
     xacro_args: ''
@@ -1573,9 +1573,9 @@ robots:
     - industrial
   r_2000ia_210f:
     type: arm
-    display_name: FANUC R 2000ia 210f
+    display_name: FANUC R-2000iA/210F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ia_210f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ia_210f.urdf.xacro
     xacro_args: ''
@@ -1590,9 +1590,9 @@ robots:
     - industrial
   r_2000ib_100p:
     type: arm
-    display_name: FANUC R 2000ib 100p
+    display_name: FANUC R-2000iB/100P
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ib_100p.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ib_100p.urdf.xacro
     xacro_args: ''
@@ -1607,9 +1607,9 @@ robots:
     - industrial
   r_2000ib_125l:
     type: arm
-    display_name: FANUC R 2000ib 125l
+    display_name: FANUC R-2000iB/125L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ib_125l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ib_125l.urdf.xacro
     xacro_args: ''
@@ -1624,9 +1624,9 @@ robots:
     - industrial
   r_2000ib_165f:
     type: arm
-    display_name: FANUC R 2000ib 165f
+    display_name: FANUC R-2000iB/165F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ib_165f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ib_165f.urdf.xacro
     xacro_args: ''
@@ -1641,9 +1641,9 @@ robots:
     - industrial
   r_2000ib_170cf:
     type: arm
-    display_name: FANUC R 2000ib 170cf
+    display_name: FANUC R-2000iB/170CF
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ib_170cf.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ib_170cf.urdf.xacro
     xacro_args: ''
@@ -1658,9 +1658,9 @@ robots:
     - industrial
   r_2000ib_175l:
     type: arm
-    display_name: FANUC R 2000ib 175l
+    display_name: FANUC R-2000iB/175L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ib_175l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ib_175l.urdf.xacro
     xacro_args: ''
@@ -1675,9 +1675,9 @@ robots:
     - industrial
   r_2000ib_210f:
     type: arm
-    display_name: FANUC R 2000ib 210f
+    display_name: FANUC R-2000iB/210F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ib_210f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ib_210f.urdf.xacro
     xacro_args: ''
@@ -1692,9 +1692,9 @@ robots:
     - industrial
   r_2000ib_250f:
     type: arm
-    display_name: FANUC R 2000ib 250f
+    display_name: FANUC R-2000iB/250F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ib_250f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ib_250f.urdf.xacro
     xacro_args: ''
@@ -1709,9 +1709,9 @@ robots:
     - industrial
   r_2000ic_100p:
     type: arm
-    display_name: FANUC R 2000ic 100p
+    display_name: FANUC R-2000iC/100P
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ic_100p.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ic_100p.urdf.xacro
     xacro_args: ''
@@ -1726,9 +1726,9 @@ robots:
     - industrial
   r_2000ic_125l:
     type: arm
-    display_name: FANUC R 2000ic 125l
+    display_name: FANUC R-2000iC/125L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ic_125l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ic_125l.urdf.xacro
     xacro_args: ''
@@ -1743,9 +1743,9 @@ robots:
     - industrial
   r_2000ic_165f:
     type: arm
-    display_name: FANUC R 2000ic 165f
+    display_name: FANUC R-2000iC/165F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ic_165f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ic_165f.urdf.xacro
     xacro_args: ''
@@ -1760,9 +1760,9 @@ robots:
     - industrial
   r_2000ic_190s:
     type: arm
-    display_name: FANUC R 2000ic 190s
+    display_name: FANUC R-2000iC/190S
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ic_190s.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ic_190s.urdf.xacro
     xacro_args: ''
@@ -1777,9 +1777,9 @@ robots:
     - industrial
   r_2000ic_210f:
     type: arm
-    display_name: FANUC R 2000ic 210f
+    display_name: FANUC R-2000iC/210F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ic_210f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ic_210f.urdf.xacro
     xacro_args: ''
@@ -1794,9 +1794,9 @@ robots:
     - industrial
   r_2000ic_210l:
     type: arm
-    display_name: FANUC R 2000ic 210l
+    display_name: FANUC R-2000iC/210L
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ic_210l.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ic_210l.urdf.xacro
     xacro_args: ''
@@ -1811,9 +1811,9 @@ robots:
     - industrial
   r_2000ic_270f:
     type: arm
-    display_name: FANUC R 2000ic 270f
+    display_name: FANUC R-2000iC/270F
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000ic_270f.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000ic_270f.urdf.xacro
     xacro_args: ''
@@ -1828,9 +1828,9 @@ robots:
     - industrial
   r_2000id_210fh:
     type: arm
-    display_name: FANUC R 2000id 210fh
+    display_name: FANUC R-2000iD/210FH
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/r_2000id_210fh.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/r_2000id_210fh.urdf.xacro
     xacro_args: ''
@@ -1845,9 +1845,9 @@ robots:
     - industrial
   s_420iw:
     type: arm
-    display_name: FANUC S 420iw
+    display_name: FANUC S-420iW
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/s_420iw.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/s_420iw.urdf.xacro
     xacro_args: ''
@@ -1862,9 +1862,9 @@ robots:
     - industrial
   s_430il_125:
     type: arm
-    display_name: FANUC S 430il 125
+    display_name: FANUC S-430iL/125
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/s_430il_125.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/s_430il_125.urdf.xacro
     xacro_args: ''
@@ -1879,9 +1879,9 @@ robots:
     - industrial
   s_430il_80:
     type: arm
-    display_name: FANUC S 430il 80
+    display_name: FANUC S-430iL/80
     description: FANUC industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/s_430il_80.webp
     urdf_package: fanuc_robot_descriptions
     urdf_path: urdf/s_430il_80.urdf.xacro
     xacro_args: ''

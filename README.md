@@ -227,8 +227,8 @@ the software. The hash is made of the meshes and the converter, so a new bundle 
 ## Limitations
 
 - **An assembly is a preview.** The download holds one catalog entry, not the combination of arm, gripper and base.
-- **Only the Universal Robots arms have full data.** The other 442 arms have no payload, reach or photo in the catalog.
-  Their cards show 0 kg and 0 mm, so the filters for payload, reach and collaborative robots do not work for them.
+- **Only the Universal Robots arms have full data.** The other 442 arms have no payload or reach in the catalog,
+  so the filters for payload, reach and collaborative robots do not work for them.
 - **5 delta robots do not work in ROS** (3 ABB IRB 360 and 2 FANUC M-1iA). Their arms form closed loops, which a URDF
   cannot describe.
 - **Some models have known inaccuracies**, for example at the flange of palletizers. Read the README of the robot package
@@ -253,7 +253,8 @@ with hot reload. A [dev container](.devcontainer) for VS Code is included.
 | [`bootstrap.sh`](bootstrap.sh) | Registers the mesh filter and gets the submodules without their history. `BUILD=1` also builds |
 | [`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh) | Manages the meshes for the browser: `hash`, `fetch`, `download`, `build`, `reuse`, `pack` |
 | [`scripts/generate_catalog.py`](scripts/generate_catalog.py) | Writes `arms/<brand>.yml` from the robot packages. `--check` only validates |
-| [`scripts/make_placeholder.py`](scripts/make_placeholder.py) | Draws the grey card image for robots without a photo |
+| [`scripts/make_placeholder.py`](scripts/make_placeholder.py) | Draws the grey card image for robots without a picture |
+| [`scripts/render_images.py`](scripts/render_images.py) | Draws the catalog pictures with the 3D viewer of a running app |
 | [`scripts/smoke_test.py`](scripts/smoke_test.py) | Checks every catalog entry of a running app: URDF, meshes and download |
 | [`scripts/browser_check.py`](scripts/browser_check.py) | Uses a running app in a real browser |
 | [`scripts/test_packages.sh`](scripts/test_packages.sh) | Downloads packages from a running app, builds and launches them |

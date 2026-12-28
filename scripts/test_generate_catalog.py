@@ -35,16 +35,30 @@ def test_scrape_dof():
     assert g.scrape_dof("abb", "does_not_exist") == 0
 
 
-def test_titleize():
-    assert g.titleize("irb_120_3_0_6") == "Irb 120 3 0 6"
-    assert g.titleize("crx_10ia_l") == "Crx 10ia L"
+def test_model_names():
+    assert g.abb_name("irb_120_3_0_6") == "IRB 120-3/0.6"
+    assert g.abb_name("irb_6700_150_3_20_leanid") == "IRB 6700-150/3.20 LeanID"
+    assert g.abb_name("irb_1010_1_5_0_37") == "IRB 1010-1.5/0.37"
+    assert g.abb_name("irb_6400_2_4_120") == "IRB 6400 2 4 120"
+    assert g.fanuc_name("crx_10ia_l") == "CRX-10iA/L"
+    assert g.fanuc_name("lr_mate_200id_4s") == "LR Mate 200iD/4S"
+    assert g.fanuc_name("m_1ia_0_5s") == "M-1iA/0.5S"
+    assert g.kuka_name("kr_210_r2700_extra") == "KR 210 R2700 extra"
+    assert g.kuka_name("kr_16_l6_2_ks") == "KR 16 L6-2 KS"
+    assert g.yaskawa_name("gp25_12") == "GP25-12"
+
+
+def test_every_arm_has_an_image():
+    for vendor in g.VENDORS:
+        for t in g.discover_types(vendor):
+            assert g.image_path(t) != g.PLACEHOLDER_IMAGE, f"run render_images.py for {t}"
 
 
 def test_build_entry_shape():
     e = g.build_entry("abb", "irb_120_3_0_6")
     assert e["type"] == "arm"
-    assert e["display_name"] == "ABB Irb 120 3 0 6"
-    assert e["image_path"] == g.PLACEHOLDER_IMAGE
+    assert e["display_name"] == "ABB IRB 120-3/0.6"
+    assert e["image_path"] == "resources/graphics/robots/irb_120_3_0_6.webp"
     assert e["urdf_package"] == "abb_robot_descriptions"
     assert e["urdf_path"] == "urdf/irb_120_3_0_6.urdf.xacro"
     assert e["xacro_args"] == ""

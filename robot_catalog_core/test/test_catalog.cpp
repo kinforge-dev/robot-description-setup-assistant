@@ -74,6 +74,13 @@ TEST_F(CatalogTest, SearchCaseInsensitive) {
   EXPECT_GT(cat.searchRobots("ur3").size(), 0u);
 }
 
+TEST_F(CatalogTest, SearchIgnoresPunctuationAndOrder) {
+  auto found = cat.searchRobots("u-r3e universal");
+  ASSERT_EQ(found.size(), 1u);
+  EXPECT_EQ(found[0].id, "ur3e");
+  EXPECT_TRUE(cat.searchRobots("ur3e notarobot").empty());
+}
+
 TEST_F(CatalogTest, JsonRoundtripShape) {
   auto j = robot_catalog::robots_to_json(cat.getAllRobots());
   EXPECT_NE(j.find("\"id\":\"ur3\""), std::string::npos);
