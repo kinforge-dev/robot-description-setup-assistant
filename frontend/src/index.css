@@ -395,7 +395,7 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 }
 .viewer-panel:empty { display: none; }
 .detail-panel { display: grid; gap: 18px; }
-.detail-panel > p { color: var(--ink-2); }
+.detail-panel > p:not(.notice) { color: var(--ink-2); }
 .spec-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
 .spec-list dt { color: var(--ink-2); font-size: 0.86rem; }
 .spec-list dd { font-size: 1.08rem; font-weight: 600; font-variant-numeric: tabular-nums; }

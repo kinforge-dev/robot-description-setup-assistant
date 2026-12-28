@@ -156,4 +156,56 @@ describe("Builder", () => {
     expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
     expect(clear).toBeDisabled();
   });
+
+  describe("a gripper that is too heavy for the arm", () => {
+    const specs = (payload_kg: number, weight_kg: number) => ({
+      degrees_of_freedom: 6,
+      payload_kg,
+      reach_mm: 0,
+      weight_kg,
+      repeatability_mm: 0,
+      collaborative: false,
+    });
+    const small = { ...arms[0], id: "small", display_name: "Small", specifications: specs(0.5, 7) };
+    const big = { ...arms[1], id: "big", display_name: "Big", specifications: specs(5, 30) };
+    const unknown = { ...arms[1], id: "old", display_name: "Old", specifications: specs(0, 0) };
+    const gripper = { ...ees[0], specifications: specs(5, 0.9) };
+    const table = { ...bases[0], specifications: specs(0, 80) };
+
+    beforeEach(() => {
+      vi.mocked(filterRobots).mockImplementation(async (f) =>
+        f?.type === "arm" ? [small, big, unknown] : f?.type === "base" ? [table] : [gripper],
+      );
+    });
+    const pick = async (tab: RegExp, name: string) => {
+      fireEvent.click(screen.getByRole("tab", { name: tab }));
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+    };
+    const advice = () => document.querySelector(".payload-advice");
+
+    it("gets a warning at once, and the model stays", async () => {
+      render(<Page start={{ arm: small }} />);
+      expect(advice()).toBeNull();
+      await pick(/^End-effector/, "Robotiq");
+      expect(advice()).toHaveTextContent(/0\.9 kg exceeds .* 0\.5 kg by 0\.4 kg/);
+      expect(await screen.findByTestId("viewer")).toBeInTheDocument();
+      expect(await screen.findByRole("link", { name: /download/i })).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).toBeNull(); // the model is valid
+
+      await pick(/^Arm/, "Big");
+      expect(advice()).toBeNull();
+      await pick(/^Arm/, "Old");
+      expect(advice()).toHaveTextContent(/not known/);
+      await pick(/^Arm/, "Small");
+      expect(advice()).toHaveTextContent(/exceeds/);
+      await pick(/^End-effector/, "Robotiq"); // off again
+      expect(advice()).toBeNull();
+    });
+
+    it("does not count the base", async () => {
+      render(<Page start={{ arm: small }} />);
+      await pick(/^Base/, "Pedestal");
+      expect(advice()).toBeNull();
+    });
+  });
 });
