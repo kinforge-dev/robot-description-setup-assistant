@@ -3,7 +3,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/01-start-dark.png">
-    <img src="docs/images/01-start-light.png" width="800" alt="The start screen of the web app: its logo and name, buttons to browse robots and to build an assembly, and four collaborative arms on different bases, two of them with a gripper">
+    <img src="docs/images/01-start-light.png" width="800" alt="The start screen of the web app: its logo and name, buttons to browse robots and to build an assembly, and four collaborative arms whose poses form the letters R, D, S and A">
   </picture>
 </p>
 
