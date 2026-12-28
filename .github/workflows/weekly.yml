@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build the dev container
         run: docker build -t dev .devcontainer
@@ -59,7 +59,7 @@ jobs:
     env:
       ROS_SETUP: /opt/ros/jazzy/setup.bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: ${{ env.REPO }}
 
@@ -87,7 +87,7 @@ jobs:
             --event-handlers console_direct+
           colcon test-result --verbose
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
 
@@ -107,7 +107,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The robot packages and the app are repositories of their own.
       - name: Get the READMEs of the submodules
