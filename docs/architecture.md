@@ -62,7 +62,10 @@ flowchart LR
 ## Joint states
 
 The app never publishes joint states. The sliders move only the picture. With **Live (ROS)** switched on, `live`
-subscribes to `/joint_states`, and the page gets the latest values about 10 times a second. They can come from a robot
+subscribes to `/joint_states`, and the page gets the latest values about 10 times a second, each with the seconds since
+ROS delivered it. The page compares them with the joints of the model: it is live only if every joint is at most 2 seconds
+old. It says when only some joints come, when they stop, or when ROS is missing, and leaves the other joints to the
+sliders. If the connection fails, the page tries again every 3 seconds. The values can come from a robot
 driver, a bag, or a downloaded package: its launch file starts `robot_state_publisher` and `joint_state_publisher_gui`.
 
 ## Addresses

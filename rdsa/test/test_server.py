@@ -4,23 +4,24 @@ import zipfile
 import pytest
 
 pytest.importorskip("httpx")
+from fastapi import WebSocketDisconnect  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from rdsa.assembly import expand  # noqa: E402
 from rdsa.catalog import Catalog  # noqa: E402
-from rdsa.live import JointStateRelay, joint_state_to_dict  # noqa: E402
 from rdsa.server import create_app  # noqa: E402
 from rdsa.server.files import package_folders  # noqa: E402
 
 
 class FakeRelay:
-    started = False
+    error = None
 
     def start(self):
-        self.started = True
+        if self.error:
+            raise self.error
 
     def latest(self):
-        return {"joint_1": 0.5}
+        return {"joints": {"joint_1": 0.5}, "ages": {"joint_1": 0.1}}
 
 
 @pytest.fixture
@@ -105,12 +106,21 @@ def test_page_and_health(client):
 
 def test_joint_states(client):
     with client.websocket_connect("/ws/joint_states") as socket:
-        assert socket.receive_json() == {"joints": {"joint_1": 0.5}}
+        for _ in range(2):
+            assert socket.receive_json() == {
+                "joints": {"joint_1": 0.5}, "ages": {"joint_1": 0.1}}
 
 
-def test_the_relay_is_empty_before_it_starts():
-    assert JointStateRelay().latest() == {}
-    assert joint_state_to_dict(["a", "b"], [0.5]) == {"a": 0.5}
+def test_without_ros_live_says_why_and_can_be_tried_again(client, monkeypatch):
+    monkeypatch.setattr(FakeRelay, "error", ImportError("No module named 'rclpy'"))
+    for _ in range(2):
+        with client.websocket_connect("/ws/joint_states") as socket:
+            assert socket.receive_json() == {"error": "No module named 'rclpy'"}
+            with pytest.raises(WebSocketDisconnect):  # nothing that looks like joints follows
+                socket.receive_json()
+    monkeypatch.setattr(FakeRelay, "error", None)
+    with client.websocket_connect("/ws/joint_states") as socket:
+        assert socket.receive_json()["joints"]
 
 
 def test_a_broken_tree_gives_a_message_and_no_model(client, workspace):

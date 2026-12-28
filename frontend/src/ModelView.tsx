@@ -2,6 +2,7 @@ import { Download } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { fetchUrdf, packageUrl, type PartIds, type UrdfResponse } from "./api";
 import { connectJointStates } from "./jointSocket";
+import { CONNECTING, type LiveState } from "./liveJoints";
 import { Viewer3D } from "./Viewer3D";
 import { LoadingModel, ViewerFrame } from "./ViewerFrame";
 
@@ -20,7 +21,7 @@ export function ModelView({ ids, children }: ModelViewProps) {
   );
   const [failure, setFailure] = useState<{ url: string; message: string } | null>(null);
   const [live, setLive] = useState(false);
-  const [liveJoints, setLiveJoints] = useState<Record<string, number> | null>(null);
+  const [liveState, setLiveState] = useState<LiveState>(CONNECTING);
 
   useEffect(() => {
     let current = true;
@@ -47,11 +48,11 @@ export function ModelView({ ids, children }: ModelViewProps) {
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const close = connectJointStates(
       `${proto}://${window.location.host}/ws/joint_states`,
-      setLiveJoints,
+      setLiveState,
     );
     return () => {
       close();
-      setLiveJoints(null);
+      setLiveState(CONNECTING);
     };
   }, [live]);
 
@@ -117,7 +118,7 @@ export function ModelView({ ids, children }: ModelViewProps) {
       urdfXml={model.urdf_xml}
       meshBase={model.mesh_base}
       poseKey={model.arm}
-      liveJoints={live ? liveJoints : null}
+      live={live ? liveState : null}
     >
       {panel}
     </Viewer3D>

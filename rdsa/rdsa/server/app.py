@@ -153,12 +153,14 @@ def create_app(
     async def joint_states(socket: WebSocket) -> None:
         await socket.accept()
         try:
-            relay.start()
-        except Exception as error:  # without ROS the page still works, only not live
-            await socket.send_json({"joints": {}, "error": str(error)})
-        try:
+            try:
+                relay.start()
+            except Exception as error:  # without ROS the page still works, only not live
+                await socket.send_json({"error": str(error)})
+                await socket.close()  # the page connects again, which is another try
+                return
             while True:
-                await socket.send_json({"joints": relay.latest()})
+                await socket.send_json(relay.latest())
                 await asyncio.sleep(0.1)
         except WebSocketDisconnect:
             return
