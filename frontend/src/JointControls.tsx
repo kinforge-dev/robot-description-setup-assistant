@@ -1,10 +1,11 @@
 import { Home, Shuffle } from "lucide-react";
+import type { LiveStatus } from "./liveJoints";
 import { formatJointValue, type JointRange, type Pose } from "./pose";
 
 interface JointControlsProps {
   ranges: Record<string, JointRange>;
   pose: Pose;
-  live: boolean;
+  live: LiveStatus | null; // null while the user moves the joints
   onChange: (name: string, value: number) => void;
   onHome: () => void;
   onRandomize: () => void;
@@ -19,14 +20,23 @@ export function JointControls({
   onRandomize,
 }: JointControlsProps) {
   const joints = Object.entries(ranges);
-  if (joints.length === 0) return null;
+  if (joints.length === 0 && !live) return null;
+  // Joints that ROS does not move stay in the hands of the user.
+  const driven = live?.pose ?? {};
   return (
     <section className="joints" aria-label="Joints">
       <header className="panel-head">
         <h3>Joints</h3>
-        {live ? (
-          <span className="live-note">Live from ROS</span>
-        ) : (
+        {live && (
+          // Not read out while it counts the seconds.
+          <p
+            className={`live-note ${live.kind}`}
+            aria-live={live.kind === "stale" ? "off" : "polite"}
+          >
+            {live.text}
+          </p>
+        )}
+        {joints.length > 0 && Object.keys(driven).length === 0 && (
           <div className="button-row">
             <button type="button" className="button small" onClick={onHome}>
               <Home aria-hidden /> Home
@@ -47,7 +57,7 @@ export function JointControls({
             max={max}
             step={(max - min) / 500}
             value={pose[name] ?? 0}
-            disabled={live}
+            disabled={name in driven}
             onChange={(e) => onChange(name, Number(e.target.value))}
           />
         </label>

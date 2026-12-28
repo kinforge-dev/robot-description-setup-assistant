@@ -1,40 +1,90 @@
-import { describe, expect, it, vi } from "vitest";
-import { connectJointStates } from "../jointSocket";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { connectJointStates, RETRY_MS, SILENCE_MS } from "../jointSocket";
+import type { LiveState } from "../liveJoints";
+
+let sockets: MockSocket[];
 
 class MockSocket {
-  url: string;
   onmessage: ((e: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   closed = false;
-  constructor(url: string) {
-    this.url = url;
+  constructor(public url: string) {
+    sockets.push(this);
   }
   close() {
     this.closed = true;
   }
 }
 
+const GOOD = '{"joints":{"a":0.5},"ages":{"a":0}}';
+let states: LiveState[];
+let close: () => void;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  sockets = [];
+  states = [];
+  close = connectJointStates(
+    "ws://x/ws/joint_states",
+    (state) => states.push(state),
+    MockSocket as unknown as typeof WebSocket,
+  );
+});
+afterEach(() => {
+  close();
+  vi.useRealTimers();
+});
+
+const last = () => states[states.length - 1];
+
 describe("connectJointStates", () => {
-  it("parses messages and forwards joints", () => {
-    const onJoints = vi.fn();
-    let made: TrackedSocket | null = null;
-
-    class TrackedSocket extends MockSocket {
-      constructor(url: string) {
-        super(url);
-        // eslint-disable-next-line @typescript-eslint/no-this-alias
-        made = this;
-      }
-    }
-
-    const close = connectJointStates(
-      "ws://x/ws/joint_states",
-      onJoints,
-      TrackedSocket as unknown as typeof WebSocket,
-    );
-    made!.onmessage?.({ data: '{"joints":{"a":0.5}}' });
-    expect(onJoints).toHaveBeenCalledWith({ a: 0.5 });
-
+  it("forwards the joints, and ends when told to", () => {
+    sockets[0].onmessage!({ data: GOOD });
+    expect(last()).toEqual({ joints: { a: 0.5 }, ages: { a: 0 } });
     close();
-    expect(made!.closed).toBe(true);
+    expect(sockets[0].closed).toBe(true);
+    vi.advanceTimersByTime(60_000);
+    expect(sockets).toHaveLength(1);
+    expect(states).toHaveLength(1);
+  });
+
+  it("keeps the reason of a failed start in view, and tries again", () => {
+    sockets[0].onmessage!({ data: '{"error":"No module named rclpy"}' });
+    expect(last().error).toBe("No module named rclpy");
+    vi.advanceTimersByTime(RETRY_MS);
+    expect(sockets).toHaveLength(2);
+    // The new connection alone is no reason to call it live.
+    expect(last().error).toBe("No module named rclpy");
+    sockets[1].onmessage!({ data: GOOD });
+    expect(last().error).toBeUndefined();
+  });
+
+  it.each(["onclose", "onerror"] as const)("connects again after %s", (event) => {
+    sockets[0].onmessage!({ data: GOOD });
+    sockets[0][event]!();
+    expect(last()).toMatchObject({ joints: {}, error: "no connection to the app" });
+    vi.advanceTimersByTime(RETRY_MS);
+    sockets[1].onmessage!({ data: GOOD });
+    expect(last().joints).toEqual({ a: 0.5 });
+  });
+
+  it("does not trust a connection that went silent", () => {
+    sockets[0].onmessage!({ data: GOOD });
+    vi.advanceTimersByTime(SILENCE_MS);
+    expect(last().error).toMatch(/does not answer/);
+    expect(sockets[0].closed).toBe(true);
+  });
+
+  it("survives an unreadable message", () => {
+    sockets[0].onmessage!({ data: "<html>" });
+    expect(last().error).toMatch(/unreadable/);
+  });
+
+  it("does not try again after it was ended", () => {
+    sockets[0].onclose!();
+    close();
+    vi.advanceTimersByTime(60_000);
+    expect(sockets).toHaveLength(1);
   });
 });

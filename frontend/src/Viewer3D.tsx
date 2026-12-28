@@ -1,8 +1,9 @@
 import { Box, Expand, Focus, Grid3x3 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import URDFLoader, { type URDFRobot } from "urdf-loader";
 import { JointControls } from "./JointControls";
+import { liveStatus, type LiveState } from "./liveJoints";
 import { disposeObject3D, LINEAR_COLORS, prepareMaterials } from "./materials";
 import { meshNameFromUrl } from "./meshError";
 import { getGltfLoader, loadManifest, optGlbUrl } from "./meshOpt";
@@ -48,7 +49,7 @@ interface Viewer3DProps {
   urdfXml: string;
   meshBase: string;
   poseKey?: string; // the pose stays while this does, as when a gripper is added to an arm
-  liveJoints?: Record<string, number> | null;
+  live?: LiveState | null; // null while the user moves the joints
   children?: ReactNode; // shown in the panel, above the joints
 }
 
@@ -56,7 +57,7 @@ export function Viewer3D({
   urdfXml,
   meshBase,
   poseKey,
-  liveJoints,
+  live,
   children,
 }: Viewer3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -227,13 +228,19 @@ export function Viewer3D({
     stageRef.current?.redraw();
   };
 
+  // For the joints of the model in view, so nothing remains of the last one.
+  const status = useMemo(
+    () => (live ? liveStatus(live, Object.keys(ranges)) : null),
+    [live, ranges],
+  );
+
   useEffect(() => {
     const robot = robotRef.current;
-    if (!robot || !liveJoints) return;
-    applyPose(robot, liveJoints);
-    setPose((old) => ({ ...old, ...liveJoints }));
+    if (!robot || !status || Object.keys(status.pose).length === 0) return;
+    applyPose(robot, status.pose);
+    setPose((old) => ({ ...old, ...status.pose }));
     stageRef.current?.redraw();
-  }, [liveJoints]);
+  }, [status]);
 
   const fitView = () => {
     if (assemblyRef.current) {
@@ -301,7 +308,7 @@ export function Viewer3D({
           <JointControls
             ranges={ranges}
             pose={pose}
-            live={!!liveJoints}
+            live={status}
             onChange={(name, value) => show({ ...pose, [name]: value })}
             onHome={() => showWhole(homePose(ranges))}
             onRandomize={() => {

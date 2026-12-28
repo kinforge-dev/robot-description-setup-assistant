@@ -5,20 +5,22 @@ running static-mode code) never requires a ROS environment.
 """
 from __future__ import annotations
 
+import math
 import threading
-from typing import Iterable
-
-
-def joint_state_to_dict(
-    names: Iterable[str], positions: Iterable[float]
-) -> dict[str, float]:
-    return {name: float(pos) for name, pos in zip(names, positions)}
+import time
+from typing import Callable
 
 
 class JointStateRelay:
-    def __init__(self, topic: str = "/joint_states") -> None:
-        self._topic = topic
-        self._latest: dict[str, float] = {}
+    """Keeps the last position of every joint, and when it came."""
+
+    def __init__(
+        self, topic: str = "/joint_states", clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.topic = topic
+        self._clock = clock
+        # Per joint, because an arm and its gripper often publish in turn.
+        self._samples: dict[str, tuple[float, float]] = {}  # position, time it came
         self._lock = threading.Lock()
         self._start_lock = threading.Lock()
         self._node = None
@@ -34,34 +36,49 @@ class JointStateRelay:
         with self._start_lock:
             if self._started:
                 return
-            import rclpy
-            from rclpy.executors import SingleThreadedExecutor
-            from sensor_msgs.msg import JointState
-
-            if not rclpy.ok():
-                rclpy.init()
-            self._node = rclpy.create_node("rdsa_joint_relay")
-
-            def _cb(msg) -> None:
-                with self._lock:
-                    self._latest = joint_state_to_dict(msg.name, msg.position)
-
-            self._node.create_subscription(JointState, self._topic, _cb, 10)
-            self._executor = SingleThreadedExecutor()
-            self._executor.add_node(self._node)
-            self._thread = threading.Thread(
-                target=self._executor.spin, daemon=True
-            )
-            self._thread.start()
+            try:
+                self._subscribe()
+            except BaseException:
+                self.stop()  # the next start begins anew
+                raise
             self._started = True
 
-    def latest(self) -> dict[str, float]:
+    def _subscribe(self) -> None:
+        import rclpy
+        from rclpy.executors import SingleThreadedExecutor
+        from sensor_msgs.msg import JointState
+
+        if not rclpy.ok():
+            rclpy.init()
+        self._node = rclpy.create_node("rdsa_joint_relay")
+        self._node.create_subscription(JointState, self.topic, self.receive, 10)
+        self._executor = SingleThreadedExecutor()
+        self._executor.add_node(self._node)
+        self._thread = threading.Thread(target=self._executor.spin, daemon=True)
+        self._thread.start()
+
+    def receive(self, message) -> None:
+        """Take a sensor_msgs/JointState. It may lack positions."""
+        now = self._clock()
         with self._lock:
-            return dict(self._latest)
+            for name, position in zip(message.name, message.position):
+                if math.isfinite(position):  # JSON has no NaN
+                    self._samples[name] = (float(position), now)
+
+    def latest(self) -> dict[str, dict[str, float]]:
+        """The position of each joint, and the seconds since ROS delivered it."""
+        now = self._clock()
+        with self._lock:
+            samples = dict(self._samples)
+        return {
+            "joints": {name: position for name, (position, _) in samples.items()},
+            "ages": {name: round(max(now - came, 0), 1) for name, (_, came) in samples.items()},
+        }
 
     def stop(self) -> None:
         if self._executor is not None:
             self._executor.shutdown()
         if self._node is not None:
             self._node.destroy_node()
+        self._executor = self._node = None
         self._started = False
