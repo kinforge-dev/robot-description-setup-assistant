@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from rdsa.catalog import Catalog  # noqa: E402
 from rdsa.live import JointStateRelay, joint_state_to_dict  # noqa: E402
 from rdsa.server import create_app  # noqa: E402
+from rdsa.server.files import package_folders  # noqa: E402
 
 
 class FakeRelay:
@@ -20,6 +21,7 @@ class FakeRelay:
 
 @pytest.fixture
 def client(workspace, tmp_path):
+    package_folders.cache_clear()  # it remembers the workspace of the last test
     page, meshes = tmp_path / "dist", tmp_path / "meshes-opt"
     page.mkdir()
     meshes.mkdir()

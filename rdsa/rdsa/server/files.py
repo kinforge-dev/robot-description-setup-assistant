@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from functools import cache
 from pathlib import Path
 
 
@@ -11,15 +12,21 @@ def inside(folder: Path, relative: str) -> Path | None:
     Symlinks are followed: colcon build --symlink-install links the files of a package to
     their source. So ".." must go before the file system sees the path.
     """
-    path = Path(os.path.normpath(folder / relative))
-    return path if folder in path.parents and path.is_file() else None
+    path = os.path.normpath(os.path.join(folder, relative))
+    if not path.startswith(f"{folder}{os.sep}"):
+        return None
+    return Path(path) if os.path.isfile(path) else None
+
+
+@cache
+def package_folders() -> dict[str, Path]:
+    """The share folder of every installed package."""
+    from ament_index_python.packages import get_packages_with_prefixes
+
+    return {name: Path(prefix, "share", name)
+            for name, prefix in get_packages_with_prefixes().items()}
 
 
 def in_package(package: str, relative: str) -> Path | None:
-    from ament_index_python.packages import get_package_share_directory
-
-    try:
-        share = Path(get_package_share_directory(package))
-    except (LookupError, ValueError):  # not installed, not a package name
-        return None
-    return inside(share, relative)
+    share = package_folders().get(package)
+    return inside(share, relative) if share else None
