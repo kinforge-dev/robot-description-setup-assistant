@@ -6,10 +6,11 @@ import {
   type RobotConfig,
   type RobotFilter,
 } from "./api";
-import { Builder } from "./Builder";
+import { Builder, type AssemblyParts } from "./Builder";
 import { FilterPanel } from "./FilterPanel";
 import { Intro } from "./Intro";
 import { Logo } from "./Logo";
+import type { SavedPose } from "./pose";
 import { buildRobotFilter, EMPTY_FORM, type FilterForm } from "./robotFilter";
 import { RobotGrid } from "./RobotGrid";
 import { RobotView } from "./RobotView";
@@ -55,7 +56,9 @@ export function App() {
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<RobotConfig | null>(null);
-  const [assemblyArm, setAssemblyArm] = useState<RobotConfig | null>(null);
+  // Here, and not in the builder, so that a look at the catalog does not lose them.
+  const [assembly, setAssembly] = useState<AssemblyParts>({});
+  const assemblyPose = useRef<SavedPose | null>(null);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [showIntro, setShowIntro] = useState(introPending);
   const [view, setView] = useState<View>("start");
@@ -112,8 +115,12 @@ export function App() {
   const closeRobot = useCallback(() => setSelected(null), []);
   const endIntro = useCallback(() => setShowIntro(false), []);
 
-  const openBuilder = (arm: RobotConfig | null) => {
-    setAssemblyArm(arm);
+  const changeAssembly = (parts: AssemblyParts) => {
+    if (parts.arm?.id !== assembly.arm?.id) assemblyPose.current = null;
+    setAssembly(parts);
+  };
+  const putInAssembly = (arm: RobotConfig) => {
+    changeAssembly({ ...assembly, arm });
     setSelected(null);
     setView("builder");
   };
@@ -126,7 +133,7 @@ export function App() {
     return (
       <StartScreen
         onBegin={() => setView("catalog")}
-        onBuild={() => openBuilder(null)}
+        onBuild={() => setView("builder")}
         theme={theme}
         onThemeToggle={themeToggle}
         robotCount={catalogSize}
@@ -158,7 +165,7 @@ export function App() {
           <button
             type="button"
             aria-current={view === "builder" ? "page" : undefined}
-            onClick={() => view !== "builder" && openBuilder(null)}
+            onClick={() => setView("builder")}
           >
             Assembly Builder
           </button>
@@ -167,7 +174,11 @@ export function App() {
       </header>
 
       {view === "builder" ? (
-        <Builder initialArm={assemblyArm} />
+        <Builder
+          parts={assembly}
+          onChange={changeAssembly}
+          savedPose={assemblyPose}
+        />
       ) : (
         <div className="catalog">
           <FilterPanel categories={categories} form={filter} onChange={setFilter} />
@@ -212,7 +223,7 @@ export function App() {
           key={selected.id}
           robot={selected}
           onClose={closeRobot}
-          onUseInAssembly={openBuilder}
+          onUseInAssembly={putInAssembly}
         />
       )}
     </div>

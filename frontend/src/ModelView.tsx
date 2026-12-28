@@ -1,18 +1,20 @@
 import { Download } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type MutableRefObject, type ReactNode } from "react";
 import { fetchUrdf, packageUrl, type PartIds, type UrdfResponse } from "./api";
 import { connectJointStates } from "./jointSocket";
 import { CONNECTING, type LiveState } from "./liveJoints";
+import type { SavedPose } from "./pose";
 import { Viewer3D } from "./Viewer3D";
 import { LoadingModel, ViewerFrame } from "./ViewerFrame";
 
 interface ModelViewProps {
   ids: PartIds;
+  savedPose?: MutableRefObject<SavedPose | null>;
   children?: ReactNode; // shown at the top of the panel
 }
 
 /** A robot or an assembly in 3D, with its joints and the package to download. */
-export function ModelView({ ids, children }: ModelViewProps) {
+export function ModelView({ ids, savedPose, children }: ModelViewProps) {
   const { arm, end_effector, base } = ids;
   const url = packageUrl(ids);
   // The last model stays until the next one is here, so both know what they belong to.
@@ -118,6 +120,7 @@ export function ModelView({ ids, children }: ModelViewProps) {
       urdfXml={model.urdf_xml}
       meshBase={model.mesh_base}
       poseKey={model.arm}
+      savedPose={savedPose}
       live={live ? liveState : null}
     >
       {panel}

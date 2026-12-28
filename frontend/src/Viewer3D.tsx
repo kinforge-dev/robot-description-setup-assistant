@@ -1,5 +1,12 @@
 import { Box, Expand, Focus, Grid3x3 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactNode,
+} from "react";
 import * as THREE from "three";
 import URDFLoader, { type URDFRobot } from "urdf-loader";
 import { JointControls } from "./JointControls";
@@ -16,6 +23,7 @@ import {
   randomPose,
   type JointRange,
   type Pose,
+  type SavedPose,
 } from "./pose";
 import { createStage, type Stage } from "./stage";
 import { LoadingModel, ViewerFrame } from "./ViewerFrame";
@@ -49,6 +57,7 @@ interface Viewer3DProps {
   urdfXml: string;
   meshBase: string;
   poseKey?: string; // the pose stays while this does, as when a gripper is added to an arm
+  savedPose?: MutableRefObject<SavedPose | null>; // to keep it when the view closes
   live?: LiveState | null; // null while the user moves the joints
   children?: ReactNode; // shown in the panel, above the joints
 }
@@ -57,6 +66,7 @@ export function Viewer3D({
   urdfXml,
   meshBase,
   poseKey,
+  savedPose,
   live,
   children,
 }: Viewer3DProps) {
@@ -65,7 +75,8 @@ export function Viewer3D({
   const robotRef = useRef<URDFRobot | null>(null);
   const assemblyRef = useRef<THREE.Group | null>(null);
   // Kept when a part is added, which loads the scene again.
-  const poseRef = useRef<{ key?: string; pose: Pose } | null>(null);
+  const ownPose = useRef<SavedPose | null>(null);
+  const poseRef = savedPose ?? ownPose;
   const [ranges, setRanges] = useState<Record<string, JointRange>>({});
   const [pose, setPose] = useState<Pose>({});
   const [showGrid, setShowGrid] = useState(true);
@@ -206,7 +217,7 @@ export function Viewer3D({
       stageRef.current = null;
       assemblyRef.current = null;
     };
-  }, [urdfXml, meshBase, poseKey, collisionEnabled]);
+  }, [urdfXml, meshBase, poseKey, poseRef, collisionEnabled]);
 
   useEffect(() => {
     if (loading || !assemblyRef.current) return;

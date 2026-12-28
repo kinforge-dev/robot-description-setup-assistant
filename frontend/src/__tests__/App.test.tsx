@@ -1,13 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { MutableRefObject, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fetchCategories,
   fetchUrdf,
   filterRobots,
   filterRobotsPage,
+  type RobotConfig,
 } from "../api";
 import { App } from "../App";
+import type { SavedPose } from "../pose";
 
 vi.mock("../api", async (orig) => {
   const actual = await orig<typeof import("../api")>();
@@ -20,11 +22,31 @@ vi.mock("../api", async (orig) => {
   };
 });
 
+interface ViewerStubProps {
+  urdfXml: string;
+  children?: ReactNode;
+  poseKey?: string;
+  savedPose?: MutableRefObject<SavedPose | null>;
+}
+
 // Viewer3D pulls in three.js/WebGL which jsdom cannot run; stub it.
 vi.mock("../Viewer3D", () => ({
-  Viewer3D: ({ urdfXml, children }: { urdfXml: string; children?: ReactNode }) => (
+  Viewer3D: ({ urdfXml, children, poseKey, savedPose }: ViewerStubProps) => (
     <div data-testid="viewer">
       {urdfXml.length} chars {children}
+      <output data-testid="pose">
+        {savedPose?.current?.key === poseKey
+          ? JSON.stringify(savedPose?.current?.pose ?? null)
+          : "null"}
+      </output>
+      <button
+        type="button"
+        onClick={() => {
+          if (savedPose) savedPose.current = { key: poseKey, pose: { joint_1: 0.5 } };
+        }}
+      >
+        Move
+      </button>
     </div>
   ),
 }));
@@ -206,5 +228,109 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /toggle dark mode/i }));
     expect(document.documentElement.dataset.theme).toBe("light");
+  });
+});
+
+describe("the assembly draft", () => {
+  const lists: Record<string, RobotConfig[]> = {
+    arm: robots.map((r) => ({ ...r, type: "arm" })),
+    end_effector: [
+      { id: "grip", display_name: "Grip", category: "grippers", type: "end_effector" },
+    ],
+    base: [{ id: "table", display_name: "Table", category: "bases", type: "base" }],
+  };
+
+  beforeEach(() => {
+    vi.mocked(filterRobotsPage).mockResolvedValue({ items: lists.arm, total: 2 });
+    vi.mocked(filterRobots).mockImplementation(async (f) => lists[f?.type ?? ""] ?? []);
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+    vi.mocked(fetchUrdf).mockResolvedValue({ urdf_xml: "<robot/>", mesh_base: "/meshes" });
+  });
+
+  const page = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const pick = async (tab: RegExp, part: string) => {
+    fireEvent.click(screen.getByRole("tab", { name: tab }));
+    fireEvent.click(await screen.findByRole("button", { name: part }));
+  };
+  const build = async () => {
+    render(<App />);
+    page("Build an assembly");
+    await pick(/^Arm/, "UR3");
+    await pick(/^End-effector/, "Grip");
+    await pick(/^Base/, "Table");
+    await screen.findByRole("link", { name: /download/i });
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+  };
+  const expectDraft = async (arm: string, pose: string) => {
+    expect(await screen.findByRole("link", { name: /download/i })).toHaveAttribute(
+      "href",
+      `/api/assembly/package?arm=${arm}&end_effector=grip&base=table`,
+    );
+    expect(screen.getByTestId("pose")).toHaveTextContent(pose);
+    expect(screen.getByRole("tab", { name: "End-effector Grip" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Base Table" })).toBeInTheDocument();
+  };
+
+  it("comes back whole after a look at the catalog and another robot", async () => {
+    await build();
+    page("Catalog");
+    expect(screen.queryByTestId("viewer")).toBeNull(); // no hidden 3D view
+    fireEvent.click(await screen.findByText("UR5"));
+    await screen.findByTestId("viewer");
+    fireEvent.click(screen.getByRole("button", { name: "Move" })); // has its own pose
+    fireEvent.click(screen.getByRole("button", { name: /close viewer/i }));
+    page("Assembly Builder");
+    await expectDraft("ur3", '{"joint_1":0.5}');
+  });
+
+  it("comes back from the start screen too", async () => {
+    await build();
+    page("Home");
+    page("Build an assembly");
+    await expectDraft("ur3", '{"joint_1":0.5}');
+  });
+
+  it("closes the live connection when the page changes", async () => {
+    const { connectJointStates } = await import("../jointSocket");
+    const close = vi.fn();
+    vi.mocked(connectJointStates).mockReturnValue(close);
+    await build();
+    fireEvent.click(screen.getByLabelText("Live (ROS)"));
+    expect(close).not.toHaveBeenCalled();
+    page("Catalog");
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("gets another arm without the pose of the last one", async () => {
+    await build();
+    page("Catalog");
+    fireEvent.click(await screen.findByText("UR5"));
+    fireEvent.click(await screen.findByRole("button", { name: /use in assembly/i }));
+    await expectDraft("ur5", "null");
+    // Also when the first arm comes back.
+    await pick(/^Arm/, "UR3");
+    await expectDraft("ur3", "null");
+  });
+
+  it("can be without an arm", async () => {
+    render(<App />);
+    page("Build an assembly");
+    await pick(/^Base/, "Table");
+    page("Catalog");
+    page("Assembly Builder");
+    expect(await screen.findByRole("tab", { name: "Base Table" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Arm Required" })).toBeInTheDocument();
+  });
+
+  it("stays cleared", async () => {
+    await build();
+    page("Clear assembly");
+    page("Catalog");
+    page("Assembly Builder");
+    for (const name of ["Arm Required", "End-effector Optional", "Base Optional"]) {
+      expect(screen.getByRole("tab", { name })).toBeInTheDocument();
+    }
+    await pick(/^Arm/, "UR3");
+    expect(await screen.findByTestId("pose")).toHaveTextContent("null");
   });
 });

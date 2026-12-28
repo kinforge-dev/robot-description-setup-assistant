@@ -87,6 +87,25 @@ def check_download(page: Page, slow: str, failing: str) -> None:
     print("download: only for the model in view")
 
 
+def check_draft(page: Page, out: Path, others: str) -> None:
+    """The assembly and its pose are still there after a look at the catalog."""
+    href = page.get_by_role("link", name="Download ROS 2 package").get_attribute("href")
+    page.evaluate(FIXED_RANDOM)
+    page.get_by_role("button", name="Randomize pose").click()
+    page.evaluate("Math.random = window.realRandom")
+    picture(page, out, "assembly_moved")
+    joints = page.locator(".joint-row output").all_inner_texts()
+    page.get_by_role("button", name="Catalog").click()
+    page.locator(".filter-panel input").first.fill(others)
+    assert not page.locator("canvas").count(), "a hidden 3D view is still there"
+    page.get_by_role("button", name="Assembly Builder").click()
+    picture(page, out, "assembly_again")
+    link = page.get_by_role("link", name="Download ROS 2 package")
+    assert link.get_attribute("href") == href, "the assembly has changed"
+    assert page.locator(".joint-row output").all_inner_texts() == joints, "the pose is lost"
+    print("assembly: still there, in its pose, after a look at the catalog")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", help="address of the running app")
@@ -144,6 +163,7 @@ def main() -> int:
                 assert share > 0.02, f"{robot} does not show in the assembly ({share:.0%} changed)"
                 print(f"assembly: {part} {robot} added, {share:.0%} of the view changed")
             last = view
+        check_draft(page, args.out, names["ur5"])
         check_download(page, "ur5", "ur10")
         browser.close()
     assert not problems, "\n".join(problems)
