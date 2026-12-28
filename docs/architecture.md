@@ -54,7 +54,8 @@ flowchart LR
    ```
 
 4. The program `xacro` turns it into a URDF. `assembly` checks that all links form one tree that starts at `world`, and
-   names the joints and links that do not fit. The result is kept in memory.
+   names the joints and links that do not fit. This runs again for every request, so a changed xacro or YAML file shows
+   without a restart. It takes about 0.15 s for a UR3 with a gripper and a base on a PC.
 5. `urdf-loader` parses the URDF in the browser and asks for the meshes. For `package://<package>/<path>.dae` the viewer
    first looks for a small copy in `/meshes-opt`, then takes the original from `/meshes`.
 

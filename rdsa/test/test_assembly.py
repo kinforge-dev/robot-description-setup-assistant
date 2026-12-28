@@ -3,6 +3,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import pytest
+from conftest import ARM, add_package
 
 from rdsa.assembly import Assembly, AssemblyError, expand
 from rdsa.assembly.tree import tree_problems
@@ -131,3 +132,60 @@ def test_mimic_joints_and_a_prefix_are_fine(of, workspace):
     text = of("m_10ia", "hand", "stand").xacro().replace('name="prefix" default=""',
                                                          'name="prefix" default="left_"')
     assert tree(expand(text))["left_finger"] == "left_hand"
+
+
+# ---- always the files as they are now ----------------------------------------------------
+@pytest.fixture
+def cobot(workspace):
+    """An arm whose limit is in a YAML file, read by a file that its macro includes."""
+    share = workspace / "share/acme_descriptions"
+    macro = share / "urdf/cobot_macro.xacro"
+    macro.write_text(macro.read_text().replace(
+        '<xacro:macro name="cobot"',
+        '<xacro:include filename="$(find acme_descriptions)/urdf/limits.xacro"/>\n'
+        '  <xacro:macro name="cobot"').replace('upper="1"', 'upper="${limits[\'upper\']}"'))
+    (share / "urdf/limits.xacro").write_text(
+        '<robot xmlns:xacro="http://www.ros.org/wiki/xacro"><xacro:property name="limits" '
+        'value="${xacro.load_yaml(\'$(find acme_descriptions)/config/limits.yaml\')}"/></robot>')
+    (share / "config").mkdir()
+    (share / "config/limits.yaml").write_text("upper: 1.5\n")
+    return share
+
+
+def upper(urdf: str) -> str:
+    return ET.fromstring(urdf).find("joint/limit").get("upper")
+
+
+def test_a_changed_macro_shows_at_once(of, cobot):
+    assembly, macro = of("cobot"), cobot / "urdf/cobot_macro.xacro"
+    original = macro.read_text()
+    assert upper(assembly.urdf()) == upper(assembly.urdf()) == "1.5"
+    macro.write_text(original.replace("${limits['upper']}", "3"))
+    assert upper(assembly.urdf()) == "3"
+    macro.unlink()
+    with pytest.raises(AssemblyError, match="cobot_macro.xacro"):
+        assembly.urdf()
+    macro.write_text(original)
+    assert upper(assembly.urdf()) == "1.5"
+
+
+@pytest.mark.parametrize("file, old, new", [
+    ("urdf/limits.xacro", "config/limits.yaml", "config/other.yaml"),
+    ("config/limits.yaml", "1.5", "2.5"),
+])
+def test_a_changed_file_behind_the_macro_shows_at_once(of, cobot, file, old, new):
+    (cobot / "config/other.yaml").write_text("upper: 2.5\n")
+    assembly = of("cobot")
+    assert upper(assembly.urdf()) == "1.5"
+    (cobot / file).write_text((cobot / file).read_text().replace(old, new))
+    assert upper(assembly.urdf()) == "2.5"
+
+
+def test_another_workspace_gives_its_own_robot(of, workspace, tmp_path, monkeypatch):
+    assembly = of("cobot")
+    assert upper(assembly.urdf()) == "1"
+    overlay = tmp_path / "overlay"
+    add_package(overlay, "acme_descriptions", {
+        "urdf/cobot_macro.xacro": ARM.format(name="cobot").replace('upper="1"', 'upper="2"')})
+    monkeypatch.setenv("AMENT_PREFIX_PATH", f"{overlay}:{workspace}")
+    assert upper(assembly.urdf()) == "2"

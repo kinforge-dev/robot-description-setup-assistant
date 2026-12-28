@@ -117,3 +117,18 @@ def test_a_broken_tree_gives_a_message_and_no_model(client, workspace):
     assert answer["urdf_xml"] == ""
     assert "joint joint_1: child link tool_0 does not exist" in answer["error"]
     assert "not connected to world: tool0" in answer["error"]
+
+
+def test_a_model_follows_its_files_without_a_restart(client, workspace):
+    path = workspace / "share/acme_descriptions/urdf/cobot_macro.xacro"
+    original = path.read_text()
+
+    def answer():
+        return client.get("/api/assembly/urdf", params={"arm": "cobot"}).json()
+
+    before = answer()
+    assert before["urdf_xml"] and answer() == before
+    path.unlink()
+    assert answer()["urdf_xml"] == "" and "cobot_macro.xacro" in answer()["error"]
+    path.write_text(original)
+    assert answer() == before
