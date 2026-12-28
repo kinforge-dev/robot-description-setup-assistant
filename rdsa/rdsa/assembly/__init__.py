@@ -8,7 +8,6 @@ from __future__ import annotations
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
@@ -90,14 +89,17 @@ class Assembly:
         return expand(self.xacro())
 
 
-@lru_cache(maxsize=256)
 def expand(text: str) -> str:
-    """Run xacro. The result is one tree that starts at the link "world"."""
+    """Run xacro. The result is one tree that starts at the link "world".
+
+    Not kept in memory: the text says nothing about the files it includes, which can change.
+    """
     with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder, "robot.urdf.xacro")
-        path.write_text(text, encoding="utf-8")
+        name = "robot.urdf.xacro"
+        Path(folder, name).write_text(text, encoding="utf-8")
         try:
-            result = subprocess.run(["xacro", str(path)], capture_output=True, text=True,
+            # In the folder, because xacro writes the path it gets into the result.
+            result = subprocess.run(["xacro", name], cwd=folder, capture_output=True, text=True,
                                     timeout=30, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired as error:
             raise AssemblyError("xacro took longer than 30 seconds") from error
