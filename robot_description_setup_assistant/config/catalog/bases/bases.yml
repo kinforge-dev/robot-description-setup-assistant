@@ -6,6 +6,7 @@ robots:
     type: base
     display_name: "Floor Plate"
     description: "Low bolt-down floor plate — direct mount, any arm"
+    image_path: "resources/graphics/robots/floor_plate.webp"
     urdf_package: "robot_description_setup_assistant"
     urdf_path: "resources/bases/floor_plate.urdf"
     category: "bases"
@@ -21,6 +22,7 @@ robots:
     type: base
     display_name: "Pedestal (Small)"
     description: "Compact floor pedestal for light arms (UR3/UR5, small KUKA)"
+    image_path: "resources/graphics/robots/pedestal_small.webp"
     urdf_package: "robot_description_setup_assistant"
     urdf_path: "resources/bases/pedestal_small.urdf"
     category: "bases"
@@ -36,6 +38,7 @@ robots:
     type: base
     display_name: "Pedestal (Large)"
     description: "Heavy floor pedestal for high-payload arms (UR10/16/20, large KUKA)"
+    image_path: "resources/graphics/robots/pedestal_large.webp"
     urdf_package: "robot_description_setup_assistant"
     urdf_path: "resources/bases/pedestal_large.urdf"
     category: "bases"
@@ -51,6 +54,7 @@ robots:
     type: base
     display_name: "Workbench Mount"
     description: "Bench/table-top mount at ~0.76 m working height"
+    image_path: "resources/graphics/robots/table_mount.webp"
     urdf_package: "robot_description_setup_assistant"
     urdf_path: "resources/bases/table_mount.urdf"
     category: "bases"
@@ -66,6 +70,7 @@ robots:
     type: base
     display_name: "Mobile Base"
     description: "Wheeled mobile platform for an arm-on-AMR setup"
+    image_path: "resources/graphics/robots/mobile_base.webp"
     urdf_package: "robot_description_setup_assistant"
     urdf_path: "resources/bases/mobile_base.urdf"
     category: "bases"

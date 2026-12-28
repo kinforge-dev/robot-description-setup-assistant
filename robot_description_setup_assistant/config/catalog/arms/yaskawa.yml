@@ -9,9 +9,9 @@ categories:
 robots:
   ar1440:
     type: arm
-    display_name: Yaskawa Ar1440
+    display_name: Yaskawa AR1440
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/ar1440.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/ar1440.urdf.xacro
     xacro_args: ''
@@ -26,9 +26,9 @@ robots:
     - industrial
   ar2010:
     type: arm
-    display_name: Yaskawa Ar2010
+    display_name: Yaskawa AR2010
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/ar2010.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/ar2010.urdf.xacro
     xacro_args: ''
@@ -43,9 +43,9 @@ robots:
     - industrial
   ar3120:
     type: arm
-    display_name: Yaskawa Ar3120
+    display_name: Yaskawa AR3120
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/ar3120.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/ar3120.urdf.xacro
     xacro_args: ''
@@ -60,9 +60,9 @@ robots:
     - industrial
   dx1350d:
     type: arm
-    display_name: Yaskawa Dx1350d
+    display_name: Yaskawa DX1350D
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/dx1350d.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/dx1350d.urdf.xacro
     xacro_args: ''
@@ -77,9 +77,9 @@ robots:
     - industrial
   ea1400:
     type: arm
-    display_name: Yaskawa Ea1400
+    display_name: Yaskawa EA1400
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/ea1400.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/ea1400.urdf.xacro
     xacro_args: ''
@@ -94,9 +94,9 @@ robots:
     - industrial
   eh80:
     type: arm
-    display_name: Yaskawa Eh80
+    display_name: Yaskawa EH80
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/eh80.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/eh80.urdf.xacro
     xacro_args: ''
@@ -111,9 +111,9 @@ robots:
     - industrial
   epx2800r:
     type: arm
-    display_name: Yaskawa Epx2800r
+    display_name: Yaskawa EPX2800R
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/epx2800r.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/epx2800r.urdf.xacro
     xacro_args: ''
@@ -128,9 +128,9 @@ robots:
     - industrial
   es165d:
     type: arm
-    display_name: Yaskawa Es165d
+    display_name: Yaskawa ES165D
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/es165d.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/es165d.urdf.xacro
     xacro_args: ''
@@ -145,9 +145,9 @@ robots:
     - industrial
   es165d_100:
     type: arm
-    display_name: Yaskawa Es165d 100
+    display_name: Yaskawa ES165D-100
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/es165d_100.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/es165d_100.urdf.xacro
     xacro_args: ''
@@ -162,9 +162,9 @@ robots:
     - industrial
   es165rd:
     type: arm
-    display_name: Yaskawa Es165rd
+    display_name: Yaskawa ES165RD
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/es165rd.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/es165rd.urdf.xacro
     xacro_args: ''
@@ -179,9 +179,9 @@ robots:
     - industrial
   es200d:
     type: arm
-    display_name: Yaskawa Es200d
+    display_name: Yaskawa ES200D
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/es200d.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/es200d.urdf.xacro
     xacro_args: ''
@@ -196,9 +196,9 @@ robots:
     - industrial
   es200n:
     type: arm
-    display_name: Yaskawa Es200n
+    display_name: Yaskawa ES200N
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/es200n.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/es200n.urdf.xacro
     xacro_args: ''
@@ -213,9 +213,9 @@ robots:
     - industrial
   gp110:
     type: arm
-    display_name: Yaskawa Gp110
+    display_name: Yaskawa GP110
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp110.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp110.urdf.xacro
     xacro_args: ''
@@ -230,9 +230,9 @@ robots:
     - industrial
   gp12:
     type: arm
-    display_name: Yaskawa Gp12
+    display_name: Yaskawa GP12
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp12.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp12.urdf.xacro
     xacro_args: ''
@@ -247,9 +247,9 @@ robots:
     - industrial
   gp165r:
     type: arm
-    display_name: Yaskawa Gp165r
+    display_name: Yaskawa GP165R
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp165r.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp165r.urdf.xacro
     xacro_args: ''
@@ -264,9 +264,9 @@ robots:
     - industrial
   gp180:
     type: arm
-    display_name: Yaskawa Gp180
+    display_name: Yaskawa GP180
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp180.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp180.urdf.xacro
     xacro_args: ''
@@ -281,9 +281,9 @@ robots:
     - industrial
   gp180_120:
     type: arm
-    display_name: Yaskawa Gp180 120
+    display_name: Yaskawa GP180-120
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp180_120.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp180_120.urdf.xacro
     xacro_args: ''
@@ -298,9 +298,9 @@ robots:
     - industrial
   gp20:
     type: arm
-    display_name: Yaskawa Gp20
+    display_name: Yaskawa GP20
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp20.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp20.urdf.xacro
     xacro_args: ''
@@ -315,9 +315,9 @@ robots:
     - industrial
   gp200r:
     type: arm
-    display_name: Yaskawa Gp200r
+    display_name: Yaskawa GP200R
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp200r.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp200r.urdf.xacro
     xacro_args: ''
@@ -332,9 +332,9 @@ robots:
     - industrial
   gp20hl:
     type: arm
-    display_name: Yaskawa Gp20hl
+    display_name: Yaskawa GP20HL
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp20hl.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp20hl.urdf.xacro
     xacro_args: ''
@@ -349,9 +349,9 @@ robots:
     - industrial
   gp225:
     type: arm
-    display_name: Yaskawa Gp225
+    display_name: Yaskawa GP225
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp225.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp225.urdf.xacro
     xacro_args: ''
@@ -366,9 +366,9 @@ robots:
     - industrial
   gp25:
     type: arm
-    display_name: Yaskawa Gp25
+    display_name: Yaskawa GP25
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp25.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp25.urdf.xacro
     xacro_args: ''
@@ -383,9 +383,9 @@ robots:
     - industrial
   gp250:
     type: arm
-    display_name: Yaskawa Gp250
+    display_name: Yaskawa GP250
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp250.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp250.urdf.xacro
     xacro_args: ''
@@ -400,9 +400,9 @@ robots:
     - industrial
   gp25_12:
     type: arm
-    display_name: Yaskawa Gp25 12
+    display_name: Yaskawa GP25-12
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp25_12.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp25_12.urdf.xacro
     xacro_args: ''
@@ -417,9 +417,9 @@ robots:
     - industrial
   gp35l:
     type: arm
-    display_name: Yaskawa Gp35l
+    display_name: Yaskawa GP35L
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp35l.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp35l.urdf.xacro
     xacro_args: ''
@@ -434,9 +434,9 @@ robots:
     - industrial
   gp4:
     type: arm
-    display_name: Yaskawa Gp4
+    display_name: Yaskawa GP4
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp4.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp4.urdf.xacro
     xacro_args: ''
@@ -451,9 +451,9 @@ robots:
     - industrial
   gp50:
     type: arm
-    display_name: Yaskawa Gp50
+    display_name: Yaskawa GP50
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp50.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp50.urdf.xacro
     xacro_args: ''
@@ -468,9 +468,9 @@ robots:
     - industrial
   gp7:
     type: arm
-    display_name: Yaskawa Gp7
+    display_name: Yaskawa GP7
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp7.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp7.urdf.xacro
     xacro_args: ''
@@ -485,9 +485,9 @@ robots:
     - industrial
   gp70l:
     type: arm
-    display_name: Yaskawa Gp70l
+    display_name: Yaskawa GP70L
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp70l.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp70l.urdf.xacro
     xacro_args: ''
@@ -502,9 +502,9 @@ robots:
     - industrial
   gp8:
     type: arm
-    display_name: Yaskawa Gp8
+    display_name: Yaskawa GP8
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp8.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp8.urdf.xacro
     xacro_args: ''
@@ -519,9 +519,9 @@ robots:
     - industrial
   gp88:
     type: arm
-    display_name: Yaskawa Gp88
+    display_name: Yaskawa GP88
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/gp88.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/gp88.urdf.xacro
     xacro_args: ''
@@ -536,9 +536,9 @@ robots:
     - industrial
   hc10:
     type: arm
-    display_name: Yaskawa Hc10
+    display_name: Yaskawa HC10
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/hc10.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/hc10.urdf.xacro
     xacro_args: ''
@@ -553,9 +553,9 @@ robots:
     - industrial
   hc10dtp:
     type: arm
-    display_name: Yaskawa Hc10dtp
+    display_name: Yaskawa HC10DTP
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/hc10dtp.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/hc10dtp.urdf.xacro
     xacro_args: ''
@@ -570,9 +570,9 @@ robots:
     - industrial
   hc20dtp:
     type: arm
-    display_name: Yaskawa Hc20dtp
+    display_name: Yaskawa HC20DTP
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/hc20dtp.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/hc20dtp.urdf.xacro
     xacro_args: ''
@@ -587,9 +587,9 @@ robots:
     - industrial
   hc20sdtp:
     type: arm
-    display_name: Yaskawa Hc20sdtp
+    display_name: Yaskawa HC20SDTP
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/hc20sdtp.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/hc20sdtp.urdf.xacro
     xacro_args: ''
@@ -604,9 +604,9 @@ robots:
     - industrial
   hp20rd:
     type: arm
-    display_name: Yaskawa Hp20rd
+    display_name: Yaskawa HP20RD
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/hp20rd.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/hp20rd.urdf.xacro
     xacro_args: ''
@@ -621,9 +621,9 @@ robots:
     - industrial
   hp3l:
     type: arm
-    display_name: Yaskawa Hp3l
+    display_name: Yaskawa HP3L
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/hp3l.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/hp3l.urdf.xacro
     xacro_args: ''
@@ -638,9 +638,9 @@ robots:
     - industrial
   hp6:
     type: arm
-    display_name: Yaskawa Hp6
+    display_name: Yaskawa HP6
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/hp6.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/hp6.urdf.xacro
     xacro_args: ''
@@ -655,9 +655,9 @@ robots:
     - industrial
   k6sb:
     type: arm
-    display_name: Yaskawa K6sb
+    display_name: Yaskawa K6SB
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/k6sb.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/k6sb.urdf.xacro
     xacro_args: ''
@@ -672,9 +672,9 @@ robots:
     - industrial
   ma1400:
     type: arm
-    display_name: Yaskawa Ma1400
+    display_name: Yaskawa MA1400
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/ma1400.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/ma1400.urdf.xacro
     xacro_args: ''
@@ -689,9 +689,9 @@ robots:
     - industrial
   ma1440:
     type: arm
-    display_name: Yaskawa Ma1440
+    display_name: Yaskawa MA1440
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/ma1440.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/ma1440.urdf.xacro
     xacro_args: ''
@@ -706,9 +706,9 @@ robots:
     - industrial
   ma1800:
     type: arm
-    display_name: Yaskawa Ma1800
+    display_name: Yaskawa MA1800
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/ma1800.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/ma1800.urdf.xacro
     xacro_args: ''
@@ -723,9 +723,9 @@ robots:
     - industrial
   ma2010:
     type: arm
-    display_name: Yaskawa Ma2010
+    display_name: Yaskawa MA2010
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/ma2010.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/ma2010.urdf.xacro
     xacro_args: ''
@@ -740,9 +740,9 @@ robots:
     - industrial
   mh12:
     type: arm
-    display_name: Yaskawa Mh12
+    display_name: Yaskawa MH12
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh12.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh12.urdf.xacro
     xacro_args: ''
@@ -757,9 +757,9 @@ robots:
     - industrial
   mh165:
     type: arm
-    display_name: Yaskawa Mh165
+    display_name: Yaskawa MH165
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh165.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh165.urdf.xacro
     xacro_args: ''
@@ -774,9 +774,9 @@ robots:
     - industrial
   mh200:
     type: arm
-    display_name: Yaskawa Mh200
+    display_name: Yaskawa MH200
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh200.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh200.urdf.xacro
     xacro_args: ''
@@ -791,9 +791,9 @@ robots:
     - industrial
   mh280:
     type: arm
-    display_name: Yaskawa Mh280
+    display_name: Yaskawa MH280
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh280.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh280.urdf.xacro
     xacro_args: ''
@@ -808,9 +808,9 @@ robots:
     - industrial
   mh3f:
     type: arm
-    display_name: Yaskawa Mh3f
+    display_name: Yaskawa MH3F
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh3f.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh3f.urdf.xacro
     xacro_args: ''
@@ -825,9 +825,9 @@ robots:
     - industrial
   mh5:
     type: arm
-    display_name: Yaskawa Mh5
+    display_name: Yaskawa MH5
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh5.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh5.urdf.xacro
     xacro_args: ''
@@ -842,9 +842,9 @@ robots:
     - industrial
   mh50:
     type: arm
-    display_name: Yaskawa Mh50
+    display_name: Yaskawa MH50
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh50.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh50.urdf.xacro
     xacro_args: ''
@@ -859,9 +859,9 @@ robots:
     - industrial
   mh50_20:
     type: arm
-    display_name: Yaskawa Mh50 20
+    display_name: Yaskawa MH50-20
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh50_20.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh50_20.urdf.xacro
     xacro_args: ''
@@ -876,9 +876,9 @@ robots:
     - industrial
   mh50_35:
     type: arm
-    display_name: Yaskawa Mh50 35
+    display_name: Yaskawa MH50-35
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh50_35.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh50_35.urdf.xacro
     xacro_args: ''
@@ -893,9 +893,9 @@ robots:
     - industrial
   mh5f:
     type: arm
-    display_name: Yaskawa Mh5f
+    display_name: Yaskawa MH5F
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh5f.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh5f.urdf.xacro
     xacro_args: ''
@@ -910,9 +910,9 @@ robots:
     - industrial
   mh5lf:
     type: arm
-    display_name: Yaskawa Mh5lf
+    display_name: Yaskawa MH5LF
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh5lf.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh5lf.urdf.xacro
     xacro_args: ''
@@ -927,9 +927,9 @@ robots:
     - industrial
   mh5s:
     type: arm
-    display_name: Yaskawa Mh5s
+    display_name: Yaskawa MH5S
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh5s.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh5s.urdf.xacro
     xacro_args: ''
@@ -944,9 +944,9 @@ robots:
     - industrial
   mh6:
     type: arm
-    display_name: Yaskawa Mh6
+    display_name: Yaskawa MH6
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh6.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh6.urdf.xacro
     xacro_args: ''
@@ -961,9 +961,9 @@ robots:
     - industrial
   mh600:
     type: arm
-    display_name: Yaskawa Mh600
+    display_name: Yaskawa MH600
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh600.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh600.urdf.xacro
     xacro_args: ''
@@ -978,9 +978,9 @@ robots:
     - industrial
   mh6s:
     type: arm
-    display_name: Yaskawa Mh6s
+    display_name: Yaskawa MH6S
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh6s.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh6s.urdf.xacro
     xacro_args: ''
@@ -995,9 +995,9 @@ robots:
     - industrial
   mh6s_10:
     type: arm
-    display_name: Yaskawa Mh6s 10
+    display_name: Yaskawa MH6S-10
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mh6s_10.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mh6s_10.urdf.xacro
     xacro_args: ''
@@ -1012,9 +1012,9 @@ robots:
     - industrial
   motomini:
     type: arm
-    display_name: Yaskawa Motomini
+    display_name: Yaskawa MotoMini
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/motomini.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/motomini.urdf.xacro
     xacro_args: ''
@@ -1029,9 +1029,9 @@ robots:
     - industrial
   mpl300:
     type: arm
-    display_name: Yaskawa Mpl300
+    display_name: Yaskawa MPL300
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mpl300.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mpl300.urdf.xacro
     xacro_args: ''
@@ -1046,9 +1046,9 @@ robots:
     - industrial
   mpx1150:
     type: arm
-    display_name: Yaskawa Mpx1150
+    display_name: Yaskawa MPX1150
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mpx1150.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mpx1150.urdf.xacro
     xacro_args: ''
@@ -1063,9 +1063,9 @@ robots:
     - industrial
   mpx1950:
     type: arm
-    display_name: Yaskawa Mpx1950
+    display_name: Yaskawa MPX1950
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/mpx1950.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/mpx1950.urdf.xacro
     xacro_args: ''
@@ -1080,9 +1080,9 @@ robots:
     - industrial
   ms120:
     type: arm
-    display_name: Yaskawa Ms120
+    display_name: Yaskawa MS120
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/ms120.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/ms120.urdf.xacro
     xacro_args: ''
@@ -1097,9 +1097,9 @@ robots:
     - industrial
   pl190:
     type: arm
-    display_name: Yaskawa Pl190
+    display_name: Yaskawa PL190
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/pl190.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/pl190.urdf.xacro
     xacro_args: ''
@@ -1114,9 +1114,9 @@ robots:
     - industrial
   sia10d:
     type: arm
-    display_name: Yaskawa Sia10d
+    display_name: Yaskawa SIA10D
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/sia10d.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/sia10d.urdf.xacro
     xacro_args: ''
@@ -1131,9 +1131,9 @@ robots:
     - industrial
   sia20d:
     type: arm
-    display_name: Yaskawa Sia20d
+    display_name: Yaskawa SIA20D
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/sia20d.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/sia20d.urdf.xacro
     xacro_args: ''
@@ -1148,9 +1148,9 @@ robots:
     - industrial
   sia50d:
     type: arm
-    display_name: Yaskawa Sia50d
+    display_name: Yaskawa SIA50D
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/sia50d.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/sia50d.urdf.xacro
     xacro_args: ''
@@ -1165,9 +1165,9 @@ robots:
     - industrial
   sv3:
     type: arm
-    display_name: Yaskawa Sv3
+    display_name: Yaskawa SV3
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/sv3.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/sv3.urdf.xacro
     xacro_args: ''
@@ -1182,9 +1182,9 @@ robots:
     - industrial
   sv3x:
     type: arm
-    display_name: Yaskawa Sv3x
+    display_name: Yaskawa SV3X
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/sv3x.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/sv3x.urdf.xacro
     xacro_args: ''
@@ -1199,9 +1199,9 @@ robots:
     - industrial
   up20:
     type: arm
-    display_name: Yaskawa Up20
+    display_name: Yaskawa UP20
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/up20.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/up20.urdf.xacro
     xacro_args: ''
@@ -1216,9 +1216,9 @@ robots:
     - industrial
   up200:
     type: arm
-    display_name: Yaskawa Up200
+    display_name: Yaskawa UP200
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/up200.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/up200.urdf.xacro
     xacro_args: ''
@@ -1233,9 +1233,9 @@ robots:
     - industrial
   up20m:
     type: arm
-    display_name: Yaskawa Up20m
+    display_name: Yaskawa UP20M
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/up20m.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/up20m.urdf.xacro
     xacro_args: ''
@@ -1250,9 +1250,9 @@ robots:
     - industrial
   up350:
     type: arm
-    display_name: Yaskawa Up350
+    display_name: Yaskawa UP350
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/up350.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/up350.urdf.xacro
     xacro_args: ''
@@ -1267,9 +1267,9 @@ robots:
     - industrial
   up50n:
     type: arm
-    display_name: Yaskawa Up50n
+    display_name: Yaskawa UP50N
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/up50n.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/up50n.urdf.xacro
     xacro_args: ''
@@ -1284,9 +1284,9 @@ robots:
     - industrial
   up6:
     type: arm
-    display_name: Yaskawa Up6
+    display_name: Yaskawa UP6
     description: Yaskawa industrial robot
-    image_path: resources/graphics/placeholder.png
+    image_path: resources/graphics/robots/up6.webp
     urdf_package: yaskawa_robot_descriptions
     urdf_path: urdf/up6.urdf.xacro
     xacro_args: ''

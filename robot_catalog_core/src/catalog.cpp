@@ -1,7 +1,9 @@
 #include "robot_catalog_core/catalog.hpp"
 #include "robot_catalog_core/json.hpp"
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
+#include <sstream>
 #include <stdexcept>
 #include <yaml-cpp/yaml.h>
 #include <ament_index_cpp/get_package_share_directory.hpp>
@@ -9,11 +11,6 @@
 namespace fs = std::filesystem;
 
 namespace robot_catalog {
-
-static std::string lower(std::string s) {
-  std::transform(s.begin(), s.end(), s.begin(), ::tolower);
-  return s;
-}
 
 static RobotSpecifications parseSpecs(const YAML::Node& n) {
   RobotSpecifications s;
@@ -192,12 +189,21 @@ bool RobotCatalogCore::matchesFilter(const RobotConfig& r, const RobotFilter& f)
 }
 
 bool RobotCatalogCore::matchesSearch(const RobotConfig& r, const std::string& term) {
-  std::string needle = lower(term);
-  std::vector<std::string> hay = {r.display_name, r.description, r.category};
-  hay.insert(hay.end(), r.tags.begin(), r.tags.end());
-  for (auto& h : hay)
-    if (lower(h).find(needle) != std::string::npos) return true;
-  return false;
+  // Only letters and digits count, so "m10ia" and "M 10 ia" both find "M-10iA".
+  auto plain = [](const std::string& text) {
+    std::string out;
+    for (unsigned char c : text)
+      if (std::isalnum(c)) out += static_cast<char>(std::tolower(c));
+    return out;
+  };
+  std::string hay;
+  for (const auto& text : {r.display_name, r.id, r.description, r.category})
+    hay += plain(text) + "\n";
+  for (const auto& tag : r.tags) hay += plain(tag) + "\n";
+  std::istringstream words(term);
+  for (std::string word; words >> word;)
+    if (hay.find(plain(word)) == std::string::npos) return false;
+  return true;
 }
 
 std::vector<RobotConfig> RobotCatalogCore::filterRobots(const RobotFilter& f) const {
