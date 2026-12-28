@@ -13,6 +13,7 @@
 #   cd robot-description-setup-assistant
 #   ./bootstrap.sh           # filter + submodules
 #   BUILD=1 ./bootstrap.sh   # also colcon build (low-RAM friendly)
+#   BUILD=1 BUILD_WORKERS=2 ./bootstrap.sh   # build two packages at a time
 #   ./run.sh                 # then start the app
 set -eo pipefail
 
@@ -48,7 +49,7 @@ set_daegz ""
 echo "[bootstrap] initializing submodules…"
 git submodule sync --recursive
 # Shallow: the description repos' history still holds the old, much larger meshes.
-git submodule update --init --recursive --depth 1
+git submodule update --init --recursive --depth 1 --jobs 4
 
 # Make sure each daegz submodule's .dae are decompressed. Handles both a fresh
 # clone (filter now applies) and a prior bad clone (re-materialize gzipped ones).
@@ -81,11 +82,11 @@ PKGS=(
 
 if [ "${BUILD:-0}" = "1" ]; then
   [ -f "$ROS_SETUP" ] || { echo "[bootstrap] ERROR: ROS not found at $ROS_SETUP (set ROS_SETUP=...)"; exit 1; }
-  echo "[bootstrap] building ROS workspace at $WS (parallel-workers 1, low-RAM friendly)…"
+  echo "[bootstrap] building ROS workspace at $WS (${BUILD_WORKERS:-1} package(s) at a time)…"
   # shellcheck disable=SC1090
   source "$ROS_SETUP"
-  ( cd "$WS" && colcon build --merge-install --symlink-install --parallel-workers 1 \
-      --packages-select "${PKGS[@]}" )
+  ( cd "$WS" && colcon build --merge-install --symlink-install \
+      --parallel-workers "${BUILD_WORKERS:-1}" --packages-select "${PKGS[@]}" )
   echo "[bootstrap] build done."
   cat <<EOF
 
