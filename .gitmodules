@@ -9,7 +9,7 @@
 	url = https://github.com/PickNikRobotics/ros2_robotiq_gripper.git
 [submodule "vendor/abb_robot_descriptions"]
 	path = vendor/abb_robot_descriptions
-	url = https://github.com/sshaizkhan/abb_robot_description.git
+	url = https://github.com/sshaizkhan/abb_robot_descriptions.git
 [submodule "vendor/fanuc_robot_descriptions"]
 	path = vendor/fanuc_robot_descriptions
 	url = https://github.com/sshaizkhan/fanuc_robot_descriptions.git

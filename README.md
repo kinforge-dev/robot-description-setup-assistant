@@ -143,7 +143,7 @@ Move the sliders with **Live (ROS)** switched on, and the robot in the browser f
 |---|--:|---|
 | KUKA | 156 | [kuka_robot_descriptions](https://github.com/sshaizkhan/kuka_robot_descriptions) |
 | FANUC | 109 | [fanuc_robot_descriptions](https://github.com/sshaizkhan/fanuc_robot_descriptions) |
-| ABB | 96 | [abb_robot_description](https://github.com/sshaizkhan/abb_robot_description) |
+| ABB | 96 | [abb_robot_descriptions](https://github.com/sshaizkhan/abb_robot_descriptions) |
 | Yaskawa Motoman | 76 | [yaskawa_robot_descriptions](https://github.com/sshaizkhan/yaskawa_robot_descriptions) |
 | Universal Robots | 9 | [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) |
 | Robotiq grippers | 2 | [ros2_robotiq_gripper](https://github.com/PickNikRobotics/ros2_robotiq_gripper) (2F-85, 2F-140) |
