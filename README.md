@@ -237,7 +237,7 @@ with hot reload. A [dev container](.devcontainer) for VS Code is included.
 | Script | Purpose |
 |---|---|
 | [`bootstrap.sh`](bootstrap.sh) | Registers the mesh filter and gets the submodules without their history. `BUILD=1` also builds |
-| [`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh) | Manages the meshes for the browser: `hash`, `fetch`, `download`, `build`, `pack` |
+| [`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh) | Manages the meshes for the browser: `hash`, `fetch`, `download`, `build`, `reuse`, `pack` |
 | [`scripts/generate_catalog.py`](scripts/generate_catalog.py) | Writes `arms/<brand>.yml` from the robot packages. `--check` only validates |
 | [`scripts/make_placeholder.py`](scripts/make_placeholder.py) | Draws the grey card image for robots without a photo |
 | [`scripts/smoke_test.py`](scripts/smoke_test.py) | Checks every catalog entry of a running app: URDF, meshes and download |

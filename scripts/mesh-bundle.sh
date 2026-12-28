@@ -15,6 +15,7 @@
 #           viewer shows the source meshes for the rest. Offline: generate locally
 #   build   generate the missing GLBs in meshes-opt/ via optimize_meshes.py
 #   download  like fetch, but never generate: exit code 1 if meshes are missing (CI)
+#   reuse   get the meshes that an earlier CI run converted, not published yet (CI)
 #   pack    tar.gz meshes-opt/ -> meshes-opt.tar.gz
 #
 # Env:
@@ -138,6 +139,36 @@ cmd_download() {
   get_bundle "$hash"
 }
 
+# CI runs keep the meshes they convert as an artifact named meshes-<id>. Take only those
+# of this repository's own branches: anyone can start a run from a fork.
+cmd_reuse() {
+  local hash url tmp
+  hash="$(mesh_files id)"
+  url="$(get "https://api.github.com/repos/$REPO_SLUG/actions/artifacts?name=meshes-$hash" \
+    | python3 -c '
+import json, sys
+for a in json.load(sys.stdin)["artifacts"]:
+    run = a["workflow_run"]
+    if not a["expired"] and run["head_repository_id"] == run["repository_id"]:
+        print(a["archive_download_url"])
+        break')" || return 1
+  [ -n "$url" ] || { say "no earlier run has converted bundle $hash"; return 1; }
+  tmp="$(mktemp -d)"
+  if get -o "$tmp/artifact.zip" "$url" \
+      && python3 -m zipfile -e "$tmp/artifact.zip" "$tmp" \
+      && mkdir "$tmp/new" && tar -xzf "$tmp/meshes-opt.tar.gz" -C "$tmp/new" \
+      && mesh_files finish "$tmp/new"; then
+    rm -rf "$OUT"
+    mv "$tmp/new" "$OUT"
+    rm -rf "$tmp"
+    echo "$hash" > "$HASH_FILE"
+    say "reused the meshes of an earlier run ($hash)"
+  else
+    rm -rf "$tmp"
+    return 1
+  fi
+}
+
 cmd_pack() {
   mesh_files finish "$OUT"
   mesh_files id > "$HASH_FILE"
@@ -152,6 +183,7 @@ case "${1:-}" in
   fetch) cmd_fetch ;;
   build) cmd_build ;;
   download) cmd_download ;;
+  reuse) cmd_reuse ;;
   pack)  cmd_pack ;;
-  *) echo "usage: $0 {hash|fetch|download|build|pack}" >&2; exit 2 ;;
+  *) echo "usage: $0 {hash|fetch|download|build|reuse|pack}" >&2; exit 2 ;;
 esac

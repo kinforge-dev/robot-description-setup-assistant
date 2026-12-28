@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # to reuse the meshes of an earlier run
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -30,16 +31,44 @@ jobs:
 
       - name: Check the Python, shell, XML and workflow files
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-utils shellcheck
           pipx run ruff==0.17.8 check --select E,F,W --line-length 100 .
           git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
-          git ls-files -z '*.xml' '*.xacro' '*.urdf' | xargs -0 xmllint --noout
+          git ls-files -z '*.xml' '*.xacro' '*.urdf' | xargs -0 python3 -c '
+          import sys, xml.etree.ElementTree as ET
+          for name in sys.argv[1:]:
+              try:
+                  ET.parse(name)
+              except ET.ParseError as error:
+                  sys.exit(f"{name}: {error}")'
           pipx run --spec actionlint-py==1.7.12.25 actionlint
 
-  build-and-test:
+  # Text and pictures cannot break the app, so a pull request with nothing else skips the build.
+  changes:
     runs-on: ubuntu-22.04
-    timeout-minutes: 75 # 10 to 20 minutes, more when all meshes are converted again
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.files.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2 # the merge commit and its parents
+
+      - id: files
+        if: github.event_name == 'pull_request'
+        run: |
+          git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/files"
+          cat "$RUNNER_TEMP/files"
+          if [ -s "$RUNNER_TEMP/files" ] && ! grep -qvE '^docs/|\.md$' "$RUNNER_TEMP/files"; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-test:
+    needs: changes
+    # GitHub counts a skipped check as passed, so never skip because "changes" failed.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75 # about 5 minutes, 30 when all meshes are converted again
     container: ros:humble
     outputs:
       mesh_bundle: ${{ steps.meshes.outputs.id }}
@@ -66,12 +95,25 @@ jobs:
           until rosdep update; do [ $((n+=1)) -lt 5 ] || exit 1; sleep 30; done
           # parallel_gripper_controller drives a real Robotiq gripper and has no
           # Humble release. The description does not use it.
-          rosdep install --ignore-src -y --skip-keys parallel_gripper_controller --from-paths \
-            "$REPO"/robot_* "$REPO"/deps/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions \
-            "$REPO/deps/ros2_robotiq_gripper/robotiq_description"
+          options=(--ignore-src -y --skip-keys parallel_gripper_controller --from-paths
+            "$REPO"/robot_* "$REPO"/deps/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions
+            "$REPO/deps/ros2_robotiq_gripper/robotiq_description")
+          # rosdep installs one package at a time. Installing all at once is faster.
+          rosdep install --simulate "${options[@]}" | sed -n 's/^ *apt-get install -y //p' \
+            | xargs -r apt-get install -y
+          rosdep install "${options[@]}"
 
-      - name: Build
-        run: BUILD=1 "$REPO/bootstrap.sh"
+      - name: Build, and get a browser meanwhile
+        run: |
+          (
+            set -e
+            python3 -m venv "$RUNNER_TEMP/browser"
+            "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1 pillow==11.3.0
+            "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
+          ) > "$RUNNER_TEMP/browser.log" 2>&1 &
+          browser=$!
+          BUILD=1 BUILD_WORKERS=2 "$REPO/bootstrap.sh"
+          wait "$browser" || { cat "$RUNNER_TEMP/browser.log"; exit 1; }
 
       - name: Test the C++ catalog
         run: |
@@ -85,7 +127,7 @@ jobs:
           source install/setup.bash
           cmake -S "$REPO/robot_catalog_core" -B "$RUNNER_TEMP/checked" -DCMAKE_BUILD_TYPE=Debug \
             "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-sanitize-recover=all"
-          cmake --build "$RUNNER_TEMP/checked"
+          cmake --build "$RUNNER_TEMP/checked" --parallel 4
           "$RUNNER_TEMP/checked/test_catalog"
         env:
           RDSA_ROBOTS_YAML: ${{ github.workspace }}/src/robot-description-setup-assistant/robot_description_setup_assistant/config/catalog
@@ -112,32 +154,57 @@ jobs:
           cd "$REPO"
           echo "id=$(scripts/mesh-bundle.sh hash)" >> "$GITHUB_OUTPUT"
           if scripts/mesh-bundle.sh download; then exit; fi
-          python3 -m venv "$RUNNER_TEMP/meshes"
-          "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
-          "$RUNNER_TEMP/meshes/bin/pip" install -r scripts/mesh-tools.txt
-          npm install -g "$(grep -o '@gltf-transform/cli@[0-9.]*[0-9]' scripts/mesh-tools.txt)"
-          PATH="$RUNNER_TEMP/meshes/bin:$PATH" MESH_JOBS=4 scripts/mesh-bundle.sh build
+          # Mostly the pull request that was just merged has converted them already.
+          if ! scripts/mesh-bundle.sh reuse; then
+            python3 -m venv "$RUNNER_TEMP/meshes"
+            "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
+            "$RUNNER_TEMP/meshes/bin/pip" install -r scripts/mesh-tools.txt
+            npm install -g "$(grep -o '@gltf-transform/cli@[0-9.]*[0-9]' scripts/mesh-tools.txt)"
+            PATH="$RUNNER_TEMP/meshes/bin:$PATH" MESH_JOBS=4 scripts/mesh-bundle.sh build
+          fi
           scripts/mesh-bundle.sh pack
           echo "new=true" >> "$GITHUB_OUTPUT"
 
-      - name: Start the app and check every catalog entry
+      # Before the tests, so that a run after a failed one does not convert them again.
+      - name: Keep the new mesh bundle
+        if: steps.meshes.outputs.new == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: meshes-${{ steps.meshes.outputs.id }}
+          path: ${{ env.REPO }}/meshes-opt.tar.gz
+          compression-level: 0
+          retention-days: 30
+          overwrite: true # when the job runs again
+
+      - name: Start the app
         run: |
           setsid "$REPO/run.sh" > "$RUNNER_TEMP/run.log" 2>&1 &
-          python3 "$REPO/scripts/smoke_test.py" http://127.0.0.1:8000 --wait 300 --bundle
+          curl -fsS --retry 300 --retry-delay 1 --retry-all-errors --retry-max-time 300 \
+            http://127.0.0.1:8000/api/health 2> /dev/null
 
-      - name: Build and launch packages downloaded from the app
+      - name: Check every catalog entry, build downloaded packages and use a browser
         run: |
           source install/setup.bash
-          "$REPO/scripts/test_packages.sh" http://127.0.0.1:8000 \
-            irb_120_3_0_6 m_10ia kr_10_r1420 ar1440 ur3
-
-      - name: Use the app in a browser
-        run: |
-          python3 -m venv "$RUNNER_TEMP/browser"
-          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1 pillow==11.3.0
-          "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
-          "$RUNNER_TEMP/browser/bin/python" "$REPO/scripts/browser_check.py" \
-            http://127.0.0.1:8000 --bundle --out "$RUNNER_TEMP/screenshots"
+          url=http://127.0.0.1:8000
+          cd "$RUNNER_TEMP"
+          scripts="$GITHUB_WORKSPACE/$REPO/scripts"
+          declare -A pids
+          python3 "$scripts/smoke_test.py" "$url" --bundle > entries.log 2>&1 &
+          pids[entries]=$!
+          "$scripts/test_packages.sh" "$url" irb_120_3_0_6 m_10ia kr_10_r1420 ar1440 ur3 \
+            > packages.log 2>&1 &
+          pids[packages]=$!
+          browser/bin/python "$scripts/browser_check.py" "$url" --bundle --out screenshots \
+            > browser.log 2>&1 &
+          pids[browser]=$!
+          failed=0
+          for check in entries packages browser; do
+            result=ok
+            wait "${pids[$check]}" || { result=FAILED; failed=1; }
+            echo "== $check: $result"
+            cat "$check.log"
+          done
+          exit "$failed"
 
       - name: Show the log of the app
         if: failure()
@@ -150,15 +217,6 @@ jobs:
           name: screenshots
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
-
-      - name: Keep the new mesh bundle
-        if: steps.meshes.outputs.new == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: meshes-opt
-          path: ${{ env.REPO }}/meshes-opt.tar.gz
-          compression-level: 0
-          retention-days: 7
 
   # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
   publish-meshes:
@@ -173,7 +231,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: meshes-opt
+          name: meshes-${{ needs.build-and-test.outputs.mesh_bundle }}
 
       - name: Publish the mesh bundle
         env:
