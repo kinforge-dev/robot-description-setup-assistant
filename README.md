@@ -25,8 +25,8 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
   *Randomize pose* gives a random pose for a look at the robot.
 - **Combine.** Put an arm on a base and a gripper on its flange. The result is one robot model, with one URDF.
 - **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`.
-- **Export.** Download the robot or the whole assembly as a ROS 2 package, with a launch file for
-  `robot_state_publisher` and `joint_state_publisher_gui`. It holds the same model that the 3D view shows.
+- **Export.** Download the robot or the whole assembly as a ROS 2 package. Its launch file opens the robot in RViz, with
+  one slider per joint. It holds the same model that the 3D view shows.
 
 ![A KUKA arm in the 3D viewer, with one slider per joint and a button for a random pose](docs/images/05-viewer-3d.png)
 
@@ -138,7 +138,8 @@ source install/setup.bash
 ros2 launch kr_10_r1420_bringup view.launch.py
 ```
 
-Move the sliders with **Live (ROS)** switched on, and the robot in the browser follows.
+The robot opens in RViz, with a window that has one slider per joint. `rviz:=false` leaves RViz out. With **Live (ROS)**
+switched on, the robot in the browser follows the sliders too.
 
 ## The catalog
 
