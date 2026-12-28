@@ -1,258 +1,87 @@
-# Robot Description Setup Assistant (RDSA)
+# Robot Description Setup Assistant
 
-> Browse a **458-robot** catalog of industrial & collaborative arms, grippers, and
-> mounts — preview any of them in **3D in the browser**, pose them live or by hand,
-> compose **arm + end-effector + base** assemblies, and export a ready-to-launch
-> ROS 2 **bringup package** — all from one web app.
+<p align="center">
+  <img src="docs/images/05-viewer-3d.png" width="800" alt="A robot arm in the 3D viewer of the web app, with one slider per joint and a button for a random pose">
+</p>
 
-![Robot catalog](docs/images/02-catalog-all.png)
+<p align="center">
+  <a href="https://github.com/sshaizkhan/robot-description-setup-assistant/actions/workflows/ci.yml"><img src="https://github.com/sshaizkhan/robot-description-setup-assistant/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
+  <a href="https://docs.ros.org/en/humble/"><img src="https://img.shields.io/badge/ROS_2-Humble-blue" alt="ROS 2 Humble"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue" alt="License: BSD-3-Clause"></a>
+</p>
 
-A ROS 2 **Humble** workspace where all the heavy lifting (YAML parsing,
-`xacro`→URDF expansion, `package://` mesh resolution, package validation) runs in
-**C++** nodes; a thin **Python / FastAPI** server relays them over HTTP + WebSocket;
-and a **React + three.js** single-page app renders everything in the browser.
+**Find an industrial robot, look at it in 3D in your browser, and download a ROS 2 package that starts it.** The catalog
+holds 451 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases.
 
-> The original Qt / RViz / MoveIt desktop setup assistant has been **removed** in
-> favour of this web UI. The workspace no longer depends on Qt5, RViz, or MoveIt.
+Normally you search for a URDF, build it and open RViz, just to see whether it is the right robot. Here you click on it.
 
----
+## What it does
 
-## Table of contents
+- **Browse.** Search the catalog, or filter it by type, brand, payload, reach and number of joints.
+- **Look closely.** Turn the robot in 3D, move each joint with a slider, and show its collision meshes. *Randomize pose*
+  looks for a pose in which the robot does not hit itself.
+- **Combine.** Put an arm on a base and a gripper on its flange, and see how they fit.
+- **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`.
+- **Export.** Download `<robot>_bringup`, a ROS 2 package with a launch file for `robot_state_publisher` and
+  `joint_state_publisher_gui`.
 
-- [Highlights](#highlights)
-- [Screenshots](#screenshots)
-- [The catalog](#the-catalog)
-- [Architecture](#architecture)
-- [Repository layout](#repository-layout)
-- [Dependencies (submodules)](#dependencies-submodules)
-- [Quick start](#quick-start)
-- [Development](#development)
-- [How the main flows work](#how-the-main-flows-work)
-- [Adding robots, grippers & bases](#adding-robots-grippers--bases)
-- [Tooling & scripts](#tooling--scripts)
-- [Further reading](#further-reading)
-- [License](#license)
-
----
-
-## Highlights
-
-| | |
+| Catalog | Assembly builder |
 |---|---|
-| 🤖 **458 components** | 451 arms (KUKA · FANUC · Yaskawa · ABB · Universal Robots), 2 Robotiq grippers, 5 bases |
-| 🖥️ **Browser 3D** | three.js + `urdf-loader`; visual + lazy collision geometry, camera auto-fit |
-| 🎚️ **Two posing modes** | client-side joint sliders / collision-aware randomize, **or** mirror a live ROS `/joint_states` graph over WebSocket |
-| 🧩 **Assembly builder** | pick arm + end-effector + base; composition stays `N + M`, never enumerated |
-| 📦 **Export** | download a generated `<id>_bringup` ament package (`robot_state_publisher` + `joint_state_publisher_gui`) |
-| ⚙️ **C++ core** | catalog, xacro, mesh bytes, validation all in C++ over ROS services — Python touches **zero** filesystem |
-| 🔌 **One command** | `./run.sh` boots the C++ node + API + SPA on `http://127.0.0.1:8000` |
-
----
-
-## Screenshots
-
-| Start screen | Catalog grid (All) |
-|---|---|
-| ![Start](docs/images/01-start-screen.png) | ![Catalog](docs/images/02-catalog-all.png) |
-
-| End-effectors tab | Bases tab |
-|---|---|
-| ![End-effectors](docs/images/03-end-effectors.png) | ![Bases](docs/images/04-bases.png) |
-
-| 3D viewer (UR5) + joint sliders | Assembly builder |
-|---|---|
-| ![3D viewer](docs/images/05-viewer-3d.png) | ![Assembly builder](docs/images/06-assembly-builder.png) |
-
-The catalog is split into four tabs — **All**, **Arms**, **End-effectors**,
-**Bases** — backed by the C++ `catalog/filter_robots` service (filter by type,
-category, payload/reach range, DOF, collaborative-only, tags, and free-text search).
-
----
-
-## The catalog
-
-458 entries are served from `robot_description_setup_assistant/config/catalog/`
-(a directory of `*.yml` files merged by the loader).
-
-### Arms — 451
-
-| Brand | Count | Source package |
-|---|--:|---|
-| KUKA | 156 | `deps/kuka_robot_descriptions` |
-| FANUC | 111 | `deps/fanuc_robot_descriptions` |
-| Yaskawa Motoman | 76 | `deps/yaskawa_robot_descriptions` |
-| ABB | 99 | `deps/abb_robot_descriptions` |
-| Universal Robots | 9 | `deps/ur_robot_descriptions` |
-
-> The four large vendor catalogs are **auto-generated** by
-> [`scripts/generate_catalog.py`](scripts/generate_catalog.py) from the vendored
-> description packages and use a placeholder card image. Universal Robots are
-> hand-curated with full specifications (DOF, payload, reach).
-
-### End-effectors — 2
-
-| ID | Name | Notes |
-|---|---|---|
-| `robotiq_2f85` | Robotiq 2F-85 | adaptive 2-finger, 85 mm stroke |
-| `robotiq_2f140` | Robotiq 2F-140 | adaptive 2-finger, 140 mm stroke |
-
-### Bases — 5
-
-| ID | Name |
-|---|---|
-| `floor_plate` | Floor Plate |
-| `pedestal_small` | Pedestal (Small) |
-| `pedestal_large` | Pedestal (Large) |
-| `table_mount` | Workbench Mount |
-| `mobile_base` | Mobile Base |
-
-Categories (`config/catalog/categories.yml`): `abb`, `fanuc`, `kuka`, `yaskawa`,
-`universal_robots`, `grippers`, `bases`, and `franka` (declared, currently empty).
-
----
-
-## Architecture
-
-**One front-end, one domain, three languages.** The robot-catalog domain
-(`RobotConfig` / `RobotSpecifications` / `CategoryInfo` / `RobotFilter`) is mirrored
-in C++ (source of truth), Python (Pydantic), and TypeScript (interfaces) with
-identical filter semantics.
-
-```mermaid
-flowchart TD
-    subgraph Browser["🖥️ Browser — React + three.js (frontend/src)"]
-        UI["api.ts · Viewer3D.tsx · jointSocket.ts<br/>urdf-loader parses URDF, package:// → /meshes/…"]
-    end
-
-    subgraph Py["🐍 FastAPI / uvicorn — thin relay (backend/rdsa_web)"]
-        API["/api/robots · /api/categories · /api/robots/filter<br/>/api/robots/{id}/urdf · /meshes/{pkg}/{rel}<br/>/api/robots/{id}/validate · /package · /ws/joint_states"]
-    end
-
-    subgraph Cpp["⚙️ robot_catalog_server — C++ rclcpp node"]
-        Core["RobotCatalogCore (yaml-cpp + JSON)<br/>get_urdf → fork/exec xacro<br/>resolve_mesh → read file → bytes + MIME<br/>validate → getMissingPackages"]
-    end
-
-    UI -- "HTTP" --> API
-    UI -- "WebSocket /ws/joint_states" --> API
-    API -- "rclpy: catalog/* services" --> Core
-    API -. "rclpy: subscribe /joint_states" .-> Core
-    Ext["External publisher<br/>(generated bringup pkg / driver / ros2 bag)"] -- "/joint_states" --> API
-```
-
-**Core principle:** in production (`RDSA_CATALOG_BACKEND=cpp`) **C++ does all
-parsing/resolving; Python only relays.** C++ reads mesh files and returns raw bytes
-(≤ 5 MiB cap, with a path-traversal guard); Python wraps the bytes in a response and
-never touches the filesystem. A pure-Python fallback (`RDSA_CATALOG_BACKEND` unset)
-is used by tests/CI and needs no ROS.
-
-### Two processes
-
-1. **`robot_catalog_server`** — C++ node, the catalog source of truth.
-2. **uvicorn** (FastAPI) — HTTP/WS relay + serves the built SPA. It embeds two
-   rclpy nodes of its own (`rdsa_catalog_client` for the services,
-   `rdsa_joint_relay` for `/joint_states`).
-
-### Catalog services (`robot_catalog_msgs/srv/`)
-
-| Service | Request → Response |
-|---|---|
-| `catalog/get_robots` | `offset, limit` → `robots_json, total` |
-| `catalog/get_categories` | — → `categories_json` |
-| `catalog/filter_robots` | type/category/payload/reach/dof/tags/search/offset/limit → `robots_json, total` |
-| `catalog/validate_robot` | `robot_id` → `found, ok, missing_packages[]` |
-| `catalog/get_urdf` | `robot_id` → `found, ok, urdf_xml, missing_packages[], error` |
-| `catalog/resolve_mesh` | `package, rel_path` → `ok, too_large, size_bytes, data[], media_type` |
-
-> Full detail: [`ARCHITECTURE.md`](ARCHITECTURE.md) (workspace-wide map) and
-> [`deps/app-robot-description-setup-assistant/ARCHITECTURE.md`](deps/app-robot-description-setup-assistant/ARCHITECTURE.md)
-> (web-stack internals).
-
----
-
-## Repository layout
-
-```
-robot-description-setup-assistant/
-├── robot_catalog_core/         # C++ lib: YAML/dir load, filter, xacro, mesh read, JSON
-├── robot_catalog_msgs/         # .srv definitions for the catalog services
-├── robot_catalog_server/       # rclcpp node advertising catalog/* services
-├── robot_description_setup_assistant/   # data-only: catalog config/, resources/, web launch
-│   └── config/catalog/{arms,end_effectors,bases}/*.yml + categories.yml
-├── deps/                       # git submodules (web app + vendor descriptions)
-│   └── app-robot-description-setup-assistant/   # the web app (FastAPI + React) — separate repo
-├── scripts/                    # catalog generation + image placeholder helpers
-├── docs/images/                # README screenshots
-├── run.sh                      # one-command launcher
-├── ARCHITECTURE.md             # workspace-wide architecture
-└── README.md
-```
-
-### Packages
-
-| Package | Role | Key deps |
-|---|---|---|
-| `robot_catalog_core` | Catalog library: YAML/dir load, filter, URDF (xacro), mesh read, JSON writer | yaml-cpp, ament_index_cpp |
-| `robot_catalog_msgs` | The 6 `.srv` service definitions | rosidl |
-| `robot_catalog_server` | rclcpp node advertising `catalog/*` services | rclcpp + the two above |
-| `robot_description_setup_assistant` | **Data-only**: catalog `config/`, robot `resources/`, `webui.launch.py` | ament_cmake |
-| `deps/app-robot-description-setup-assistant` | FastAPI backend (rclpy bridge) + React/three.js frontend | fastapi, rclpy / vite, urdf-loader |
-
----
-
-## Dependencies (submodules)
-
-All vendored under `deps/` (see [`.gitmodules`](.gitmodules)).
-
-| Submodule | Provides | Upstream |
-|---|---|---|
-| `app-robot-description-setup-assistant` | The web app (FastAPI + React SPA) | github.com/sshaizkhan/app-robot-description-setup-assistant |
-| `abb_robot_descriptions` | ABB arms (IRB, CRB, YuMi) | github.com/sshaizkhan/abb_robot_description |
-| `fanuc_robot_descriptions` | FANUC arms (M/R-series, CRX, LR Mate…) | github.com/sshaizkhan/fanuc_robot_descriptions |
-| `kuka_robot_descriptions` | KUKA arms (KR series, iisy, Iontec…) | github.com/sshaizkhan/kuka_robot_descriptions |
-| `yaskawa_robot_descriptions` | Yaskawa/Motoman arms (GP, MH, MA, SIA…) | github.com/sshaizkhan/yaskawa_robot_descriptions |
-| `ur_robot_descriptions` | Universal Robots (UR3/3e … UR20, UR30) | github.com/UniversalRobots/Universal_Robots_ROS2_Description |
-| `ros2_robotiq_gripper` | Robotiq 2F-85 / 2F-140 grippers | github.com/PickNikRobotics/ros2_robotiq_gripper |
-
----
+| ![The catalog: filters on the left, a grid of robot cards, and a panel for the details of a robot](docs/images/02-catalog-all.png) | ![The assembly builder: tabs to choose an arm, an end-effector and a base, and a preview](docs/images/06-assembly-builder.png) |
 
 ## Quick start
 
-### Prerequisites
+You need Ubuntu 22.04 with [ROS 2 Humble](https://docs.ros.org/en/humble/Installation.html), Python 3.10 with
+`python3-venv` or [uv](https://docs.astral.sh/uv/), and `git`, `curl`, `tar` and `gzip`. Allow about 3 GB of disk space.
+Node.js is optional: without `npm`, `run.sh` downloads its own copy into `.cache/`.
 
-- **ROS 2 Humble** (`/opt/ros/humble`)
-- **Python 3.10** with `uv` *or* `python3-venv`
-- **git**, **curl**, **tar**, **gzip** (clone, daegz filter, mesh-bundle download)
-- **Node.js** ≥18 is *optional* — `run.sh` auto-bootstraps a local Node into
-  `.cache/` (no sudo) if `npm` is missing, just to build the frontend once
-- A colcon workspace — this repo lives at `<ws>/src/robot-description-setup-assistant`
-
-### 1. Clone & bootstrap
+**1. Get the code.** The scripts expect the repository in the `src` folder of a colcon workspace.
 
 ```bash
+mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
 git clone https://github.com/sshaizkhan/robot-description-setup-assistant.git
 cd robot-description-setup-assistant
-./bootstrap.sh           # registers the daegz mesh filter + inits submodules
+./bootstrap.sh
 ```
 
-> ⚠️ **Don't use `git clone --recurse-submodules`.** The description submodules
-> store `*.dae` gzip-compressed behind a *required* `daegz` git filter, so a
-> naive recursive clone fails (or leaves gzipped blobs). [`bootstrap.sh`](bootstrap.sh)
-> registers the filter first, then inits the submodules so the meshes decompress.
+> [!IMPORTANT]
+> Do not use `git clone --recurse-submodules`. The robot packages store their meshes gzip-compressed, and git can only
+> unpack them after `bootstrap.sh` has registered the `daegz` filter (in your global git configuration). If you already
+> cloned that way, run `./bootstrap.sh` to repair it.
 
-### 2. Build the workspace (once)
-
-> ⚠️ **Low-RAM machine:** build with `--parallel-workers 1` and `--symlink-install`
-> (the latter avoids copying ~2 GB of meshes into `install/`). Never run a
-> full-parallel `colcon build`.
+**2. Install the dependencies and build**, once:
 
 ```bash
-BUILD=1 ./bootstrap.sh   # filter + submodules + colcon build (parallel-workers 1)
+source /opt/ros/humble/setup.bash
+rosdep install --ignore-src -y --skip-keys parallel_gripper_controller --from-paths \
+  robot_* deps/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions deps/ros2_robotiq_gripper/robotiq_description
+BUILD=1 ./bootstrap.sh
 ```
 
-…or build manually:
+The skipped package drives a real Robotiq gripper and has no Humble release. The build runs one package at a time, so it
+also works on a machine with little memory.
+
+**3. Run it:**
 
 ```bash
-cd <ws>                  # colcon workspace root (repo is at <ws>/src/…)
+./run.sh
+```
+
+Open <http://127.0.0.1:8000>. The first start takes longer: it sets up Python, builds the web page and downloads the
+meshes for the browser.
+
+| Command | Effect |
+|---|---|
+| `./run.sh 0.0.0.0 8000` | Also reachable from other machines. The app has no login, so use it only on a network you trust |
+| `BUILD_FRONTEND=1 ./run.sh` | Builds the web page again, for example after an update |
+| `SKIP_MESH_BUNDLE=1 ./run.sh` | Does not download the meshes for the browser. Large robots may not display |
+| `ROS_SETUP=<file> ./run.sh` | Uses another ROS `setup.bash` than `/opt/ros/humble/setup.bash` |
+
+<details>
+<summary><b>Build by hand instead of <code>BUILD=1 ./bootstrap.sh</code></b></summary>
+
+```bash
+cd ~/ros2_ws
 source /opt/ros/humble/setup.bash
 colcon build --merge-install --symlink-install --parallel-workers 1 \
   --packages-select robot_catalog_msgs robot_catalog_core robot_catalog_server \
@@ -261,119 +90,176 @@ colcon build --merge-install --symlink-install --parallel-workers 1 \
 source install/setup.bash
 ```
 
-### 3. Run
+`--symlink-install` avoids a second copy of the meshes. Do not build all packages in parallel on a machine with little
+memory.
+
+</details>
+
+### Use a downloaded package
+
+Unzip it into the workspace that holds the robot packages, then build and launch it. For the KUKA KR 10 R1420:
 
 ```bash
-cd src/robot-description-setup-assistant
-./run.sh                 # → http://127.0.0.1:8000
-./run.sh 0.0.0.0 8000    # expose on the LAN
+cd ~/ros2_ws
+unzip ~/Downloads/kr_10_r1420_bringup.zip -d src
+colcon build --merge-install --symlink-install --packages-select kr_10_r1420_bringup
+source install/setup.bash
+ros2 launch kr_10_r1420_bringup view.launch.py
 ```
 
-`run.sh` sources ROS + the workspace, bootstraps the backend venv (prefers `uv`,
-falls back to stdlib `venv`), builds the frontend if `dist/` is missing
-(`BUILD_FRONTEND=1` forces a rebuild), **downloads the prebuilt GLB mesh bundle**
-(see below; `SKIP_MESH_BUNDLE=1` to opt out), starts the C++ catalog node, waits
-for its services, then serves the API + SPA from one uvicorn process.
+Move the sliders with **Live (ROS)** switched on, and the robot in the browser follows.
 
-### Optimized meshes (web viewer)
+## The catalog
 
-Vendor visual meshes are COLLADA (`.dae`), deduplicated and simplified with
-`mesh_slim.py` (in the web app's `backend/scripts/`) but still text and slow to
-parse in a browser. CI converts them **once** to compact Draco-compressed glTF (`.glb`) and
-publishes them as a GitHub pre-release named `meshes-<hash>`. The hash is made of the meshes and
-the converter. These bundles are not versions of the software. On launch,
-[`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh) (called by `run.sh`) downloads
-the matching bundle — no local conversion. The backend serves it at `/meshes-opt`
-and the viewer prefers the GLB, falling back to the source `.dae`.
+| Brand | Entries | Package |
+|---|--:|---|
+| KUKA | 156 | [kuka_robot_descriptions](https://github.com/sshaizkhan/kuka_robot_descriptions) |
+| FANUC | 111 | [fanuc_robot_descriptions](https://github.com/sshaizkhan/fanuc_robot_descriptions) |
+| ABB | 99 | [abb_robot_description](https://github.com/sshaizkhan/abb_robot_description) |
+| Yaskawa Motoman | 76 | [yaskawa_robot_descriptions](https://github.com/sshaizkhan/yaskawa_robot_descriptions) |
+| Universal Robots | 9 | [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) |
+| Robotiq grippers | 2 | [ros2_robotiq_gripper](https://github.com/PickNikRobotics/ros2_robotiq_gripper) (2F-85, 2F-140) |
+| Bases | 5 | This repository: floor plate, small and large pedestal, workbench mount, mobile base |
 
-- Re-downloads only when a mesh or the converter changes. Then CI converts only the changed
-  meshes, tests the app with them on the pull request, and publishes them after the merge.
-- No bundle published for your checkout: it keeps the unchanged meshes of the newest bundle, and
-  the viewer shows the `.dae` for the rest. `scripts/mesh-bundle.sh build` converts those.
-- Offline without any bundle: it generates the bundle locally, which is slow.
-- ROS2-only users who don't need the web viewer: `SKIP_MESH_BUNDLE=1 ./run.sh`.
+The four packages at the top also work on their own, without this app. Each README lists its models and their known
+issues.
 
----
+### Add an entry
 
-## Development
+The catalog is a folder of YAML files, [`config/catalog/`](robot_description_setup_assistant/config/catalog).
 
-Hot-reload dev workflow (frontend Vite server proxies `/api`, `/meshes`, `/ws` to
-the backend) and test commands live in the web app's
-[`QUICKSTART.md`](deps/app-robot-description-setup-assistant/QUICKSTART.md).
+- **A gripper or base:** add a `.yml` file to `end_effectors/` or `bases/`. The
+  [end-effector guide](robot_description_setup_assistant/config/catalog/end_effectors/README.md) explains the fields and
+  how parts are attached to each other.
+- **An arm of the four large brands:** add it to its package, update the submodule, and run
+  `python3 scripts/generate_catalog.py`. The script overwrites `arms/<brand>.yml`, so do not edit those files by hand.
 
-```bash
-# backend tests
-cd deps/app-robot-description-setup-assistant/backend && pytest
-# frontend tests
-cd deps/app-robot-description-setup-assistant/frontend && npm test
+## How it works
+
+```mermaid
+flowchart LR
+    Browser["<b>Browser</b><br/>React + three.js"]
+    API["<b>Web server</b><br/>Python, FastAPI"]
+    Node["<b>robot_catalog_server</b><br/>C++ ROS 2 node"]
+    Files["Catalog (YAML)<br/>robot packages"]
+    ROS["Robot driver, bag or<br/>downloaded package"]
+
+    Browser <-- "HTTP, WebSocket" --> API
+    API <-- "ROS services" --> Node
+    Node --- Files
+    ROS -- "/joint_states" --> API
 ```
 
-CI ([`ci.yml`](.github/workflows/ci.yml)) builds the workspace, tests the catalog and
-starts the app on every pull request. To publish a release, set the same version in
-every `robot_*/package.xml` on `master`, wait for CI on `master`, and push the
-matching tag, such as `v0.2.0` ([`release.yml`](.github/workflows/release.yml)).
+`run.sh` starts two processes. A C++ node reads the catalog, runs `xacro`, finds the meshes and checks for missing
+packages. A thin Python server passes its answers to the browser, which draws the robot. The app needs neither RViz nor
+MoveIt.
 
----
+**[ARCHITECTURE.md](ARCHITECTURE.md)** has the details: who parses the URDF, where joint states come from, and each step
+from click to picture.
 
-## How the main flows work
+<details>
+<summary><b>ROS services and HTTP addresses</b></summary>
 
-- **Grid load** → `/api/robots` → `catalog/get_robots` (C++) → JSON → cards.
-- **Open viewer** → `/api/robots/{id}/urdf` → `catalog/get_urdf` runs `xacro` in
-  C++ → XML to browser → `urdf-loader` parses it → mesh `GET`s hit `/meshes/…` →
-  `catalog/resolve_mesh` (C++) returns bytes (≤ 5 MiB, else **HTTP 413**).
-- **Manual pose** → sliders call `setJointValue()` on the three.js model;
-  *Randomize* rejection-samples a collision-free pose, all client-side.
-- **Live pose** → an external publisher posts `/joint_states` → `JointStateRelay`
-  caches it → `/ws/joint_states` streams at ~10 Hz → the viewer mirrors it.
-- **Export** → `/api/robots/{id}/package` → a zipped `<id>_bringup` ament package
-  whose `view.launch.py` starts `robot_state_publisher` +
-  `joint_state_publisher_gui` (which then *becomes* the live `/joint_states` source).
+| Service (`robot_catalog_msgs/srv/`) | Request → response |
+|---|---|
+| `catalog/get_robots` | `offset, limit` → `robots_json, total` |
+| `catalog/get_categories` | → `categories_json` |
+| `catalog/filter_robots` | type, category, payload, reach, joints, collaborative, tags, text, `offset, limit` → `robots_json, total` |
+| `catalog/validate_robot` | `robot_id` → `found, ok, missing_packages[]` |
+| `catalog/get_urdf` | `robot_id` → `found, ok, urdf_xml, missing_packages[], error` |
+| `catalog/resolve_mesh` | `package, rel_path` → `ok, too_large, size_bytes, data[], media_type` |
 
-See [`ARCHITECTURE.md` §7](ARCHITECTURE.md) for the end-to-end sequences.
+| HTTP | Returns |
+|---|---|
+| `GET /api/robots`, `GET /api/robots/{id}` | All entries, or one |
+| `POST /api/robots/filter` | The entries that match a filter |
+| `GET /api/categories` | Brands and part types |
+| `GET /api/robots/{id}/urdf` | The URDF, after `xacro` |
+| `GET /api/robots/{id}/validate` | Missing ROS packages |
+| `GET /api/robots/{id}/package` | The bringup package as a zip file |
+| `GET /meshes/{package}/{path}` | A mesh of a robot package, up to 5 MiB (else HTTP 413) |
+| `WS /ws/joint_states` | The latest `/joint_states`, about 10 times a second |
 
----
+</details>
 
-## Adding robots, grippers & bases
+<details>
+<summary><b>Meshes for the browser</b></summary>
 
-Catalog entries are plain YAML merged from `config/catalog/`. To add an
-**end-effector**, drop a `*.yml` with `type: end_effector` into
-`config/catalog/end_effectors/` — the schema and the arm⇄EE attachment contract
-(`tool_frame` ↔ `mount_frame` + `xyz`/`rpy` offset) are documented in
-[`config/catalog/end_effectors/README.md`](robot_description_setup_assistant/config/catalog/end_effectors/README.md).
+The robot packages hold COLLADA meshes (`.dae`), which are slow to read in a browser. CI converts them once to
+compressed glTF (`.glb`) and publishes them as a GitHub pre-release named `meshes-<hash>`. These bundles are not versions of
+the software. The hash is made of the meshes and the converter, so a new bundle is only needed when one of them changes.
 
-Bulk arm catalogs are regenerated from the vendor submodules:
+`run.sh` calls [`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh), which gets the bundle for your checkout:
 
-```bash
-python3 scripts/generate_catalog.py     # rewrites config/catalog/arms/<vendor>.yml
-```
+- **It is published:** the script downloads it.
+- **It is not published:** the script keeps the unchanged meshes of the newest bundle, and the viewer shows the `.dae`
+  for the rest. `scripts/mesh-bundle.sh build` converts those.
+- **You are offline and have no bundle:** the script converts all meshes itself, which is slow.
 
----
+</details>
 
-## Tooling & scripts
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `robot_catalog_core/` | C++ library: catalog, filter, URDF, meshes |
+| `robot_catalog_msgs/` | Definitions of the ROS services |
+| `robot_catalog_server/` | C++ node that offers the services |
+| `robot_description_setup_assistant/` | Catalog, images, bases and a launch file, no code |
+| `deps/` | Submodules: the [web app](https://github.com/sshaizkhan/app-robot-description-setup-assistant) and the robot packages |
+| `scripts/` | Catalog generator, mesh bundle and checks for CI |
+| `bootstrap.sh`, `run.sh` | Set up, and start the app |
+
+## Limitations
+
+- **An assembly is a preview.** The download holds one catalog entry, not the combination of arm, gripper and base.
+- **Only the Universal Robots arms have full data.** The other 442 arms have no payload, reach or photo in the catalog.
+  Their cards show 0 kg and 0 mm, so the filters for payload, reach and collaborative robots do not work for them.
+- **5 delta robots do not work in ROS** (3 ABB IRB 360 and 2 FANUC M-1iA). Their arms form closed loops, which a URDF
+  cannot describe.
+- **Some models have known inaccuracies**, for example at the flange of palletizers. Read the README of the robot package
+  before you use a model on a real robot.
+- **The models of the four large brands have no inertial data.** They suit visualization and kinematics, not dynamics
+  simulation.
+- **Tested on ROS 2 Humble only.**
+
+## Contributing
+
+[CI](.github/workflows/ci.yml) builds the workspace, runs the tests, starts the app, checks every catalog entry and uses
+the app in a browser. The
+[web app](https://github.com/sshaizkhan/app-robot-description-setup-assistant#test) has its own tests, and a
+[guide](https://github.com/sshaizkhan/app-robot-description-setup-assistant/blob/master/QUICKSTART.md) for working on it
+with hot reload. A [dev container](.devcontainer) for VS Code is included.
+
+<details>
+<summary><b>Scripts</b></summary>
 
 | Script | Purpose |
 |---|---|
-| [`bootstrap.sh`](bootstrap.sh) | Fresh-clone setup: register the `daegz` mesh filter, init submodules without their history (decompressing `.dae`), and optionally `colcon build` (`BUILD=1`, low-RAM friendly). |
-| [`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh) | Manage the optimized GLB mesh bundle: `hash` (bundle id), `fetch` (download it, else reuse unchanged meshes, else build locally), `download`, `build`, `pack`. Called by `run.sh`. |
-| [`scripts/generate_catalog.py`](scripts/generate_catalog.py) | Enumerate each vendor's `urdf/*.urdf.xacro` (with a matching `config/<type>/`), read DOF from `joint_limits.yaml`, and emit `config/catalog/arms/<vendor>.yml`. Idempotent. |
-| [`scripts/make_placeholder.py`](scripts/make_placeholder.py) | Generate a 400×300 dark-gray PNG card placeholder using only the Python stdlib (no Pillow). |
-| [`scripts/test_generate_catalog.py`](scripts/test_generate_catalog.py) | Tests for the catalog generator. |
-| [`scripts/smoke_test.py`](scripts/smoke_test.py) | Check every catalog entry of a running app: URDF, meshes and package download. Used by CI. |
-| [`scripts/browser_check.py`](scripts/browser_check.py) | Use a running app in a real browser: 3D view, joints and assembly builder. Used by CI. |
-| [`scripts/test_packages.sh`](scripts/test_packages.sh) | Download packages from a running app, build and launch them. Used by CI. |
-| [`scripts/check-submodules.sh`](scripts/check-submodules.sh) | Check that every submodule commit is on a branch or tag. Used by CI. |
+| [`bootstrap.sh`](bootstrap.sh) | Registers the mesh filter and gets the submodules without their history. `BUILD=1` also builds |
+| [`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh) | Manages the meshes for the browser: `hash`, `fetch`, `download`, `build`, `pack` |
+| [`scripts/generate_catalog.py`](scripts/generate_catalog.py) | Writes `arms/<brand>.yml` from the robot packages. `--check` only validates |
+| [`scripts/make_placeholder.py`](scripts/make_placeholder.py) | Draws the grey card image for robots without a photo |
+| [`scripts/smoke_test.py`](scripts/smoke_test.py) | Checks every catalog entry of a running app: URDF, meshes and download |
+| [`scripts/browser_check.py`](scripts/browser_check.py) | Uses a running app in a real browser |
+| [`scripts/test_packages.sh`](scripts/test_packages.sh) | Downloads packages from a running app, builds and launches them |
+| [`scripts/check-submodules.sh`](scripts/check-submodules.sh) | Checks that every submodule commit is on a branch or tag |
 
----
+</details>
 
-## Further reading
+<details>
+<summary><b>Publish a release</b></summary>
 
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — workspace-wide architecture & end-to-end flows.
-- [`deps/app-robot-description-setup-assistant/ARCHITECTURE.md`](deps/app-robot-description-setup-assistant/ARCHITECTURE.md) — web-stack internals.
-- [`deps/app-robot-description-setup-assistant/QUICKSTART.md`](deps/app-robot-description-setup-assistant/QUICKSTART.md) — dev workflow & tests.
-- [`config/catalog/end_effectors/README.md`](robot_description_setup_assistant/config/catalog/end_effectors/README.md) — catalog entry schema & attachment contract.
+Set the same version in every `robot_*/package.xml` on `master`, and wait for CI on `master`. Then push the matching tag,
+such as `v0.2.0`. [`release.yml`](.github/workflows/release.yml) does the rest.
 
----
+</details>
 
 ## License
 
-See [`LICENSE`](LICENSE).
+Released under the [BSD 3-Clause License](LICENSE).
+
+The submodules keep their own terms. The KUKA package is under the Apache License 2.0. The meshes of the UR20 and UR30
+are under Universal Robots' terms for graphical documentation, see the
+[license section](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description#license) of their package. Product
+names are trademarks of their owners. This project is not affiliated with or endorsed by any robot manufacturer.
