@@ -228,9 +228,21 @@ jobs:
       ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
       && (inputs.ros || 'jazzy') == 'jazzy' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75 # mostly 5 minutes, but it waits for new meshes
     steps:
       - uses: actions/checkout@v7
+
+      # The website needs every mesh. build-and-test converts new ones at the same time.
+      - name: Get the meshes for the web viewer, waiting for new ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./bootstrap.sh
+          n=0
+          until tools/mesh-bundle.sh download || tools/mesh-bundle.sh reuse; do
+            [ $((n+=1)) -le 45 ] || { echo "::error::build-and-test gave no meshes"; exit 1; }
+            sleep 60
+          done
 
       - name: Build the Docker image
         run: docker/image.sh build
