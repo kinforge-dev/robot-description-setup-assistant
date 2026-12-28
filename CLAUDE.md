@@ -17,3 +17,6 @@
 - **Issue first, then PR.** ALWAYS open a GitHub issue before opening a pull request, then open the
   PR for that issue and link it (`Closes #<issue>`). When the change lives in a submodule, open the
   issue and the PR in that submodule's repository.
+- **Use the pull request template.** ALWAYS fill in `.github/pull_request_template.md`: short sections
+  with some detail on how the change works, and before and after pictures for everything visible.
+  Commit pictures to the repository, or link to ones that are there.
