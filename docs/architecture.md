@@ -75,7 +75,7 @@ driver, a bag, or a downloaded package: its launch file starts `robot_state_publ
 | `GET /api/robots/{id}/image` | The picture of an entry |
 | `GET /api/robots/{id}/urdf`, `GET /api/robots/{id}/package` | The same as below, for one part |
 | `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro` |
-| `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file |
+| `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken |
 | `GET /meshes/{package}/{path}` | A file of a ROS package |
 | `GET /meshes-opt/{path}` | A small mesh for the browser |
 | `WS /ws/joint_states` | The latest joint states |

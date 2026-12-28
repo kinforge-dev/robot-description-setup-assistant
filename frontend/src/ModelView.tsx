@@ -13,21 +13,30 @@ interface ModelViewProps {
 /** A robot or an assembly in 3D, with its joints and the package to download. */
 export function ModelView({ ids, children }: ModelViewProps) {
   const { arm, end_effector, base } = ids;
-  // The last model stays until the next one is here.
-  const [model, setModel] = useState<(UrdfResponse & { arm?: string }) | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const url = packageUrl(ids);
+  // The last model stays until the next one is here, so both know what they belong to.
+  const [model, setModel] = useState<(UrdfResponse & { arm?: string; url: string }) | null>(
+    null,
+  );
+  const [failure, setFailure] = useState<{ url: string; message: string } | null>(null);
   const [live, setLive] = useState(false);
   const [liveJoints, setLiveJoints] = useState<Record<string, number> | null>(null);
 
   useEffect(() => {
     let current = true;
-    fetchUrdf({ arm, end_effector, base })
+    const ids = { arm, end_effector, base };
+    const url = packageUrl(ids);
+    const fail = (message: string) => {
+      setModel(null);
+      setFailure({ url, message });
+    };
+    fetchUrdf(ids)
       .then((answer) => {
         if (!current) return;
-        if (answer.urdf_xml) setModel({ ...answer, arm });
-        setError(answer.urdf_xml ? null : (answer.error ?? "no model"));
+        if (answer.urdf_xml) setModel({ ...answer, arm, url });
+        else fail(answer.error || "no model");
       })
-      .catch((e) => current && setError(String(e)));
+      .catch((e) => current && fail(String(e)));
     return () => {
       current = false;
     };
@@ -46,12 +55,35 @@ export function ModelView({ ids, children }: ModelViewProps) {
     };
   }, [live]);
 
+  const error = failure?.url === url ? failure.message : null;
+  const ready = model?.url === url;
+  const label = (
+    <>
+      <Download aria-hidden /> Download ROS 2 package
+    </>
+  );
   const panel = (
     <section className="detail-panel" aria-label="Details">
       {children}
-      <a className="button primary" href={packageUrl(ids)}>
-        <Download aria-hidden /> Download ROS 2 package
-      </a>
+      {ready ? (
+        // "download" keeps the page open if the server refuses.
+        <a className="button primary" href={url} download>
+          {label}
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="button primary"
+          disabled
+          title={error ? undefined : "Wait until the model is loaded"}
+          aria-describedby={error ? "download-note" : undefined}
+        >
+          {label}
+        </button>
+      )}
+      {error && (
+        <p id="download-note">No package, because the model could not be loaded.</p>
+      )}
       <label className="switch">
         <input
           type="checkbox"
