@@ -157,10 +157,16 @@ def main() -> int:
             page.evaluate(FIXED_RANDOM)
             page.get_by_role("button", name="Randomize pose").click()
             page.evaluate("Math.random = window.realRandom")
+            note = page.locator(".pose-note").inner_text()
+            assert "estimate" in note, f"{robot}: the random pose says {note!r}"
             after = picture(page, args.out, f"{robot}_moved")
             share = changed(before, after)
             assert share > 0.2, f"{robot}: the joints did not move ({share:.0%} changed)"
             print(f"{robot}: shown and moved, {share:.0%} of the view changed")
+            page.get_by_role("button", name="Collision shapes").click()
+            shapes = picture(page, args.out, f"{robot}_collision")
+            assert different(after, shapes) > 1000, f"{robot}: the collision shapes do not show"
+            assert page.locator(".pose-note").inner_text() == note, f"{robot}: the note is gone"
             page.keyboard.press("Escape")
             page.locator(".viewer-canvas").wait_for(state="detached")
 
