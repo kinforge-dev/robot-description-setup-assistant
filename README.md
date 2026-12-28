@@ -1,7 +1,7 @@
 # Robot Description Setup Assistant
 
 <p align="center">
-  <img src="docs/images/05-viewer-3d.png" width="800" alt="A robot arm in the 3D viewer of the web app, with one slider per joint and a button for a random pose">
+  <img src="docs/images/05-viewer-3d.png" width="800" alt="A KUKA arm in the 3D viewer of the web app, with one slider per joint and a button for a random pose">
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 
 ## What it does
 
-- **Browse.** Search the catalog, or filter it by type, brand, payload, reach and number of joints.
+- **Browse.** Search the catalog, or filter it by type, brand, number of axes, payload and reach.
 - **Look closely.** Turn the robot in 3D, move each joint with a slider, and show its collision meshes. *Randomize pose*
   looks for a pose in which the robot does not hit itself.
 - **Combine.** Put an arm on a base and a gripper on its flange, and see how they fit.
@@ -27,7 +27,7 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 
 | Catalog | Assembly builder |
 |---|---|
-| ![The catalog: filters on the left, a grid of robot cards, and a panel for the details of a robot](docs/images/02-catalog-all.png) | ![The assembly builder: tabs to choose an arm, an end-effector and a base, and a preview](docs/images/06-assembly-builder.png) |
+| ![The catalog: filters on the left, and a grid of robots with pictures](docs/images/02-catalog-all.png) | ![The assembly builder: a list of parts on the left, an arm with a gripper on a pedestal, and its joint sliders](docs/images/06-assembly-builder.png) |
 
 ## Quick start
 

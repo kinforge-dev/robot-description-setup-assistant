@@ -1,0 +1,33 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you see, and what you expected instead. Paste error messages as text.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to repeat it
+      placeholder: |
+        1. ./run.sh
+        2. Open the KUKA KR 10 R1420
+        3. Click "Randomize pose"
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: Screenshots, for everything one can see.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: Ubuntu 22.04, ROS 2 Humble, Chrome 143, commit 826462f
+    validations:
+      required: true
