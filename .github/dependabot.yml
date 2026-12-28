@@ -12,9 +12,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+  # The requirements are lower limits. A higher one can shut out the Python of ROS 2 Humble.
   - package-ecosystem: pip
     directory: /rdsa
     schedule: {interval: monthly}
+    versioning-strategy: increase-if-necessary
     groups:
       python: {patterns: ["*"]}
   # A new major version often needs changes in the code.
