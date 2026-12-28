@@ -81,6 +81,10 @@ def create_app(
             return {"urdf_xml": "", "mesh_base": "/meshes", "error": str(error)}
 
     def zip_response(assembly: Assembly) -> Response:
+        try:
+            assembly.urdf()  # the files may have changed since the preview, if there was one
+        except AssemblyError as error:
+            raise HTTPException(422, f"no package of a broken model: {error}") from error
         name = f"{package_name(assembly)}.zip"
         return Response(package_zip(assembly), media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})

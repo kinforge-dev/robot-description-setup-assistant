@@ -1,8 +1,12 @@
+import io
+import zipfile
+
 import pytest
 
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
+from rdsa.assembly import expand  # noqa: E402
 from rdsa.catalog import Catalog  # noqa: E402
 from rdsa.live import JointStateRelay, joint_state_to_dict  # noqa: E402
 from rdsa.server import create_app  # noqa: E402
@@ -132,3 +136,34 @@ def test_a_model_follows_its_files_without_a_restart(client, workspace):
     assert answer()["urdf_xml"] == "" and "cobot_macro.xacro" in answer()["error"]
     path.write_text(original)
     assert answer() == before
+
+
+@pytest.mark.parametrize("url", [
+    "/api/robots/cobot/package", "/api/assembly/package?arm=cobot&end_effector=hand&base=stand"])
+@pytest.mark.parametrize("old, new, message", [
+    (None, None, "cobot_macro.xacro"),  # deleted
+    ('<child link="${prefix}tool0"/>', '<child link="${prefix}tool_0"/>', "tool_0 does not exist"),
+])
+def test_no_package_of_a_broken_model(client, workspace, url, old, new, message):
+    """Also when nobody looked at the model before."""
+    path = workspace / "share/acme_descriptions/urdf/cobot_macro.xacro"
+    original = path.read_text()
+    if old:
+        path.write_text(original.replace(old, new))
+    else:
+        path.unlink()
+    answer = client.get(url)
+    assert answer.status_code == 422
+    assert message in answer.json()["detail"]
+    assert "content-disposition" not in answer.headers
+    path.write_text(original)
+    assert client.get(url).headers["content-type"] == "application/zip"
+
+
+def test_the_package_expands_to_the_model_of_the_preview(client, tmp_path):
+    ids = {"arm": "m_10ia", "end_effector": "hand", "base": "stand"}
+    shown = client.get("/api/assembly/urdf", params=ids).json()["urdf_xml"]
+    with zipfile.ZipFile(io.BytesIO(
+            client.get("/api/assembly/package", params=ids).content)) as archive:
+        name, = (n for n in archive.namelist() if n.endswith(".xacro"))
+        assert expand(archive.read(name).decode()) == shown

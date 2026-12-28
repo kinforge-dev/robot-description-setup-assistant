@@ -60,6 +60,33 @@ def changed(a: Image.Image, b: Image.Image) -> float:
     return different(a, b) / drawn(b)
 
 
+def check_download(page: Page, slow: str, failing: str) -> None:
+    """The download is for the model in view: not before it is there, not for a broken one."""
+    link = page.get_by_role("link", name="Download ROS 2 package")
+    href = link.get_attribute("href")
+    page.get_by_role("tab", name="Arm").click()
+    chosen = page.locator('.robot-card[aria-pressed="true"]')
+
+    held = []
+    page.route(f"**/api/assembly/urdf?arm={slow}*", held.append)
+    page.route(f"**/api/assembly/urdf?arm={failing}*", lambda route: route.fulfill(
+        json={"urdf_xml": "", "mesh_base": "/meshes", "error": "a test"}))
+    back = chosen.locator("img").get_attribute("src")
+    page.locator(f'.robot-card:has(img[src="/api/robots/{slow}/image"])').click()
+    page.wait_for_timeout(500)
+    assert not link.count(), "a download is offered before its model is there"
+    page.locator(f'.robot-card:has(img[src="/api/robots/{failing}/image"])').click()
+    page.get_by_role("alert").wait_for()
+    held.pop().continue_()  # the answer for the arm that is no longer chosen
+    page.wait_for_timeout(500)
+    assert not link.count(), "a download is offered for a broken model"
+    page.unroute_all()
+    page.locator(f'.robot-card:has(img[src="{back}"])').click()
+    link.wait_for()
+    assert link.get_attribute("href") == href, "the download is not the one of the model"
+    print("download: only for the model in view")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", help="address of the running app")
@@ -117,6 +144,7 @@ def main() -> int:
                 assert share > 0.02, f"{robot} does not show in the assembly ({share:.0%} changed)"
                 print(f"assembly: {part} {robot} added, {share:.0%} of the view changed")
             last = view
+        check_download(page, "ur5", "ur10")
         browser.close()
     assert not problems, "\n".join(problems)
     assert web_meshes or not args.bundle, "the viewer did not load any mesh of the bundle"
