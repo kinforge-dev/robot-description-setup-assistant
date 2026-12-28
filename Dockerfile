@@ -44,7 +44,8 @@ RUN python3 -m venv --system-site-packages "$APP/backend/.venv" \
   && "$APP/backend/.venv/bin/pip" install --no-cache-dir -e "$APP/backend"
 COPY --from=workspace /ws/install /ws/install
 COPY --from=page /page/dist $APP/frontend/dist
-COPY meshes-opt meshes-opt
+# Some of these files only their owner can read.
+COPY --chown=rdsa meshes-opt meshes-opt
 COPY LICENSE run.sh ./
 
 USER rdsa

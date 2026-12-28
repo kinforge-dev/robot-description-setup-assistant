@@ -26,7 +26,7 @@ case "${1:-}" in
     options=()
     if complete_bundle; then options=(--bundle); fi
     container="$(docker run --rm -d -p 127.0.0.1:8000:8000 "$name")"
-    trap 'docker logs "$container" | tail -n 50; docker stop "$container" > /dev/null' EXIT
+    trap 'docker logs "$container" 2>&1 | tail -n 50; docker stop "$container" > /dev/null' EXIT
     python3 scripts/smoke_test.py http://127.0.0.1:8000 --wait 90 "${options[@]}"
     if [ -n "${BROWSER_PYTHON:-}" ]; then
       "$BROWSER_PYTHON" scripts/browser_check.py http://127.0.0.1:8000 "${options[@]}"
