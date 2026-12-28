@@ -94,8 +94,8 @@ jobs:
       - name: Install dependencies from package.xml
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends curl liburdfdom-tools python3-numpy \
-            python3-pytest python3-venv python3-yaml xz-utils
+          apt-get install -y --no-install-recommends curl imagemagick liburdfdom-tools \
+            python3-numpy python3-pytest python3-venv python3-yaml xvfb xz-utils
           # GitHub sometimes refuses one of the index files (HTTP 503).
           n=0
           until rosdep update; do [ $((n+=1)) -lt 5 ] || exit 1; sleep 30; done
@@ -193,7 +193,7 @@ jobs:
           declare -A pids
           python3 "$tests/smoke_test.py" "$url" --bundle > entries.log 2>&1 &
           pids[entries]=$!
-          "$tests/test_packages.sh" "$url" irb_120_3_0_6 m_10ia ar1440 \
+          SCREENSHOTS=screenshots "$tests/test_packages.sh" "$url" irb_120_3_0_6 m_10ia ar1440 \
             ur3+robotiq_2f85+pedestal_small kr_10_r1420+robotiq_2f140+mobile_base \
             > packages.log 2>&1 &
           pids[packages]=$!

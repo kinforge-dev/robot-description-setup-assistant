@@ -1,8 +1,10 @@
 import io
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 
 import pytest
+import yaml
 from conftest import ARM, add_package
 
 from rdsa.assembly import Assembly, AssemblyError, expand
@@ -67,6 +69,29 @@ def test_the_package_holds_the_file_that_the_3d_view_shows(of):
     assert "(https://example.com/acme_descriptions)" in files["README.md"]
     compile(files["launch/view.launch.py"], "view.launch.py", "exec")
     assert "m_10ia_hand_stand.urdf.xacro" in files["launch/view.launch.py"]
+
+
+def test_the_package_opens_the_robot_in_rviz(of):
+    files = package_files(of("m_10ia", "hand", "stand"))
+    display = yaml.safe_load(files["rviz/view.rviz"])["Visualization Manager"]
+    assert display["Global Options"]["Fixed Frame"] == "world"  # the root of every assembly
+    model = next(d for d in display["Displays"] if d["Name"] == "RobotModel")
+    # The robot is sent once, before RViz is ready. Without this, RViz never gets it.
+    assert model["Description Topic"]["Durability Policy"] == "Transient Local"
+    assert model["Description Topic"]["Value"] == "/robot_description"
+    assert "<exec_depend>rviz2</exec_depend>" in files["package.xml"]
+    installed = re.search(r"DIRECTORY (.*) DEST", files["CMakeLists.txt"])[1].split()
+    assert set(installed) == {path.split("/")[0] for path in files if "/" in path}
+
+
+def test_the_camera_of_rviz_fits_the_robot(of, workspace):
+    def distance(*ids):
+        view = yaml.safe_load(package_files(of(*ids))["rviz/view.rviz"])
+        return view["Visualization Manager"]["Views"]["Current"]["Distance"]
+
+    assert distance("hand") < distance("stand") < distance("m_10ia")
+    assert distance("m_10ia") < distance("m_10ia", "stand")
+    assert distance("cobot") > 1  # its reach is not known
 
 
 def test_the_zip_has_one_folder_with_the_name_of_the_package(of):
