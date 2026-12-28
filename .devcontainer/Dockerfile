@@ -40,15 +40,15 @@ USER $USER_NAME
 RUN rosdep update
 RUN sudo apt update
 
-RUN sudo apt install python3-colcon-common-extensions
-RUN sudo apt install python3-colcon-mixin
+RUN sudo apt install -y python3-colcon-common-extensions
+RUN sudo apt install -y python3-colcon-mixin
 RUN sudo apt-get install -y mesa-utils
-RUN sudo apt install python3-vcstool
+RUN sudo apt install -y python3-vcstool
 RUN sudo apt-get install -y python3-pip
 
 # Cyclone dds for Humble
 RUN sudo apt install -y ros-$ROS_DISTRO-rmw-cyclonedds-cpp
-RUN export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 
 # Install Moveit2
 RUN sudo apt install -y ros-$ROS_DISTRO-moveit

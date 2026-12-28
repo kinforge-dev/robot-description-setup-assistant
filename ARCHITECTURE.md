@@ -4,7 +4,7 @@ How the whole workspace fits together: who parses URDF, who publishes/consumes
 `joint_states`, and how the C++, Python, and TypeScript code share one
 robot-catalog domain.
 
-> Web-stack-only detail lives in [`deps/app-robot-description-setup-assistant/ARCHITECTURE.md`](deps/app-robot-description-setup-assistant/ARCHITECTURE.md).
+> Web-stack-only detail lives in [`deps/app-robot-description-setup-assistant/ARCHITECTURE.md`](https://github.com/sshaizkhan/app-robot-description-setup-assistant/blob/HEAD/ARCHITECTURE.md).
 > This file is the workspace-wide map.
 >
 > **No Qt / RViz / MoveIt.** The original Qt desktop setup assistant (and its
