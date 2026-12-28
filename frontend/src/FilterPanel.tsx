@@ -1,10 +1,18 @@
 import { Search, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
-import type { CategoryInfo } from "./api";
-import { buildRobotFilter, EMPTY_FORM, type FilterForm } from "./robotFilter";
+import type { CategoryInfo, PartType } from "./api";
+import {
+  brandsFor,
+  buildRobotFilter,
+  EMPTY_FORM,
+  formFor,
+  hasField,
+  type FilterForm,
+} from "./robotFilter";
 
 interface FilterPanelProps {
   categories: CategoryInfo[];
+  type: PartType | ""; // the tab above the list
   form: FilterForm;
   onChange: (form: FilterForm) => void;
 }
@@ -38,7 +46,7 @@ function Choice({ label, value, options, onChange }: ChoiceProps) {
 
 const AXES = ["", "4", "5", "6", "7"].map((n) => ({ value: n, label: n || "Any" }));
 
-export function FilterPanel({ categories, form, onChange }: FilterPanelProps) {
+export function FilterPanel({ categories, type, form, onChange }: FilterPanelProps) {
   // Only matters on narrow screens, where the filters are folded away.
   const [open, setOpen] = useState(false);
 
@@ -67,7 +75,7 @@ export function FilterPanel({ categories, form, onChange }: FilterPanelProps) {
     </fieldset>
   );
 
-  const filtered = Object.keys(buildRobotFilter(form)).length > 0;
+  const filtered = Object.keys(buildRobotFilter(formFor(form, type, categories))).length > 0;
 
   return (
     <aside className={`filter-panel${open ? " open" : ""}`} aria-label="Filters">
@@ -94,32 +102,36 @@ export function FilterPanel({ categories, form, onChange }: FilterPanelProps) {
       <div className="filter-fields">
         <Choice
           label="Brand"
-          value={form.category}
+          value={formFor(form, type, categories).category}
           options={[
             { value: "", label: "All" },
-            // The tabs above the list select the other kinds of parts.
-            ...categories
-              .filter((c) => c.types.includes("arm"))
-              .map((c) => ({ value: c.id, label: c.display_name })),
+            ...brandsFor(type, categories).map((c) => ({
+              value: c.id,
+              label: c.display_name,
+            })),
           ]}
           onChange={(category) => update({ category })}
         />
-        <Choice
-          label="Axes"
-          value={form.dof}
-          options={AXES}
-          onChange={(dof) => update({ dof })}
-        />
-        {range("Payload (kg)", "minPayload", "maxPayload")}
-        {range("Reach (mm)", "minReach", "maxReach")}
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={form.collaborativeOnly}
-            onChange={(e) => update({ collaborativeOnly: e.target.checked })}
+        {hasField(type, "dof") && (
+          <Choice
+            label="Axes"
+            value={form.dof}
+            options={AXES}
+            onChange={(dof) => update({ dof })}
           />
-          Collaborative only
-        </label>
+        )}
+        {hasField(type, "minPayload") && range("Payload (kg)", "minPayload", "maxPayload")}
+        {hasField(type, "minReach") && range("Reach (mm)", "minReach", "maxReach")}
+        {hasField(type, "collaborativeOnly") && (
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={form.collaborativeOnly}
+              onChange={(e) => update({ collaborativeOnly: e.target.checked })}
+            />
+            Collaborative only
+          </label>
+        )}
         <button
           type="button"
           className="button"
