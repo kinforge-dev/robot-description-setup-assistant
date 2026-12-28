@@ -1,4 +1,4 @@
-import type { RobotFilter } from "./api";
+import type { CategoryInfo, PartType, RobotFilter } from "./api";
 
 export interface FilterForm {
   searchText: string;
@@ -21,6 +21,36 @@ export const EMPTY_FORM: FilterForm = {
   dof: "",
   collaborativeOnly: false,
 };
+
+type Kind = PartType | ""; // "" is all kinds
+
+/** What to filter by. Only arms have axes and a reach, and a base has no payload either. */
+const FIELDS: Record<Kind, readonly (keyof FilterForm)[]> = {
+  "": Object.keys(EMPTY_FORM) as (keyof FilterForm)[],
+  arm: Object.keys(EMPTY_FORM) as (keyof FilterForm)[],
+  end_effector: ["searchText", "category", "minPayload", "maxPayload"],
+  base: ["searchText", "category"],
+};
+
+export const hasField = (type: Kind, field: keyof FilterForm) =>
+  FIELDS[type].includes(field);
+
+export const brandsFor = (type: Kind, brands: CategoryInfo[]) =>
+  brands.filter((brand) => !type || brand.types.includes(type));
+
+/** The part of the form that applies to this kind of part. The rest waits for its kind. */
+export function formFor(
+  form: FilterForm,
+  type: Kind,
+  brands: CategoryInfo[],
+): FilterForm {
+  const fits = brandsFor(type, brands).some((brand) => brand.id === form.category);
+  return {
+    ...EMPTY_FORM,
+    ...Object.fromEntries(FIELDS[type].map((field) => [field, form[field]])),
+    category: fits ? form.category : "",
+  };
+}
 
 function num(value: string): number | undefined {
   if (value.trim() === "") return undefined;

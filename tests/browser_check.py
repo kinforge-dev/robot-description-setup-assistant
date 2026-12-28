@@ -106,6 +106,18 @@ def check_draft(page: Page, out: Path, others: str) -> None:
     print("assembly: still there, in its pose, after a look at the catalog")
 
 
+def check_filters(page: Page) -> None:
+    """A filter for arms does not hide the grippers and bases."""
+    page.locator(".filter-panel input").first.fill("")
+    page.get_by_role("button", name="7", exact=True).click()
+    for tab, robot in {"End-effectors": "robotiq_2f85", "Bases": "table_mount"}.items():
+        page.get_by_role("tab", name=tab).click()
+        page.locator(f'.robot-card:has(img[src="/api/robots/{robot}/image"])').wait_for()
+    page.get_by_role("tab", name="All").click()
+    page.get_by_role("button", name="Clear filters").click()
+    print("filters: those for arms do not hide grippers and bases")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", help="address of the running app")
@@ -152,6 +164,7 @@ def main() -> int:
             page.keyboard.press("Escape")
             page.locator(".viewer-canvas").wait_for(state="detached")
 
+        check_filters(page)
         page.get_by_role("button", name="Assembly Builder").click()
         last = None
         for part, robot in ASSEMBLY.items():

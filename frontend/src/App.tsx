@@ -3,6 +3,7 @@ import {
   fetchCategories,
   filterRobotsPage,
   type CategoryInfo,
+  type PartType,
   type RobotConfig,
   type RobotFilter,
 } from "./api";
@@ -11,7 +12,7 @@ import { FilterPanel } from "./FilterPanel";
 import { Intro } from "./Intro";
 import { Logo } from "./Logo";
 import type { SavedPose } from "./pose";
-import { buildRobotFilter, EMPTY_FORM, type FilterForm } from "./robotFilter";
+import { buildRobotFilter, EMPTY_FORM, formFor, type FilterForm } from "./robotFilter";
 import { RobotGrid } from "./RobotGrid";
 import { RobotView } from "./RobotView";
 import { StartScreen } from "./StartScreen";
@@ -19,7 +20,7 @@ import { ThemeToggle, type Theme } from "./ThemeToggle";
 
 const PAGE_SIZE = 48;
 
-const TYPE_TABS: { value: string; label: string }[] = [
+const TYPE_TABS: { value: PartType | ""; label: string }[] = [
   { value: "", label: "All" },
   { value: "arm", label: "Arms" },
   { value: "end_effector", label: "End-effectors" },
@@ -46,12 +47,15 @@ function introPending(): boolean {
 }
 
 export function App() {
-  const [robots, setRobots] = useState<RobotConfig[]>([]);
-  const [total, setTotal] = useState(0);
+  const [{ robots, total, foundWith }, setList] = useState<{
+    robots: RobotConfig[];
+    total: number;
+    foundWith: RobotFilter | null;
+  }>({ robots: [], total: 0, foundWith: null });
   // Of the whole catalog, for the intro and the start screen.
   const [catalogSize, setCatalogSize] = useState(0);
   const [filter, setFilter] = useState<FilterForm>(EMPTY_FORM);
-  const [typeFilter, setTypeFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState<PartType | "">("");
   const listReq = useRef(0);
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -67,14 +71,13 @@ export function App() {
     fetchCategories().then(setCategories).catch((e) => setError(String(e)));
   }, []);
 
-  // Effective filter combines the panel filters with the type tab.
-  const effectiveFilter = useMemo<RobotFilter>(
-    () => ({
-      ...buildRobotFilter(filter),
-      ...(typeFilter && { type: typeFilter }),
-    }),
-    [filter, typeFilter],
-  );
+  // The filters of the panel that fit the type tab. As text, so that nothing is loaded
+  // again when the filter is the same, such as after the brands have come.
+  const wanted = JSON.stringify({
+    ...buildRobotFilter(formFor(filter, typeFilter, categories)),
+    ...(typeFilter && { type: typeFilter }),
+  });
+  const effectiveFilter = useMemo<RobotFilter>(() => JSON.parse(wanted), [wanted]);
 
   const loadPage = useCallback(
     (offset: number) => {
@@ -83,8 +86,11 @@ export function App() {
         .then(({ items, total: count }) => {
           if (token !== listReq.current) return;
           setError(null);
-          setRobots((old) => (offset ? [...old, ...items] : items));
-          setTotal(count);
+          setList((old) => ({
+            robots: offset ? [...old.robots, ...items] : items,
+            total: count,
+            foundWith: effectiveFilter,
+          }));
           setCatalogSize((size) => Math.max(size, count));
         })
         .catch((e) => {
@@ -97,10 +103,10 @@ export function App() {
   // The first page, again whenever the filter changes.
   useEffect(() => loadPage(0), [loadPage]);
 
-  const loadMore = useCallback(
-    () => loadPage(robots.length),
-    [loadPage, robots.length],
-  );
+  // Not while the list is still the one of the last filter.
+  const loadMore = useCallback(() => {
+    if (foundWith === effectiveFilter) loadPage(robots.length);
+  }, [loadPage, robots.length, foundWith, effectiveFilter]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -181,7 +187,12 @@ export function App() {
         />
       ) : (
         <div className="catalog">
-          <FilterPanel categories={categories} form={filter} onChange={setFilter} />
+          <FilterPanel
+            categories={categories}
+            type={typeFilter}
+            form={filter}
+            onChange={setFilter}
+          />
           <main>
             <div className="segmented" role="tablist" aria-label="Component type">
               {TYPE_TABS.map((t) => (

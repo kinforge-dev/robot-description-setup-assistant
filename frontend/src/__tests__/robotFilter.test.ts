@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildRobotFilter, EMPTY_FORM, type FilterForm } from "../robotFilter";
+import type { CategoryInfo } from "../api";
+import { brandsFor, buildRobotFilter, EMPTY_FORM, formFor, type FilterForm } from "../robotFilter";
 
 describe("buildRobotFilter", () => {
   it("omits empty fields", () => {
@@ -29,5 +30,53 @@ describe("buildRobotFilter", () => {
   it("ignores non-numeric numeric fields", () => {
     const form: FilterForm = { ...EMPTY_FORM, minPayload: "abc" };
     expect(buildRobotFilter(form)).toEqual({});
+  });
+});
+
+describe("formFor", () => {
+  const brands: CategoryInfo[] = [
+    { id: "kuka", display_name: "KUKA", types: ["arm"] },
+    { id: "robotiq", display_name: "Robotiq", types: ["end_effector"] },
+    { id: "both", display_name: "Both", types: ["arm", "base"] },
+  ];
+  const full: FilterForm = {
+    searchText: "x",
+    category: "kuka",
+    minPayload: "1",
+    maxPayload: "9",
+    minReach: "100",
+    maxReach: "900",
+    dof: "6",
+    collaborativeOnly: true,
+  };
+
+  it("keeps every filter for arms and for all kinds", () => {
+    expect(formFor(full, "arm", brands)).toEqual(full);
+    expect(formFor(full, "", brands)).toEqual(full);
+  });
+
+  it("leaves out what the other kinds do not have", () => {
+    expect(formFor(full, "end_effector", brands)).toEqual({
+      ...EMPTY_FORM,
+      searchText: "x",
+      minPayload: "1",
+      maxPayload: "9",
+    });
+    expect(formFor(full, "base", brands)).toEqual({ ...EMPTY_FORM, searchText: "x" });
+  });
+
+  it("keeps a brand that has the kind", () => {
+    const both = { ...full, category: "both" };
+    expect(formFor(both, "base", brands).category).toBe("both");
+    expect(formFor(both, "end_effector", brands).category).toBe("");
+  });
+
+  it("offers the brands of the kind", () => {
+    const ids = (type: "" | "arm" | "end_effector" | "base") =>
+      brandsFor(type, brands).map((b) => b.id);
+    expect(ids("")).toEqual(["kuka", "robotiq", "both"]);
+    expect(ids("arm")).toEqual(["kuka", "both"]);
+    expect(ids("end_effector")).toEqual(["robotiq"]);
+    expect(ids("base")).toEqual(["both"]);
   });
 });

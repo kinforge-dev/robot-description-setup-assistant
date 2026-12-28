@@ -334,3 +334,98 @@ describe("the assembly draft", () => {
     expect(await screen.findByTestId("pose")).toHaveTextContent("null");
   });
 });
+
+describe("the filters and the kind of part", () => {
+  const catalog: RobotConfig[] = [
+    ...Array.from({ length: 60 }, (_, n) => ({
+      id: `kr${n}`,
+      display_name: `KR ${n}`,
+      category: "kuka",
+      type: "arm" as const,
+    })),
+    { id: "grip", display_name: "Grip", category: "robotiq", type: "end_effector" },
+    { id: "table", display_name: "Table", category: "bases", type: "base" },
+  ];
+
+  beforeEach(() => {
+    vi.mocked(fetchCategories).mockResolvedValue([
+      { id: "kuka", display_name: "KUKA", types: ["arm"] },
+      { id: "robotiq", display_name: "Robotiq", types: ["end_effector"] },
+      { id: "bases", display_name: "Bases", types: ["base"] },
+    ]);
+    // Like the server: a gripper has no axes, and only the arms are KUKA.
+    vi.mocked(filterRobotsPage).mockReset();
+    vi.mocked(filterRobotsPage).mockImplementation(async (f, offset, limit) => {
+      const found = catalog.filter(
+        (r) =>
+          (!f.type || r.type === f.type) &&
+          (!f.category || r.category === f.category) &&
+          (!f.degrees_of_freedom || r.type === "arm") &&
+          (!f.search_text || r.id.includes(f.search_text)),
+      );
+      return { items: found.slice(offset, offset + limit), total: found.length };
+    });
+  });
+
+  const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+  const count = (text: string | RegExp) => screen.findByText(text);
+
+  it("does not hide the grippers behind a filter for arms", async () => {
+    render(<App />);
+    enterCatalog();
+    fireEvent.click(await screen.findByRole("button", { name: "KUKA" }));
+    fireEvent.click(screen.getByRole("button", { name: "6" }));
+    await count("Showing 48 of 60");
+
+    tab("End-effectors");
+    expect(await screen.findByText("Grip")).toBeInTheDocument();
+    tab("Bases");
+    expect(await screen.findByText("Table")).toBeInTheDocument();
+
+    // Back on the arms, the filters are still there and in view.
+    tab("Arms");
+    await count("Showing 48 of 60");
+    expect(screen.getByRole("button", { name: "KUKA" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "6" })).toHaveAttribute("aria-pressed", "true");
+    expect(filterRobotsPage).toHaveBeenLastCalledWith(
+      { type: "arm", category: "kuka", degrees_of_freedom: 6 },
+      0,
+      48,
+    );
+    tab("All");
+    await count("Showing 48 of 60");
+  });
+
+  it("forgets the filters once they are cleared", async () => {
+    render(<App />);
+    enterCatalog();
+    fireEvent.click(await screen.findByRole("button", { name: "KUKA" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await count("Showing 48 of 62");
+    tab("Bases");
+    expect(await screen.findByText("Table")).toBeInTheDocument();
+  });
+
+  it("says so when really nothing matches", async () => {
+    render(<App />);
+    enterCatalog();
+    tab("Bases");
+    fireEvent.change(screen.getByPlaceholderText("Search robots..."), {
+      target: { value: "kr" },
+    });
+    expect(await screen.findByText(/no robots match/i)).toBeInTheDocument();
+  });
+
+  it("starts at the first page, also when more is asked for meanwhile", async () => {
+    render(<App />);
+    enterCatalog();
+    fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    await count("62 results");
+    tab("Arms");
+    await count("Showing 48 of 60");
+    tab("All");
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await count("Showing 48 of 62");
+    expect(vi.mocked(filterRobotsPage).mock.lastCall).toEqual([{}, 0, 48]);
+  });
+});
