@@ -63,6 +63,6 @@ one keeps it.
 
 ## Mistakes
 
-A file with a mistake, such as an unknown key or a negative payload, is left out as a whole, and the log of `run.sh`
-says why. The robots of the other packages still work. `tools/robot_check/check.sh <package folder>` checks a package
+A file with a mistake, such as an unknown key, a list where names are expected or a negative payload, is left out as a
+whole, and the log of `run.sh` says which value of which file is wrong. The robots of the other packages still work. `tools/robot_check/check.sh <package folder>` checks a package
 completely: the catalog, the pictures, and every robot model.

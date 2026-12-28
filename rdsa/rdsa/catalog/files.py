@@ -5,6 +5,7 @@ packages can use it too.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -76,13 +77,42 @@ def find_files() -> list[Path]:
     return [path for path in paths if path.is_file()]
 
 
-def _known(node: object, allowed: set[str], where: str) -> dict:
+def _kind(node: object) -> str:
+    """What a YAML value is, for a message."""
+    for types, name in ((dict, "a mapping"), (list, "a list"), (str, "text"), (bool, "yes or no"),
+                        ((int, float), "a number")):
+        if isinstance(node, types):
+            return name
+    return "nothing" if node is None else type(node).__name__
+
+
+def _mapping(node: object, where: str) -> dict:
     if not isinstance(node, dict):
-        raise CatalogError(f"{where}: expected a mapping")
-    unknown = sorted(set(node) - allowed)
-    if unknown:
-        raise CatalogError(f"{where}: unknown key {', '.join(map(str, unknown))}")
+        raise CatalogError(f"{where}: expected a mapping, not {_kind(node)}")
     return node
+
+
+def _known(node: object, allowed: set[str], where: str) -> dict:
+    unknown = sorted(map(str, set(_mapping(node, where)) - allowed))
+    if unknown:
+        raise CatalogError(f"{where}: unknown key {', '.join(unknown)}")
+    return node
+
+
+def _model(node: dict, where: str) -> None:
+    """Check the values that a brand and a part have in common, and the text of a brand."""
+    for key in (MODEL_KEYS | BRAND_KEYS) & node.keys() - {"args"}:
+        _text(node[key], f"{where}: {key}")
+    if "args" in node:
+        for key, value in _mapping(node["args"], f"{where}: args").items():
+            if not isinstance(value, list):  # xacro can take one
+                _text(value, f"{where}: args: {key}")
+
+
+def _text(node: object, where: str) -> None:
+    """Numbers and booleans are fine, because YAML makes them of unquoted text."""
+    if not isinstance(node, (str, int, float)):
+        raise CatalogError(f"{where}: expected text, not {_kind(node)}")
 
 
 def _specifications(node: dict, where: str) -> Specifications:
@@ -91,7 +121,7 @@ def _specifications(node: dict, where: str) -> Specifications:
         value, wanted = node[name], type(getattr(Specifications, name))
         allowed = (int, float) if wanted is float else wanted
         if not isinstance(value, allowed) or (
-                wanted is not bool and (isinstance(value, bool) or value <= 0)):
+                wanted is not bool and (isinstance(value, bool) or not 0 < value < math.inf)):
             raise CatalogError(f"{where}: {name} cannot be {value!r}")
         values[name] = wanted(value)
     return Specifications(**values)
@@ -104,6 +134,7 @@ def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, fol
     _known(own, MODEL_KEYS | SPECIFICATIONS.keys() | {"name"}, where)
     if not own.get("name"):
         raise CatalogError(f"{where}: name is missing")
+    _model(own, where)
 
     def value(key: str, default: str) -> str:
         return str(own.get(key, shared.get(key, default))).replace("{id}", part_id)
@@ -137,21 +168,24 @@ def read_file(path: Path, package: str) -> tuple[list[Brand], list[Part]]:
     """Read one catalog.yaml. Raise CatalogError if it breaks the format."""
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as error:
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
         raise CatalogError(f"{path}: {error}") from error
     data = _known(data, {"catalog_version", "brands"}, str(path))
     if data.get("catalog_version") != VERSION:
         raise CatalogError(f"{path}: catalog_version must be {VERSION}")
     brands, parts = [], []
-    for brand_id, node in _known(data.get("brands"), set(data.get("brands") or {}), "").items():
+    for brand_id, node in _mapping(data.get("brands"), f"{path}: brands").items():
         where = f"{path}: {brand_id}"
+        if not isinstance(brand_id, str):
+            raise CatalogError(f"{where}: expected text as the id, not {_kind(brand_id)}")
         _known(node, BRAND_KEYS | MODEL_KEYS | {"parts"}, where)
         if not node.get("name"):
             raise CatalogError(f"{where}: name is missing")
+        _model(node, where)
         brand = Brand(brand_id, **{key: str(node[key]) for key in BRAND_KEYS & node.keys()})
         brands.append(brand)
-        entries = node.get("parts") or {}
-        parts += [_part(part_id, _known(own, set(own or {}), f"{where}: {part_id}"),
+        entries = {} if node.get("parts") is None else node["parts"]
+        parts += [_part(part_id, _mapping(own, f"{where}: {part_id}"),
                         brand, node, package, path.parent)
-                  for part_id, own in entries.items()]
+                  for part_id, own in _mapping(entries, f"{where}: parts").items()]
     return brands, parts
