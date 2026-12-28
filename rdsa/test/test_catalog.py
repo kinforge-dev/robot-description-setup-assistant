@@ -72,6 +72,74 @@ def test_mistakes_are_reported(tmp_path, text, message):
         read_file(path, package="p")
 
 
+def brand(text: str) -> str:
+    return f"catalog_version: 1\nbrands: {{a: {{name: A, {text}}}}}"
+
+
+# What is wrong, and where the message says it is.
+WRONG_SHAPES = {
+    "[]": "catalog.yaml: expected a mapping, not a list",
+    "": "catalog.yaml: expected a mapping, not nothing",
+    "{1: x, a: y}": "catalog.yaml: unknown key 1, a",
+    "catalog_version: 1\nbrands: [abb]": "catalog.yaml: brands: expected a mapping, not a list",
+    "catalog_version: 1\nbrands: 5": "catalog.yaml: brands: expected a mapping",
+    "catalog_version: 1\nbrands: {a: b}": "catalog.yaml: a: expected a mapping, not text",
+    "catalog_version: 1\nbrands: {3: {name: A}}": "catalog.yaml: 3: expected text as the id",
+    brand("parts: [ur3]"): "catalog.yaml: a: parts: expected a mapping, not a list",
+    brand("parts: ur3"): "a: parts: expected a mapping, not text",
+    brand("parts: 0"): "a: parts: expected a mapping, not a number",
+    brand("parts: {x: [1]}"): "a: x: expected a mapping, not a list",
+    brand("parts: {x: X}"): "a: x: expected a mapping, not text",
+    brand("args: null, parts: {x: {name: X}}"): "a: args: expected a mapping, not nothing",
+    brand("args: [1]"): "a: args: expected a mapping, not a list",
+    brand("parts: {x: {name: X, args: null}}"): "x: args: expected a mapping, not nothing",
+    brand("parts: {x: {name: X, args: [1]}}"): "x: args: expected a mapping, not a list",
+    brand("parts: {x: {name: X, args: {b: null}}}"): "x: args: b: expected text, not nothing",
+    brand("args: {b: {c: d}}"): "a: args: b: expected text, not a mapping",
+    brand("parts: {x: {name: [X]}}"): "x: name: expected text, not a list",
+    brand("parts: {x: {name: X, xacro: null}}"): "x: xacro: expected text, not nothing",
+    brand("website: {}"): "a: website: expected text, not a mapping",
+    brand("package: [p]"): "a: package: expected text, not a list",
+    brand("parts: {x: {name: X, payload_kg: [5]}}"): "x: payload_kg cannot be [5]",
+    brand("parts: {x: {name: X, payload_kg: .nan}}"): "x: payload_kg cannot be nan",
+    brand("parts: {x: {name: X, reach_mm: .inf}}"): "x: reach_mm cannot be inf",
+}
+
+
+@pytest.mark.parametrize("package", ["aaa_wrong", "zzz_wrong"])  # read first, and read last
+@pytest.mark.parametrize("text", WRONG_SHAPES)
+def test_a_wrong_shape_is_reported_and_hides_nothing_else(workspace, caplog, text, package):
+    add_package(workspace, package, {"catalog.yaml": text})
+    catalog = Catalog.installed()
+    assert ids(catalog.find(Filter(search_text="acme"))) == ["cobot", "m_10ia"]
+    assert len(catalog.parts) == 4
+    message, = (r.getMessage() for r in caplog.records if r.levelno == logging.ERROR)
+    assert f"{package}/catalog.yaml: " in message
+    assert WRONG_SHAPES[text] in message
+
+
+def test_a_file_in_another_encoding_is_reported(tmp_path):
+    path = tmp_path / "catalog.yaml"
+    path.write_bytes("catalog_version: 1 # für".encode("latin-1"))
+    with pytest.raises(CatalogError, match="catalog.yaml: .*utf-8"):
+        read_file(path, package="p")
+
+
+def test_optional_fields_can_be_left_out(tmp_path):
+    path = tmp_path / "catalog.yaml"
+    path.write_text("catalog_version: 1\nbrands:\n  a: {name: 3}\n  b: {name: B, parts: }\n"
+                    "  c: {name: C, parts: {x: {name: 7, args: {n: 2, flag: false, empty: ''}}}}")
+    brands, (part,) = read_file(path, package="p")
+    assert [b.name for b in brands] == ["3", "B", "C"]
+    assert (part.name, part.args) == ("7", {"n": "2", "flag": "False", "empty": ""})
+
+
+def test_a_mistake_in_our_own_code_is_not_hidden(workspace, monkeypatch):
+    monkeypatch.setattr("rdsa.catalog.catalog.read_file", lambda path, package: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        Catalog.installed()
+
+
 @pytest.mark.parametrize("wanted, expected", [
     (Filter(), ["cobot", "hand", "m_10ia", "stand"]),
     (Filter(type="base"), ["stand"]),
