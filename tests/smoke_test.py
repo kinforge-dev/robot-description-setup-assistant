@@ -25,8 +25,6 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import yaml
-
 REPO = Path(__file__).resolve().parent.parent
 FILES = [REPO / "rdsa_parts" / "catalog.yaml", *sorted(REPO.glob("vendor/*/catalog.yaml"))]
 WORKERS = 4
@@ -37,12 +35,27 @@ def get(url: str) -> bytes:
         return response.read()
 
 
-def roots(urdf: ET.Element) -> list[str]:
-    """Links that no joint leads to. A robot has exactly one."""
-    children = [j.find("child").get("link") for j in urdf.findall("joint")]
+def check_tree(urdf: ET.Element) -> None:
+    """Fail unless all links hang together in one tree that starts at "world".
+
+    On purpose not the check of the app itself, because this one tests it.
+    """
     links = [link.get("name") for link in urdf.findall("link")]
-    assert len(children) == len(set(children)), "a link has two parents"
-    return [name for name in links if name not in children]
+    joints = [joint.get("name") for joint in urdf.findall("joint")]
+    assert len(links) == len(set(links)), "two links have the same name"
+    assert len(joints) == len(set(joints)), "two joints have the same name"
+    children: dict[str, list[str]] = {name: [] for name in links}
+    for joint in urdf.findall("joint"):
+        parent, child = joint.find("parent").get("link"), joint.find("child").get("link")
+        assert {parent, child} <= set(links), f"{joint.get('name')} joins a link that is missing"
+        children[parent].append(child)
+    # In a tree, each link is reached exactly once.
+    assert "world" in links, "no link is called world"
+    order = ["world"]
+    for link in order:
+        order += children[link]
+        assert len(order) <= len(links), "a link is reached twice"
+    assert len(order) == len(links), f"not connected: {sorted(set(links) - set(order))}"
 
 
 def model(url: str) -> ET.Element:
@@ -50,7 +63,7 @@ def model(url: str) -> ET.Element:
     result = json.loads(get(url))
     assert not result["error"], result["error"]
     urdf = ET.fromstring(result["urdf_xml"])
-    assert roots(urdf) == ["world"], f"not one tree: {roots(urdf)}"
+    check_tree(urdf)
     return urdf
 
 
@@ -140,6 +153,8 @@ def main() -> int:
     parser.add_argument("--bundle", action="store_true",
                         help="also require a converted mesh for every .dae")
     args = parser.parse_args()
+    import yaml  # here, so that the tests of this file do not need it
+
     base = args.base.rstrip("/")
     wait_until_up(base, args.wait)
 
