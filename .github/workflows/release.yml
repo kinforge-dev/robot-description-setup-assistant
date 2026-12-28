@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+      packages: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -48,6 +49,15 @@ jobs:
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the Docker image
+        run: |
+          image="ghcr.io/$GITHUB_REPOSITORY"
+          scripts/docker-image.sh build "$image:${GITHUB_REF_NAME#v}"
+          scripts/docker-image.sh test "$image:${GITHUB_REF_NAME#v}"
+          docker tag "$image:${GITHUB_REF_NAME#v}" "$image:latest"
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$image"
 
       - name: Publish the GitHub release
         env:

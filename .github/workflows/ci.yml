@@ -218,6 +218,29 @@ jobs:
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
 
+  # release.yml publishes the same image when a version is released.
+  docker:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: scripts/docker-image.sh build
+
+      - name: Get a browser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1 pillow==11.3.0
+          "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
+
+      - name: Check every catalog entry and use a browser
+        env:
+          BROWSER_PYTHON: ${{ runner.temp }}/browser/bin/python
+        run: scripts/docker-image.sh test
+
   # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
   publish-meshes:
     needs: build-and-test

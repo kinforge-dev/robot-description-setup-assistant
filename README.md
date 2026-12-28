@@ -95,6 +95,20 @@ memory.
 
 </details>
 
+### Run it in Docker
+
+Docker needs neither ROS 2 nor Ubuntu 22.04 on your machine. Any folder will do:
+
+```bash
+git clone https://github.com/sshaizkhan/robot-description-setup-assistant.git
+cd robot-description-setup-assistant
+scripts/docker-image.sh build
+docker run --rm --init -p 127.0.0.1:8000:8000 rdsa
+```
+
+Open <http://127.0.0.1:8000>. To show the joint states of a robot on your network, replace the `-p` option with
+`--network host` (Linux only).
+
 ### Use a downloaded package
 
 Unzip it into the workspace that holds the robot packages, then build and launch it. For the KUKA KR 10 R1420:
