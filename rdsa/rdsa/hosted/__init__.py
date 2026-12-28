@@ -5,6 +5,7 @@ shows and downloads the same as the app on a computer.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -39,6 +40,36 @@ def write_model(assembly: Assembly, folder: Path) -> set[str]:
     return set(MESH.findall(urdf))
 
 
+def own_terms(part: Part, licenses: Path) -> bool:
+    """Whether a folder of its meshes has a license file of its own.
+
+    The license of a whole package is at its top. Universal Robots has other terms for a few
+    robots, which do not allow every website.
+    """
+    for mesh in MESH.findall(Assembly.of(part).urdf()):
+        package, *folders = Path(mesh).parent.parts
+        for count in range(1, len(folders) + 1):
+            if any((licenses / package).joinpath(*folders[:count]).glob("LICENSE*")):
+                return True
+    return False
+
+
+def write_licenses(used: set[str], licenses: Path, out: Path) -> None:
+    """One page with the license texts of all packages whose meshes are used."""
+    text = ["<!doctype html><html lang=en><meta charset=utf-8><title>Licenses</title>",
+            "<style>body { font: 15px sans-serif; margin: 2em } pre { white-space: pre-wrap }",
+            "</style><h1>Licenses of the robot models and of this page</h1>"]
+    for package in ["rdsa", *sorted({mesh.split("/")[0] for mesh in used})]:
+        # A deeper LICENSE is about robots that are left out.
+        files = [path for pattern in ("THIRD_PARTY.md", "LICENSE*", "LICENSES/*")
+                 for path in sorted((licenses / package).glob(pattern)) if path.is_file()]
+        if not files:
+            raise ValueError(f"the bundle has no license of {package}")
+        text += [f"<h2>{html.escape(package)}: {html.escape(path.name)}</h2>"
+                 f"<pre>{html.escape(path.read_text(encoding='utf-8'))}</pre>" for path in files]
+    (out / "licenses.html").write_text("\n".join(text), encoding="utf-8")
+
+
 def write_meshes(used: set[str], out: Path, bundle: Path) -> None:
     """The small meshes of the bundle, and the originals of those that are not in it."""
     small = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))["meshes"]
@@ -49,6 +80,7 @@ def write_meshes(used: set[str], out: Path, bundle: Path) -> None:
         raise ValueError(f"{len(slow)} meshes are not in the bundle, such as {slow[0]}")
     for path in small.values():
         copy(bundle / path, out / "meshes-opt" / path)
+    (out / "meshes-opt").mkdir(exist_ok=True)
     (out / "meshes-opt/manifest.json").write_text(json.dumps({"meshes": small}))
     for mesh in sorted(used - small.keys()):
         source = in_package(*mesh.split("/", 1))
@@ -71,6 +103,8 @@ def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path) -> int:
     """Fill the empty folder "out". Returns the number of models."""
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"{out} is not empty")
+    catalog = Catalog(catalog.brands, [part for part in catalog.parts
+                                       if not own_terms(part, bundle / "licenses")])
     models = assemblies(catalog)
     if len({model.id for model in models}) < len(models):
         raise ValueError("two assemblies have the same id")
@@ -84,6 +118,7 @@ def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path) -> int:
         write_picture(part, out / "data/robots")
     # Threads are enough, because xacro is a program of its own.
     with ThreadPoolExecutor(os.cpu_count()) as pool:
-        meshes = pool.map(write_model, models, [folder] * len(models))
-        write_meshes(set().union(*meshes), out, bundle)
+        used = set().union(*pool.map(write_model, models, [folder] * len(models)))
+    write_licenses(used, bundle / "licenses", out)
+    write_meshes(used, out, bundle)
     return len(models)

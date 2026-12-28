@@ -33,6 +33,9 @@ def folders(workspace, tmp_path):
     (bundle / "a.glb").write_text("small")
     (bundle / "manifest.json").write_text(json.dumps({"meshes": {
         "acme_descriptions/meshes/a.dae": "a.glb", "acme_descriptions/meshes/b.dae": "b.glb"}}))
+    for package in ("rdsa", "acme_descriptions"):
+        (bundle / "licenses" / package).mkdir(parents=True)
+        (bundle / "licenses" / package / "LICENSE").write_text(f"<terms> of {package}")
     return tmp_path / "site", page, bundle
 
 
@@ -63,6 +66,28 @@ def test_only_the_meshes_that_the_page_loads(folders):
         "meshes-opt/a.glb", "meshes-opt/manifest.json", "meshes/acme_descriptions/meshes/base.stl"]
     manifest = json.loads((site / "meshes-opt/manifest.json").read_text())
     assert manifest == {"meshes": {"acme_descriptions/meshes/a.dae": "a.glb"}}
+
+
+def test_the_licenses_go_with_the_meshes(folders):
+    write_site(Catalog.installed(), *folders)
+    page = (folders[0] / "licenses.html").read_text()
+    assert "&lt;terms&gt; of rdsa" in page and "&lt;terms&gt; of acme_descriptions" in page
+
+
+def test_a_robot_with_terms_of_its_own_is_left_out(folders):
+    terms = folders[2] / "licenses/acme_descriptions/meshes/LICENSE.txt"
+    terms.parent.mkdir()
+    terms.write_text("ask first")
+    assert write_site(Catalog.installed(), *folders) == 2 + 2 * 2
+    robots = json.loads((folders[0] / "data/robots.json").read_text())
+    assert {robot["id"] for robot in robots} == {"m_10ia", "hand", "stand"}
+    assert not list(folders[0].rglob("cobot*"))
+
+
+def test_a_package_without_a_license_is_an_error(folders):
+    (folders[2] / "licenses/acme_descriptions/LICENSE").unlink()
+    with pytest.raises(ValueError, match="no license of acme_descriptions"):
+        write_site(Catalog.installed(), *folders)
 
 
 def test_a_mesh_that_is_missing_is_an_error(folders, workspace):

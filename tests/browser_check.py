@@ -21,7 +21,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 from playwright.sync_api import Page, sync_playwright
 
-ROBOTS = ["irb_120_3_0_6", "m_10ia", "kr_10_r1420", "ar1440", "ur3"]
+ROBOTS = ["irb_120_3_0_6", "m_10ia", "kr_10_r1420", "gp7", "ur3"]
 ASSEMBLY = {"Arm": "ur3", "End-effector": "robotiq_2f85", "Base": "pedestal_small"}
 # The software renderer of a CI machine is slow.
 TIMEOUT_MS = 90_000

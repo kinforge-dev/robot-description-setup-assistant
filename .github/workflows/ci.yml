@@ -193,7 +193,7 @@ jobs:
           declare -A pids
           python3 "$tests/smoke_test.py" "$url" --bundle > entries.log 2>&1 &
           pids[entries]=$!
-          SCREENSHOTS=screenshots "$tests/test_packages.sh" "$url" irb_120_3_0_6 m_10ia ar1440 \
+          SCREENSHOTS=screenshots "$tests/test_packages.sh" "$url" irb_120_3_0_6 m_10ia gp7 \
             ur3+robotiq_2f85+pedestal_small kr_10_r1420+robotiq_2f140+mobile_base \
             > packages.log 2>&1 &
           pids[packages]=$!
@@ -254,7 +254,7 @@ jobs:
       - name: Write a small website and use it in a browser
         run: |
           docker/image.sh site "$RUNNER_TEMP/www/app" --only irb_120_3_0_6 m_10ia kr_10_r1420 \
-            ar1440 ur3 ur5 ur10 robotiq_2f85 pedestal_small table_mount
+            gp7 ur3 ur5 ur10 robotiq_2f85 pedestal_small table_mount
           python3 -m http.server 8001 --bind 127.0.0.1 --directory "$RUNNER_TEMP/www" \
             2> /dev/null &
           curl -fsS --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8001/app/

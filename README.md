@@ -14,7 +14,7 @@
 </p>
 
 **Find an industrial robot, look at it in 3D in your browser, and download a ROS 2 package that starts it.** The catalog
-holds 446 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases.
+holds 177 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases.
 
 Normally you search for a URDF, build it and open RViz, just to see whether it is the right robot. Here you click on it.
 
@@ -145,16 +145,16 @@ switched on, the robot in the browser follows the sliders too.
 
 | Brand | Entries | Package |
 |---|--:|---|
-| KUKA | 156 | [kuka_robot_descriptions](https://github.com/sshaizkhan/kuka_robot_descriptions) |
-| FANUC | 109 | [fanuc_robot_descriptions](https://github.com/sshaizkhan/fanuc_robot_descriptions) |
-| ABB | 96 | [abb_robot_descriptions](https://github.com/sshaizkhan/abb_robot_descriptions) |
-| Yaskawa Motoman | 76 | [yaskawa_robot_descriptions](https://github.com/sshaizkhan/yaskawa_robot_descriptions) |
+| KUKA | 56 | [kuka_robot_descriptions](https://github.com/sshaizkhan/kuka_robot_descriptions) |
+| Yaskawa Motoman | 47 | [yaskawa_robot_descriptions](https://github.com/sshaizkhan/yaskawa_robot_descriptions) |
+| FANUC | 39 | [fanuc_robot_descriptions](https://github.com/sshaizkhan/fanuc_robot_descriptions) |
+| ABB | 26 | [abb_robot_descriptions](https://github.com/sshaizkhan/abb_robot_descriptions) |
 | Universal Robots | 9 | [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) |
 | Robotiq grippers | 2 | [ros2_robotiq_gripper](https://github.com/PickNikRobotics/ros2_robotiq_gripper) (2F-85, 2F-140) |
 | Bases | 5 | This repository: floor plate, small and large pedestal, workbench mount, mobile base |
 
-The four packages at the top also work on their own, without this app. Each README lists its models and their known
-issues.
+The four packages at the top also work on their own, without this app. They hold only models under an open license. Each
+README lists them with their known issues, and `THIRD_PARTY.md` names the source, the authors and the license of each one.
 
 ### Add robots
 
@@ -209,15 +209,15 @@ and the meshes for the browser.
 
 - **Payload, reach and weight are for choosing a robot, not for planning a cell.** They were collected from the
   [RoboDK library](https://robodk.com/library) and compared with the model names and the robot models. What did not fit is left
-  out: 2 arms have no payload, 12 no reach and 6 no weight, and filters for these do not find them.
+  out: 1 arm has no reach and 55 have no weight, and filters for these do not find them.
 - **The app does not check for collisions.** *Randomize pose* tries up to 60 poses and takes the one in which the parts
   seem to overlap the least, estimated from boxes around the links. *Collision shapes* only shows what the URDF contains.
 - **The assembly builder compares only the mass of the gripper with the payload of the arm**, and warns if it is more. No
   warning does not mean that they go together: the adapter, the workpiece, the mounting and the speed count too.
 - **An assembly has one arm, one gripper and one base**, joined at their flanges without an offset.
 - **Delta robots are left out.** Their arms form closed loops, which a URDF cannot describe.
-- **Some models have known inaccuracies**, for example at the flange of palletizers. Read the README of the robot package
-  before you use a model on a real robot.
+- **Some models have known inaccuracies**, for example where a balancer moves beside the arm. Read the README of the robot
+  package before you use a model on a real robot.
 - **The models of the four large brands have no inertial data.** They suit visualization and kinematics, not dynamics
   simulation.
 - **Made for ROS 2 Jazzy.** Humble works too until its support ends in May 2027. CI runs all checks on it once a week.
@@ -235,7 +235,11 @@ Released under the [BSD 3-Clause License](LICENSE).
 `frontend/public/draco/` holds the [Draco](https://github.com/google/draco) decoder by Google, under the
 [Apache License 2.0](LICENSES/Apache-2.0.txt).
 
-The submodules keep their own terms. The KUKA package is under the Apache License 2.0. The meshes of the UR20 and UR30
-are under Universal Robots' terms for graphical documentation, see the
+The robot models keep the terms of their sources, which are BSD 3-Clause or Apache 2.0. See `THIRD_PARTY.md` in the
+[ABB](https://github.com/sshaizkhan/abb_robot_descriptions/blob/master/THIRD_PARTY.md),
+[FANUC](https://github.com/sshaizkhan/fanuc_robot_descriptions/blob/master/THIRD_PARTY.md),
+[KUKA](https://github.com/sshaizkhan/kuka_robot_descriptions/blob/master/THIRD_PARTY.md) and
+[Yaskawa](https://github.com/sshaizkhan/yaskawa_robot_descriptions/blob/master/THIRD_PARTY.md) packages. The exceptions are
+the UR20 and UR30: their meshes are under Universal Robots' terms for graphical documentation, see the
 [license section](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description#license) of their package. Product
 names are trademarks of their owners. This project is not affiliated with or endorsed by any robot manufacturer.

@@ -64,12 +64,14 @@ flowchart LR
 `python3 -m rdsa.hosted` writes the app as files, which any static host can serve. A visitor needs no ROS.
 
 - **`assembly` and `export` make every model ahead:** each part alone, and each arm with each gripper and base. These are
-  about 8000 URDF files and as many ROS 2 packages. So the website gives the same results as the app on your computer.
+  about 3000 URDF files and as many ROS 2 packages. So the website gives the same results as the app on your computer.
 - **The web page is built a second time**, with `npm run build:hosted`. `frontend/src/hosted.ts` reads the files in place of
   the server. Only the search runs in the browser. `filterCases.json` tests that it finds the same as `catalog`.
 - **It has no Live (ROS)**, and shows a changed robot only after it is written again.
 - **Meshes:** it takes the small ones from the bundle, and the originals only for collision shapes and for the few that
   are not in the bundle. It stops with an error if a model is broken or a mesh is missing.
+- **Licenses:** `licenses.html` holds the license texts of all meshes on the website. A robot whose folder of meshes has a
+  license file of its own is left out. These are the UR20 and UR30, whose terms do not allow every website.
 
 The workflow [`website.yml`](../.github/workflows/website.yml) publishes it on GitHub Pages when somebody starts it. To
 try it on your computer:
@@ -111,7 +113,7 @@ a downloaded package: its launch file starts `robot_state_publisher`, `joint_sta
 The robot packages hold COLLADA meshes (`.dae`), which are slow to read in a browser. CI converts them once to
 compressed glTF (`.glb`) and publishes them as a GitHub pre-release named `meshes-<hash>`. These bundles are not versions
 of the software. The hash is made of the meshes and the converter, so a new bundle is only needed when one of them
-changes.
+changes. The folder `licenses/` in a bundle holds the license texts of the robot packages.
 
 `run.sh` calls [`tools/mesh-bundle.sh`](../tools/mesh-bundle.sh), which gets the bundle for your checkout:
 
