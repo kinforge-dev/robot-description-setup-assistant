@@ -39,8 +39,11 @@ jobs:
 
   build-and-test:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 75 # 10 to 20 minutes, more when all meshes are converted again
     container: ros:humble
+    outputs:
+      mesh_bundle: ${{ steps.meshes.outputs.id }}
+      new_meshes: ${{ steps.meshes.outputs.new }}
     defaults:
       run:
         shell: bash
@@ -96,11 +99,31 @@ jobs:
           python3 scripts/generate_catalog.py
           git diff --exit-code -- robot_description_setup_assistant/config/catalog
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20 # the version run.sh installs
+
+      - name: Get the meshes for the web viewer, converting those that changed
+        id: meshes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source install/setup.bash
+          cd "$REPO"
+          echo "id=$(scripts/mesh-bundle.sh hash)" >> "$GITHUB_OUTPUT"
+          if scripts/mesh-bundle.sh download; then exit; fi
+          python3 -m venv "$RUNNER_TEMP/meshes"
+          "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
+          "$RUNNER_TEMP/meshes/bin/pip" install -r scripts/mesh-tools.txt
+          npm install -g "$(grep -o '@gltf-transform/cli@[0-9.]*[0-9]' scripts/mesh-tools.txt)"
+          PATH="$RUNNER_TEMP/meshes/bin:$PATH" MESH_JOBS=4 scripts/mesh-bundle.sh build
+          scripts/mesh-bundle.sh pack
+          echo "new=true" >> "$GITHUB_OUTPUT"
+
       - name: Start the app and check every catalog entry
         run: |
-          # The mesh bundle has its own workflow; the app also runs without it.
-          SKIP_MESH_BUNDLE=1 setsid "$REPO/run.sh" > "$RUNNER_TEMP/run.log" 2>&1 &
-          python3 "$REPO/scripts/smoke_test.py" http://127.0.0.1:8000 --wait 300
+          setsid "$REPO/run.sh" > "$RUNNER_TEMP/run.log" 2>&1 &
+          python3 "$REPO/scripts/smoke_test.py" http://127.0.0.1:8000 --wait 300 --bundle
 
       - name: Build and launch packages downloaded from the app
         run: |
@@ -114,7 +137,7 @@ jobs:
           "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1 pillow==11.3.0
           "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
           "$RUNNER_TEMP/browser/bin/python" "$REPO/scripts/browser_check.py" \
-            http://127.0.0.1:8000 --out "$RUNNER_TEMP/screenshots"
+            http://127.0.0.1:8000 --bundle --out "$RUNNER_TEMP/screenshots"
 
       - name: Show the log of the app
         if: failure()
@@ -127,3 +150,38 @@ jobs:
           name: screenshots
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
+
+      - name: Keep the new mesh bundle
+        if: steps.meshes.outputs.new == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: meshes-opt
+          path: ${{ env.REPO }}/meshes-opt.tar.gz
+          compression-level: 0
+          retention-days: 7
+
+  # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
+  publish-meshes:
+    needs: build-and-test
+    if: >-
+      github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      && needs.build-and-test.outputs.new_meshes == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: meshes-opt
+
+      - name: Publish the mesh bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: meshes-${{ needs.build-and-test.outputs.mesh_bundle }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then exit; fi
+          gh release create "$TAG" meshes-opt.tar.gz --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Mesh bundle $TAG" \
+            --notes "Not a version of the software: meshes for the web viewer. run.sh downloads them by itself."

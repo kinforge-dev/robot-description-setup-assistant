@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Know which web meshes (.glb) belong to which robot meshes (.dae).
+
+Every .dae gets an id made of its content, the textures of its package and the converter.
+A bundle stores these ids in sources.json, so meshes that did not change can be reused.
+
+    python3 scripts/mesh_files.py id            # id of the bundle for this checkout
+    python3 scripts/mesh_files.py prune <dir>   # delete the .glb that are out of date
+    python3 scripts/mesh_files.py finish <dir>  # check the .glb, write the lists of them
+
+Used by mesh-bundle.sh. Reads the commits that are checked out, not uncommitted changes.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+# ROS package -> (submodule, folder of the package in it)
+PACKAGES = {
+    "abb_robot_descriptions": ("deps/abb_robot_descriptions", ""),
+    "fanuc_robot_descriptions": ("deps/fanuc_robot_descriptions", ""),
+    "kuka_robot_descriptions": ("deps/kuka_robot_descriptions", ""),
+    "robotiq_description": ("deps/ros2_robotiq_gripper", "robotiq_description/"),
+    "ur_description": ("deps/ur_robot_descriptions", ""),
+    "yaskawa_robot_descriptions": ("deps/yaskawa_robot_descriptions", ""),
+}
+APP_SCRIPTS = "deps/app-robot-description-setup-assistant/backend/scripts"
+CONVERTER = [
+    f"{APP_SCRIPTS}/optimize_meshes.py",
+    f"{APP_SCRIPTS}/mesh_slim.py",
+    "scripts/mesh-tools.txt",
+]
+TEXTURES = (".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff")
+
+
+def digest(*parts: str) -> str:
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+
+
+def committed_files(submodule: Path) -> dict[str, str]:
+    """Path -> content id of every file in the commit that is checked out."""
+    # In a submodule that is not set up, git would answer for the parent repository.
+    if not (submodule / ".git").exists():
+        raise SystemExit(f"{submodule} is not set up. Run ./bootstrap.sh first.")
+    command = ["git", "-C", str(submodule), "ls-tree", "-r", "-z", "HEAD"]
+    listing = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    entries = (line.split("\t", 1) for line in listing.split("\0") if line)
+    return {path: info.split()[2] for info, path in entries}
+
+
+def mesh_ids(repo: Path = REPO) -> dict[str, str]:
+    """"<package>/<path>.dae" -> id, for every mesh to convert."""
+    converter = digest(*((repo / path).read_text() for path in CONVERTER))
+    ids = {}
+    for package, (submodule, folder) in PACKAGES.items():
+        files = {path[len(folder):]: blob for path, blob in
+                 committed_files(repo / submodule).items() if path.startswith(folder)}
+        textures = [f"{blob} {path}" for path, blob in sorted(files.items())
+                    if path.lower().endswith(TEXTURES)]
+        shared = digest(converter, *textures)
+        for path, blob in files.items():
+            if path.endswith(".dae"):
+                ids[f"{package}/{path}"] = digest(shared, blob)
+    return dict(sorted(ids.items()))
+
+
+def bundle_id(ids: dict[str, str]) -> str:
+    return digest(*(f"{mesh} {mesh_id}" for mesh, mesh_id in sorted(ids.items())))
+
+
+def glb_of(mesh: str) -> str:
+    return mesh.removesuffix(".dae") + ".glb"
+
+
+def read_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def write_lists(out: Path, ids: dict[str, str]) -> None:
+    """Write what the viewer reads (manifest.json) and what prune reads (sources.json)."""
+    glbs = sorted(path.relative_to(out).as_posix() for path in out.rglob("*.glb"))
+    meshes = {glb.removesuffix(".glb") + ".dae": glb for glb in glbs}
+    sources = {mesh: ids[mesh] for mesh in meshes if mesh in ids}
+    out.mkdir(parents=True, exist_ok=True)
+    for name, content in (("manifest.json", {"version": 1, "meshes": meshes}),
+                          ("sources.json", sources)):
+        (out / name).write_text(json.dumps(content, indent=2) + "\n")
+
+
+def prune(out: Path, ids: dict[str, str]) -> int:
+    """Delete every .glb that was not made from the current mesh. Return how many stay."""
+    sources = read_json(out / "sources.json")
+    good = {glb_of(mesh) for mesh, mesh_id in ids.items() if sources.get(mesh) == mesh_id}
+    for path in list(out.rglob("*.glb")):
+        if path.relative_to(out).as_posix() not in good:
+            path.unlink()
+    write_lists(out, ids)
+    return sum(1 for _ in out.rglob("*.glb"))
+
+
+def bad_glbs(out: Path, ids: dict[str, str]) -> list[str]:
+    """Meshes without a complete .glb file."""
+    bad = []
+    for mesh in ids:
+        path = out / glb_of(mesh)
+        data = path.read_bytes() if path.is_file() else b""
+        # A .glb starts with its name, version and length.
+        if data[:4] != b"glTF" or int.from_bytes(data[8:12], "little") != len(data):
+            bad.append(mesh)
+    return bad
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["id", "prune", "finish"])
+    parser.add_argument("out", nargs="?", type=Path, default=REPO / "meshes-opt")
+    args = parser.parse_args()
+    ids = mesh_ids()
+    if args.command == "id":
+        print(bundle_id(ids))
+    elif args.command == "prune":
+        print(f"{prune(args.out, ids)} of {len(ids)} meshes can be reused")
+    else:
+        bad = bad_glbs(args.out, ids)
+        if bad:
+            print(f"{len(bad)} meshes have no valid .glb:", *bad, sep="\n  ", file=sys.stderr)
+            return 1
+        write_lists(args.out, ids)
+        print(f"{len(ids)} meshes checked")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

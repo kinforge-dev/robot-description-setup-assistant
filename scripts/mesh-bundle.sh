@@ -3,134 +3,155 @@
 #
 # The web viewer needs compact Draco-compressed .glb meshes (see
 # deps/app-robot-description-setup-assistant/backend/scripts/optimize_meshes.py),
-# but generating them is slow and the source COLLADA lives in the (large) robot
-# description submodules. So we generate ONCE in CI and publish the result as a
-# GitHub Release asset; end users just download it. The bundle is keyed to the
-# description submodule commits and to the converter scripts, so a download is
-# only re-fetched when the meshes or the way they are converted change.
+# but generating them is slow. So CI generates them and publishes them as a GitHub
+# pre-release named meshes-<id>; end users just download it. The id is made of the
+# contents of the meshes and of the converter (see mesh_files.py), so a new bundle is
+# only needed when one of those changes.
 #
 # Subcommands:
-#   hash    print the bundle id (sha of the description submodule commits and
-#           the converter scripts)
-#   fetch   ensure meshes-opt/ matches the current id: reuse, else download the
-#           matching release asset, else fall back to local generation
-#   build   generate meshes-opt/ locally via optimize_meshes.py (offline path)
-#   pack    tar.gz meshes-opt/ -> meshes-opt.tar.gz + stamp the id (CI)
+#   hash    print the bundle id
+#   fetch   ensure meshes-opt/ matches the current id: reuse, else download. If that
+#           bundle is not published, keep the unchanged meshes of the newest one; the
+#           viewer shows the source meshes for the rest. Offline: generate locally
+#   build   generate the missing GLBs in meshes-opt/ via optimize_meshes.py
+#   download  like fetch, but never generate: exit code 1 if meshes are missing (CI)
+#   pack    tar.gz meshes-opt/ -> meshes-opt.tar.gz
 #
 # Env:
 #   RDSA_REPO_SLUG   owner/repo to download release assets from
 #                    (default sshaizkhan/robot-description-setup-assistant)
+#   MESH_JOBS        packages to convert at the same time (default 1: needs little RAM)
+#   GH_TOKEN         optional, for a private repo or many requests
 set -eo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # repo root
 OUT="$HERE/meshes-opt"
 HASH_FILE="$OUT/.bundle-hash"
 ARCHIVE="$HERE/meshes-opt.tar.gz"
-CONVERTER_DIR="$HERE/deps/app-robot-description-setup-assistant/backend/scripts"
-CONVERTER="$CONVERTER_DIR/optimize_meshes.py"
+CONVERTER="$HERE/deps/app-robot-description-setup-assistant/backend/scripts/optimize_meshes.py"
 REPO_SLUG="${RDSA_REPO_SLUG:-sshaizkhan/robot-description-setup-assistant}"
 
-# Submodules whose COLLADA meshes feed the GLB bundle. The bundle id is derived
-# from their checked-out commits and from the converter scripts — change any of
-# them and the id changes.
-MESH_SUBMODULES=(
-  deps/abb_robot_descriptions
-  deps/fanuc_robot_descriptions
-  deps/kuka_robot_descriptions
-  deps/ur_robot_descriptions
-  deps/yaskawa_robot_descriptions
-  deps/ros2_robotiq_gripper
-)
+say() { echo "[mesh-bundle] $*"; }
+mesh_files() { python3 "$HERE/scripts/mesh_files.py" "$@"; }
 
-mesh_hash() {
-  local acc="" path line sha
-  for path in "${MESH_SUBMODULES[@]}"; do
-    line="$(git -C "$HERE" submodule status "$path" 2>/dev/null || true)"
-    # submodule status: "[ +-]<sha> <path> (...)"; strip the status marker.
-    sha="$(printf '%s' "$line" | sed -E 's/^[ +-]//' | awk '{print $1}')"
-    acc+="$path:${sha:-missing}"$'\n'
-  done
-  for path in optimize_meshes.py mesh_slim.py; do
-    sha="$(sha256sum "$CONVERTER_DIR/$path" 2>/dev/null | awk '{print $1}')" || true
-    acc+="$path:${sha:-missing}"$'\n'
-  done
-  printf '%s' "$acc" | sha256sum | cut -c1-16
-}
-
-cmd_hash() { mesh_hash; }
-
-current_ok() {
-  [ -f "$OUT/manifest.json" ] && [ "$(cat "$HASH_FILE" 2>/dev/null)" = "$1" ]
-}
-
-cmd_build() {
-  local hash="${1:-$(mesh_hash)}"
-  if [ ! -f "$CONVERTER" ]; then
-    echo "[mesh-bundle] converter not found ($CONVERTER) — skipping. Large" >&2
-    echo "[mesh-bundle] robots may not display in the web viewer." >&2
-    return 1
+get() {
+  if [ -n "${GH_TOKEN:-}" ]; then
+    curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "$@"
+  else
+    curl -fsSL --retry 3 "$@"
   fi
-  command -v python3 >/dev/null 2>&1 || { echo "[mesh-bundle] python3 missing" >&2; return 1; }
-  echo "[mesh-bundle] generating GLBs locally (this is slow)…"
-  # --force: files already in $OUT came from other meshes or another converter.
-  python3 "$CONVERTER" --out "$OUT" --force
-  echo "$hash" > "$HASH_FILE"
+}
+
+# Replace meshes-opt/ with the bundle published under this tag.
+download() {
+  local tag="$1" tmp ok=0
+  tmp="$(mktemp -d)"
+  # Prefer the gh CLI: it is signed in, so this also works for a private repo.
+  if command -v gh >/dev/null 2>&1 \
+      && gh release download "$tag" --repo "$REPO_SLUG" \
+           --pattern meshes-opt.tar.gz --dir "$tmp" 2>/dev/null; then
+    ok=1
+  elif get -o "$tmp/meshes-opt.tar.gz" 2>/dev/null \
+      "https://github.com/$REPO_SLUG/releases/download/$tag/meshes-opt.tar.gz"; then
+    ok=1
+  fi
+  if [ "$ok" = 1 ] && mkdir "$tmp/new" && tar -xzf "$tmp/meshes-opt.tar.gz" -C "$tmp/new"; then
+    rm -rf "$OUT"
+    mv "$tmp/new" "$OUT"
+  else
+    ok=0
+  fi
+  rm -rf "$tmp"
+  [ "$ok" = 1 ]
+}
+
+# Tag of the newest bundle.
+newest_tag() {
+  get "https://api.github.com/repos/$REPO_SLUG/releases?per_page=50" 2>/dev/null | python3 -c '
+import json, sys
+bundles = [r for r in json.load(sys.stdin) if r["tag_name"].startswith("meshes-")]
+print(max(bundles, key=lambda r: r["published_at"])["tag_name"] if bundles else "")' 2>/dev/null
+}
+
+# Get the exact bundle. Else leave the unchanged meshes of another one and return 1.
+get_bundle() {
+  local hash="$1" tag
+  if [ -f "$OUT/manifest.json" ] && [ "$(cat "$HASH_FILE" 2>/dev/null)" = "$hash" ]; then
+    say "meshes-opt up to date ($hash)"
+    return 0
+  fi
+  say "need bundle $hash"
+  if download "meshes-$hash"; then
+    echo "$hash" > "$HASH_FILE"
+    say "downloaded ($hash)"
+    return 0
+  fi
+  rm -f "$HASH_FILE"
+  if [ ! -f "$OUT/sources.json" ]; then
+    tag="$(newest_tag)" || true
+    if [ -n "$tag" ]; then
+      say "bundle $hash is not published; looking for unchanged meshes in $tag"
+      download "$tag" || true
+      rm -f "$HASH_FILE"
+    fi
+  fi
+  say "$(mesh_files prune "$OUT")"
+  return 1
 }
 
 cmd_fetch() {
-  local hash tag tmp got=0
-  hash="$(mesh_hash)"
-  if current_ok "$hash"; then
-    echo "[mesh-bundle] meshes-opt up to date ($hash)"
+  local hash
+  hash="$(mesh_files id)"
+  get_bundle "$hash" && return 0
+  if [ -n "$(find "$OUT" -name '*.glb' -print -quit)" ]; then
+    say "the viewer shows the source meshes for the rest ('$0 build' converts them)"
     return 0
   fi
-  tag="meshes-$hash"
-  echo "[mesh-bundle] need bundle $hash"
+  cmd_build
+}
 
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' RETURN
-
-  # Prefer the gh CLI: it authenticates, so this works for a PRIVATE repo (the
-  # anonymous releases/download URL 404s when the repo is private). Fall back to
-  # an anonymous curl, which covers a public repo on a machine without gh.
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    if gh release download "$tag" --repo "$REPO_SLUG" \
-         --pattern meshes-opt.tar.gz --dir "$tmp" 2>/dev/null; then
-      got=1
-    fi
+cmd_build() {
+  local hash
+  hash="$(mesh_files id)"
+  if [ ! -f "$CONVERTER" ]; then
+    say "converter not found ($CONVERTER). Large robots may not display in the web viewer." >&2
+    return 1
   fi
-  if [ "$got" -eq 0 ]; then
-    local url="https://github.com/$REPO_SLUG/releases/download/$tag/meshes-opt.tar.gz"
-    curl -fsSL "$url" -o "$tmp/meshes-opt.tar.gz" && got=1 || true
+  rm -f "$HASH_FILE"
+  mesh_files prune "$OUT" > /dev/null
+  say "generating GLBs locally (this is slow)…"
+  if [ "${MESH_JOBS:-1}" -gt 1 ]; then
+    # Each run also writes manifest.json; "finish" writes the complete one.
+    printf '%s\n' kuka_robot_descriptions fanuc_robot_descriptions abb_robot_descriptions \
+      yaskawa_robot_descriptions ur_description robotiq_description \
+      | xargs -P "$MESH_JOBS" -I{} python3 "$CONVERTER" --out "$OUT" --packages {}
+  else
+    python3 "$CONVERTER" --out "$OUT"
   fi
+  mesh_files finish "$OUT"
+  echo "$hash" > "$HASH_FILE"
+}
 
-  if [ "$got" -eq 1 ]; then
-    echo "[mesh-bundle] downloaded release asset; extracting…"
-    rm -rf "$OUT"; mkdir -p "$OUT"
-    tar -xzf "$tmp/meshes-opt.tar.gz" -C "$OUT"
-    echo "$hash" > "$HASH_FILE"
-    echo "[mesh-bundle] ready ($hash)"
-    return 0
-  fi
-
-  echo "[mesh-bundle] no prebuilt bundle for $tag (private repo without gh auth?)"
-  cmd_build "$hash" || return 1
+cmd_download() {
+  local hash
+  hash="$(mesh_files id)"
+  get_bundle "$hash"
 }
 
 cmd_pack() {
-  local hash; hash="$(mesh_hash)"
-  [ -d "$OUT" ] || { echo "[mesh-bundle] $OUT missing — run build first" >&2; return 1; }
-  echo "$hash" > "$HASH_FILE"
+  mesh_files finish "$OUT"
+  mesh_files id > "$HASH_FILE"
   # Archive the CONTENTS of meshes-opt/ (manifest.json, .bundle-hash, <pkg>/…)
   # so it extracts straight into a meshes-opt/ dir on the consumer side.
   tar -czf "$ARCHIVE" -C "$OUT" .
-  echo "[mesh-bundle] packed $ARCHIVE ($hash, $(du -h "$ARCHIVE" | cut -f1))"
+  say "packed $ARCHIVE ($(cat "$HASH_FILE"), $(du -h "$ARCHIVE" | cut -f1))"
 }
 
 case "${1:-}" in
-  hash)  cmd_hash ;;
+  hash)  mesh_files id ;;
   fetch) cmd_fetch ;;
   build) cmd_build ;;
+  download) cmd_download ;;
   pack)  cmd_pack ;;
-  *) echo "usage: $0 {hash|fetch|build|pack}" >&2; exit 2 ;;
+  *) echo "usage: $0 {hash|fetch|download|build|pack}" >&2; exit 2 ;;
 esac

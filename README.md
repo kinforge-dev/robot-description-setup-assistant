@@ -279,14 +279,18 @@ for its services, then serves the API + SPA from one uvicorn process.
 
 Vendor visual meshes are COLLADA (`.dae`), deduplicated and simplified with
 `mesh_slim.py` (in the web app's `backend/scripts/`) but still text and slow to
-parse in a browser. CI converts them **once** to compact Draco-compressed glTF (`.glb`) and publishes a `meshes-<hash>.tar.gz` bundle as a
-GitHub Release (keyed to the description submodule commits and the converter). On launch,
+parse in a browser. CI converts them **once** to compact Draco-compressed glTF (`.glb`) and
+publishes them as a GitHub pre-release named `meshes-<hash>`. The hash is made of the meshes and
+the converter. These bundles are not versions of the software. On launch,
 [`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh) (called by `run.sh`) downloads
 the matching bundle — no local conversion. The backend serves it at `/meshes-opt`
 and the viewer prefers the GLB, falling back to the source `.dae`.
 
-- Re-downloads only when a description submodule or the converter changes (the hash key).
-- Offline / custom robots: it falls back to generating the bundle locally.
+- Re-downloads only when a mesh or the converter changes. Then CI converts only the changed
+  meshes, tests the app with them on the pull request, and publishes them after the merge.
+- No bundle published for your checkout: it keeps the unchanged meshes of the newest bundle, and
+  the viewer shows the `.dae` for the rest. `scripts/mesh-bundle.sh build` converts those.
+- Offline without any bundle: it generates the bundle locally, which is slow.
 - ROS2-only users who don't need the web viewer: `SKIP_MESH_BUNDLE=1 ./run.sh`.
 
 ---
@@ -306,7 +310,7 @@ cd deps/app-robot-description-setup-assistant/frontend && npm test
 
 CI ([`ci.yml`](.github/workflows/ci.yml)) builds the workspace, tests the catalog and
 starts the app on every pull request. To publish a release, set the same version in
-every `robot_*/package.xml` on `master`, wait for the mesh bundle build, and push the
+every `robot_*/package.xml` on `master`, wait for CI on `master`, and push the
 matching tag, such as `v0.2.0` ([`release.yml`](.github/workflows/release.yml)).
 
 ---
@@ -350,7 +354,7 @@ python3 scripts/generate_catalog.py     # rewrites config/catalog/arms/<vendor>.
 | Script | Purpose |
 |---|---|
 | [`bootstrap.sh`](bootstrap.sh) | Fresh-clone setup: register the `daegz` mesh filter, init submodules without their history (decompressing `.dae`), and optionally `colcon build` (`BUILD=1`, low-RAM friendly). |
-| [`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh) | Manage the optimized GLB mesh bundle: `hash` (bundle id), `fetch` (download the matching Release asset, else build locally), `build`, `pack`. Called by `run.sh`. |
+| [`scripts/mesh-bundle.sh`](scripts/mesh-bundle.sh) | Manage the optimized GLB mesh bundle: `hash` (bundle id), `fetch` (download it, else reuse unchanged meshes, else build locally), `download`, `build`, `pack`. Called by `run.sh`. |
 | [`scripts/generate_catalog.py`](scripts/generate_catalog.py) | Enumerate each vendor's `urdf/*.urdf.xacro` (with a matching `config/<type>/`), read DOF from `joint_limits.yaml`, and emit `config/catalog/arms/<vendor>.yml`. Idempotent. |
 | [`scripts/make_placeholder.py`](scripts/make_placeholder.py) | Generate a 400×300 dark-gray PNG card placeholder using only the Python stdlib (no Pillow). |
 | [`scripts/test_generate_catalog.py`](scripts/test_generate_catalog.py) | Tests for the catalog generator. |

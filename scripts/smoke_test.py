@@ -90,6 +90,15 @@ def check_mesh(base: str, name: str) -> str:
     return "" if start else f"{name}: empty"
 
 
+def check_web_mesh(base: str, name: str) -> str:
+    """Return what is wrong with a converted mesh of the bundle."""
+    try:
+        data = get(f"{base}/meshes-opt/{name}")
+    except OSError as error:
+        return f"{name}: {error}"
+    return "" if data[:4] == b"glTF" else f"{name}: not a .glb file"
+
+
 def wait_until_up(base: str, seconds: float) -> None:
     deadline = time.monotonic() + seconds
     while True:
@@ -106,6 +115,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", help="address of the running app")
     parser.add_argument("--wait", type=float, default=0, help="seconds to wait for it")
+    parser.add_argument("--bundle", action="store_true",
+                        help="also require a converted mesh for every .dae")
     args = parser.parse_args()
     base = args.base.rstrip("/")
     wait_until_up(base, args.wait)
@@ -127,6 +138,14 @@ def main() -> int:
         meshes = sorted(set().union(*(used for _, used in results)))
         bad = [error for error, _ in results if error]
         bad += [error for error in pool.map(lambda name: check_mesh(base, name), meshes) if error]
+        if args.bundle:
+            converted = json.loads(get(f"{base}/meshes-opt/manifest.json"))["meshes"]
+            used = [name for name in meshes if name.endswith(".dae")]
+            bad += [f"{name}: not in the mesh bundle" for name in used if name not in converted]
+            web = [converted[name] for name in used if name in converted]
+            assert web, "the mesh bundle is empty"
+            bad += [e for e in pool.map(lambda name: check_web_mesh(base, name), web) if e]
+            print(f"{len(web)} converted meshes checked")
     print("\n".join(bad))
     print(f"{len(robots)} entries and {len(meshes)} meshes checked, {len(bad)} problems")
     return 1 if bad else 0

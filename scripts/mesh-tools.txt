@@ -1,0 +1,6 @@
+# Versions of the tools that CI converts the meshes with. Changing one converts all again.
+# Also needed: npm install -g @gltf-transform/cli@4.5.1
+meshoptimizer==0.2.30a0
+numpy==2.2.6
+pycollada==0.9.3
+trimesh==5.2.6
