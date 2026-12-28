@@ -117,10 +117,12 @@ jobs:
           ls submodules
 
       # Some sites answer 403 or 429 to every program that is not a browser.
+      # The robot packages link to files here. Look at this version, and not at the one on master.
       - name: Check the links
         uses: lycheeverse/lychee-action@v2.9.0
         with:
           args: >-
             --no-progress --max-retries 4 --retry-wait-time 10 --accept 200..=299,403,429
             --exclude '^http://(127\.0\.0\.1|localhost)' --exclude '^file://.*/submodules/'
+            --remap '^https://github.com/${{ github.repository }}/blob/master/ file://${{ github.workspace }}/'
             './**/*.md'
