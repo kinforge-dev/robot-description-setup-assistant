@@ -1,0 +1,101 @@
+"""Search and filter the parts of all catalog files."""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+from .files import Brand, CatalogError, Part, find_files, read_file
+
+log = logging.getLogger("rdsa.catalog")
+
+
+@dataclass
+class Filter:
+    """What to look for. None and "" mean that anything will do."""
+
+    type: str | None = None
+    category: str | None = None
+    min_payload: float | None = None
+    max_payload: float | None = None
+    min_reach: float | None = None
+    max_reach: float | None = None
+    degrees_of_freedom: int | None = None
+    collaborative_only: bool | None = None
+    search_text: str = ""
+
+    def matches(self, part: Part) -> bool:
+        specs = part.specifications
+        return (
+            self.type in (None, "", part.type)
+            and self.category in (None, "", part.brand)
+            and _within(specs.payload_kg, self.min_payload, self.max_payload)
+            and _within(specs.reach_mm, self.min_reach, self.max_reach)
+            and self.degrees_of_freedom in (None, specs.axes)
+            and (specs.collaborative or not self.collaborative_only)
+            and _found(self.search_text, part)
+        )
+
+
+def _within(value: float, low: float | None, high: float | None) -> bool:
+    """A value that is not known (zero) is in no range."""
+    if low is None and high is None:
+        return True
+    return value > 0 and (low is None or value >= low) and (high is None or value <= high)
+
+
+def _plain(text: str) -> str:
+    return "".join(c for c in text.lower() if c.isalnum())
+
+
+def _found(search: str, part: Part) -> bool:
+    """Only letters and digits count, so "m10ia" finds "M-10iA"."""
+    text = "\n".join(map(_plain, (part.name, part.id, part.brand, part.description)))
+    return all(_plain(word) in text for word in search.split())
+
+
+class Catalog:
+    def __init__(self, brands: list[Brand], parts: list[Part]) -> None:
+        self.brands = brands
+        self.parts = sorted(parts, key=lambda part: part.id)
+        self._by_id = {part.id: part for part in self.parts}
+
+    @classmethod
+    def installed(cls) -> "Catalog":
+        """Everything in the sourced ROS workspaces. A broken file does not hide the others."""
+        return cls.from_files(find_files())
+
+    @classmethod
+    def from_files(cls, paths: list[Path]) -> "Catalog":
+        from ament_index_python.packages import get_packages_with_prefixes
+
+        installed = get_packages_with_prefixes()
+        brands: dict[str, Brand] = {}
+        parts: dict[str, Part] = {}
+        missing: dict[str, int] = {}
+        for path in paths:
+            try:
+                new_brands, new_parts = read_file(path, package=path.parent.name)
+            except CatalogError as error:
+                log.error("Skipped a catalog file. %s", error)
+                continue
+            for brand in new_brands:
+                brands.setdefault(brand.id, brand)
+            for part in new_parts:
+                if part.package not in installed:
+                    missing[part.package] = missing.get(part.package, 0) + 1
+                elif part.id in parts:
+                    log.error("%s lists %s, which %s has already", path, part.id,
+                              parts[part.id].package)
+                else:
+                    parts[part.id] = part
+        for package, count in missing.items():
+            log.warning("%s is not installed: %d of its models are not shown", package, count)
+        used = {part.brand for part in parts.values()}
+        return cls([b for b in brands.values() if b.id in used], list(parts.values()))
+
+    def get(self, part_id: str) -> Part | None:
+        return self._by_id.get(part_id)
+
+    def find(self, wanted: Filter) -> list[Part]:
+        return [part for part in self.parts if wanted.matches(part)]

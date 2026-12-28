@@ -1,0 +1,18 @@
+name: Lint a robot package
+description: Checks the Python, shell and XML files, and that git holds the meshes compressed. Needs a checkout.
+
+runs:
+  using: composite
+  steps:
+    - name: Check that git holds the meshes compressed
+      shell: bash
+      run: "$GITHUB_ACTION_PATH/../../../tools/robot_check/check-packed.sh"
+
+    - name: Check the Python, shell and XML files
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libxml2-utils shellcheck
+        pipx run ruff==0.17.8 check --select E,F,W --line-length 100 .
+        git ls-files -z '*.sh' | xargs -0 -r shellcheck
+        git ls-files -z '*.xacro' '*.xml' | xargs -0 xmllint --noout

@@ -1,0 +1,157 @@
+"""Find and read catalog.yaml, the file in which a ROS package lists its robots.
+
+docs/catalog.md explains the format. Needs only PyYAML, so that the check of the robot
+packages can use it too.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+
+import yaml
+
+FILE_NAME = "catalog.yaml"
+VERSION = 1
+# The link of each kind of part that the next part goes on.
+FLANGES = {"arm": "tool0", "end_effector": "", "base": "mount_point"}
+KINDS = {"arm": "robot", "end_effector": "end-effector", "base": "base"}
+
+
+class CatalogError(ValueError):
+    """A catalog.yaml that does not follow the format."""
+
+
+@dataclass(frozen=True)
+class Specifications:
+    """Data sheet values. Zero means that the value is not known."""
+
+    axes: int = 0
+    payload_kg: float = 0.0
+    reach_mm: float = 0.0
+    weight_kg: float = 0.0
+    repeatability_mm: float = 0.0
+    collaborative: bool = False
+
+
+@dataclass(frozen=True)
+class Brand:
+    id: str
+    name: str
+    website: str = ""
+    repository: str = ""
+
+
+@dataclass(frozen=True)
+class Part:
+    """An arm, end-effector or base, and the xacro macro that draws it."""
+
+    id: str
+    name: str
+    brand: str
+    type: str
+    description: str
+    specifications: Specifications
+    image: Path
+    package: str
+    xacro: str  # path in the package
+    macro: str
+    prefix: str  # name of the macro's parameter for the prefix
+    flange: str  # link that the next part goes on
+    args: dict[str, str] = field(default_factory=dict)
+    repository: str = ""
+
+
+SPECIFICATIONS = {f.name: f.type for f in fields(Specifications)}
+BRAND_KEYS = {"name", "website", "repository"}
+MODEL_KEYS = {"type", "package", "xacro", "macro", "prefix", "flange", "args", "description"}
+
+
+def find_files() -> list[Path]:
+    """The catalog.yaml of every package in the sourced ROS workspaces."""
+    from ament_index_python.packages import get_packages_with_prefixes
+
+    paths = (Path(prefix, "share", name, FILE_NAME)
+             for name, prefix in sorted(get_packages_with_prefixes().items()))
+    return [path for path in paths if path.is_file()]
+
+
+def _known(node: object, allowed: set[str], where: str) -> dict:
+    if not isinstance(node, dict):
+        raise CatalogError(f"{where}: expected a mapping")
+    unknown = sorted(set(node) - allowed)
+    if unknown:
+        raise CatalogError(f"{where}: unknown key {', '.join(map(str, unknown))}")
+    return node
+
+
+def _specifications(node: dict, where: str) -> Specifications:
+    values = {}
+    for name in SPECIFICATIONS.keys() & node.keys():
+        value, wanted = node[name], type(getattr(Specifications, name))
+        allowed = (int, float) if wanted is float else wanted
+        if not isinstance(value, allowed) or (
+                wanted is not bool and (isinstance(value, bool) or value <= 0)):
+            raise CatalogError(f"{where}: {name} cannot be {value!r}")
+        values[name] = wanted(value)
+    return Specifications(**values)
+
+
+def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, folder: Path) -> Part:
+    where = f"{folder / FILE_NAME}: {part_id}"
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", str(part_id)):
+        raise CatalogError(f"{where}: an id is made of a-z, 0-9 and _")
+    _known(own, MODEL_KEYS | SPECIFICATIONS.keys() | {"name"}, where)
+    if not own.get("name"):
+        raise CatalogError(f"{where}: name is missing")
+
+    def value(key: str, default: str) -> str:
+        return str(own.get(key, shared.get(key, default))).replace("{id}", part_id)
+
+    kind = value("type", "arm")
+    if kind not in FLANGES:
+        raise CatalogError(f"{where}: type cannot be {kind!r}")
+    specifications = _specifications(own, where)
+    working = "collaborative " if specifications.collaborative else "industrial "
+    args = {**shared.get("args", {}), **own.get("args", {})}
+    return Part(
+        id=part_id,
+        name=str(own["name"]),
+        brand=brand.id,
+        type=kind,
+        description=value(
+            "description", f"{brand.name} {working if kind == 'arm' else ''}{KINDS[kind]}"),
+        specifications=specifications,
+        image=folder / "images" / f"{part_id}.webp",
+        package=value("package", package),
+        xacro=value("xacro", "urdf/{id}_macro.xacro"),
+        macro=value("macro", "{id}"),
+        prefix=value("prefix", "prefix"),
+        flange=value("flange", FLANGES[kind]),
+        args={key: str(text).replace("{id}", part_id) for key, text in args.items()},
+        repository=brand.repository,
+    )
+
+
+def read_file(path: Path, package: str) -> tuple[list[Brand], list[Part]]:
+    """Read one catalog.yaml. Raise CatalogError if it breaks the format."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as error:
+        raise CatalogError(f"{path}: {error}") from error
+    data = _known(data, {"catalog_version", "brands"}, str(path))
+    if data.get("catalog_version") != VERSION:
+        raise CatalogError(f"{path}: catalog_version must be {VERSION}")
+    brands, parts = [], []
+    for brand_id, node in _known(data.get("brands"), set(data.get("brands") or {}), "").items():
+        where = f"{path}: {brand_id}"
+        _known(node, BRAND_KEYS | MODEL_KEYS | {"parts"}, where)
+        if not node.get("name"):
+            raise CatalogError(f"{where}: name is missing")
+        brand = Brand(brand_id, **{key: str(node[key]) for key in BRAND_KEYS & node.keys()})
+        brands.append(brand)
+        entries = node.get("parts") or {}
+        parts += [_part(part_id, _known(own, set(own or {}), f"{where}: {part_id}"),
+                        brand, node, package, path.parent)
+                  for part_id, own in entries.items()]
+    return brands, parts

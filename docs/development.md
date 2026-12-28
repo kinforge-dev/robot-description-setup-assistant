@@ -1,0 +1,63 @@
+# Development
+
+Set up the workspace as described in the [quick start](../README.md#quick-start) first.
+
+## Work on the web page
+
+Start the app with `./run.sh`, and in a second terminal:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the address that Vite prints. The page there changes as you save a file. It gets its data from the app on port 8000.
+Without `npm run dev`, `run.sh` builds the page again when a file in `frontend/` has changed.
+
+## Work on the Python code
+
+`rdsa/` needs no `colcon build`: `run.sh` starts it from the source folder. Restart it to see a change. Robots, pictures
+and `catalog.yaml` come from the workspace. With `--symlink-install`, which `bootstrap.sh` uses, only new files need
+another build.
+
+## Test
+
+| Command | What it checks |
+|---|---|
+| `cd frontend && npm run lint && npm test` | The web page |
+| `cd rdsa && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest` | The Python packages, with small fake robots. Needs a sourced ROS 2 |
+| `python3 -m pytest tests` | The tools. Those for the meshes are skipped without the packages in `tools/mesh-tools.txt` |
+| `tools/robot_check/check.sh vendor/abb_robot_descriptions` | Every robot of a package. Needs the sourced workspace |
+
+These use a running app:
+
+| Command | What it checks |
+|---|---|
+| `python3 tests/smoke_test.py http://127.0.0.1:8000` | Every catalog entry, and an arm of every brand with every gripper and base |
+| `tests/test_packages.sh http://127.0.0.1:8000 ur3+robotiq_2f85` | Downloads packages, builds and launches them |
+| `python3 tests/browser_check.py http://127.0.0.1:8000` | Uses the app in a browser |
+
+CI runs all of them. A [dev container](../.devcontainer) for VS Code is included.
+
+## Tools
+
+| File | Purpose |
+|---|---|
+| [`tools/mesh-bundle.sh`](../tools/mesh-bundle.sh) | Manages the meshes for the browser: `hash`, `fetch`, `download`, `build`, `reuse`, `pack` |
+| [`tools/optimize_meshes.py`](../tools/optimize_meshes.py) | Converts one package to `.glb` files. The script above calls it |
+| [`tools/mesh_slim.py`](../tools/mesh_slim.py) | Simplifies the meshes of a robot package, before you commit them |
+| [`tools/render_images.py`](../tools/render_images.py) | Draws the catalog pictures with the 3D viewer of a running app |
+| [`tools/check-submodules.sh`](../tools/check-submodules.sh) | Checks that every submodule commit is on a branch or tag |
+| [`tools/robot_check/`](../tools/robot_check) | The check of the robot packages |
+| [`docker/image.sh`](../docker/image.sh) | Builds and tests the Docker image |
+
+## Change the check of the robot packages
+
+The packages name a commit of this repository in their `.github/workflows/ci.yml`, so a change here cannot break them
+by surprise. To give them a new version, put the new commit there.
+
+## Publish a release
+
+Set the same version in `rdsa/package.xml` and `rdsa_parts/package.xml` on `master`, and wait for CI on `master`. Then
+push the matching tag, such as `v0.2.0`. [`release.yml`](../.github/workflows/release.yml) does the rest.

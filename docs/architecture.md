@@ -1,0 +1,101 @@
+# Architecture
+
+One Python program serves a web page, the catalog and the robot models. The browser draws them.
+
+```mermaid
+flowchart LR
+    subgraph packages["ROS 2 packages in the workspace"]
+        Brand["<b>abb_, fanuc_, kuka_,<br/>yaskawa_robot_descriptions</b><br/>robots + catalog.yaml"]
+        Parts["<b>rdsa_parts</b><br/>bases + catalog.yaml for<br/>ur_description, robotiq_description"]
+    end
+    subgraph rdsa["rdsa (Python)"]
+        Catalog["<b>catalog</b><br/>finds and reads<br/>catalog.yaml"]
+        Assembly["<b>assembly</b><br/>joins parts into<br/>one xacro file"]
+        Export["<b>export</b><br/>ROS 2 package<br/>as a zip file"]
+        Live["<b>live</b><br/>listens to<br/>/joint_states"]
+        Server["<b>server</b><br/>HTTP, WebSocket"]
+    end
+    Browser["<b>frontend</b><br/>React + three.js"]
+
+    Brand --> Catalog
+    Parts --> Catalog
+    Catalog --> Assembly --> Export --> Server
+    Assembly --> Server
+    Live --> Server
+    Server <--> Browser
+```
+
+## Rules
+
+- **A fact about a robot has one place: the package that holds the robot.** Name, payload, picture and model are there.
+  This repository has no copy.
+- **What you see is what you download.** `assembly` writes one xacro file. The 3D view shows it after `xacro`, and the
+  downloaded package contains the same text.
+- **The server has no robot logic.** It turns an address into a call of the other parts, and the result into an answer.
+- **Generated files are not in git.** The meshes for the browser are attached to releases.
+
+## From click to picture
+
+1. The page asks for `/api/assembly/urdf?arm=ur3&end_effector=robotiq_2f85&base=pedestal_small`.
+2. `catalog` knows the package, the xacro file and the macro of each part.
+3. `assembly` writes a xacro file. It starts with the link `world` and calls one macro per part. Each part gets the
+   flange of the one below as its parent:
+
+   ```xml
+   <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="ur3_robotiq_2f85_pedestal_small">
+     <xacro:arg name="prefix" default=""/>
+     <xacro:include filename="$(find rdsa_parts)/urdf/pedestal_small_macro.xacro"/>
+     ...
+     <link name="world"/>
+     <xacro:pedestal_small prefix="$(arg prefix)" parent="world"> ...
+     <xacro:ur_robot tf_prefix="$(arg prefix)" parent="$(arg prefix)mount_point" ...> ...
+     <xacro:robotiq_gripper prefix="$(arg prefix)" parent="$(arg prefix)tool0" ...> ...
+   </robot>
+   ```
+
+4. The program `xacro` turns it into a URDF. The result is kept in memory.
+5. `urdf-loader` parses the URDF in the browser and asks for the meshes. For `package://<package>/<path>.dae` the viewer
+   first looks for a small copy in `/meshes-opt`, then takes the original from `/meshes`.
+
+## Joint states
+
+The app never publishes joint states. The sliders move only the picture. With **Live (ROS)** switched on, `live`
+subscribes to `/joint_states`, and the page gets the latest values about 10 times a second. They can come from a robot
+driver, a bag, or a downloaded package: its launch file starts `robot_state_publisher` and `joint_state_publisher_gui`.
+
+## Addresses
+
+| HTTP | Returns |
+|---|---|
+| `GET /api/robots`, `GET /api/robots/{id}` | All entries, or one. `offset` and `limit` select a page, `X-Total-Count` is the number of all |
+| `POST /api/robots/filter` | The entries that match a filter |
+| `GET /api/categories` | The brands |
+| `GET /api/robots/{id}/image` | The picture of an entry |
+| `GET /api/robots/{id}/urdf`, `GET /api/robots/{id}/package` | The same as below, for one part |
+| `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro` |
+| `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file |
+| `GET /meshes/{package}/{path}` | A file of a ROS package |
+| `GET /meshes-opt/{path}` | A small mesh for the browser |
+| `WS /ws/joint_states` | The latest joint states |
+
+`http://127.0.0.1:8000/docs` lists them too, with a form to try each one.
+
+## Meshes for the browser
+
+The robot packages hold COLLADA meshes (`.dae`), which are slow to read in a browser. CI converts them once to
+compressed glTF (`.glb`) and publishes them as a GitHub pre-release named `meshes-<hash>`. These bundles are not versions
+of the software. The hash is made of the meshes and the converter, so a new bundle is only needed when one of them
+changes.
+
+`run.sh` calls [`tools/mesh-bundle.sh`](../tools/mesh-bundle.sh), which gets the bundle for your checkout:
+
+- **It is published:** the script downloads it.
+- **It is not published:** the script keeps the unchanged meshes of the newest bundle, and the viewer shows the `.dae`
+  for the rest. `tools/mesh-bundle.sh build` converts those.
+- **You are offline and have no bundle:** the script converts all meshes itself, which is slow.
+
+## The robot packages
+
+Each brand has a repository of its own, which also works without this app. They are submodules in `vendor/`. All are
+checked with the same files, [`tools/robot_check/`](../tools/robot_check): the actions in
+[`.github/actions/`](../.github/actions) run them in the CI of each package.

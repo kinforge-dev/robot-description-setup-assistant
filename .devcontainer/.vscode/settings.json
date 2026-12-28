@@ -147,12 +147,12 @@
       }
     },
     "urdf-visualizer.packages": {
-      "abb_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/deps/abb_robot_descriptions",
-      "fanuc_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/deps/fanuc_robot_descriptions",
-      "kuka_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/deps/kuka_robot_descriptions",
-      "yaskawa_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/deps/yaskawa_robot_descriptions",
-      "ur_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/deps/ur_robot_descriptions",
-      "robotiq_description": "/home/bot/rds_ws/src/robot-description-setup-assistant/deps/ros2_robotiq_gripper/robotiq_description",
+      "abb_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/abb_robot_descriptions",
+      "fanuc_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/fanuc_robot_descriptions",
+      "kuka_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/kuka_robot_descriptions",
+      "yaskawa_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/yaskawa_robot_descriptions",
+      "ur_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/ur_robot_descriptions",
+      "robotiq_description": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/ros2_robotiq_gripper/robotiq_description",
     },
     "urdf-visualizer.renderOnSave": true,
     "urdf-visualizer.reRenderWhenSwitchFile": true,

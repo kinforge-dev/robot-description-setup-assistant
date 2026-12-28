@@ -7,7 +7,7 @@
   `--packages-select <pkg>`. Example:
 
   ```bash
-  colcon build --parallel-workers 1 --packages-select robot_catalog_core
+  colcon build --parallel-workers 1 --packages-select rdsa_parts
   ```
 
 ## Git conventions

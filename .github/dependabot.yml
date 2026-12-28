@@ -7,8 +7,22 @@ updates:
       actions: {patterns: ["*"]}
   # Only new builds of the same ROS and Node.js versions.
   - package-ecosystem: docker
-    directories: [/, /.devcontainer]
+    directories: [/docker, /.devcontainer]
     schedule: {interval: monthly}
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+  - package-ecosystem: pip
+    directory: /rdsa
+    schedule: {interval: monthly}
+    groups:
+      python: {patterns: ["*"]}
+  # A new major version often needs changes in the code.
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: {interval: monthly}
+    groups:
+      page: {patterns: ["*"]}
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]

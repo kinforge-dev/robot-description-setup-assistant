@@ -1,0 +1,38 @@
+import { Check } from "lucide-react";
+import { imageUrl, type RobotConfig } from "./api";
+import { specLine } from "./specs";
+
+interface RobotCardProps {
+  robot: RobotConfig;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}
+
+export function RobotCard({ robot, selected, onSelect }: RobotCardProps) {
+  const specs = specLine(robot);
+  return (
+    <button
+      type="button"
+      className="robot-card"
+      aria-pressed={selected}
+      onClick={() => onSelect(robot.id)}
+    >
+      <span className="robot-card-picture">
+        <img
+          src={imageUrl(robot.id)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={(e) => {
+            e.currentTarget.style.visibility = "hidden";
+          }}
+        />
+      </span>
+      <span className="robot-card-text">
+        <span className="robot-card-name">{robot.display_name}</span>
+        {specs && <span className="robot-card-specs">{specs}</span>}
+      </span>
+      {selected && <Check className="robot-card-check" aria-hidden />}
+    </button>
+  );
+}

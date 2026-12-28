@@ -43,6 +43,15 @@ set_daegz() {
   fi
 }
 
+# Until version 0.2 the robot repositories were in deps/. Git leaves them there, and colcon
+# refuses a workspace that has a package twice.
+for old in deps/*/; do
+  [ -e "$old" ] || continue
+  echo "[bootstrap] ERROR: the robot repositories moved from deps/ to vendor/." >&2
+  echo "  Nothing uses $HERE/deps any more. Save your own changes in it, delete it and run this again." >&2
+  exit 1
+done
+
 echo "[bootstrap] registering daegz git filter (global; only affects daegz-tagged files)…"
 set_daegz ""
 
@@ -54,7 +63,7 @@ git submodule update --init --recursive --depth 1 --jobs 4
 # Make sure each daegz submodule's .dae are decompressed. Handles both a fresh
 # clone (filter now applies) and a prior bad clone (re-materialize gzipped ones).
 for s in "${DAEGZ_SUBMODULES[@]}"; do
-  d="deps/${s}_robot_descriptions"
+  d="vendor/${s}_robot_descriptions"
   [ -e "$d/.git" ] || continue
   set_daegz "$d"
   sample="$(find "$d" -name '*.dae' -print -quit 2>/dev/null || true)"
@@ -66,7 +75,7 @@ for s in "${DAEGZ_SUBMODULES[@]}"; do
   fi
 done
 
-sample="$(find deps/abb_robot_descriptions -name '*.dae' -print -quit 2>/dev/null || true)"
+sample="$(find vendor/abb_robot_descriptions -name '*.dae' -print -quit 2>/dev/null || true)"
 if [ -n "$sample" ] && is_xml "$sample"; then
   echo "[bootstrap] OK: .dae meshes are real COLLADA."
 else
@@ -74,8 +83,7 @@ else
 fi
 
 PKGS=(
-  robot_catalog_msgs robot_catalog_core robot_catalog_server
-  robot_description_setup_assistant
+  rdsa rdsa_parts
   abb_robot_descriptions fanuc_robot_descriptions kuka_robot_descriptions
   ur_description yaskawa_robot_descriptions robotiq_description
 )
@@ -91,7 +99,6 @@ if [ "${BUILD:-0}" = "1" ]; then
   cat <<EOF
 
 [bootstrap] Next:
-  source "$WS/install/setup.bash"
   ./run.sh                 # → http://127.0.0.1:8000  (auto-downloads the GLB mesh bundle)
 EOF
 else
@@ -103,7 +110,6 @@ else
        source "$ROS_SETUP"
        colcon build --merge-install --symlink-install --parallel-workers 1 \\
          --packages-select ${PKGS[*]}
-       source install/setup.bash
   2. Start the app (auto-downloads the prebuilt GLB mesh bundle):
        cd "$HERE" && ./run.sh
 EOF

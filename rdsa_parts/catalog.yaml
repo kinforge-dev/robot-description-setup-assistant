@@ -1,0 +1,64 @@
+# Bases of this package, and robots of packages that have no catalog.yaml of their own.
+# The format is explained in docs/catalog.md.
+catalog_version: 1
+brands:
+  # Values from the data sheets on https://www.universal-robots.com
+  universal_robots:
+    name: Universal Robots
+    website: https://www.universal-robots.com
+    repository: https://github.com/UniversalRobots/Universal_Robots_ROS2_Description
+    package: ur_description
+    xacro: urdf/ur_macro.xacro
+    macro: ur_robot
+    prefix: tf_prefix
+    args:
+      name: "{id}"
+      joint_limits_parameters_file: $(find ur_description)/config/{id}/joint_limits.yaml
+      kinematics_parameters_file: $(find ur_description)/config/{id}/default_kinematics.yaml
+      physical_parameters_file: $(find ur_description)/config/{id}/physical_parameters.yaml
+      visual_parameters_file: $(find ur_description)/config/{id}/visual_parameters.yaml
+      generate_ros2_control_tag: false
+    parts:
+      ur3: {name: UR3, axes: 6, payload_kg: 3, reach_mm: 500, weight_kg: 11, repeatability_mm: 0.1, collaborative: true}
+      ur3e: {name: UR3e, axes: 6, payload_kg: 3, reach_mm: 500, weight_kg: 11.2, repeatability_mm: 0.03, collaborative: true}
+      ur5: {name: UR5, axes: 6, payload_kg: 5, reach_mm: 850, weight_kg: 18.4, repeatability_mm: 0.1, collaborative: true}
+      ur5e: {name: UR5e, axes: 6, payload_kg: 5, reach_mm: 850, weight_kg: 20.6, repeatability_mm: 0.03, collaborative: true}
+      ur10: {name: UR10, axes: 6, payload_kg: 10, reach_mm: 1300, weight_kg: 28.9, repeatability_mm: 0.1, collaborative: true}
+      ur10e: {name: UR10e, axes: 6, payload_kg: 12.5, reach_mm: 1300, weight_kg: 33.5, repeatability_mm: 0.05, collaborative: true}
+      ur16e: {name: UR16e, axes: 6, payload_kg: 16, reach_mm: 900, weight_kg: 33.1, repeatability_mm: 0.05, collaborative: true}
+      ur20: {name: UR20, axes: 6, payload_kg: 20, reach_mm: 1750, weight_kg: 64, repeatability_mm: 0.05, collaborative: true}
+      ur30: {name: UR30, axes: 6, payload_kg: 30, reach_mm: 1300, weight_kg: 63.5, repeatability_mm: 0.1, collaborative: true}
+
+  # Values from the product sheet on https://robotiq.com. The payload is for a grip by friction.
+  robotiq:
+    name: Robotiq
+    website: https://robotiq.com
+    repository: https://github.com/PickNikRobotics/ros2_robotiq_gripper
+    package: robotiq_description
+    macro: robotiq_gripper
+    args: {name: "{id}", include_ros2_control: false}
+    type: end_effector
+    parts:
+      robotiq_2f85:
+        name: Robotiq 2F-85
+        description: Adaptive 2-finger parallel gripper, 85 mm stroke
+        xacro: urdf/robotiq_2f_85_macro.urdf.xacro
+        payload_kg: 5
+        weight_kg: 0.9
+      robotiq_2f140:
+        name: Robotiq 2F-140
+        description: Adaptive 2-finger parallel gripper, 140 mm stroke
+        xacro: urdf/robotiq_2f_140_macro.urdf.xacro
+        payload_kg: 2.5
+        weight_kg: 1
+
+  bases:
+    name: Bases & Mounts
+    repository: https://github.com/sshaizkhan/robot-description-setup-assistant
+    type: base
+    parts:
+      floor_plate: {name: Floor Plate, description: Low plate to bolt an arm to the floor}
+      pedestal_small: {name: Pedestal (Small), description: "Floor pedestal for light arms, 0.4 m high"}
+      pedestal_large: {name: Pedestal (Large), description: "Floor pedestal for large arms, 0.6 m high"}
+      table_mount: {name: Workbench Mount, description: "Bench with an arm on top, 0.76 m high"}
+      mobile_base: {name: Mobile Base, description: "Platform on wheels, 0.32 m high"}

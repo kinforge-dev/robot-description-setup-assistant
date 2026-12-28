@@ -76,13 +76,14 @@
       "id": "package",
       "description": "The package to select",
       "options": [
-        "robot_catalog_core",
-        "robot_catalog_msgs",
-        "robot_catalog_server",
-        "robot_description_setup_assistant",
+        "rdsa",
+        "rdsa_parts",
+        "abb_robot_descriptions",
+        "fanuc_robot_descriptions",
+        "yaskawa_robot_descriptions",
         "kuka_robot_descriptions"
       ],
-      "default": "robot_catalog_server"
+      "default": "rdsa"
     }
   ]
 }

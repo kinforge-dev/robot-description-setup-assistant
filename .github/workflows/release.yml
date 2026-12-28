@@ -30,7 +30,7 @@ jobs:
 
       - name: Check the version in every package.xml
         run: |
-          for f in robot_*/package.xml; do
+          for f in rdsa*/package.xml; do
             version="$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$f")"
             if [ "$GITHUB_REF_NAME" != "v$version" ]; then
               echo "::error file=$f::Tag $GITHUB_REF_NAME does not match version $version"
@@ -43,7 +43,7 @@ jobs:
         run: |
           # The bundle id is made of the meshes and the converter in the submodules.
           ./bootstrap.sh
-          tag="meshes-$(bash scripts/mesh-bundle.sh hash)"
+          tag="meshes-$(bash tools/mesh-bundle.sh hash)"
           if ! gh release view "$tag" > /dev/null; then
             echo "::error::Mesh bundle $tag is not published. Wait for the CI run on master."
             exit 1
@@ -53,8 +53,8 @@ jobs:
       - name: Publish the Docker image
         run: |
           image="ghcr.io/$GITHUB_REPOSITORY"
-          scripts/docker-image.sh build "$image:${GITHUB_REF_NAME#v}"
-          scripts/docker-image.sh test "$image:${GITHUB_REF_NAME#v}"
+          docker/image.sh build "$image:${GITHUB_REF_NAME#v}"
+          docker/image.sh test "$image:${GITHUB_REF_NAME#v}"
           docker tag "$image:${GITHUB_REF_NAME#v}" "$image:latest"
           echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push --all-tags "$image"

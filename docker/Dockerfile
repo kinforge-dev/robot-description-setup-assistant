@@ -1,0 +1,49 @@
+# The whole app in one image. Build it with docker/image.sh build, which gets the submodules and
+# the meshes for the browser first. The build context is the root of the repository.
+
+FROM node:20-slim AS page
+WORKDIR /page
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend ./
+RUN npm run build
+
+FROM ros:humble AS workspace
+WORKDIR /ws
+COPY rdsa src/rdsa
+COPY rdsa_parts src/rdsa_parts
+COPY vendor/ros2_robotiq_gripper/robotiq_description src/robotiq_description
+COPY vendor/ur_robot_descriptions src/ur_robot_descriptions
+COPY vendor/abb_robot_descriptions src/abb_robot_descriptions
+COPY vendor/fanuc_robot_descriptions src/fanuc_robot_descriptions
+COPY vendor/kuka_robot_descriptions src/kuka_robot_descriptions
+COPY vendor/yaskawa_robot_descriptions src/yaskawa_robot_descriptions
+RUN . /opt/ros/humble/setup.sh \
+  && colcon build --merge-install --parallel-workers 2 --cmake-args -DBUILD_TESTING=OFF
+
+FROM ros:humble-ros-core
+LABEL org.opencontainers.image.source=https://github.com/sshaizkhan/robot-description-setup-assistant
+LABEL org.opencontainers.image.description="Browse industrial robots in 3D and download ROS 2 packages"
+LABEL org.opencontainers.image.licenses=BSD-3-Clause
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3-pip python3-venv ros-humble-xacro \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd --create-home rdsa
+
+# run.sh expects the repository in the src folder of the workspace.
+WORKDIR /ws/src/robot-description-setup-assistant
+COPY rdsa/requirements.txt rdsa/
+RUN python3 -m venv --system-site-packages rdsa/.venv \
+  && rdsa/.venv/bin/pip install --no-cache-dir -r rdsa/requirements.txt \
+  && touch rdsa/.venv/.ready
+COPY --from=workspace /ws/install /ws/install
+COPY --from=page /page/dist frontend/dist
+# Some of these files only their owner can read.
+COPY --chown=rdsa meshes-opt meshes-opt
+COPY LICENSE run.sh ./
+
+USER rdsa
+ENV SKIP_MESH_BUNDLE=1
+EXPOSE 8000
+HEALTHCHECK --start-period=60s CMD ["python3", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+CMD ["./run.sh", "0.0.0.0", "8000"]

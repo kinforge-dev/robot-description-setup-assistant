@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="pedestal_small" params="prefix parent *origin">
+    <material name="${prefix}pedestal_small_steel"><color rgba="0.55 0.57 0.6 1"/></material>
+
+    <joint name="${prefix}pedestal_small_joint" type="fixed">
+      <xacro:insert_block name="origin"/>
+      <parent link="${parent}"/>
+      <child link="${prefix}pedestal_small"/>
+    </joint>
+
+    <link name="${prefix}pedestal_small">
+      <visual>
+        <origin xyz="0 0 0.20" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.12" length="0.40"/></geometry>
+        <material name="${prefix}pedestal_small_steel"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0.20" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.12" length="0.40"/></geometry>
+      </collision>
+    </link>
+
+    <!-- The arm goes here. -->
+    <link name="${prefix}mount_point"/>
+    <joint name="${prefix}mount_point_joint" type="fixed">
+      <origin xyz="0 0 0.40" rpy="0 0 0"/>
+      <parent link="${prefix}pedestal_small"/>
+      <child link="${prefix}mount_point"/>
+    </joint>
+  </xacro:macro>
+</robot>

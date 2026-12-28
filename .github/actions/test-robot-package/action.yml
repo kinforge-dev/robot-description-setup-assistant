@@ -1,0 +1,65 @@
+name: Test a robot package
+description: Builds the package, checks every model and opens one in RViz. Needs a checkout in a container such as ros:humble.
+
+inputs:
+  size-limit-mb:
+    description: Limit for all committed files together, as git stores them
+    required: true
+  rviz-arguments:
+    description: Arguments for view_robot.launch.py that select the model for the screenshot
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Unpack the gzipped .dae meshes
+      shell: bash
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        scripts/setup-git-filters.sh
+
+    - name: Install dependencies
+      shell: bash
+      run: |
+        apt-get update
+        apt-get install -y --no-install-recommends imagemagick liburdfdom-tools python3-numpy \
+          python3-pytest python3-yaml xvfb
+        # GitHub sometimes refuses one of the index files (HTTP 503).
+        n=0
+        until rosdep update; do [ $((n+=1)) -lt 5 ] || exit 1; sleep 30; done
+        rosdep install --from-paths . --ignore-src -y
+
+    - name: Build
+      shell: bash
+      run: |
+        source "/opt/ros/$ROS_DISTRO/setup.bash"
+        colcon build --base-paths . --symlink-install
+
+    - name: Check every model
+      shell: bash
+      env:
+        SIZE_LIMIT: ${{ inputs.size-limit-mb }}
+      run: |
+        source install/setup.bash
+        "$GITHUB_ACTION_PATH/../../../tools/robot_check/check.sh" . "$SIZE_LIMIT"
+
+    - name: Open a model in RViz
+      shell: bash
+      env:
+        ARGUMENTS: ${{ inputs.rviz-arguments }}
+      run: |
+        source install/setup.bash
+        package="$(sed -n 's:.*<name>\(.*\)</name>.*:\1:p' package.xml)"
+        read -r -a arguments <<< "$ARGUMENTS"
+        "$GITHUB_ACTION_PATH/../../../tools/robot_check/rviz_screenshot.sh" \
+          "$package" "$RUNNER_TEMP/rviz.png" "${arguments[@]}"
+
+    - name: Upload the RViz screenshot
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: rviz
+        path: |
+          ${{ runner.temp }}/rviz.png
+          ${{ runner.temp }}/rviz.log
+        if-no-files-found: ignore

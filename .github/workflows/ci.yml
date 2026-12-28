@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Check that the submodule commits are on a branch or tag
-        run: scripts/check-submodules.sh
+        run: tools/check-submodules.sh
 
       - name: Check the Python, shell, XML and workflow files
         run: |
@@ -89,15 +89,16 @@ jobs:
       - name: Install dependencies from package.xml
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends curl python3-pytest python3-venv python3-yaml xz-utils
+          apt-get install -y --no-install-recommends curl liburdfdom-tools python3-numpy \
+            python3-pytest python3-venv python3-yaml xz-utils
           # GitHub sometimes refuses one of the index files (HTTP 503).
           n=0
           until rosdep update; do [ $((n+=1)) -lt 5 ] || exit 1; sleep 30; done
           # parallel_gripper_controller drives a real Robotiq gripper and has no
           # Humble release. The description does not use it.
           options=(--ignore-src -y --skip-keys parallel_gripper_controller --from-paths
-            "$REPO"/robot_* "$REPO"/deps/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions
-            "$REPO/deps/ros2_robotiq_gripper/robotiq_description")
+            "$REPO"/rdsa* "$REPO"/vendor/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions
+            "$REPO/vendor/ros2_robotiq_gripper/robotiq_description")
           # rosdep installs one package at a time. Installing all at once is faster.
           rosdep install --simulate "${options[@]}" | sed -n 's/^ *apt-get install -y //p' \
             | xargs -r apt-get install -y
@@ -115,35 +116,34 @@ jobs:
           BUILD=1 BUILD_WORKERS=2 "$REPO/bootstrap.sh"
           wait "$browser" || { cat "$RUNNER_TEMP/browser.log"; exit 1; }
 
-      - name: Test the C++ catalog
+      - name: Test the Python packages and the tools
         run: |
           source install/setup.bash
-          colcon test --merge-install --packages-select robot_catalog_core \
-            --event-handlers console_direct+
-          colcon test-result --verbose
-
-      - name: Test the C++ catalog with memory checks and strict warnings
-        run: |
-          source install/setup.bash
-          cmake -S "$REPO/robot_catalog_core" -B "$RUNNER_TEMP/checked" -DCMAKE_BUILD_TYPE=Debug \
-            "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-sanitize-recover=all"
-          cmake --build "$RUNNER_TEMP/checked" --parallel 4
-          "$RUNNER_TEMP/checked/test_catalog"
-        env:
-          RDSA_ROBOTS_YAML: ${{ github.workspace }}/src/robot-description-setup-assistant/robot_description_setup_assistant/config/catalog
-
-      - name: Test the catalog generator
-        run: python3 -m pytest -p no:launch_testing -p no:launch_ros "$REPO/scripts"
-
-      - name: Check that the catalog matches the submodules
-        run: |
           cd "$REPO"
-          python3 scripts/generate_catalog.py
-          git diff --exit-code -- robot_description_setup_assistant/config/catalog
+          python3 -m venv --system-site-packages rdsa/.venv
+          rdsa/.venv/bin/pip install -r rdsa/requirements.txt -r rdsa/requirements-dev.txt
+          (cd rdsa && .venv/bin/python -m pytest)
+          python3 -m venv "$RUNNER_TEMP/meshes"
+          "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
+          "$RUNNER_TEMP/meshes/bin/pip" install -r tools/mesh-tools.txt pytest
+          "$RUNNER_TEMP/meshes/bin/python" -m pytest -p no:launch_testing -p no:launch_ros tests
+
+      # The robot packages run it themselves. This shows that a change of the check works.
+      - name: Try the check of the robot packages
+        run: |
+          source install/setup.bash
+          "$REPO/tools/robot_check/check.sh" "$REPO/vendor/yaskawa_robot_descriptions"
 
       - uses: actions/setup-node@v7
         with:
           node-version: 20 # the version run.sh installs
+
+      - name: Check and test the web page
+        run: |
+          cd "$REPO/frontend"
+          npm ci
+          npm run lint
+          npm test
 
       - name: Get the meshes for the web viewer, converting those that changed
         id: meshes
@@ -152,17 +152,14 @@ jobs:
         run: |
           source install/setup.bash
           cd "$REPO"
-          echo "id=$(scripts/mesh-bundle.sh hash)" >> "$GITHUB_OUTPUT"
-          if scripts/mesh-bundle.sh download; then exit; fi
+          echo "id=$(tools/mesh-bundle.sh hash)" >> "$GITHUB_OUTPUT"
+          if tools/mesh-bundle.sh download; then exit; fi
           # Mostly the pull request that was just merged has converted them already.
-          if ! scripts/mesh-bundle.sh reuse; then
-            python3 -m venv "$RUNNER_TEMP/meshes"
-            "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
-            "$RUNNER_TEMP/meshes/bin/pip" install -r scripts/mesh-tools.txt
-            npm install -g "$(grep -o '@gltf-transform/cli@[0-9.]*[0-9]' scripts/mesh-tools.txt)"
-            PATH="$RUNNER_TEMP/meshes/bin:$PATH" MESH_JOBS=4 scripts/mesh-bundle.sh build
+          if ! tools/mesh-bundle.sh reuse; then
+            npm install -g "$(grep -o '@gltf-transform/cli@[0-9.]*[0-9]' tools/mesh-tools.txt)"
+            PATH="$RUNNER_TEMP/meshes/bin:$PATH" MESH_JOBS=4 tools/mesh-bundle.sh build
           fi
-          scripts/mesh-bundle.sh pack
+          tools/mesh-bundle.sh pack
           echo "new=true" >> "$GITHUB_OUTPUT"
 
       # Before the tests, so that a run after a failed one does not convert them again.
@@ -187,14 +184,15 @@ jobs:
           source install/setup.bash
           url=http://127.0.0.1:8000
           cd "$RUNNER_TEMP"
-          scripts="$GITHUB_WORKSPACE/$REPO/scripts"
+          tests="$GITHUB_WORKSPACE/$REPO/tests"
           declare -A pids
-          python3 "$scripts/smoke_test.py" "$url" --bundle > entries.log 2>&1 &
+          python3 "$tests/smoke_test.py" "$url" --bundle > entries.log 2>&1 &
           pids[entries]=$!
-          "$scripts/test_packages.sh" "$url" irb_120_3_0_6 m_10ia kr_10_r1420 ar1440 ur3 \
+          "$tests/test_packages.sh" "$url" irb_120_3_0_6 m_10ia ar1440 \
+            ur3+robotiq_2f85+pedestal_small kr_10_r1420+robotiq_2f140+mobile_base \
             > packages.log 2>&1 &
           pids[packages]=$!
-          browser/bin/python "$scripts/browser_check.py" "$url" --bundle --out screenshots \
+          browser/bin/python "$tests/browser_check.py" "$url" --bundle --out screenshots \
             > browser.log 2>&1 &
           pids[browser]=$!
           failed=0
@@ -228,7 +226,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Build the Docker image
-        run: scripts/docker-image.sh build
+        run: docker/image.sh build
 
       - name: Get a browser
         run: |
@@ -239,7 +237,7 @@ jobs:
       - name: Check every catalog entry and use a browser
         env:
           BROWSER_PYTHON: ${{ runner.temp }}/browser/bin/python
-        run: scripts/docker-image.sh test
+        run: docker/image.sh test
 
   # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
   publish-meshes:

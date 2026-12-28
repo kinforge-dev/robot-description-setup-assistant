@@ -74,18 +74,11 @@ jobs:
           apt-get install -y --no-install-recommends curl python3-pytest python3-venv python3-yaml xz-utils
           rosdep update
           rosdep install --ignore-src -y --skip-keys parallel_gripper_controller --from-paths \
-            "$REPO"/robot_* "$REPO"/deps/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions \
-            "$REPO/deps/ros2_robotiq_gripper/robotiq_description"
+            "$REPO"/rdsa* "$REPO"/vendor/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions \
+            "$REPO/vendor/ros2_robotiq_gripper/robotiq_description"
 
       - name: Build
         run: BUILD=1 BUILD_WORKERS=2 "$REPO/bootstrap.sh"
-
-      - name: Test the C++ catalog
-        run: |
-          source install/setup.bash
-          colcon test --merge-install --packages-select robot_catalog_core \
-            --event-handlers console_direct+
-          colcon test-result --verbose
 
       - uses: actions/setup-node@v7
         with:
@@ -95,7 +88,7 @@ jobs:
         run: |
           source install/setup.bash
           setsid "$REPO/run.sh" > "$RUNNER_TEMP/run.log" 2>&1 &
-          python3 "$REPO/scripts/smoke_test.py" http://127.0.0.1:8000 --wait 300
+          python3 "$REPO/tests/smoke_test.py" http://127.0.0.1:8000 --wait 300
 
       - name: Show the log of the app
         if: failure()
@@ -109,7 +102,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The robot packages and the app are repositories of their own.
+      # The robot packages are repositories of their own.
       - name: Get the READMEs of the submodules
         run: |
           mkdir submodules
@@ -124,10 +117,12 @@ jobs:
           ls submodules
 
       # Some sites answer 403 or 429 to every program that is not a browser.
+      # The robot packages link to files here. Look at this version, and not at the one on master.
       - name: Check the links
         uses: lycheeverse/lychee-action@v2.9.0
         with:
           args: >-
             --no-progress --max-retries 4 --retry-wait-time 10 --accept 200..=299,403,429
             --exclude '^http://(127\.0\.0\.1|localhost)' --exclude '^file://.*/submodules/'
+            --remap '^https://github.com/${{ github.repository }}/blob/master/ file://${{ github.workspace }}/'
             './**/*.md'

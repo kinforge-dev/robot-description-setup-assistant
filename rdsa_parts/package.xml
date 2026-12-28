@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>rdsa_parts</name>
+  <version>0.2.0</version>
+  <description>Bases to put robot arms on, and the catalog data of robots from other projects.</description>
+  <maintainer email="sshaizkhan@gmail.com">Shahwaz Khan</maintainer>
+  <license file="LICENSE">BSD-3-Clause</license>
+  <author email="sshaizkhan@gmail.com">Shahwaz Khan</author>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- Not ur_description and robotiq_description: the bases work without them, and the app
+       leaves out the models of packages that are not installed. -->
+  <exec_depend>xacro</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
