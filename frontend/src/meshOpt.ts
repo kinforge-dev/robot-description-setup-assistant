@@ -10,8 +10,9 @@
  */
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { BASE } from "./site";
 
-const OPT_BASE = "/meshes-opt";
+const OPT_BASE = `${BASE}meshes-opt`;
 
 // original "<pkg>/<rel>.dae"  ->  optimized "<pkg>/<rel>.glb"
 let manifest: Map<string, string> | null = null;
@@ -40,7 +41,7 @@ export function getGltfLoader(): GLTFLoader {
   if (gltfLoader) return gltfLoader;
   const draco = new DRACOLoader();
   // Decoder files copied from three/examples/jsm/libs/draco/ into public/draco/.
-  draco.setDecoderPath("/draco/");
+  draco.setDecoderPath(`${BASE}draco/`);
   const loader = new GLTFLoader();
   loader.setDRACOLoader(draco);
   gltfLoader = loader;
@@ -53,8 +54,8 @@ export function getGltfLoader(): GLTFLoader {
  */
 export function optGlbUrl(meshUrl: string): string | null {
   if (!manifest) return null;
-  const m = meshUrl.match(/^\/meshes\/(.+)$/);
-  if (!m) return null;
-  const glbRel = manifest.get(m[1]);
+  const prefix = `${BASE}meshes/`;
+  if (!meshUrl.startsWith(prefix)) return null;
+  const glbRel = manifest.get(meshUrl.slice(prefix.length));
   return glbRel ? `${OPT_BASE}/${glbRel}` : null;
 }

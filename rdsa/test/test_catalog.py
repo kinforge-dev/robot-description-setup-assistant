@@ -1,9 +1,12 @@
+import json
 import logging
+from pathlib import Path
 
 import pytest
 from conftest import add_package
 
 from rdsa.catalog import Catalog, CatalogError, Filter, find_files, read_file
+from rdsa.catalog.answers import part_json
 
 
 def ids(parts):
@@ -140,22 +143,18 @@ def test_a_mistake_in_our_own_code_is_not_hidden(workspace, monkeypatch):
         Catalog.installed()
 
 
-@pytest.mark.parametrize("wanted, expected", [
-    (Filter(), ["cobot", "hand", "m_10ia", "stand"]),
-    (Filter(type="base"), ["stand"]),
-    (Filter(category="acme"), ["cobot", "m_10ia"]),
-    (Filter(degrees_of_freedom=6), ["cobot", "m_10ia"]),
-    (Filter(collaborative_only=True), ["cobot"]),
-    (Filter(min_payload=6), ["m_10ia"]),
-    (Filter(max_payload=6), ["hand"]),  # not those without a known payload
-    (Filter(min_reach=1000, max_reach=2000), ["m_10ia"]),
-    (Filter(search_text="m10ia"), ["m_10ia"]),
-    (Filter(search_text="7l ACME"), ["m_10ia"]),
-    (Filter(search_text="collaborative"), ["cobot"]),
-    (Filter(search_text="acme nothing"), []),
-])
-def test_filter(workspace, wanted, expected):
-    assert ids(Catalog.installed().find(wanted)) == expected
+# The website filters in the browser. Its test (hosted.test.ts) uses the same file.
+CASES = json.loads(
+    (Path(__file__).parents[2] / "frontend/src/__tests__/filterCases.json").read_text())
+
+
+def test_the_filter_cases_are_about_this_catalog(workspace):
+    assert CASES["robots"] == [part_json(part) for part in Catalog.installed().parts]
+
+
+@pytest.mark.parametrize("case", CASES["cases"], ids=lambda case: str(case["filter"]))
+def test_filter(workspace, case):
+    assert ids(Catalog.installed().find(Filter(**case["filter"]))) == case["found"]
 
 
 def test_only_packages_with_a_catalog_are_read(workspace):

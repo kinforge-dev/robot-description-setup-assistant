@@ -59,6 +59,27 @@ flowchart LR
 5. `urdf-loader` parses the URDF in the browser and asks for the meshes. For `package://<package>/<path>.dae` the viewer
    first looks for a small copy in `/meshes-opt`, then takes the original from `/meshes`.
 
+## The website without a server
+
+`python3 -m rdsa.hosted` writes the app as files, which any static host can serve. A visitor needs no ROS.
+
+- **`assembly` and `export` make every model ahead:** each part alone, and each arm with each gripper and base. These are
+  about 8000 URDF files and as many ROS 2 packages. So the website gives the same results as the app on your computer.
+- **The web page is built a second time**, with `npm run build:hosted`. `frontend/src/hosted.ts` reads the files in place of
+  the server. Only the search runs in the browser. `filterCases.json` tests that it finds the same as `catalog`.
+- **It has no Live (ROS)**, and shows a changed robot only after it is written again.
+- **Meshes:** it takes the small ones from the bundle, and the originals only for collision shapes and for the few that
+  are not in the bundle. It stops with an error if a model is broken or a mesh is missing.
+
+The workflow [`website.yml`](../.github/workflows/website.yml) publishes it on GitHub Pages when somebody starts it. To
+try it on your computer:
+
+```bash
+docker/image.sh build
+docker/image.sh site site
+python3 -m http.server --directory site
+```
+
 ## Joint states
 
 The app never publishes joint states. The sliders move only the picture. With **Live (ROS)** switched on, `live`

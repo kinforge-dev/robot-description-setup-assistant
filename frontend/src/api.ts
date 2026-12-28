@@ -1,3 +1,6 @@
+import * as hosted from "./hosted";
+import { HOSTED } from "./site";
+
 export type PartType = "arm" | "end_effector" | "base";
 
 export interface RobotSpecifications {
@@ -62,6 +65,7 @@ export function fetchRobots(
 export function fetchCategories(
   fetchImpl: typeof fetch = fetch,
 ): Promise<CategoryInfo[]> {
+  if (HOSTED) return getJson(hosted.CATEGORIES_URL, fetchImpl);
   return getJson<CategoryInfo[]>("/api/categories", fetchImpl);
 }
 
@@ -69,6 +73,7 @@ export async function filterRobots(
   filter: RobotFilter,
   fetchImpl: typeof fetch = fetch,
 ): Promise<RobotConfig[]> {
+  if (HOSTED) return hosted.findRobots(filter, fetchImpl);
   const resp = await fetchImpl("/api/robots/filter", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -93,6 +98,10 @@ export async function filterRobotsPage(
   limit: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<RobotPage> {
+  if (HOSTED) {
+    const found = await hosted.findRobots(filter, fetchImpl);
+    return { items: found.slice(offset, offset + limit), total: found.length };
+  }
   const resp = await fetchImpl(
     `/api/robots/filter?offset=${offset}&limit=${limit}`,
     {
@@ -121,13 +130,14 @@ export function fetchUrdf(
   ids: PartIds,
   fetchImpl: typeof fetch = fetch,
 ): Promise<UrdfResponse> {
+  if (HOSTED) return hosted.fetchUrdf(ids, fetchImpl);
   return getJson<UrdfResponse>(assemblyUrl("urdf", ids), fetchImpl);
 }
 
 export function imageUrl(robotId: string): string {
-  return `/api/robots/${robotId}/image`;
+  return HOSTED ? hosted.imageUrl(robotId) : `/api/robots/${robotId}/image`;
 }
 
 export function packageUrl(ids: PartIds): string {
-  return assemblyUrl("package", ids);
+  return HOSTED ? hosted.packageUrl(ids) : assemblyUrl("package", ids);
 }
