@@ -188,18 +188,19 @@ jobs:
           url=http://127.0.0.1:8000
           cd "$RUNNER_TEMP"
           scripts="$GITHUB_WORKSPACE/$REPO/scripts"
+          declare -A pids
           python3 "$scripts/smoke_test.py" "$url" --bundle > entries.log 2>&1 &
-          entries=$!
+          pids[entries]=$!
           "$scripts/test_packages.sh" "$url" irb_120_3_0_6 m_10ia kr_10_r1420 ar1440 ur3 \
             > packages.log 2>&1 &
-          packages=$!
+          pids[packages]=$!
           browser/bin/python "$scripts/browser_check.py" "$url" --bundle --out screenshots \
             > browser.log 2>&1 &
-          browser=$!
+          pids[browser]=$!
           failed=0
           for check in entries packages browser; do
             result=ok
-            wait "${!check}" || { result=FAILED; failed=1; }
+            wait "${pids[$check]}" || { result=FAILED; failed=1; }
             echo "== $check: $result"
             cat "$check.log"
           done
