@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  fetchCategories,
+  filterRobotsPage,
+  type CategoryInfo,
+  type RobotConfig,
+  type RobotFilter,
+} from "./api";
+import { Builder } from "./Builder";
+import { FilterPanel } from "./FilterPanel";
+import { Intro } from "./Intro";
+import { Logo } from "./Logo";
+import { buildRobotFilter, EMPTY_FORM, type FilterForm } from "./robotFilter";
+import { RobotGrid } from "./RobotGrid";
+import { RobotView } from "./RobotView";
+import { StartScreen } from "./StartScreen";
+import { ThemeToggle, type Theme } from "./ThemeToggle";
+
+const PAGE_SIZE = 48;
+
+const TYPE_TABS: { value: string; label: string }[] = [
+  { value: "", label: "All" },
+  { value: "arm", label: "Arms" },
+  { value: "end_effector", label: "End-effectors" },
+  { value: "base", label: "Bases" },
+];
+
+type View = "start" | "catalog" | "builder";
+
+function initialTheme(): Theme {
+  try {
+    return localStorage.getItem("rdsa-theme") === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+function introPending(): boolean {
+  // Plays on every load. The flag only lets tests opt out.
+  try {
+    return sessionStorage.getItem("rdsa-skip-intro") !== "1";
+  } catch {
+    return true;
+  }
+}
+
+export function App() {
+  const [robots, setRobots] = useState<RobotConfig[]>([]);
+  const [total, setTotal] = useState(0);
+  // Of the whole catalog, for the intro and the start screen.
+  const [catalogSize, setCatalogSize] = useState(0);
+  const [filter, setFilter] = useState<FilterForm>(EMPTY_FORM);
+  const [typeFilter, setTypeFilter] = useState("");
+  const listReq = useRef(0);
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<RobotConfig | null>(null);
+  const [assemblyArm, setAssemblyArm] = useState<RobotConfig | null>(null);
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [showIntro, setShowIntro] = useState(introPending);
+  const [view, setView] = useState<View>("start");
+
+  useEffect(() => {
+    fetchCategories().then(setCategories).catch((e) => setError(String(e)));
+  }, []);
+
+  // Effective filter combines the panel filters with the type tab.
+  const effectiveFilter = useMemo<RobotFilter>(
+    () => ({
+      ...buildRobotFilter(filter),
+      ...(typeFilter && { type: typeFilter }),
+    }),
+    [filter, typeFilter],
+  );
+
+  const loadPage = useCallback(
+    (offset: number) => {
+      const token = ++listReq.current;
+      filterRobotsPage(effectiveFilter, offset, PAGE_SIZE)
+        .then(({ items, total: count }) => {
+          if (token !== listReq.current) return;
+          setError(null);
+          setRobots((old) => (offset ? [...old, ...items] : items));
+          setTotal(count);
+          setCatalogSize((size) => Math.max(size, count));
+        })
+        .catch((e) => {
+          if (token === listReq.current) setError(String(e));
+        });
+    },
+    [effectiveFilter],
+  );
+
+  // The first page, again whenever the filter changes.
+  useEffect(() => loadPage(0), [loadPage]);
+
+  const loadMore = useCallback(
+    () => loadPage(robots.length),
+    [loadPage, robots.length],
+  );
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("rdsa-theme", theme);
+    } catch {
+      /* ignore */
+    }
+  }, [theme]);
+
+  const themeToggle = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
+  const closeRobot = useCallback(() => setSelected(null), []);
+  const endIntro = useCallback(() => setShowIntro(false), []);
+
+  const openBuilder = (arm: RobotConfig | null) => {
+    setAssemblyArm(arm);
+    setSelected(null);
+    setView("builder");
+  };
+
+  if (showIntro) {
+    return <Intro onDone={endIntro} robotCount={catalogSize} />;
+  }
+
+  if (view === "start") {
+    return (
+      <StartScreen
+        onBegin={() => setView("catalog")}
+        onBuild={() => openBuilder(null)}
+        theme={theme}
+        onThemeToggle={themeToggle}
+        robotCount={catalogSize}
+      />
+    );
+  }
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <h1>
+          <button
+            type="button"
+            className="home-button"
+            onClick={() => setView("start")}
+            aria-label="Home"
+          >
+            <Logo theme={theme} />
+          </button>
+        </h1>
+        <nav className="segmented" aria-label="Pages">
+          <button
+            type="button"
+            aria-current={view === "catalog" ? "page" : undefined}
+            onClick={() => setView("catalog")}
+          >
+            Catalog
+          </button>
+          <button
+            type="button"
+            aria-current={view === "builder" ? "page" : undefined}
+            onClick={() => view !== "builder" && openBuilder(null)}
+          >
+            Assembly Builder
+          </button>
+        </nav>
+        <ThemeToggle theme={theme} onToggle={themeToggle} />
+      </header>
+
+      {view === "builder" ? (
+        <Builder initialArm={assemblyArm} />
+      ) : (
+        <div className="catalog">
+          <FilterPanel categories={categories} form={filter} onChange={setFilter} />
+          <main>
+            <div className="segmented" role="tablist" aria-label="Component type">
+              {TYPE_TABS.map((t) => (
+                <button
+                  key={t.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={typeFilter === t.value}
+                  onClick={() => setTypeFilter(t.value)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {error ? (
+              <div className="notice" role="alert">
+                <p>The catalog could not be loaded. {error}</p>
+                <button type="button" className="button" onClick={() => loadPage(0)}>
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <RobotGrid
+                robots={robots}
+                selectedId={selected?.id ?? null}
+                onSelect={(id) =>
+                  setSelected(robots.find((r) => r.id === id) ?? null)
+                }
+                total={total}
+                onLoadMore={loadMore}
+              />
+            )}
+          </main>
+        </div>
+      )}
+
+      {selected && (
+        <RobotView
+          key={selected.id}
+          robot={selected}
+          onClose={closeRobot}
+          onUseInAssembly={openBuilder}
+        />
+      )}
+    </div>
+  );
+}

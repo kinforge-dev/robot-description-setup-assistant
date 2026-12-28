@@ -1,0 +1,107 @@
+import pytest
+
+pytest.importorskip("httpx")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from rdsa.catalog import Catalog  # noqa: E402
+from rdsa.live import JointStateRelay, joint_state_to_dict  # noqa: E402
+from rdsa.server import create_app  # noqa: E402
+
+
+class FakeRelay:
+    started = False
+
+    def start(self):
+        self.started = True
+
+    def latest(self):
+        return {"joint_1": 0.5}
+
+
+@pytest.fixture
+def client(workspace, tmp_path):
+    page, meshes = tmp_path / "dist", tmp_path / "meshes-opt"
+    page.mkdir()
+    meshes.mkdir()
+    (page / "index.html").write_text("<title>page</title>")
+    (meshes / "manifest.json").write_text("{}")
+    (tmp_path / "secret.txt").write_text("secret")
+    return TestClient(create_app(Catalog.installed(), page, meshes, FakeRelay()))
+
+
+def test_lists_and_pages(client):
+    everything = client.get("/api/robots")
+    assert [r["id"] for r in everything.json()] == ["cobot", "hand", "m_10ia", "stand"]
+    page = client.get("/api/robots", params={"offset": 1, "limit": 2})
+    assert [r["id"] for r in page.json()] == ["hand", "m_10ia"]
+    assert page.headers["X-Total-Count"] == "4"
+
+
+def test_filter(client):
+    answer = client.post("/api/robots/filter", json={"min_payload": 6, "type": "arm"})
+    assert [r["id"] for r in answer.json()] == ["m_10ia"]
+    assert answer.json()[0]["specifications"]["reach_mm"] == 1633
+
+
+def test_brands_say_what_they_have(client):
+    brands = {b["id"]: b["types"] for b in client.get("/api/categories").json()}
+    assert brands == {"acme": ["arm"], "tools": ["end_effector"], "bases": ["base"]}
+
+
+def test_one_robot(client):
+    assert client.get("/api/robots/cobot").json()["display_name"] == "Acme Cobot"
+    assert client.get("/api/robots/m_10ia/image").content == b"picture"
+    assert client.get("/api/robots/cobot/image").status_code == 404
+    assert client.get("/api/robots/nope").status_code == 404
+
+
+def test_the_same_urdf_alone_and_as_an_assembly(client):
+    alone = client.get("/api/robots/m_10ia/urdf").json()
+    assert 'name="tool0"' in alone["urdf_xml"] and not alone["error"]
+    assert client.get("/api/assembly/urdf", params={"arm": "m_10ia"}).json() == alone
+
+
+def test_assembly(client):
+    ids = {"arm": "m_10ia", "end_effector": "hand", "base": "stand"}
+    assert 'link="hand"' in client.get("/api/assembly/urdf", params=ids).json()["urdf_xml"]
+    package = client.get("/api/assembly/package", params=ids)
+    assert "m_10ia_hand_stand_bringup.zip" in package.headers["content-disposition"]
+
+
+@pytest.mark.parametrize("ids, status", [
+    ({}, 422), ({"base": "stand", "end_effector": "hand"}, 422),
+    ({"arm": "stand"}, 404), ({"arm": "nope"}, 404),
+])
+def test_assemblies_that_do_not_work(client, ids, status):
+    assert client.get("/api/assembly/urdf", params=ids).status_code == status
+
+
+def test_a_broken_model_is_an_answer_not_a_crash(client, workspace):
+    (workspace / "share/acme_descriptions/urdf/cobot_macro.xacro").unlink()
+    answer = client.get("/api/robots/cobot/urdf")
+    assert answer.status_code == 200
+    assert "xacro failed" in answer.json()["error"]
+
+
+def test_files_only_from_inside_the_folders(client):
+    assert client.get("/meshes/acme_descriptions/meshes/base.stl").content == b"solid base"
+    assert client.get("/meshes-opt/manifest.json").json() == {}
+    for path in ("/meshes/acme_descriptions/%2e%2e/%2e%2e/%2e%2e/secret.txt",
+                 "/meshes/acme_descriptions/meshes", "/meshes/not_installed/a.stl",
+                 "/meshes/%2e%2e/a.stl", "/meshes-opt/%2e%2e/secret.txt"):
+        assert client.get(path).status_code == 404, path
+
+
+def test_page_and_health(client):
+    assert "page" in client.get("/").text
+    assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_joint_states(client):
+    with client.websocket_connect("/ws/joint_states") as socket:
+        assert socket.receive_json() == {"joints": {"joint_1": 0.5}}
+
+
+def test_the_relay_is_empty_before_it_starts():
+    assert JointStateRelay().latest() == {}
+    assert joint_state_to_dict(["a", "b"], [0.5]) == {"a": 0.5}

@@ -1,0 +1,103 @@
+"""Join a base, an arm and an end-effector into one robot description.
+
+The result is a xacro file that calls the macro of each part. The 3D view shows it and the
+downloaded package contains it, so both are the same robot.
+"""
+from __future__ import annotations
+
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+from rdsa.catalog import Part
+
+ORDER = ("base", "arm", "end_effector")
+
+
+class AssemblyError(ValueError):
+    """Parts that do not go together, or a description that xacro rejects."""
+
+
+@dataclass(frozen=True)
+class Assembly:
+    parts: tuple[Part, ...]  # from the floor up
+
+    @classmethod
+    def of(cls, *parts: Part) -> "Assembly":
+        kinds = [part.type for part in parts]
+        if not parts:
+            raise AssemblyError("choose at least one part")
+        if len(set(kinds)) < len(kinds):
+            raise AssemblyError("an assembly has one part of each kind")
+        if len(parts) > 1 and "arm" not in kinds:
+            raise AssemblyError("an assembly needs an arm")
+        return cls(tuple(sorted(parts, key=lambda part: ORDER.index(part.type))))
+
+    @property
+    def id(self) -> str:
+        """The arm comes first, such as ur3_robotiq_2f85_pedestal_small."""
+        first = sorted(self.parts, key=lambda p: ("arm", "end_effector", "base").index(p.type))
+        return "_".join(part.id for part in first)
+
+    @property
+    def title(self) -> str:
+        *lower, top = self.parts
+        if top.type == "end_effector" and lower:
+            top_name = f"{lower.pop().name} with {top.name}"
+        else:
+            top_name = top.name
+        return " on ".join([top_name, *(part.name for part in lower)])
+
+    @property
+    def packages(self) -> list[str]:
+        """The ROS packages that hold the parts."""
+        return list(dict.fromkeys(part.package for part in self.parts))
+
+    def xacro(self) -> str:
+        """The description, as a xacro file."""
+        title = self.title.replace("--", "- -")
+        lines = [
+            '<?xml version="1.0"?>',
+            f"<!-- {title}. Written by the Robot Description Setup Assistant. -->",
+            f'<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name={quoteattr(self.id)}>',
+            '  <xacro:arg name="prefix" default=""/>',
+            "",
+            *(f"  <xacro:include filename={quoteattr(f'$(find {p.package})/{p.xacro}')}/>"
+              for p in self.parts),
+            "",
+            '  <link name="world"/>',
+        ]
+        parent = "world"
+        for part in self.parts:
+            values = {**part.args, part.prefix: "$(arg prefix)", "parent": parent}
+            attributes = "".join(f"\n      {key}={quoteattr(v)}" for key, v in values.items())
+            lines += [
+                "",
+                f"  <xacro:{part.macro}{attributes}>",
+                '    <origin xyz="0 0 0" rpy="0 0 0"/>',
+                f"  </xacro:{part.macro}>",
+            ]
+            parent = f"$(arg prefix){part.flange}"
+        return "\n".join([*lines, "</robot>", ""])
+
+    def urdf(self) -> str:
+        """The description after xacro, as robot_state_publisher gets it."""
+        return expand(self.xacro())
+
+
+@lru_cache(maxsize=256)
+def expand(text: str) -> str:
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder, "robot.urdf.xacro")
+        path.write_text(text, encoding="utf-8")
+        try:
+            result = subprocess.run(["xacro", str(path)], capture_output=True, text=True,
+                                    timeout=30, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired as error:
+            raise AssemblyError("xacro took longer than 30 seconds") from error
+    if result.returncode != 0:
+        raise AssemblyError(f"xacro failed: {result.stderr.strip()}")
+    return result.stdout

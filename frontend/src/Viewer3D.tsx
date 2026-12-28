@@ -1,0 +1,317 @@
+import { Box, Expand, Focus, Grid3x3 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import * as THREE from "three";
+import URDFLoader, { type URDFRobot } from "urdf-loader";
+import { JointControls } from "./JointControls";
+import { disposeObject3D, LINEAR_COLORS, prepareMaterials } from "./materials";
+import { meshNameFromUrl } from "./meshError";
+import { getGltfLoader, loadManifest, optGlbUrl } from "./meshOpt";
+import { resolvePackageUrl } from "./meshUrl";
+import { movableJoints } from "./movableJoints";
+import {
+  applyPose,
+  homePose,
+  jointRange,
+  randomPose,
+  type JointRange,
+  type Pose,
+} from "./pose";
+import { createStage, type Stage } from "./stage";
+import { LoadingModel, ViewerFrame } from "./ViewerFrame";
+
+/** The box around everything that is shown. */
+function visibleBox(root: THREE.Object3D): THREE.Box3 {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  root.traverseVisible((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.computeBoundingBox();
+    box.union(
+      mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld),
+    );
+  });
+  return box;
+}
+
+function colliders(root: THREE.Object3D): THREE.Object3D[] {
+  const found: THREE.Object3D[] = [];
+  root.traverse((object) => {
+    if ((object as { isURDFCollider?: boolean }).isURDFCollider) {
+      found.push(object);
+    }
+  });
+  return found;
+}
+
+interface Viewer3DProps {
+  urdfXml: string;
+  meshBase: string;
+  poseKey?: string; // the pose stays while this does, as when a gripper is added to an arm
+  liveJoints?: Record<string, number> | null;
+  children?: ReactNode; // shown in the panel, above the joints
+}
+
+export function Viewer3D({
+  urdfXml,
+  meshBase,
+  poseKey,
+  liveJoints,
+  children,
+}: Viewer3DProps) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<Stage | null>(null);
+  const robotRef = useRef<URDFRobot | null>(null);
+  const assemblyRef = useRef<THREE.Group | null>(null);
+  // Kept when a part is added, which loads the scene again.
+  const poseRef = useRef<{ key?: string; pose: Pose } | null>(null);
+  const [ranges, setRanges] = useState<Record<string, JointRange>>({});
+  const [pose, setPose] = useState<Pose>({});
+  const [showGrid, setShowGrid] = useState(true);
+  const [showCollision, setShowCollision] = useState(false);
+  // Collision geometry is loaded lazily — only after the user first asks for it.
+  const [collisionEnabled, setCollisionEnabled] = useState(false);
+  // The model is hidden until every mesh is in, so it appears all at once.
+  const [loading, setLoading] = useState(true);
+  // File names of meshes that failed to load. The rest of the robot still shows.
+  const [meshErrors, setMeshErrors] = useState<string[]>([]);
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount || !urdfXml) return;
+
+    const stage = createStage(mount);
+    stageRef.current = stage;
+    setLoading(true);
+    setMeshErrors([]);
+
+    // In a group rotated from Z-up (URDF) to Y-up (three.js).
+    const assembly = new THREE.Group();
+    assembly.rotation.x = -Math.PI / 2;
+    assembly.visible = false;
+    stage.scene.add(assembly);
+    assemblyRef.current = assembly;
+
+    // The loader's loadMeshCb is wrapped to count outstanding loads (more
+    // reliable than LoadingManager.onLoad in this urdf-loader version).
+    let pending = 0;
+    const failed: string[] = [];
+    let parsed = false;
+    let revealed = false;
+    let disposed = false;
+    let revealTimer = 0;
+
+    const reveal = () => {
+      if (disposed) return;
+      revealed = true;
+      window.clearTimeout(revealTimer);
+      prepareMaterials(assembly);
+      for (const collider of colliders(assembly)) {
+        collider.visible = false;
+        collider.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = false;
+          mesh.material = new THREE.MeshBasicMaterial({
+            color: 0xe5484d,
+            transparent: true,
+            opacity: 0.3,
+            depthWrite: false,
+          });
+        });
+      }
+      assembly.visible = true;
+      stage.fit(visibleBox(assembly));
+      setLoading(false);
+      setMeshErrors([...new Set(failed.map(meshNameFromUrl))]);
+    };
+    const maybeReveal = () => {
+      if (parsed && pending === 0) reveal();
+    };
+
+    const loader = new URDFLoader();
+    loader.packages = (pkg: string) =>
+      resolvePackageUrl(meshBase, `package://${pkg}`);
+    loader.parseCollision = collisionEnabled;
+    const loadSource = loader.loadMeshCb;
+    loader.loadMeshCb = (
+      path: string,
+      manager: THREE.LoadingManager,
+      material: THREE.Material,
+      done: (mesh: THREE.Object3D, err?: Error) => void,
+    ) => {
+      pending += 1;
+      const settle = (mesh: THREE.Object3D, err?: Error) => {
+        if (err) {
+          console.warn(`Viewer3D: mesh failed to load: ${path}`, err);
+          failed.push(path);
+        }
+        done(mesh, err);
+        pending -= 1;
+        maybeReveal();
+      };
+      const fromSource = () =>
+        loadSource.call(loader, path, manager, material, (mesh, err) => {
+          if (/\.dae$/i.test(path)) {
+            mesh?.traverse((o) => (o.userData[LINEAR_COLORS] = true));
+          }
+          settle(mesh, err);
+        });
+      // Prefer the pre-optimized GLB when the manifest lists one.
+      loadManifest().then(() => {
+        const glb = optGlbUrl(path);
+        if (!glb) return fromSource();
+        getGltfLoader().load(
+          glb,
+          (gltf) => settle(gltf.scene),
+          undefined,
+          (err) => {
+            console.warn(`Viewer3D: optimized GLB failed, using source: ${glb}`, err);
+            fromSource();
+          },
+        );
+      });
+    };
+
+    const robot = loader.parse(urdfXml);
+    assembly.add(robot);
+    robotRef.current = robot;
+    const found = Object.fromEntries(
+      movableJoints(robot).map((name) => [name, jointRange(robot, name)]),
+    );
+    const start = homePose(found);
+    if (poseRef.current && poseRef.current.key === poseKey) {
+      for (const [name, value] of Object.entries(poseRef.current.pose)) {
+        if (name in found) start[name] = value;
+      }
+    }
+    applyPose(robot, start);
+    setRanges(found);
+    setPose(start);
+
+    parsed = true;
+    // Safety net: reveal anyway after a while.
+    revealTimer = window.setTimeout(() => {
+      if (!revealed) reveal();
+    }, 15000);
+    maybeReveal();
+
+    return () => {
+      disposed = true;
+      window.clearTimeout(revealTimer);
+      disposeObject3D(assembly);
+      stage.dispose();
+      robotRef.current = null;
+      stageRef.current = null;
+      assemblyRef.current = null;
+    };
+  }, [urdfXml, meshBase, poseKey, collisionEnabled]);
+
+  useEffect(() => {
+    if (loading || !assemblyRef.current) return;
+    for (const collider of colliders(assemblyRef.current)) {
+      collider.visible = showCollision;
+    }
+    stageRef.current?.redraw();
+  }, [showCollision, loading]);
+
+  useEffect(() => {
+    if (!loading) stageRef.current?.showGrid(showGrid);
+  }, [showGrid, loading]);
+
+  const show = (next: Pose) => {
+    if (!robotRef.current) return;
+    applyPose(robotRef.current, next);
+    poseRef.current = { key: poseKey, pose: next };
+    setPose(next);
+    stageRef.current?.redraw();
+  };
+
+  useEffect(() => {
+    const robot = robotRef.current;
+    if (!robot || !liveJoints) return;
+    applyPose(robot, liveJoints);
+    setPose((old) => ({ ...old, ...liveJoints }));
+    stageRef.current?.redraw();
+  }, [liveJoints]);
+
+  const fitView = () => {
+    if (assemblyRef.current) {
+      stageRef.current?.fit(visibleBox(assemblyRef.current));
+    }
+  };
+
+  /** A big move can leave the picture, so the camera follows. */
+  const showWhole = (next: Pose) => {
+    show(next);
+    if (assemblyRef.current) {
+      stageRef.current?.fit(visibleBox(assemblyRef.current), true);
+    }
+  };
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void mountRef.current?.closest(".viewer3d")?.requestFullscreen();
+  };
+
+  return (
+    <ViewerFrame
+      stage={
+        <>
+          <div ref={mountRef} className="viewer-canvas" />
+          {loading && <LoadingModel />}
+          {!loading && meshErrors.length > 0 && (
+            <div className="viewer-mesh-warning" role="alert">
+              {meshErrors.length === 1
+                ? "1 mesh is"
+                : `${meshErrors.length} meshes are`}{" "}
+              missing: {meshErrors.join(", ")}
+            </div>
+          )}
+          <div className="viewer-tools" role="toolbar" aria-label="View">
+            <button type="button" onClick={fitView}>
+              <Focus aria-hidden /> Fit view
+            </button>
+            <button
+              type="button"
+              aria-pressed={showGrid}
+              onClick={() => setShowGrid((on) => !on)}
+            >
+              <Grid3x3 aria-hidden /> Grid
+            </button>
+            <button
+              type="button"
+              aria-pressed={showCollision}
+              onClick={() => {
+                setCollisionEnabled(true);
+                setShowCollision((on) => !on);
+              }}
+            >
+              <Box aria-hidden /> Collision
+            </button>
+            <button type="button" onClick={toggleFullscreen}>
+              <Expand aria-hidden /> Fullscreen
+            </button>
+          </div>
+        </>
+      }
+      panel={
+        <>
+          {children}
+          <JointControls
+            ranges={ranges}
+            pose={pose}
+            live={!!liveJoints}
+            onChange={(name, value) => show({ ...pose, [name]: value })}
+            onHome={() => showWhole(homePose(ranges))}
+            onRandomize={() => {
+              if (robotRef.current) {
+                showWhole(randomPose(robotRef.current, ranges));
+              }
+            }}
+          />
+        </>
+      }
+    />
+  );
+}
