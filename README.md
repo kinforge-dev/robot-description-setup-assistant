@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/sshaizkhan/robot-description-setup-assistant/actions/workflows/ci.yml"><img src="https://github.com/sshaizkhan/robot-description-setup-assistant/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
-  <a href="https://docs.ros.org/en/humble/"><img src="https://img.shields.io/badge/ROS_2-Humble-blue" alt="ROS 2 Humble"></a>
+  <a href="https://docs.ros.org/en/jazzy/"><img src="https://img.shields.io/badge/ROS_2-Jazzy_%7C_Humble-blue" alt="ROS 2 Jazzy and Humble"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue" alt="License: BSD-3-Clause"></a>
 </p>
 
@@ -36,8 +36,9 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 
 ## Quick start
 
-You need Ubuntu 22.04 with [ROS 2 Humble](https://docs.ros.org/en/humble/Installation.html), Python 3.10 with
-`python3-venv` or [uv](https://docs.astral.sh/uv/), and `git`, `curl`, `tar` and `gzip`. Allow about 3 GB of disk space.
+You need Ubuntu 24.04 with [ROS 2 Jazzy](https://docs.ros.org/en/jazzy/Installation.html), or Ubuntu 22.04 with
+[ROS 2 Humble](https://docs.ros.org/en/humble/Installation.html). You also need `python3-venv` or
+[uv](https://docs.astral.sh/uv/), and `git`, `curl`, `tar` and `gzip`. Allow about 3 GB of disk space.
 Node.js is optional: without `npm`, `run.sh` downloads its own copy into `.cache/`.
 
 **1. Get the code.** The scripts expect the repository in the `src` folder of a colcon workspace.
@@ -54,17 +55,17 @@ cd robot-description-setup-assistant
 > unpack them after `bootstrap.sh` has registered the `daegz` filter (in your global git configuration). If you already
 > cloned that way, run `./bootstrap.sh` to repair it.
 
-**2. Install the dependencies and build**, once:
+**2. Install the dependencies and build**, once. On Ubuntu 22.04, write `humble` instead of `jazzy`:
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 rosdep install --ignore-src -y --skip-keys parallel_gripper_controller --from-paths \
   rdsa* vendor/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions vendor/ros2_robotiq_gripper/robotiq_description
 BUILD=1 ./bootstrap.sh
 ```
 
-The skipped package drives a real Robotiq gripper and has no Humble release. The build runs one package at a time, so it
-also works on a machine with little memory.
+The skipped package drives a real Robotiq gripper, which this app does not need. The build runs one package at a time, so
+it also works on a machine with little memory.
 
 **3. Run it:**
 
@@ -79,14 +80,14 @@ meshes for the browser.
 |---|---|
 | `./run.sh 0.0.0.0 8000` | Also reachable from other machines. The app has no login, so use it only on a network you trust |
 | `SKIP_MESH_BUNDLE=1 ./run.sh` | Does not download the meshes for the browser. Large robots then load slowly |
-| `ROS_SETUP=<file> ./run.sh` | Uses another ROS `setup.bash` than `/opt/ros/humble/setup.bash` |
+| `ROS_SETUP=<file> ./run.sh` | Uses this `setup.bash` of ROS. Otherwise that of the terminal, or else the newest in `/opt/ros` |
 
 <details>
 <summary><b>Build by hand instead of <code>BUILD=1 ./bootstrap.sh</code></b></summary>
 
 ```bash
 cd ~/ros2_ws
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon build --merge-install --symlink-install --parallel-workers 1 \
   --packages-select rdsa rdsa_parts abb_robot_descriptions fanuc_robot_descriptions \
     kuka_robot_descriptions ur_description yaskawa_robot_descriptions robotiq_description
@@ -109,9 +110,11 @@ BUILD=1 ./bootstrap.sh
 If your copy is older than version 0.2, `bootstrap.sh` asks you to delete the folder `deps/`: the robot packages are in
 `vendor/` now. The folders `build/` and `install/` of the workspace still hold packages that are gone. Delete them too.
 
+Also delete `build/` and `install/` when you change from Humble to Jazzy, and then do step 2 of the quick start again.
+
 ### Run it in Docker
 
-Docker needs neither ROS 2 nor Ubuntu 22.04 on your machine. Any folder will do:
+Docker needs neither ROS 2 nor Ubuntu on your machine. Any folder will do:
 
 ```bash
 git clone https://github.com/sshaizkhan/robot-description-setup-assistant.git
@@ -216,7 +219,7 @@ and the meshes for the browser.
   before you use a model on a real robot.
 - **The models of the four large brands have no inertial data.** They suit visualization and kinematics, not dynamics
   simulation.
-- **Made for ROS 2 Humble.** CI also tries ROS 2 Jazzy once a week.
+- **Made for ROS 2 Jazzy.** Humble works too until its support ends in May 2027. CI runs all checks on it once a week.
 
 ## Contributing
 

@@ -142,9 +142,9 @@ if [ -f /etc/profile.d/bash_completion.sh ]; then
 fi
 
 # Source the ROS 2 environment
-if [ -f /opt/ros/humble/setup.bash ]; then
-    echo "Sourcing: /opt/ros/humble/setup.bash"
-    source /opt/ros/humble/setup.bash
+if [ -f /opt/ros/jazzy/setup.bash ]; then
+    echo "Sourcing: /opt/ros/jazzy/setup.bash"
+    source /opt/ros/jazzy/setup.bash
 fi
 
 # Source workspace

@@ -28,6 +28,6 @@ body:
     id: environment
     attributes:
       label: Environment
-      placeholder: Ubuntu 22.04, ROS 2 Humble, Chrome 143, commit 826462f
+      placeholder: Ubuntu 24.04, ROS 2 Jazzy, Chrome 143, commit 826462f
     validations:
       required: true
