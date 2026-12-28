@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchUrdf, filterRobots, type RobotConfig } from "../api";
-import { Builder } from "../Builder";
+import { Builder, type AssemblyParts } from "../Builder";
 
 vi.mock("../api", async (orig) => {
   const actual = await orig<typeof import("../api")>();
@@ -56,9 +56,15 @@ beforeEach(() => {
   });
 });
 
+/** The parts are kept by the page around it. */
+function Page({ start = {} }: { start?: AssemblyParts }) {
+  const [parts, setParts] = useState(start);
+  return <Builder parts={parts} onChange={setParts} />;
+}
+
 describe("Builder", () => {
   it("shows arm cards on the active tab and an empty preview", async () => {
-    render(<Builder />);
+    render(<Page />);
     expect(await screen.findByText("UR3")).toBeInTheDocument();
     expect(screen.getByText("UR5")).toBeInTheDocument();
     expect(
@@ -67,14 +73,14 @@ describe("Builder", () => {
   });
 
   it("renders the live preview after picking an arm", async () => {
-    render(<Builder />);
+    render(<Page />);
     fireEvent.click(await screen.findByText("UR3"));
     expect(await screen.findByTestId("viewer")).toBeInTheDocument();
     expect(fetchUrdf).toHaveBeenCalledWith({ arm: "ur3" });
   });
 
   it("finds a part by its name or brand", async () => {
-    render(<Builder />);
+    render(<Page />);
     await screen.findByText("UR3");
     const search = screen.getByRole("searchbox", { name: /search parts/i });
     fireEvent.change(search, { target: { value: "universal 5" } });
@@ -83,7 +89,7 @@ describe("Builder", () => {
   });
 
   it("shows and offers the whole assembly as one model", async () => {
-    render(<Builder initialArm={arms[0]} />);
+    render(<Page start={{ arm: arms[0] }} />);
     fireEvent.click(await screen.findByText("Robotiq 2F-85"));
     fireEvent.click(screen.getByRole("tab", { name: /base/i }));
     fireEvent.click(await screen.findByText("Pedestal (Large)"));
@@ -97,14 +103,14 @@ describe("Builder", () => {
 
   it("says that a model could not be loaded and stays usable", async () => {
     vi.mocked(fetchUrdf).mockRejectedValue(new Error("500"));
-    render(<Builder />);
+    render(<Page />);
     fireEvent.click(await screen.findByText("UR3"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load");
     expect(screen.getByText("UR5")).toBeInTheDocument();
   });
 
   it("switches tabs to show end-effector cards (no None card)", async () => {
-    render(<Builder />);
+    render(<Page />);
     await screen.findByText("UR3");
     fireEvent.click(screen.getByRole("tab", { name: /end-effector/i }));
     expect(await screen.findByText("Robotiq 2F-85")).toBeInTheDocument();
@@ -117,7 +123,7 @@ describe("Builder", () => {
   });
 
   it("toggles a card off when clicked twice (select then unselect)", async () => {
-    render(<Builder />);
+    render(<Page />);
     const ur5Card = await screen.findByRole("button", { name: "UR5" });
     // Select → tab pick reflects UR5, preview appears.
     fireEvent.click(ur5Card);
@@ -135,7 +141,7 @@ describe("Builder", () => {
   });
 
   it("clears the whole assembly with the Clear button", async () => {
-    render(<Builder />);
+    render(<Page />);
     const clear = await screen.findByRole("button", { name: /clear assembly/i });
     expect(clear).toBeDisabled();
 

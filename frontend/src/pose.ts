@@ -8,6 +8,12 @@ type UrdfObject = THREE.Object3D & {
   isURDFVisual?: boolean;
 };
 
+/** Where the user put the joints, and the robot that it is for. */
+export interface SavedPose {
+  key?: string;
+  pose: Pose;
+}
+
 export interface JointRange {
   min: number;
   max: number;

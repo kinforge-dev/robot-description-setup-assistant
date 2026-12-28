@@ -1,7 +1,8 @@
 import { Search, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MutableRefObject } from "react";
 import { filterRobots, type PartType, type RobotConfig } from "./api";
 import { ModelView } from "./ModelView";
+import type { SavedPose } from "./pose";
 import { RobotCard } from "./RobotCard";
 import { ViewerFrame } from "./ViewerFrame";
 
@@ -14,11 +15,18 @@ const PARTS: { value: PartType; label: string; empty: string }[] = [
 /** Only letters and digits count in a search, so "m10ia" finds "M-10iA". */
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+export type AssemblyParts = Partial<Record<PartType, RobotConfig>>;
+
+interface BuilderProps {
+  parts: AssemblyParts;
+  onChange: (parts: AssemblyParts) => void;
+  savedPose?: MutableRefObject<SavedPose | null>;
+}
+
 /** Combine an arm, an end-effector and a base, and see the result while choosing. */
-export function Builder({ initialArm }: { initialArm?: RobotConfig | null }) {
+export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
   const [lists, setLists] = useState<Partial<Record<PartType, RobotConfig[]>>>({});
-  const [picked, setPicked] = useState<Partial<Record<PartType, RobotConfig>>>({});
-  const [part, setPart] = useState<PartType>("arm");
+  const [part, setPart] = useState<PartType>(picked.arm ? "end_effector" : "arm");
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -29,12 +37,6 @@ export function Builder({ initialArm }: { initialArm?: RobotConfig | null }) {
         .catch((e) => setError(String(e)));
     }
   }, []);
-
-  useEffect(() => {
-    if (!initialArm) return;
-    setPicked((old) => ({ ...old, arm: initialArm }));
-    setPart("end_effector");
-  }, [initialArm]);
 
   const cards = useMemo(() => {
     const words = search.split(/\s+/).map(plain);
@@ -47,7 +49,7 @@ export function Builder({ initialArm }: { initialArm?: RobotConfig | null }) {
   const toggle = (id: string) => {
     const robot = lists[part]?.find((r) => r.id === id);
     if (!robot) return;
-    setPicked((old) => ({ ...old, [part]: old[part]?.id === id ? undefined : robot }));
+    onChange({ ...picked, [part]: picked[part]?.id === id ? undefined : robot });
   };
 
   const empty = !PARTS.some(({ value }) => picked[value]);
@@ -106,7 +108,7 @@ export function Builder({ initialArm }: { initialArm?: RobotConfig | null }) {
           className="button"
           disabled={empty}
           onClick={() => {
-            setPicked({});
+            onChange({});
             setPart("arm");
           }}
         >
@@ -122,6 +124,7 @@ export function Builder({ initialArm }: { initialArm?: RobotConfig | null }) {
               end_effector: picked.end_effector?.id,
               base: picked.base?.id,
             }}
+            savedPose={savedPose}
           >
             <p>The package holds the whole assembly, as one URDF.</p>
           </ModelView>
