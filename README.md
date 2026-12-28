@@ -1,7 +1,10 @@
 # Robot Description Setup Assistant
 
 <p align="center">
-  <img src="docs/images/05-viewer-3d.png" width="800" alt="A KUKA arm in the 3D viewer of the web app, with one slider per joint and a button for a random pose">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/01-start-dark.png">
+    <img src="docs/images/01-start-light.png" width="800" alt="The start screen of the web app: its logo and name, buttons to browse robots and to build an assembly, and a KUKA arm">
+  </picture>
 </p>
 
 <p align="center">
@@ -24,6 +27,8 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 - **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`.
 - **Export.** Download `<robot>_bringup`, a ROS 2 package with a launch file for `robot_state_publisher` and
   `joint_state_publisher_gui`.
+
+![A KUKA arm in the 3D viewer, with one slider per joint and a button for a random pose](docs/images/05-viewer-3d.png)
 
 | Catalog | Assembly builder |
 |---|---|
