@@ -67,9 +67,10 @@ export function App() {
   const [showIntro, setShowIntro] = useState(introPending);
   const [view, setView] = useState<View>("start");
 
-  useEffect(() => {
+  const loadBrands = useCallback(() => {
     fetchCategories().then(setCategories).catch((e) => setError(String(e)));
   }, []);
+  useEffect(loadBrands, [loadBrands]);
 
   // The filters of the panel that fit the type tab. As text, so that nothing is loaded
   // again when the filter is the same, such as after the brands have come.
@@ -132,7 +133,7 @@ export function App() {
   };
 
   if (showIntro) {
-    return <Intro onDone={endIntro} robotCount={catalogSize} />;
+    return <Intro onDone={endIntro} robotCount={catalogSize} failed={!!error} />;
   }
 
   if (view === "start") {
@@ -210,7 +211,14 @@ export function App() {
             {error ? (
               <div className="notice" role="alert">
                 <p>The catalog could not be loaded. {error}</p>
-                <button type="button" className="button" onClick={() => loadPage(0)}>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    loadBrands();
+                    loadPage(0);
+                  }}
+                >
                   Try again
                 </button>
               </div>

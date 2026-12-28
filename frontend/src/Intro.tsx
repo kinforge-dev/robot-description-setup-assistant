@@ -2,34 +2,26 @@ import { useEffect, useState } from "react";
 
 const STEP_MS = 130;
 
-function buildLines(robotCount?: number): string[] {
-  // Last line reflects the real catalog size (from the backend). Until the
-  // count has loaded, stay generic rather than print a stale/zero number.
-  const ready =
-    robotCount && robotCount > 0
-      ? `→ ${robotCount} robots ready`
-      : "→ catalog ready";
-  return [
-    "$ rdsa --init",
-    "booting robot description setup assistant",
-    "",
-    "for (const robot of catalog) {",
-    "  load(robot.urdf)       ok",
-    "  resolve(meshes)        ok",
-    "  assemble(parts)        ok",
-    "}",
-    "",
-    ready,
-  ];
-}
-
 interface IntroProps {
   onDone: () => void;
-  robotCount?: number;
+  robotCount?: number; // 0 until the catalog has loaded
+  failed?: boolean;
 }
 
-export function Intro({ onDone, robotCount }: IntroProps) {
-  const LINES = buildLines(robotCount);
+/** The name, and how far the catalog really is. Nothing else is checked at the start. */
+function buildLines({ robotCount, failed }: IntroProps): string[] {
+  const catalog = robotCount
+    ? `→ ${robotCount} robots, grippers and bases`
+    : failed
+      ? "→ the catalog could not be loaded"
+      : "→ loading the catalog…";
+  return ["$ rdsa --init", "", "robot description setup assistant", "", catalog];
+}
+
+/** Plays for a fixed time, however long the catalog takes. */
+export function Intro(props: IntroProps) {
+  const { onDone } = props;
+  const LINES = buildLines(props);
   const lineCount = LINES.length;
   const [shown, setShown] = useState(0);
   const [leaving, setLeaving] = useState(false);

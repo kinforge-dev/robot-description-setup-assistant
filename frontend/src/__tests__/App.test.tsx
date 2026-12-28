@@ -429,3 +429,33 @@ describe("the filters and the kind of part", () => {
     expect(vi.mocked(filterRobotsPage).mock.lastCall).toEqual([{}, 0, 48]);
   });
 });
+
+describe("a catalog that does not load", () => {
+  it("is not called ready by the intro, and can be tried again", async () => {
+    sessionStorage.removeItem("rdsa-skip-intro");
+    vi.mocked(fetchCategories).mockReset().mockRejectedValue(new Error("503"));
+    vi.mocked(filterRobotsPage).mockReset().mockRejectedValue(new Error("503"));
+    render(<App />);
+    expect(
+      await screen.findByText(/catalog could not be loaded/, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/ok|ready/);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /browse robots/i }, { timeout: 4000 }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("503");
+
+    vi.mocked(filterRobotsPage).mockResolvedValue({ items: robots, total: 2 });
+    vi.mocked(fetchCategories).mockResolvedValue([
+      { id: "universal_robots", display_name: "Universal Robots", types: ["arm"] },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("UR3")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // The brands too, which failed with it.
+    expect(
+      await screen.findByRole("button", { name: "Universal Robots" }),
+    ).toBeInTheDocument();
+  });
+});
