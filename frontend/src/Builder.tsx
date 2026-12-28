@@ -2,6 +2,7 @@ import { Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type MutableRefObject } from "react";
 import { filterRobots, type PartType, type RobotConfig } from "./api";
 import { ModelView } from "./ModelView";
+import { payloadAdvice } from "./payload";
 import type { SavedPose } from "./pose";
 import { RobotCard } from "./RobotCard";
 import { ViewerFrame } from "./ViewerFrame";
@@ -52,6 +53,7 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
     onChange({ ...picked, [part]: picked[part]?.id === id ? undefined : robot });
   };
 
+  const advice = payloadAdvice(picked.arm, picked.end_effector);
   const empty = !PARTS.some(({ value }) => picked[value]);
 
   return (
@@ -126,6 +128,13 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
             }}
             savedPose={savedPose}
           >
+            {advice && (
+              <p
+                className={`payload-advice${advice.kind === "exceeded" ? " notice" : ""}`}
+              >
+                {advice.text}
+              </p>
+            )}
             <p>The package holds the whole assembly, as one URDF.</p>
           </ModelView>
         ) : (

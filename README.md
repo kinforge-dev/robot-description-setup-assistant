@@ -206,6 +206,8 @@ and the meshes for the browser.
 - **Payload, reach and weight are for choosing a robot, not for planning a cell.** They were collected from the
   [RoboDK library](https://robodk.com/library) and compared with the model names and the robot models. What did not fit is left
   out: 2 arms have no payload, 12 no reach and 6 no weight, and filters for these do not find them.
+- **The assembly builder compares only the mass of the gripper with the payload of the arm**, and warns if it is more. No
+  warning does not mean that they go together: the adapter, the workpiece, the mounting and the speed count too.
 - **An assembly has one arm, one gripper and one base**, joined at their flanges without an offset.
 - **Delta robots are left out.** Their arms form closed loops, which a URDF cannot describe.
 - **Some models have known inaccuracies**, for example at the flange of palletizers. Read the README of the robot package
