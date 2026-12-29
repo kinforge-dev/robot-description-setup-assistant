@@ -142,7 +142,8 @@ downloaded package: its launch file starts `robot_state_publisher`, `joint_state
 
 The robot packages hold COLLADA and STL meshes (`.dae`, `.stl`), which are slow to load in a browser. CI converts them once to
 compressed glTF (`.glb`) and publishes them as a GitHub pre-release named `meshes-<hash>`. These bundles are not versions
-of the software. The hash is made of the meshes, the converter and the license texts, so a new bundle is only needed when
+of the software. A bundle holds the meshes that the catalog uses, and no others: some robots in the packages have terms of
+their own. [`tools/used-meshes.txt`](../tools/used-meshes.txt) lists them. The hash is made of these meshes, the converter and the license texts, so a new bundle is only needed when
 one of them changes. A new license text converts no mesh again. The folder `licenses/` in a bundle holds these texts, and
 the website takes from there which robots it must leave out.
 

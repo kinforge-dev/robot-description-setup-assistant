@@ -15,6 +15,7 @@ from rdsa.server import create_app  # noqa: E402
 LINK = '<link name="${prefix}base_link"/>'
 WITH_MESHES = """<link name="${prefix}base_link">
       <visual><geometry><mesh filename="package://acme_descriptions/meshes/a.dae"/></geometry></visual>
+      <!-- <mesh filename="package://acme_descriptions/meshes/visual/old.dae"/> -->
       <collision><geometry><mesh filename="package://acme_descriptions/meshes/base.stl"/></geometry>
       </collision></link>"""  # noqa: E501
 

@@ -8,8 +8,8 @@ from __future__ import annotations
 import html
 import json
 import os
-import re
 import shutil
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 from pathlib import Path
@@ -20,7 +20,11 @@ from rdsa.catalog.answers import brands_json, part_json
 from rdsa.export import package_name, package_zip
 from rdsa.packages import in_package
 
-MESH = re.compile(r'filename="package://([^"]+)"')
+
+def meshes_of(urdf: str) -> set[str]:
+    """The meshes of a robot, as <package>/<path>. Not those that only a comment names."""
+    return {mesh.get("filename", "").removeprefix("package://")
+            for mesh in ET.fromstring(urdf).iter("mesh")}
 
 
 def assemblies(catalog: Catalog) -> list[Assembly]:
@@ -37,7 +41,7 @@ def write_model(assembly: Assembly, folder: Path) -> set[str]:
     urdf = assembly.urdf()
     (folder / f"{assembly.id}.urdf").write_text(urdf, encoding="utf-8")
     (folder / f"{package_name(assembly)}.zip").write_bytes(package_zip(assembly, urdf))
-    return set(MESH.findall(urdf))
+    return meshes_of(urdf)
 
 
 def own_terms(part: Part, licenses: Path) -> bool:
@@ -46,7 +50,7 @@ def own_terms(part: Part, licenses: Path) -> bool:
     The license of a whole package is at its top. Universal Robots has other terms for a few
     robots, which do not allow every website.
     """
-    for mesh in MESH.findall(Assembly.of(part).urdf()):
+    for mesh in meshes_of(Assembly.of(part).urdf()):
         package, *folders = Path(mesh).parent.parts
         for count in range(1, len(folders) + 1):
             if any((licenses / package).joinpath(*folders[:count]).glob("LICENSE*")):

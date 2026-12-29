@@ -29,7 +29,14 @@ def repo(tmp_path):
     for name in m.CONVERTER:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(name)
+    use(tmp_path, *(f"{package}/meshes/{name}.dae" for package in m.PACKAGES for name in "ab"))
     return tmp_path
+
+
+def use(repo: Path, *meshes: str) -> None:
+    """Add meshes to the list of those that the catalog uses."""
+    with (repo / m.USED).open("a") as file:
+        file.writelines(f"{mesh}\n" for mesh in meshes)
 
 
 def convert(out: Path, ids: dict[str, str]) -> None:
@@ -62,13 +69,36 @@ def test_only_meshes_textures_and_the_converter_change_the_id(repo):
     assert not set(m.mesh_ids(repo).values()) & set(textured.values())
 
 
+def test_only_meshes_that_the_catalog_uses_are_converted(repo):
+    before = m.mesh_ids(repo)
+    ur = repo / m.PACKAGES["ur_description"][0]
+    commit(ur, {"meshes/ur15/base.dae": "own terms", "meshes/ur3/base.dae": "free"})
+    assert m.mesh_ids(repo) == before
+    use(repo, "ur_description/meshes/ur3/base.dae")
+    assert m.mesh_ids(repo).keys() - before.keys() == {"ur_description/meshes/ur3/base.dae"}
+    # A mesh that the package no longer has does not stop the app. smoke_test.py reports it.
+    (ur / "meshes/ur3/base.dae").unlink()
+    commit(ur, {})
+    assert m.mesh_ids(repo) == before
+
+
+def test_the_list_holds_what_the_converter_takes():
+    used = m.used_meshes()
+    assert used
+    assert all(m.is_converted(mesh) and mesh.split("/")[0] in m.PACKAGES for mesh in used)
+
+
 def test_only_visual_stl_meshes_are_converted(repo):
+    assert m.is_converted("meshes/collision/a.dae")
+    assert not m.is_converted("meshes/collision/a.stl")
+    stl = "abb_robot_descriptions/meshes/visual/a.stl"
+    dae = stl.replace(".stl", ".dae")
     before = m.mesh_ids(repo)
     commit(repo / m.PACKAGES["abb_robot_descriptions"][0], {
-        "meshes/visual/a.stl": "a", "meshes/visual/a.dae": "a", "meshes/collision/a.stl": "a"})
+        "meshes/visual/a.stl": "a", "meshes/visual/a.dae": "a"})
+    use(repo, stl, dae)
     ids = m.mesh_ids(repo)
-    stl = "abb_robot_descriptions/meshes/visual/a.stl"
-    assert ids.keys() - before.keys() == {stl, stl.replace(".stl", ".dae")}
+    assert ids.keys() - before.keys() == {stl, dae}
     for mesh in ids:
         assert m.mesh_of(m.glb_of(mesh)) == mesh
     assert len({m.glb_of(mesh) for mesh in ids}) == len(ids)

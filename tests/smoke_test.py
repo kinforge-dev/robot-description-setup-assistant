@@ -27,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+USED = REPO / "tools" / "used-meshes.txt"
 FILES = [REPO / "rdsa_parts" / "catalog.yaml", *sorted(REPO.glob("vendor/*/catalog.yaml"))]
 WORKERS = 4
 
@@ -232,11 +233,17 @@ def main() -> int:
         sideways = [arm for arm in kinds["arm"] if "flange_rpy" in listed[arm]]
         bad += [e for arm in {*one_of_each_brand, *sideways}
                 if (e := check_directions(base, arm, kinds["end_effector"]))]
+        used = {name for name in meshes if name.endswith(".dae") or "/visual/" in name}
+        listed_meshes = set(USED.read_text().split())
+        bad += [f"{name}: {USED.name} is out of date, run tools/used_meshes.py"
+                for name in sorted(used ^ listed_meshes)]
         if args.bundle:
             converted = json.loads(get(f"{base}/meshes-opt/manifest.json"))["meshes"]
-            used = [name for name in meshes if name.endswith(".dae") or "/visual/" in name]
-            bad += [f"{name}: not in the mesh bundle" for name in used if name not in converted]
-            web = [converted[name] for name in used if name in converted]
+            bad += [f"{name}: not in the mesh bundle" for name in sorted(used - converted.keys())]
+            # We publish the bundle, and not every mesh of a robot package may be.
+            bad += [f"{name}: in the mesh bundle, but no catalog entry uses it"
+                    for name in sorted(converted.keys() - used)]
+            web = [converted[name] for name in sorted(used) if name in converted]
             assert web, "the mesh bundle is empty"
             bad += [e for e in pool.map(lambda name: check_web_mesh(base, name), web) if e]
             print(f"{len(web)} converted meshes checked")
