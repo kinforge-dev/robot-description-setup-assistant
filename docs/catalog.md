@@ -5,7 +5,7 @@ installed next to the robots it describes, so a robot package can be used, chang
 other list: install a package, start the app again, and its robots are there.
 
 [`rdsa_parts/catalog.yaml`](../rdsa_parts/catalog.yaml) does this for packages of others, which have no such file:
-Universal Robots, FANUC, Yaskawa and Robotiq.
+Universal Robots, FANUC, KUKA, Yaskawa and Robotiq.
 
 ## Add a package
 
@@ -54,10 +54,10 @@ These keys can stand in a part, or in a brand for all its parts. `{id}` stands f
 | `xacro` | `urdf/{id}_macro.xacro` | File with the macro, inside of the package |
 | `macro` | `{id}` | Name of the macro |
 | `prefix` | `prefix` | Name of its parameter for the prefix |
-| `args` | none | Its other parameters. `$(find <package>)` works |
+| `args` | none | Its other parameters. `$(find <package>)` works, and `{package}` stands for the package of the part |
 | `flange` | `tool0` for arms, `mount_point` for bases | Link that the next part goes on |
 | `child` | none | For a macro that needs the name of a link to hang on the arm, as those of FANUC do: the name of this parameter. The app makes a link `<prefix><id>_end` for it |
-| `root` | none | For a macro without `parent` and `*origin`, as those of Yaskawa: its first link. The app makes a joint from the part below to it |
+| `root` | none | For a macro without `parent` and `*origin`, as those of KUKA and Yaskawa: its first link. The app makes a joint from the part below to it |
 | `flange_rpy` | `0 0 0` | Turns the next part on the flange, for an arm whose flange has no z axis that points out |
 | `description` | "Acme industrial robot" | One sentence for the page |
 

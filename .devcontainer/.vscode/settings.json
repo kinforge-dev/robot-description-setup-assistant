@@ -149,7 +149,7 @@
     "urdf-visualizer.packages": {
       "abb_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/abb_robot_descriptions",
       "fanuc_description": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/fanuc_description",
-      "kuka_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/kuka_robot_descriptions",
+      "kuka_extra_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/kuka_robot_descriptions",
       "motoman_ros2_support_packages": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/motoman_ros2_support_packages",
       "ur_robot_descriptions": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/ur_robot_descriptions",
       "robotiq_description": "/home/bot/rds_ws/src/robot-description-setup-assistant/vendor/ros2_robotiq_gripper/robotiq_description",

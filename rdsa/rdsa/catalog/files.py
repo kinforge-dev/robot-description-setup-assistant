@@ -148,6 +148,7 @@ def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, fol
         raise CatalogError(f"{where}: type cannot be {kind!r}")
     specifications = _specifications(own, where)
     working = "collaborative " if specifications.collaborative else "industrial "
+    in_package = value("package", package)
     args = {**shared.get("args", {}), **own.get("args", {})}
     return Part(
         id=part_id,
@@ -158,7 +159,7 @@ def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, fol
             "description", f"{brand.name} {working if kind == 'arm' else ''}{KINDS[kind]}"),
         specifications=specifications,
         image=folder / "images" / f"{part_id}.webp",
-        package=value("package", package),
+        package=in_package,
         xacro=value("xacro", "urdf/{id}_macro.xacro"),
         macro=value("macro", "{id}"),
         prefix=value("prefix", "prefix"),
@@ -166,7 +167,8 @@ def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, fol
         child=value("child", ""),
         root=value("root", ""),
         flange_rpy=value("flange_rpy", "0 0 0"),
-        args={key: str(text).replace("{id}", part_id) for key, text in args.items()},
+        args={key: str(text).replace("{id}", part_id).replace("{package}", in_package)
+              for key, text in args.items()},
         repository=brand.repository,
     )
 

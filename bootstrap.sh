@@ -88,7 +88,8 @@ fi
 
 PKGS=(
   rdsa rdsa_parts
-  abb_robot_descriptions kuka_robot_descriptions
+  abb_robot_descriptions kuka_extra_descriptions
+  kuka_resources kuka_{agilus,cybertech,fortec,iontec,lbr_iico,lbr_iisy,quantec}_support
   ur_description robotiq_description
   fanuc_{cr,crx,lrmate,m10,m20,m710,m800,m810,paint,r1000ia,r2000}_description
   motoman_resources

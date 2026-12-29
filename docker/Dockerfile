@@ -9,6 +9,7 @@ COPY frontend ./
 RUN npm run build
 
 FROM ros:jazzy AS workspace
+RUN apt-get update && apt-get install -y --no-install-recommends ros-jazzy-xacro
 WORKDIR /ws
 COPY rdsa src/rdsa
 COPY rdsa_parts src/rdsa_parts
@@ -16,7 +17,15 @@ COPY vendor/ros2_robotiq_gripper/robotiq_description src/robotiq_description
 COPY vendor/ur_robot_descriptions src/ur_robot_descriptions
 COPY vendor/abb_robot_descriptions src/abb_robot_descriptions
 COPY vendor/fanuc_description src/fanuc_description
-COPY vendor/kuka_robot_descriptions src/kuka_robot_descriptions
+COPY vendor/kuka_robot_descriptions src/kuka_extra_descriptions
+COPY vendor/kroshu_kuka_robot_descriptions/kuka_resources src/kuka_resources
+COPY vendor/kroshu_kuka_robot_descriptions/kuka_agilus_support src/kuka_agilus_support
+COPY vendor/kroshu_kuka_robot_descriptions/kuka_cybertech_support src/kuka_cybertech_support
+COPY vendor/kroshu_kuka_robot_descriptions/kuka_fortec_support src/kuka_fortec_support
+COPY vendor/kroshu_kuka_robot_descriptions/kuka_iontec_support src/kuka_iontec_support
+COPY vendor/kroshu_kuka_robot_descriptions/kuka_lbr_iico_support src/kuka_lbr_iico_support
+COPY vendor/kroshu_kuka_robot_descriptions/kuka_lbr_iisy_support src/kuka_lbr_iisy_support
+COPY vendor/kroshu_kuka_robot_descriptions/kuka_quantec_support src/kuka_quantec_support
 COPY vendor/motoman_ros2_support_packages src/motoman_ros2_support_packages
 RUN . /opt/ros/jazzy/setup.sh \
   && colcon build --merge-install --parallel-workers 2 --cmake-args -DBUILD_TESTING=OFF

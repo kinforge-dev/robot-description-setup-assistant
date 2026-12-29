@@ -52,6 +52,15 @@ CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.d
 | [`tools/robot_check/`](../tools/robot_check) | The check of the robot packages |
 | [`docker/image.sh`](../docker/image.sh) | Builds and tests the Docker image |
 
+## Update the robot packages
+
+Once a month Dependabot opens a pull request for every submodule that has new commits. CI builds it with all robots and
+converts the meshes that changed. A robot that is new there also needs an entry in
+[`rdsa_parts/catalog.yaml`](../rdsa_parts/catalog.yaml) and a picture in `rdsa_parts/images/`.
+
+`vendor/kuka_robot_descriptions` holds only what `vendor/kroshu_kuka_robot_descriptions`, the repository of KUKA, does not
+have, or has with a flaw. Remove a robot from the first one when the second has it right.
+
 ## Change the check of the robot packages
 
 The packages name a commit of this repository in their `.github/workflows/ci.yml`, so a change here cannot break them

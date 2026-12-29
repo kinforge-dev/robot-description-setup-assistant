@@ -111,6 +111,59 @@ brands:
       r2000id_165fh: {package: fanuc_r2000_description, name: FANUC R-2000iD/165FH, axes: 6, payload_kg: 165, reach_mm: 2605}
       r2000id_210fh: {package: fanuc_r2000_description, name: FANUC R-2000iD/210FH, axes: 6, payload_kg: 210, reach_mm: 2605, weight_kg: 1130, repeatability_mm: 0.05}
 
+  # Models by KUKA. Its repository writes kr10_r1100_2 for kr_10_r1100_2. Robots that it does not have,
+  # or has with a flaw, are in kuka_extra_descriptions. Data sheet figures are looked up as for FANUC.
+  kuka:
+    name: KUKA
+    website: https://www.kuka.com
+    repository: https://github.com/kroshu/kuka_robot_descriptions
+    root: base_link
+    args:
+      package_name: "{package}"
+    parts:
+      iico_12_r1260: {package: kuka_lbr_iico_support, xacro: urdf/lbr_iico12_r1260_macro.xacro, macro: kuka_lbr_iico12_r1260_robot, name: KUKA LBR iico 12 R1260, axes: 6, payload_kg: 12, reach_mm: 1260, collaborative: true}
+      iico_7_r900: {package: kuka_lbr_iico_support, xacro: urdf/lbr_iico7_r900_macro.xacro, macro: kuka_lbr_iico7_r900_robot, name: KUKA LBR iico 7 R900, axes: 6, payload_kg: 7, reach_mm: 900, collaborative: true}
+      iisy_11_r1300: {package: kuka_lbr_iisy_support, xacro: urdf/lbr_iisy11_r1300_macro.xacro, macro: kuka_lbr_iisy11_r1300_robot, name: KUKA LBR iisy 11 R1300, axes: 6, payload_kg: 11, reach_mm: 1300, weight_kg: 46, repeatability_mm: 0.1, collaborative: true}
+      iisy_15_r930: {package: kuka_lbr_iisy_support, xacro: urdf/lbr_iisy15_r930_macro.xacro, macro: kuka_lbr_iisy15_r930_robot, name: KUKA LBR iisy 15 R930, axes: 6, payload_kg: 15, reach_mm: 930, weight_kg: 43, repeatability_mm: 0.1, collaborative: true}
+      iisy_3_r760: {package: kuka_lbr_iisy_support, xacro: urdf/lbr_iisy3_r760_macro.xacro, macro: kuka_lbr_iisy3_r760_robot, name: KUKA LBR iisy 3 R760, axes: 6, payload_kg: 3, reach_mm: 760, weight_kg: 23, repeatability_mm: 0.1, collaborative: true}
+      iisy_8_r930: {package: kuka_lbr_iisy_support, xacro: urdf/lbr_iisy8_r930_macro.xacro, macro: kuka_lbr_iisy8_r930_robot, name: KUKA LBR iisy 8 R930, axes: 6, payload_kg: 8, reach_mm: 930, collaborative: true}
+      kr_10_r1100_2: {package: kuka_agilus_support, xacro: urdf/kr10_r1100_2_macro.xacro, macro: kuka_kr10_r1100_2_robot, name: KUKA KR 10 R1100-2, axes: 6, payload_kg: 11, reach_mm: 1101, weight_kg: 56, repeatability_mm: 0.02}
+      kr_10_r1100_3: {package: kuka_agilus_support, xacro: urdf/kr10_r1100_3_macro.xacro, macro: kuka_kr10_r1100_3_robot, name: KUKA KR 10 R1100-3, axes: 6, payload_kg: 10, reach_mm: 1100}
+      kr_10_r900_2: {package: kuka_agilus_support, xacro: urdf/kr10_r900_2_macro.xacro, macro: kuka_kr10_r900_2_robot, name: KUKA KR 10 R900-2, axes: 6, payload_kg: 10, reach_mm: 901, weight_kg: 52, repeatability_mm: 0.03}
+      kr_120_r2700_2: {package: kuka_quantec_support, xacro: urdf/kr120_r2700_2_macro.xacro, macro: kuka_kr120_r2700_2_robot, name: KUKA KR 120 R2700-2, axes: 6, payload_kg: 120, reach_mm: 2701, weight_kg: 1069, repeatability_mm: 0.05}
+      kr_12_r1450_3_hw: {package: kuka_cybertech_support, xacro: urdf/kr12_r1450_3_hw_macro.xacro, macro: kuka_kr12_r1450_3_hw_robot, name: KUKA KR 12 R1450-3 HW, axes: 6, payload_kg: 12, reach_mm: 1450}
+      kr_13_r900_3: {package: kuka_agilus_support, xacro: urdf/kr13_r900_3_macro.xacro, macro: kuka_kr13_r900_3_robot, name: KUKA KR 13 R900-3, axes: 6, payload_kg: 13, reach_mm: 900}
+      kr_16_r1100_3: {package: kuka_agilus_support, xacro: urdf/kr16_r1100_3_macro.xacro, macro: kuka_kr16_r1100_3_robot, name: KUKA KR 16 R1100-3, axes: 6, payload_kg: 16, reach_mm: 1100}
+      kr_16_r1610_2: {package: kuka_cybertech_support, xacro: urdf/kr16_r1610_2_macro.xacro, macro: kuka_kr16_r1610_2_robot, name: KUKA KR 16 R1610-2, axes: 6, payload_kg: 16, reach_mm: 1610}
+      kr_20_r1810_2: {package: kuka_cybertech_support, xacro: urdf/kr20_r1810_2_macro.xacro, macro: kuka_kr20_r1810_2_robot, name: KUKA KR 20 R1810-2, axes: 6, payload_kg: 20, reach_mm: 1810}
+      kr_20_r1820_2_e: {package: kuka_cybertech_support, xacro: urdf/kr20_r1820_2_e_macro.xacro, macro: kuka_kr20_r1820_2_e_robot, name: KUKA KR 20 R1820-2 E, axes: 6, payload_kg: 20, reach_mm: 1820}
+      kr_20_r3100: {package: kuka_iontec_support, xacro: urdf/kr20_r3100_macro.xacro, macro: kuka_kr20_r3100_robot, name: KUKA KR 20 R3100, axes: 6, payload_kg: 20, reach_mm: 3101, weight_kg: 559, repeatability_mm: 0.05}
+      kr_210_r2700_extra: {package: kuka_quantec_support, xacro: urdf/kr210_r2700_extra_macro.xacro, macro: kuka_kr210_r2700_extra_robot, name: KUKA KR 210 R2700 extra, axes: 6, payload_kg: 210, reach_mm: 2696, weight_kg: 1068, repeatability_mm: 0.06}
+      kr_210_r3100_2: {package: kuka_quantec_support, xacro: urdf/kr210_r3100_2_macro.xacro, macro: kuka_kr210_r3100_2_robot, name: KUKA KR 210 R3100-2, axes: 6, payload_kg: 210, reach_mm: 3100}
+      kr_210_r3300_2_k: {package: kuka_quantec_support, xacro: urdf/kr210_r3300_2_k_macro.xacro, macro: kuka_kr210_r3300_2_k_robot, name: KUKA KR 210 R3300-2 K, axes: 6, payload_kg: 210, reach_mm: 3300}
+      kr_240_r3330: {package: kuka_fortec_support, xacro: urdf/kr240_r3330_macro.xacro, macro: kuka_kr240_r3330_robot, name: KUKA KR 240 R3330, axes: 6, payload_kg: 240, reach_mm: 3326, weight_kg: 2421, repeatability_mm: 0.08}
+      kr_300_r2700_2: {package: kuka_quantec_support, xacro: urdf/kr300_r2700_2_macro.xacro, macro: kuka_kr300_r2700_2_robot, name: KUKA KR 300 R2700-2, axes: 6, payload_kg: 300, reach_mm: 2701, weight_kg: 1101, repeatability_mm: 0.05}
+      kr_300_r2800_2_mt: {package: kuka_fortec_support, xacro: urdf/kr300_r2800_2_mt_macro.xacro, macro: kuka_kr300_r2800_2_mt_robot, name: KUKA KR 300 R2800-2 MT, axes: 6, payload_kg: 300, reach_mm: 2800}
+      kr_340_r3400_2: {package: kuka_fortec_support, xacro: urdf/kr340_r3400_2_macro.xacro, macro: kuka_kr340_r3400_2_robot, name: KUKA KR 340 R3400-2, axes: 6, payload_kg: 340, reach_mm: 3400, weight_kg: 1728, repeatability_mm: 0.08}
+      kr_35_r1840_3: {package: kuka_cybertech_support, xacro: urdf/kr35_r1840_3_macro.xacro, macro: kuka_kr35_r1840_3_robot, name: KUKA KR 35 R1840-3, axes: 6, payload_kg: 35, reach_mm: 1840}
+      kr_35_r1840_3_hw: {package: kuka_cybertech_support, xacro: urdf/kr35_r1840_3_hw_macro.xacro, macro: kuka_kr35_r1840_3_hw_robot, name: KUKA KR 35 R1840-3 HW, axes: 6, payload_kg: 35, reach_mm: 1840}
+      kr_360_r2830: {package: kuka_fortec_support, xacro: urdf/kr360_r2830_macro.xacro, macro: kuka_kr360_r2830_robot, name: KUKA KR 360 R2830, axes: 6, payload_kg: 360, reach_mm: 2826, weight_kg: 2385, repeatability_mm: 0.08}
+      kr_4_r600: {package: kuka_agilus_support, xacro: urdf/kr4_r600_macro.xacro, macro: kuka_kr4_r600_robot, name: KUKA KR 4 R600, axes: 6, payload_kg: 4.6, reach_mm: 601, weight_kg: 24, repeatability_mm: 0.015}
+      kr_500_r2800_2: {package: kuka_fortec_support, xacro: urdf/kr500_r2800_2_macro.xacro, macro: kuka_kr500_r2800_2_robot, name: KUKA KR 500 R2800-2, axes: 6, payload_kg: 500, reach_mm: 2800, weight_kg: 1671, repeatability_mm: 0.08}
+      kr_50_r2100: {package: kuka_iontec_support, xacro: urdf/kr50_r2100_macro.xacro, macro: kuka_kr50_r2100_robot, name: KUKA KR 50 R2100, axes: 6, payload_kg: 50, reach_mm: 2101, weight_kg: 665, repeatability_mm: 0.05}
+      kr_50_r2500: {package: kuka_iontec_support, xacro: urdf/kr50_r2500_macro.xacro, macro: kuka_kr50_r2500_robot, name: KUKA KR 50 R2500, axes: 6, payload_kg: 50, reach_mm: 2500, weight_kg: 559, repeatability_mm: 0.05}
+      kr_560_r3100_2: {package: kuka_fortec_support, xacro: urdf/kr560_r3100_2_macro.xacro, macro: kuka_kr560_r3100_2_robot, name: KUKA KR 560 R3100-2, axes: 6, payload_kg: 560, reach_mm: 3100, weight_kg: 2170, repeatability_mm: 0.08}
+      kr_600_r2830: {package: kuka_fortec_support, xacro: urdf/kr600_r2830_macro.xacro, macro: kuka_kr600_r2830_robot, name: KUKA KR 600 R2830, axes: 6, payload_kg: 600, reach_mm: 2830, weight_kg: 2650, repeatability_mm: 0.08}
+      kr_6_r700_2: {package: kuka_agilus_support, xacro: urdf/kr6_r700_2_macro.xacro, macro: kuka_kr6_r700_2_robot, name: KUKA KR 6 R700-2, axes: 6, payload_kg: 6.8, reach_mm: 726, weight_kg: 53, repeatability_mm: 0.02}
+      kr_6_r700_sixx: {package: kuka_agilus_support, xacro: urdf/kr6_r700_sixx_macro.xacro, macro: kuka_kr6_r700_sixx_robot, name: KUKA KR 6 R700 sixx, axes: 6, payload_kg: 6, reach_mm: 707, weight_kg: 50, repeatability_mm: 0.03}
+      kr_6_r900_2: {package: kuka_agilus_support, xacro: urdf/kr6_r900_2_macro.xacro, macro: kuka_kr6_r900_2_robot, name: KUKA KR 6 R900-2, axes: 6, payload_kg: 6.5, reach_mm: 901, weight_kg: 55, repeatability_mm: 0.02}
+      kr_6_r900_sixx: {package: kuka_agilus_support, xacro: urdf/kr6_r900_sixx_macro.xacro, macro: kuka_kr6_r900_sixx_robot, name: KUKA KR 6 R900 sixx, axes: 6, payload_kg: 6, reach_mm: 901, weight_kg: 52, repeatability_mm: 0.03}
+      kr_70_r2100: {package: kuka_iontec_support, xacro: urdf/kr70_r2100_macro.xacro, macro: kuka_kr70_r2100_robot, name: KUKA KR 70 R2100, axes: 6, payload_kg: 70, reach_mm: 2101, weight_kg: 536, repeatability_mm: 0.05}
+      kr_7_r900_3: {package: kuka_agilus_support, xacro: urdf/kr7_r900_3_macro.xacro, macro: kuka_kr7_r900_3_robot, name: KUKA KR 7 R900-3, axes: 6, payload_kg: 7, reach_mm: 900}
+      kr_800_r2800_2: {package: kuka_fortec_support, xacro: urdf/kr800_r2800_2_macro.xacro, macro: kuka_kr800_r2800_2_robot, name: KUKA KR 800 R2800-2, axes: 6, payload_kg: 800, reach_mm: 2800, weight_kg: 2400, repeatability_mm: 0.08}
+      kr_8_r1440_2_arc_hw: {package: kuka_cybertech_support, xacro: urdf/kr8_r1440_2_arc_hw_macro.xacro, macro: kuka_kr8_r1440_2_arc_hw_robot, name: KUKA KR 8 R1440-2 arc HW, axes: 6, payload_kg: 8, reach_mm: 1441, repeatability_mm: 0.04}
+      kr_8_r2100_2_arc_hw: {package: kuka_cybertech_support, xacro: urdf/kr8_r2100_2_arc_hw_macro.xacro, macro: kuka_kr8_r2100_2_arc_hw_robot, name: KUKA KR 8 R2100-2 arc HW, axes: 6, payload_kg: 8, reach_mm: 2101, weight_kg: 260, repeatability_mm: 0.04}
+
   # Models by Yaskawa. Data sheet values as for FANUC. The ES165, ES200-120 and GP35L are left out,
   # because their xacro files name meshes that do not exist. tool0 of the GP165R points sideways.
   yaskawa:

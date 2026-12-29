@@ -104,6 +104,7 @@ jobs:
           options=(--ignore-src -y --skip-keys parallel_gripper_controller --from-paths
             "$REPO"/rdsa* "$REPO"/vendor/{abb,kuka,ur}_robot_descriptions
             "$REPO"/vendor/{fanuc_description,motoman_ros2_support_packages}
+            "$REPO"/vendor/kroshu_kuka_robot_descriptions/kuka_{resources,*_support}
             "$REPO/vendor/ros2_robotiq_gripper/robotiq_description")
           # rosdep installs one package at a time. Installing all at once is faster.
           rosdep install --simulate "${options[@]}" | sed -n 's/^ *apt-get install -y //p' \
@@ -194,7 +195,7 @@ jobs:
           declare -A pids
           python3 "$tests/smoke_test.py" "$url" --bundle > entries.log 2>&1 &
           pids[entries]=$!
-          SCREENSHOTS=screenshots "$tests/test_packages.sh" "$url" irb_120_3_0_6 crx10ia_l gp7 \
+          SCREENSHOTS=screenshots "$tests/test_packages.sh" "$url" irb_120_3_0_6 crx10ia_l gp7 iisy_8_r930 \
             ur3+robotiq_2f85+pedestal_small kr_10_r1420+robotiq_2f140+mobile_base \
             > packages.log 2>&1 &
           pids[packages]=$!
