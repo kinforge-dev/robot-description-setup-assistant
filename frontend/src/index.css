@@ -521,6 +521,14 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .custom-check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
 .custom-hint, .custom-size { margin: 0; color: var(--ink-2); font-size: 0.86rem; }
 .custom-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.mounting { display: grid; gap: 8px; padding: 12px 0 4px; border-top: 1px solid var(--line); }
+.mounting h3 { margin: 0; font-size: 1rem; }
+.mounting-hint { margin: 0; color: var(--ink-2); font-size: 0.84rem; }
+.mounting-row { display: grid; gap: 6px; font-size: 0.9rem; }
+.mounting-controls { display: flex; align-items: center; gap: 6px; }
+.mounting-controls label { display: flex; flex: 1; align-items: center; gap: 4px; }
+.mounting-controls input { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-family: var(--mono); }
+.mounting-controls .button.small.icon { width: 34px; padding: 0; }
 .builder-view { flex: 1; display: flex; flex-direction: column; }
 .builder-view > .notice { border-radius: 0; }
 

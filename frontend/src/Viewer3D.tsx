@@ -1,4 +1,4 @@
-import { Box, Expand, Focus, Grid3x3 } from "lucide-react";
+import { Axis3d, Box, Expand, Focus, Grid3x3 } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -14,6 +14,7 @@ import { DEFAULT_SOURCE, liveStatus, type LiveSource, type LiveState } from "./l
 import { compareRobots } from "./liveRobot";
 import { disposeObject3D, LINEAR_COLORS, prepareMaterials } from "./materials";
 import { missingMeshNames } from "./meshError";
+import type { Frame } from "./custom";
 import { customKey, loadCustomMesh } from "./customMesh";
 import { getGltfLoader, loadManifest, optGlbUrl } from "./meshOpt";
 import { resolvePackageUrl } from "./meshUrl";
@@ -67,6 +68,31 @@ interface Viewer3DProps {
   live?: LiveState | null; // null while the user moves the joints
   source?: LiveSource; // of the live joints
   children?: ReactNode; // shown in the panel, above the joints
+  frames?: Frame[]; // shown as red, green and blue arrows for x, y and z
+}
+
+/** Red, green and blue arrows for x, y and z, seen through the model. */
+function axes(length: number): THREE.Group {
+  const group = new THREE.Group();
+  const directions: [THREE.Vector3, number][] = [
+    [new THREE.Vector3(1, 0, 0), 0xe5484d],
+    [new THREE.Vector3(0, 1, 0), 0x30a46c],
+    [new THREE.Vector3(0, 0, 1), 0x3e63dd],
+  ];
+  for (const [direction, color] of directions) {
+    const arrow = new THREE.ArrowHelper(direction, new THREE.Vector3(), length, color, length * 0.25, length * 0.12);
+    arrow.traverse((o) => {
+      const material = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (material) {
+        material.depthTest = false;
+        material.transparent = true;
+      }
+      o.renderOrder = 10;
+    });
+    group.add(arrow);
+  }
+  group.userData.rdsaFrame = true;
+  return group;
 }
 
 export function Viewer3D({
@@ -77,7 +103,10 @@ export function Viewer3D({
   live,
   source = DEFAULT_SOURCE,
   children,
+  frames,
 }: Viewer3DProps) {
+  const [showFrames, setShowFrames] = useState(true);
+  const frameKey = JSON.stringify(frames ?? []);
   const mountRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const robotRef = useRef<URDFRobot | null>(null);
@@ -267,6 +296,28 @@ export function Viewer3D({
     if (!loading) stageRef.current?.showGrid(showGrid);
   }, [showGrid, loading]);
 
+  // After the model is in, so that the first view fits the robot and not the arrows.
+  useEffect(() => {
+    const robot = robotRef.current;
+    if (loading || !robot || !showFrames) return;
+    const added: THREE.Object3D[] = [];
+    for (const { link, kind } of JSON.parse(frameKey) as Frame[]) {
+      const at = robot.links[link];
+      if (!at) continue;
+      const helper = axes(kind === "flange" ? 0.12 : 0.07);
+      at.add(helper);
+      added.push(helper);
+    }
+    stageRef.current?.redraw();
+    return () => {
+      for (const helper of added) {
+        helper.removeFromParent();
+        disposeObject3D(helper);
+      }
+      stageRef.current?.redraw();
+    };
+  }, [frameKey, loading, showFrames]);
+
   const show = (next: Pose) => {
     if (!robotRef.current) return;
     applyPose(robotRef.current, next);
@@ -362,6 +413,16 @@ export function Viewer3D({
             >
               <Box aria-hidden /> Collision shapes
             </button>
+            {frames && frames.length > 0 && (
+              <button
+                type="button"
+                aria-pressed={showFrames}
+                title="Where each part is mounted, and where the next one goes: red, green, blue = x, y, z"
+                onClick={() => setShowFrames((on) => !on)}
+              >
+                <Axis3d aria-hidden /> Frames
+              </button>
+            )}
             <button type="button" onClick={toggleFullscreen}>
               <Expand aria-hidden /> Fullscreen
             </button>

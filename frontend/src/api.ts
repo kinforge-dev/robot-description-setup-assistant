@@ -52,6 +52,7 @@ export interface UrdfResponse {
   mesh_base: string;
   revision?: string; // names exactly this model. The website has files, which never change
   error?: string;
+  frames?: { link: string; kind: "flange" | "mount" }[]; // of an assembly that the browser joined
 }
 
 async function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {

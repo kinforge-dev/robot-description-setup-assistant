@@ -289,6 +289,13 @@ export interface Piece {
   urdf: string;
   flange: string;
   flangeRpy?: string; // turns the next part, as flange_rpy in the catalog
+  yaw?: number; // radians: turns this part about the z axis of the flange it is on
+}
+
+/** Frames to show in the 3D view: where each part is mounted, and where the next one goes. */
+export interface Frame {
+  link: string;
+  kind: "flange" | "mount";
 }
 
 /**
@@ -296,6 +303,11 @@ export interface Piece {
  * hang from "world" hang from that flange instead.
  */
 export function joinPieces(pieces: Piece[], name: string): string {
+  return joinWithFrames(pieces, name).urdf;
+}
+
+export function joinWithFrames(pieces: Piece[], name: string): { urdf: string; frames: Frame[] } {
+  const frames: Frame[] = [];
   if (!pieces.length) throw new CustomPartError("no parts");
   const out = document.implementation.createDocument(null, "robot", null);
   const robot = out.documentElement;
@@ -317,36 +329,55 @@ export function joinPieces(pieces: Piece[], name: string): string {
   world.setAttribute("name", "world");
   add(world);
 
+  const fixed = (child: string, from: string, rpy: string) => {
+    const link = out.createElement("link");
+    link.setAttribute("name", child);
+    add(link);
+    add(
+      parseXml(
+        `<robot><joint name="${child}_joint" type="fixed"><parent link="${from}"/><child link="${child}"/><origin xyz="0 0 0" rpy="${rpy}"/></joint></robot>`,
+      ).documentElement.firstElementChild!,
+    );
+  };
+
   let parent = "world";
   for (const piece of pieces) {
+    if (piece.yaw) {
+      // A link of its own, so that the turn is about the flange whatever the part's own origin.
+      const turned = `${piece.id}_turn`;
+      fixed(turned, parent, `0 0 ${num(piece.yaw)}`);
+      parent = turned;
+    }
     const part = parseXml(piece.urdf).documentElement;
     for (const element of Array.from(part.children)) {
       if (element.nodeName === "link" && element.getAttribute("name") === "world") continue;
       if (element.nodeName === "joint") {
         const from = element.getElementsByTagName("parent")[0];
-        if (from?.getAttribute("link") === "world") from.setAttribute("link", parent);
+        if (from?.getAttribute("link") === "world") {
+          from.setAttribute("link", parent);
+          const child = element.getElementsByTagName("child")[0]?.getAttribute("link");
+          if (child) frames.push({ link: child, kind: "mount" });
+        }
       }
       add(element);
     }
+    const last = piece === pieces[pieces.length - 1];
+    if (!piece.flange && last) continue; // a catalog gripper has none, and needs none on top
     if (!seen.link.has(piece.flange)) {
       throw new CustomPartError(`${piece.id} has no link "${piece.flange}"`);
     }
     parent = piece.flange;
     const turn = piece.flangeRpy ?? "0 0 0";
-    if (turn.trim().split(/\s+/).some((v) => Number(v) !== 0) && piece !== pieces[pieces.length - 1]) {
+    if (turn.trim().split(/\s+/).some((v) => Number(v) !== 0) && !last) {
       // As in rdsa/rdsa/assembly: a link of its own, not the origin of the next part.
       const turned = `${piece.id}_flange`;
-      const link = out.createElement("link");
-      link.setAttribute("name", turned);
-      add(link);
-      const joint = parseXml(
-        `<robot><joint name="${turned}_joint" type="fixed"><parent link="${parent}"/><child link="${turned}"/><origin xyz="0 0 0" rpy="${turn}"/></joint></robot>`,
-      ).documentElement.firstElementChild!;
-      add(joint);
+      fixed(turned, parent, turn);
       parent = turned;
     }
+    if (parent) frames.push({ link: parent, kind: "flange" });
   }
-  return `<?xml version="1.0"?>\n${new XMLSerializer().serializeToString(out)}\n`;
+  const urdf = `<?xml version="1.0"?>\n${new XMLSerializer().serializeToString(out)}\n`;
+  return { urdf, frames };
 }
 
 /** The order of rdsa/rdsa/assembly: from the floor up. */

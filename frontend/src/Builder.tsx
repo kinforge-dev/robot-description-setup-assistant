@@ -1,4 +1,4 @@
-import { Plus, Search, Trash2, X } from "lucide-react";
+import { Plus, RotateCcw, RotateCw, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type MutableRefObject } from "react";
 import { filterRobots, type PartType, type RobotConfig } from "./api";
 import { customConfig, type CustomPart } from "./custom";
@@ -27,6 +27,68 @@ interface BuilderProps {
   savedPose?: MutableRefObject<SavedPose | null>;
 }
 
+/** Turns each part about the flange below it: the arm on its base, the gripper on the arm. */
+function Mounting({
+  parts,
+  turns,
+  onTurn,
+}: {
+  parts: AssemblyParts;
+  turns: Record<string, number>;
+  onTurn: (id: string, degrees: number) => void;
+}) {
+  const stack = (["base", "arm", "end_effector"] as const).filter((t) => parts[t]);
+  const rows = stack.slice(1).map((type, i) => ({ part: parts[type]!, below: parts[stack[i]]! }));
+  if (!rows.length) return null;
+  return (
+    <div className="mounting">
+      <h3>Mounting</h3>
+      <p className="mounting-hint">
+        The arrows show the frames: red, green and blue are x, y and z. Turn a part about the z
+        axis of the flange below it until they line up.
+      </p>
+      {rows.map(({ part, below }) => {
+        const value = turns[part.id] ?? 0;
+        return (
+          <div className="mounting-row" key={part.id}>
+            <span>
+              {part.display_name} on {below.display_name}
+            </span>
+            <div className="mounting-controls">
+              <button
+                type="button"
+                className="button small icon"
+                aria-label={`Turn ${part.display_name} by −90°`}
+                onClick={() => onTurn(part.id, value - 90)}
+              >
+                <RotateCcw aria-hidden />
+              </button>
+              <label>
+                <input
+                  type="number"
+                  step="any"
+                  aria-label={`Turn of ${part.display_name} about the flange, in degrees`}
+                  value={value}
+                  onChange={(e) => onTurn(part.id, Number(e.target.value) || 0)}
+                />
+                <span>°</span>
+              </label>
+              <button
+                type="button"
+                className="button small icon"
+                aria-label={`Turn ${part.display_name} by +90°`}
+                onClick={() => onTurn(part.id, value + 90)}
+              >
+                <RotateCw aria-hidden />
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Combine an arm, an end-effector and a base, and see the result while choosing. */
 export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
   const [lists, setLists] = useState<Partial<Record<PartType, RobotConfig[]>>>({});
@@ -35,6 +97,10 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
   const [error, setError] = useState<string | null>(null);
   const [own, setOwn] = useState<CustomPart[]>([]);
   const [adding, setAdding] = useState(false);
+  // Degrees by part id: how far a part is turned about the flange below it.
+  const [turns, setTurns] = useState<Record<string, number>>({});
+  const turn = (id: string, degrees: number) =>
+    setTurns((old) => ({ ...old, [id]: ((((degrees + 180) % 360) + 360) % 360) - 180 }));
 
   useEffect(() => {
     customParts().then((parts) => setOwn([...parts.values()]));
@@ -184,7 +250,9 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
             }}
             savedPose={savedPose}
             parts={picked}
+            turns={turns}
           >
+            <Mounting parts={picked} turns={turns} onTurn={turn} />
             {advice && (
               <p
                 className={`payload-advice${advice.kind === "exceeded" ? " notice" : ""}`}

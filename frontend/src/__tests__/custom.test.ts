@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CustomPartError,
   joinPieces,
+  joinWithFrames,
   matchFile,
   meshPartUrdf,
   newId,
@@ -114,6 +115,26 @@ describe("custom parts", () => {
     expect(parentOf(urdf, "stand_flange_joint")).toBe("mount_point");
     expect(parentOf(urdf, "custom_arm_0001_mount")).toBe("stand_flange");
     expect(parentOf(urdf, "custom_hand_0001_mount")).toBe("flange");
+  });
+
+  it("turns a part about the flange below it, and names the frames to show", () => {
+    const arm = readArm(ARM, "custom_arm_0001", ["meshes/base.stl", "meshes/link_1.STL"]);
+    const catalogGripper = `<robot name="g"><link name="world"/><joint name="g_mount" type="fixed"><parent link="world"/><child link="g_base"/></joint><link name="g_base"/></robot>`;
+    const { urdf, frames } = joinWithFrames(
+      [
+        { id: "custom_arm_0001", urdf: arm.urdf, flange: "flange" },
+        { id: "g", urdf: catalogGripper, flange: "", yaw: Math.PI / 2 },
+      ],
+      "x",
+    );
+    expect(parentOf(urdf, "g_turn_joint")).toBe("flange");
+    expect(parentOf(urdf, "g_mount")).toBe("g_turn");
+    expect(urdf).toMatch(/<joint name="g_turn_joint"[^]*?rpy="0 0 1.570796"/);
+    expect(frames).toEqual([
+      { link: "base_link", kind: "mount" },
+      { link: "flange", kind: "flange" },
+      { link: "g_base", kind: "mount" },
+    ]);
   });
 
   it("refuses two parts with the same names", () => {

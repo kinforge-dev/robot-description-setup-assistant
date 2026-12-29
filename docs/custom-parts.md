@@ -36,6 +36,15 @@ part. The form starts with the mesh centred and standing on z = 0, and the frame
 top. A mass gives an inertia of a solid box of the size of the mesh. A gripper's mass is compared with the payload of the
 arm, as for catalog grippers.
 
+## Frames and turning a part
+
+**Frames** in the toolbar of the 3D view shows arrows at each flange (long) and where each part is mounted (short):
+red, green and blue are x, y and z. When a part sits right, the short arrows lie on the long ones.
+
+**Mounting**, beside the view, turns each part about the z axis of the flange below it: the arm on its base, the gripper on
+the arm, in steps of 90° or by any angle. A turn is a link of its own, `<part>_turn`, so it works for catalog parts too.
+An assembly with a turn is joined in the browser, and its package comes from the browser, as for your own parts.
+
 ## Where they are kept
 
 In the browser (IndexedDB), until you remove a part with the bin on its card. Another browser or computer does not have

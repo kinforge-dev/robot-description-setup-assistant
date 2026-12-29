@@ -9,7 +9,7 @@ import {
   customUrdf,
   flangeOf,
   FLOOR_UP,
-  joinPieces,
+  joinWithFrames,
   type CustomPart,
   type Piece,
 } from "./custom";
@@ -24,8 +24,16 @@ const FLANGES: Record<PartType, string> = { arm: "tool0", end_effector: "", base
 
 export const hasCustom = (parts: Parts) => FLOOR_UP.some((type) => parts[type]?.custom);
 
+/** Degrees, by part id: how far a part is turned about the flange below it. */
+export type Turns = Readonly<Record<string, number>>;
+
+/** Joined in the browser: with a part of the user's own, or a part turned on its flange. */
+export const joinsHere = (parts: Parts, turns: Turns = {}) =>
+  hasCustom(parts) || FLOOR_UP.some((type) => !!turns[parts[type]?.id ?? ""]);
+
 export async function composeModel(
   parts: Parts,
+  turns: Turns = {},
   fetchImpl: typeof fetch = fetch,
   custom: ReadonlyMap<string, CustomPart> | null = null,
 ): Promise<UrdfResponse> {
@@ -38,7 +46,12 @@ export async function composeModel(
     if (robot.custom) {
       const part = custom.get(robot.id);
       if (!part) throw new Error(`${robot.display_name} is no longer in this browser`);
-      pieces.push({ id: part.id, urdf: customUrdf(part), flange: flangeOf(part) });
+      pieces.push({
+        id: part.id,
+        urdf: customUrdf(part),
+        flange: flangeOf(part),
+        yaw: (turns[part.id] ?? 0) * (Math.PI / 180),
+      });
       continue;
     }
     const alone = await fetchUrdf({ [type]: robot.id }, fetchImpl);
@@ -49,10 +62,12 @@ export async function composeModel(
       urdf: alone.urdf_xml,
       flange: robot.flange ?? FLANGES[type],
       flangeRpy: robot.flange_rpy,
+      yaw: (turns[robot.id] ?? 0) * (Math.PI / 180),
     });
   }
   const name = assemblyName(Object.fromEntries(FLOOR_UP.map((t) => [t, parts[t]?.id])));
-  return { urdf_xml: joinPieces(pieces, name), mesh_base: meshBase };
+  const { urdf, frames } = joinWithFrames(pieces, name);
+  return { urdf_xml: urdf, mesh_base: meshBase, frames };
 }
 
 // ---------------------------------------------------------------- the package
