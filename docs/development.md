@@ -56,6 +56,7 @@ CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.d
 |---|---|
 | [`tools/mesh-bundle.sh`](../tools/mesh-bundle.sh) | Manages the meshes for the browser: `hash`, `fetch`, `download`, `build`, `reuse`, `pack` |
 | [`tools/optimize_meshes.py`](../tools/optimize_meshes.py) | Converts one package to `.glb` files. The script above calls it |
+| [`tools/used_meshes.py`](../tools/used_meshes.py) | Writes the list of the meshes that the catalog uses. Only those are converted |
 | [`tools/mesh_slim.py`](../tools/mesh_slim.py) | Simplifies the meshes of a robot package, before you commit them |
 | [`tools/render_images.py`](../tools/render_images.py) | Draws the catalog pictures with the 3D viewer of a running app |
 | [`tools/check-submodules.sh`](../tools/check-submodules.sh) | Checks that every submodule commit is on a branch or tag |
@@ -67,6 +68,10 @@ CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.d
 Once a month Dependabot opens a pull request for every submodule that has new commits. CI builds it with all robots and
 converts the meshes that changed. A robot that is new there also needs an entry in
 [`rdsa_parts/catalog.yaml`](../rdsa_parts/catalog.yaml) and a picture in `rdsa_parts/images/`.
+
+If the catalog then uses other meshes, CI fails and says that `used-meshes.txt` is out of date. Build the workspace,
+source it, run `rdsa/.venv/bin/python tools/used_meshes.py` and commit the file. Read the license of the new meshes first:
+they are published in the mesh bundle.
 
 `vendor/kuka_robot_descriptions` holds only what `vendor/kroshu_kuka_robot_descriptions`, the repository of KUKA, does not
 have, or has with a flaw. Remove a robot from the first one when the second has it right.

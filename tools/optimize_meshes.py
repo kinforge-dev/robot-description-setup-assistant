@@ -49,7 +49,7 @@ from pathlib import Path
 
 import mesh_slim
 import numpy as np
-from mesh_files import glb_of, is_converted
+from mesh_files import glb_of, used_meshes
 
 MiB = 1024 * 1024
 
@@ -100,9 +100,11 @@ def discover_packages(explicit: list[str] | None) -> dict[str, str]:
     return out
 
 
-def find_meshes(share_dir: Path) -> list[Path]:
-    return sorted(p for p in share_dir.rglob("*.*") if p.is_file()
-                  and is_converted(p.relative_to(share_dir).as_posix()))
+def find_meshes(package: str, share_dir: Path) -> list[Path]:
+    """The meshes of a package that the catalog uses."""
+    used = (mesh.split("/", 1) for mesh in sorted(used_meshes()))
+    paths = [share_dir / path for name, path in used if name == package]
+    return [path for path in paths if path.is_file()]
 
 
 def have_gltf_transform() -> bool:
@@ -259,7 +261,7 @@ def main() -> int:
 
     for pkg, share in pkgs.items():
         share_dir = Path(share)
-        files = find_meshes(share_dir)
+        files = find_meshes(pkg, share_dir)
         if not files:
             continue
         print(f"\n[{pkg}] {len(files)} meshes under {share_dir}")

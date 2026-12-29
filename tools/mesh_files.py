@@ -6,6 +6,8 @@ A bundle stores these ids in sources.json, so meshes that did not change can be 
 The id of a bundle also covers the license texts in it. So a change of only these gives a new
 bundle, but converts no mesh again.
 
+Only the meshes in used-meshes.txt count. used_meshes.py writes it from the catalog.
+
     python3 tools/mesh_files.py id            # id of the bundle for this checkout
     python3 tools/mesh_files.py packages      # names of the ROS packages with the meshes
     python3 tools/mesh_files.py prune <dir>   # delete the .glb that are out of date
@@ -46,6 +48,7 @@ PACKAGES = {
     "robotiq_description": ("vendor/ros2_robotiq_gripper", "robotiq_description/"),
     "ur_description": ("vendor/ur_robot_descriptions", ""),
 }
+USED = "tools/used-meshes.txt"  # "<package>/<path>" of the meshes that the catalog uses
 CONVERTER = ["tools/optimize_meshes.py", "tools/mesh_slim.py", "tools/mesh-tools.txt"]
 LICENSE_FILE = re.compile(r"(^|/)(LICENSE[^/]*|LICENSES/.*|NOTICE[^/]*|THIRD_PARTY\.md)$")
 TEXTURES = (".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff")
@@ -66,8 +69,13 @@ def committed_files(submodule: Path) -> dict[str, str]:
     return {path: info.split()[2] for info, path in entries}
 
 
+def used_meshes(repo: Path = REPO) -> set[str]:
+    return set((repo / USED).read_text(encoding="utf-8").split())
+
+
 def mesh_ids(repo: Path = REPO) -> dict[str, str]:
     """"<package>/<path>" -> id, for every mesh to convert."""
+    used = used_meshes(repo)
     converter = digest(*((repo / path).read_text() for path in CONVERTER))
     ids = {}
     for package, (submodule, folder) in PACKAGES.items():
@@ -77,7 +85,7 @@ def mesh_ids(repo: Path = REPO) -> dict[str, str]:
                     if path.lower().endswith(TEXTURES)]
         shared = digest(converter, *textures)
         for path, blob in files.items():
-            if is_converted(path):
+            if f"{package}/{path}" in used:
                 ids[f"{package}/{path}"] = digest(shared, blob)
     return dict(sorted(ids.items()))
 
