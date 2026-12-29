@@ -91,6 +91,17 @@ def test_a_robot_with_terms_of_its_own_is_left_out(folders):
     assert not list(folders[0].rglob("cobot*"))
 
 
+def test_a_brand_whose_robots_are_all_left_out_is_not_listed(folders, workspace):
+    arm = workspace / "share/acme_descriptions/urdf/m_10ia_macro.xacro"
+    arm.write_text(ARM.format(name="m_10ia").replace(LINK, WITH_MESHES))
+    terms = folders[2] / "licenses/acme_descriptions/meshes/LICENSE.txt"
+    terms.parent.mkdir()
+    terms.write_text("ask first")
+    write_site(Catalog.installed(), *folders)
+    brands = json.loads((folders[0] / "data/categories.json").read_text())
+    assert [brand["id"] for brand in brands] == ["tools", "bases"]
+
+
 def test_new_credits_and_notices_are_on_the_page(folders):
     terms = folders[2] / "licenses/acme_descriptions"
     (terms / "THIRD_PARTY.md").write_text("made by somebody else")

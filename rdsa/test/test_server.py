@@ -117,6 +117,17 @@ def test_files_only_from_inside_the_folders(client):
         assert client.get(path).status_code == 404, path
 
 
+def test_a_changed_mesh_is_not_taken_from_the_cache(client, workspace):
+    path = "/meshes/acme_descriptions/meshes/base.stl"
+    first = client.get(path)
+    assert first.headers["cache-control"] == "no-cache"
+    tag = {"If-None-Match": first.headers["etag"]}
+    assert client.get(path, headers=tag).status_code == 304
+    mesh = workspace / "share/acme_descriptions/meshes/base.stl"
+    mesh.write_bytes(b"solid a new base")
+    assert client.get(path, headers=tag).content == b"solid a new base"
+
+
 def test_page_and_health(client):
     assert "page" in client.get("/").text
     assert client.get("/api/health").json() == {"status": "ok"}
