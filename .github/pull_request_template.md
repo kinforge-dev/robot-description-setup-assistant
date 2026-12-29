@@ -1,14 +1,10 @@
-## What changes
+## Linked Issue
 
-<!-- For someone who uses the project. One to five bullet points. -->
+Closes #
 
-## Why
+## Description
 
-<!-- The problem, in one or two sentences. -->
-
-## How it works
-
-<!-- The idea behind the change and the files that matter. Not a list of every edit. -->
+<!-- Describe what changed and why: what someone who uses the project will notice, the problem it solves, and how it works (the idea and the files that matter). Delete this comment. -->
 
 ## Pictures
 
@@ -22,4 +18,12 @@
 
 <!-- What was run, and the result. Also say what was not tested. -->
 
-Closes #
+## Checklist
+
+<!-- Check every box. The validate-pr check fails while any box is empty. -->
+
+- [ ] The issue number is filled in under Linked Issue
+- [ ] Tests are added or updated, or the change needs none
+- [ ] Documentation is updated (README, docs/, THIRD_PARTY.md), or the change needs none
+- [ ] Before and after pictures are added for everything visible, or nothing is visible
+- [ ] No RoboDK-derived meshes, generated files or unsimplified meshes are committed
