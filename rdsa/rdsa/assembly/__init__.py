@@ -110,7 +110,7 @@ class Assembly:
 
 
 def revision(urdf: str) -> str:
-    """A short name for this model. Comments, white space and the order of attributes do not count."""
+    """Names this model. Comments, white space and the order of attributes do not count."""
     return hashlib.sha256(ET.canonicalize(urdf, strip_text=True).encode()).hexdigest()[:16]
 
 
