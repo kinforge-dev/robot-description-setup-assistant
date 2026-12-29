@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check the version in every package.xml
+      - name: Check the version in every package.xml, the frontend and the changelog
         run: |
           for f in rdsa*/package.xml; do
             version="$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$f")"
@@ -37,6 +37,15 @@ jobs:
               exit 1
             fi
           done
+          version="$(jq -r .version frontend/package.json)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error file=frontend/package.json::Tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+          if ! grep -qF "## [${GITHUB_REF_NAME#v}]" CHANGELOG.md; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md has no section for ${GITHUB_REF_NAME#v}"
+            exit 1
+          fi
 
       - name: Check that the mesh bundle is published
         id: bundle
@@ -63,7 +72,13 @@ jobs:
         env:
           BUNDLE: ${{ steps.bundle.outputs.tag }}
         run: |
-          cat > notes.md <<EOF
+          # The section of this version in CHANGELOG.md, without its heading.
+          awk -v v="## [${GITHUB_REF_NAME#v}]" \
+            'index($0, v) == 1 {on = 1; next} on && /^## \[/ {exit} on && !/^\[[^]]*\]: / {print}' \
+            CHANGELOG.md > notes.md
+          cat >> notes.md <<EOF
+          ## Install
+
           The source archives below do not contain the submodules. Install with git:
 
           \`\`\`bash
