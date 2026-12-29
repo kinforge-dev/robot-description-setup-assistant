@@ -20,6 +20,9 @@ export interface RobotConfig {
   type?: PartType;
   description?: string;
   specifications?: RobotSpecifications;
+  flange?: string; // the link that the next part goes on
+  flange_rpy?: string; // turns the next part, if the z axis of the flange does not point out
+  custom?: boolean; // the user's own part, which only this browser has
 }
 
 export interface CategoryInfo {
@@ -49,6 +52,7 @@ export interface UrdfResponse {
   mesh_base: string;
   revision?: string; // names exactly this model. The website has files, which never change
   error?: string;
+  frames?: { link: string; kind: "flange" | "mount" }[]; // of an assembly that the browser joined
 }
 
 async function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {

@@ -1,16 +1,19 @@
-import { Search, X } from "lucide-react";
+import { Plus, RotateCcw, RotateCw, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type MutableRefObject } from "react";
 import { filterRobots, type PartType, type RobotConfig } from "./api";
+import { customConfig, type CustomPart } from "./custom";
+import { CustomPartForm } from "./CustomPartForm";
+import { addPart, customParts, deletePart } from "./customStore";
 import { ModelView } from "./ModelView";
 import { payloadAdvice } from "./payload";
 import type { SavedPose } from "./pose";
 import { RobotCard } from "./RobotCard";
 import { ViewerFrame } from "./ViewerFrame";
 
-const PARTS: { value: PartType; label: string; empty: string }[] = [
-  { value: "arm", label: "Arm", empty: "Required" },
-  { value: "end_effector", label: "End-effector", empty: "Optional" },
-  { value: "base", label: "Base", empty: "Optional" },
+const PARTS: { value: PartType; label: string; empty: string; own: string }[] = [
+  { value: "arm", label: "Arm", empty: "Required", own: "arm" },
+  { value: "end_effector", label: "End-effector", empty: "Optional", own: "gripper or tool" },
+  { value: "base", label: "Base", empty: "Optional", own: "base" },
 ];
 
 /** Only letters and digits count in a search, so "m10ia" finds "M-10iA". */
@@ -24,12 +27,84 @@ interface BuilderProps {
   savedPose?: MutableRefObject<SavedPose | null>;
 }
 
+/** Turns each part about the flange below it: the arm on its base, the gripper on the arm. */
+function Mounting({
+  parts,
+  turns,
+  onTurn,
+}: {
+  parts: AssemblyParts;
+  turns: Record<string, number>;
+  onTurn: (id: string, degrees: number) => void;
+}) {
+  const stack = (["base", "arm", "end_effector"] as const).filter((t) => parts[t]);
+  const rows = stack.slice(1).map((type, i) => ({ part: parts[type]!, below: parts[stack[i]]! }));
+  if (!rows.length) return null;
+  return (
+    <div className="mounting">
+      <h3>Mounting</h3>
+      <p className="mounting-hint">
+        The arrows show the frames: red, green and blue are x, y and z. Turn a part about the z
+        axis of the flange below it until they line up.
+      </p>
+      {rows.map(({ part, below }) => {
+        const value = turns[part.id] ?? 0;
+        return (
+          <div className="mounting-row" key={part.id}>
+            <span>
+              {part.display_name} on {below.display_name}
+            </span>
+            <div className="mounting-controls">
+              <button
+                type="button"
+                className="button small icon"
+                aria-label={`Turn ${part.display_name} by −90°`}
+                onClick={() => onTurn(part.id, value - 90)}
+              >
+                <RotateCcw aria-hidden />
+              </button>
+              <label>
+                <input
+                  type="number"
+                  step="any"
+                  aria-label={`Turn of ${part.display_name} about the flange, in degrees`}
+                  value={value}
+                  onChange={(e) => onTurn(part.id, Number(e.target.value) || 0)}
+                />
+                <span>°</span>
+              </label>
+              <button
+                type="button"
+                className="button small icon"
+                aria-label={`Turn ${part.display_name} by +90°`}
+                onClick={() => onTurn(part.id, value + 90)}
+              >
+                <RotateCw aria-hidden />
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Combine an arm, an end-effector and a base, and see the result while choosing. */
 export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
   const [lists, setLists] = useState<Partial<Record<PartType, RobotConfig[]>>>({});
   const [part, setPart] = useState<PartType>(picked.arm ? "end_effector" : "arm");
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [own, setOwn] = useState<CustomPart[]>([]);
+  const [adding, setAdding] = useState(false);
+  // Degrees by part id: how far a part is turned about the flange below it.
+  const [turns, setTurns] = useState<Record<string, number>>({});
+  const turn = (id: string, degrees: number) =>
+    setTurns((old) => ({ ...old, [id]: ((((degrees + 180) % 360) + 360) % 360) - 180 }));
+
+  useEffect(() => {
+    customParts().then((parts) => setOwn([...parts.values()]));
+  }, []);
 
   useEffect(() => {
     for (const { value } of PARTS) {
@@ -41,16 +116,31 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
 
   const cards = useMemo(() => {
     const words = search.split(/\s+/).map(plain);
-    return (lists[part] ?? []).filter((robot) => {
+    const mine = own.filter((p) => p.type === part).map(customConfig);
+    return [...mine, ...(lists[part] ?? [])].filter((robot) => {
       const name = plain(`${robot.display_name} ${robot.category}`);
       return words.every((word) => name.includes(word));
     });
-  }, [lists, part, search]);
+  }, [lists, part, search, own]);
 
   const toggle = (id: string) => {
-    const robot = lists[part]?.find((r) => r.id === id);
+    const robot = cards.find((r) => r.id === id);
     if (!robot) return;
     onChange({ ...picked, [part]: picked[part]?.id === id ? undefined : robot });
+  };
+
+  const add = async (made: CustomPart) => {
+    await addPart(made);
+    setOwn((old) => [...old, made]);
+    setAdding(false);
+    onChange({ ...picked, [made.type]: customConfig(made) });
+  };
+
+  const remove = async (id: string) => {
+    await deletePart(id);
+    setOwn((old) => old.filter((p) => p.id !== id));
+    const type = (Object.keys(picked) as PartType[]).find((t) => picked[t]?.id === id);
+    if (type) onChange({ ...picked, [type]: undefined });
   };
 
   const advice = payloadAdvice(picked.arm, picked.end_effector);
@@ -70,6 +160,7 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
               onClick={() => {
                 setPart(value);
                 setSearch("");
+                setAdding(false);
               }}
             >
               <span>{label}</span>{" "}
@@ -92,19 +183,50 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
             The parts could not be loaded. {error}
           </p>
         )}
-        <div className="builder-cards">
-          {cards.map((robot) => (
-            <RobotCard
-              key={robot.id}
-              robot={robot}
-              selected={robot.id === picked[part]?.id}
-              onSelect={toggle}
-            />
-          ))}
-          {lists[part] && cards.length === 0 && (
-            <p className="empty-state">No parts match this search.</p>
-          )}
-        </div>
+        {adding ? (
+          <CustomPartForm
+            key={part}
+            type={part}
+            onAdd={(made) => void add(made)}
+            onCancel={() => setAdding(false)}
+          />
+        ) : (
+          <div className="builder-cards">
+            <button type="button" className="button custom-add" onClick={() => setAdding(true)}>
+              <Plus aria-hidden /> Add your own {PARTS.find((p) => p.value === part)!.own}
+            </button>
+            {cards.map((robot) =>
+              robot.custom ? (
+                <div className="custom-card" key={robot.id}>
+                  <RobotCard
+                    robot={robot}
+                    selected={robot.id === picked[part]?.id}
+                    onSelect={toggle}
+                  />
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Remove ${robot.display_name}`}
+                    title="Remove from this browser"
+                    onClick={() => void remove(robot.id)}
+                  >
+                    <Trash2 aria-hidden />
+                  </button>
+                </div>
+              ) : (
+                <RobotCard
+                  key={robot.id}
+                  robot={robot}
+                  selected={robot.id === picked[part]?.id}
+                  onSelect={toggle}
+                />
+              ),
+            )}
+            {lists[part] && cards.length === 0 && (
+              <p className="empty-state">No parts match this search.</p>
+            )}
+          </div>
+        )}
         <button
           type="button"
           className="button"
@@ -127,7 +249,10 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
               base: picked.base?.id,
             }}
             savedPose={savedPose}
+            parts={picked}
+            turns={turns}
           >
+            <Mounting parts={picked} turns={turns} onTurn={turn} />
             {advice && (
               <p
                 className={`payload-advice${advice.kind === "exceeded" ? " notice" : ""}`}

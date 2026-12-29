@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Box, Check } from "lucide-react";
 import { imageUrl, type RobotConfig } from "./api";
 import { specLine } from "./specs";
 
@@ -18,19 +18,27 @@ export function RobotCard({ robot, selected, onSelect }: RobotCardProps) {
       onClick={() => onSelect(robot.id)}
     >
       <span className="robot-card-picture">
-        <img
-          src={imageUrl(robot.id)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={(e) => {
-            e.currentTarget.style.visibility = "hidden";
-          }}
-        />
+        {robot.custom ? (
+          <Box className="robot-card-own" aria-hidden />
+        ) : (
+          <img
+            src={imageUrl(robot.id)}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={(e) => {
+              e.currentTarget.style.visibility = "hidden";
+            }}
+          />
+        )}
       </span>
       <span className="robot-card-text">
         <span className="robot-card-name">{robot.display_name}</span>
-        {specs && <span className="robot-card-specs">{specs}</span>}
+        {robot.custom ? (
+          <span className="robot-card-specs">Your own, in this browser</span>
+        ) : (
+          specs && <span className="robot-card-specs">{specs}</span>
+        )}
       </span>
       {selected && <Check className="robot-card-check" aria-hidden />}
     </button>

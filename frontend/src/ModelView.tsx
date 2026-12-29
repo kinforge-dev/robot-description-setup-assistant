@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 import {
   useEffect,
+  useRef,
   useState,
   type MouseEvent,
   type MutableRefObject,
@@ -14,6 +15,9 @@ import {
   type PartIds,
   type UrdfResponse,
 } from "./api";
+import { composeModel, downloadCustomPackage, joinsHere, type Turns } from "./customAssembly";
+import type { AssemblyParts } from "./Builder";
+import type { Frame } from "./custom";
 import { connectJointStates } from "./jointSocket";
 import { CONNECTING, DEFAULT_SOURCE, type LiveSource, type LiveState } from "./liveJoints";
 import { LiveSwitch } from "./LiveSwitch";
@@ -26,13 +30,27 @@ interface ModelViewProps {
   ids: PartIds;
   savedPose?: MutableRefObject<SavedPose | null>;
   children?: ReactNode; // shown at the top of the panel
+  /** With a part of the user's own among them, the browser joins the parts and writes the package. */
+  parts?: AssemblyParts;
+  turns?: Turns; // degrees by part id, about the flange below
+}
+
+/** The flanges of an assembly of catalog parts, where each next part goes. */
+function catalogFrames(parts: AssemblyParts): Frame[] {
+  const order = (["base", "arm", "end_effector"] as const).filter((t) => parts[t]);
+  return order.slice(0, -1).flatMap((type) => {
+    const part = parts[type]!;
+    const turned = (part.flange_rpy ?? "0 0 0").split(/\s+/).some((v) => Number(v) !== 0);
+    const link = turned ? `${part.id}_flange` : part.flange;
+    return link ? [{ link, kind: "flange" as const }] : [];
+  });
 }
 
 /** A robot or an assembly in 3D, with its joints and the package to download. */
-export function ModelView({ ids, savedPose, children }: ModelViewProps) {
+export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewProps) {
   const { arm, end_effector, base } = ids;
   const [round, setRound] = useState(0); // goes up to load the same model again
-  const key = `${round} ${packageUrl(ids)}`;
+  const key = `${round} ${packageUrl(ids)} ${JSON.stringify(turns ?? {})}`;
   // The last model stays until the next one is here, so both know what they belong to.
   const [model, setModel] = useState<(UrdfResponse & { arm?: string; key: string }) | null>(
     null,
@@ -46,16 +64,22 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
   const [live, setLive] = useState(false);
   const [source, setSource] = useState<LiveSource>(DEFAULT_SOURCE);
   const [liveState, setLiveState] = useState<LiveState>(CONNECTING);
+  const own = parts && joinsHere(parts, turns) ? parts : null;
+  const turnsKey = JSON.stringify(turns ?? {});
+  // Read by the effect below, which runs again only when the ids change.
+  const ownRef = useRef(own);
+  ownRef.current = own;
 
   useEffect(() => {
     let current = true;
     const ids = { arm, end_effector, base };
-    const key = `${round} ${packageUrl(ids)}`;
+    const key = `${round} ${packageUrl(ids)} ${turnsKey}`;
     const fail = (message: string) => {
       setModel(null);
       setFailure({ key, message });
     };
-    fetchUrdf(ids)
+    const mine = ownRef.current;
+    (mine ? composeModel(mine, JSON.parse(turnsKey) as Turns) : fetchUrdf(ids))
       .then((answer) => {
         if (!current) return;
         if (answer.urdf_xml) setModel({ ...answer, arm, key });
@@ -65,7 +89,7 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
     return () => {
       current = false;
     };
-  }, [arm, end_effector, base, round]);
+  }, [arm, end_effector, base, round, turnsKey]);
 
   useEffect(() => {
     if (!live) return;
@@ -85,11 +109,12 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
   const url = packageUrl(ids, ready ? model.revision : undefined);
   const refused = refusal?.key === key ? refusal : null;
   const download = async (event: MouseEvent) => {
-    if (HOSTED) return; // a plain file, which the browser can get by itself
+    if (HOSTED && !own) return; // a plain file, which the browser can get by itself
     event.preventDefault();
     setRefusal(null);
     try {
-      await downloadPackage(url);
+      if (own && model) await downloadCustomPackage(own, model.urdf_xml);
+      else await downloadPackage(url);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       setRefusal({ key, changed: e instanceof ModelChanged, message });
@@ -170,6 +195,7 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
       savedPose={savedPose}
       live={live ? liveState : null}
       source={source}
+      frames={model.frames ?? (parts ? catalogFrames(parts) : undefined)}
     >
       {panel}
     </Viewer3D>
