@@ -29,6 +29,10 @@ updates:
     schedule: {interval: monthly}
     groups:
       browser: {patterns: ["*"]}
+    ignore:
+      # Needs Python 3.11, and ROS 2 Humble has 3.10. The checks of a pull request use Jazzy only.
+      - dependency-name: pillow
+        versions: [">=13"]
   # A new major version often needs changes in the code.
   - package-ecosystem: npm
     directory: /frontend
