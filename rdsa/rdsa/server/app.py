@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,14 +18,22 @@ from rdsa.export import package_name, package_zip
 from rdsa.live import TOPIC, Relays
 from rdsa.packages import in_package, inside
 
-ONE_DAY = {"Cache-Control": "public, max-age=86400"}
+# These files change under the same address, as when a submodule is updated. The browser
+# keeps them, but asks each time whether they have changed (ETag and Last-Modified).
+ASK_FIRST = {"Cache-Control": "no-cache"}
 MEDIA_TYPES = {".glb": "model/gltf-binary", ".dae": "model/vnd.collada+xml", ".stl": "model/stl"}
 
 
-def file_response(path: Path | None) -> FileResponse:
+def file_response(path: Path | None, request: Request) -> Response:
+    """The file, or 304 if the browser has it as it is now."""
     if path is None:
         raise HTTPException(404, "file not found")
-    return FileResponse(path, media_type=MEDIA_TYPES.get(path.suffix.lower()), headers=ONE_DAY)
+    answer = FileResponse(path, media_type=MEDIA_TYPES.get(path.suffix.lower()),
+                          headers=ASK_FIRST, stat_result=os.stat(path))
+    tag = answer.headers["etag"]
+    if tag in (t.strip() for t in request.headers.get("if-none-match", "").split(",")):
+        return Response(status_code=304, headers={"etag": tag, **ASK_FIRST})
+    return answer
 
 
 def create_app(
@@ -99,9 +108,9 @@ def create_app(
         return part_json(find(part_id))
 
     @app.get("/api/robots/{part_id}/image")
-    def image(part_id: str) -> FileResponse:
+    def image(part_id: str, request: Request) -> Response:
         path = find(part_id).image
-        return file_response(path if path.is_file() else None)
+        return file_response(path if path.is_file() else None, request)
 
     @app.get("/api/robots/{part_id}/urdf")
     def urdf(part_id: str) -> dict:
@@ -125,13 +134,13 @@ def create_app(
         return zip_response(assemble(arm=arm, end_effector=end_effector, base=base), revision)
 
     @app.get("/meshes/{name}/{relative:path}")
-    def mesh(name: str, relative: str) -> FileResponse:
-        return file_response(in_package(name, relative))
+    def mesh(name: str, relative: str, request: Request) -> Response:
+        return file_response(in_package(name, relative), request)
 
     @app.get("/meshes-opt/{relative:path}")
-    def browser_mesh(relative: str) -> FileResponse:
+    def browser_mesh(relative: str, request: Request) -> Response:
         """The same meshes, made small for the browser by tools/optimize_meshes.py."""
-        return file_response(inside(meshes.resolve(), relative) if meshes else None)
+        return file_response(inside(meshes.resolve(), relative) if meshes else None, request)
 
     @app.websocket("/ws/joint_states")
     async def joint_states(socket: WebSocket, topic: str = TOPIC) -> None:

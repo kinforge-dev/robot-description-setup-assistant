@@ -13,7 +13,7 @@ import { JointControls } from "./JointControls";
 import { DEFAULT_SOURCE, liveStatus, type LiveSource, type LiveState } from "./liveJoints";
 import { compareRobots } from "./liveRobot";
 import { disposeObject3D, LINEAR_COLORS, prepareMaterials } from "./materials";
-import { meshNameFromUrl } from "./meshError";
+import { missingMeshNames } from "./meshError";
 import { getGltfLoader, loadManifest, optGlbUrl } from "./meshOpt";
 import { resolvePackageUrl } from "./meshUrl";
 import { movableJoints } from "./movableJoints";
@@ -44,6 +44,9 @@ function visibleBox(root: THREE.Object3D): THREE.Box3 {
   });
   return box;
 }
+
+/** Marks a collision mesh that has its see-through red material already. */
+const COLLIDER_LOOK = "rdsaColliderLook";
 
 function colliders(root: THREE.Object3D): THREE.Object3D[] {
   const found: THREE.Object3D[] = [];
@@ -92,6 +95,11 @@ export function Viewer3D({
   const [loading, setLoading] = useState(true);
   // File names of meshes that failed to load. The rest of the robot still shows.
   const [meshErrors, setMeshErrors] = useState<string[]>([]);
+  // A new scene starts as the buttons say, also when React batches its loading state away.
+  const showGridRef = useRef(showGrid);
+  showGridRef.current = showGrid;
+  const showCollisionRef = useRef(showCollision);
+  showCollisionRef.current = showCollision;
 
   // The estimate was for the last model. It stays when only the collision shapes are added.
   useEffect(() => setPoseNote(""), [urdfXml]);
@@ -121,16 +129,19 @@ export function Viewer3D({
     let disposed = false;
     let revealTimer = 0;
 
+    // Runs again for meshes that come after the safety net showed the model.
     const reveal = () => {
       if (disposed) return;
+      const first = !revealed;
       revealed = true;
       window.clearTimeout(revealTimer);
       prepareMaterials(assembly);
       for (const collider of colliders(assembly)) {
-        collider.visible = false;
+        collider.visible = showCollisionRef.current;
         collider.traverse((object) => {
           const mesh = object as THREE.Mesh;
-          if (!mesh.isMesh) return;
+          if (!mesh.isMesh || mesh.userData[COLLIDER_LOOK]) return;
+          mesh.userData[COLLIDER_LOOK] = true;
           mesh.castShadow = false;
           mesh.material = new THREE.MeshBasicMaterial({
             color: 0xe5484d,
@@ -141,9 +152,12 @@ export function Viewer3D({
         });
       }
       assembly.visible = true;
-      stage.fit(visibleBox(assembly));
+      stage.showGrid(showGridRef.current);
+      // Later the user may have moved the camera.
+      if (first) stage.fit(visibleBox(assembly));
+      else stage.redraw();
       setLoading(false);
-      setMeshErrors([...new Set(failed.map(meshNameFromUrl))]);
+      setMeshErrors(missingMeshNames(failed));
     };
     const maybeReveal = () => {
       if (parsed && pending === 0) reveal();
@@ -265,14 +279,17 @@ export function Viewer3D({
         : null,
     [description, urdfXml, source, ranges],
   );
-  // Only for this pair of robots.
-  const [anyway, setAnyway] = useState<typeof match>(null);
+  // Only for this pair of robots. Not the match itself: it is new whenever the scene is.
+  const pair = description
+    ? JSON.stringify([urdfXml, description, source.prefix, source.topic])
+    : null;
+  const [anyway, setAnyway] = useState<string | null>(null);
   const status = useMemo(
     () =>
       live
-        ? liveStatus(live, Object.keys(ranges), source, match, match === anyway)
+        ? liveStatus(live, Object.keys(ranges), source, match, pair !== null && pair === anyway)
         : null,
-    [live, ranges, source, match, anyway],
+    [live, ranges, source, match, pair, anyway],
   );
 
   useEffect(() => {
@@ -353,7 +370,7 @@ export function Viewer3D({
             pose={pose}
             live={status}
             note={poseNote}
-            onAnyway={() => setAnyway(match)}
+            onAnyway={() => setAnyway(pair)}
             onChange={(name, value) => show({ ...pose, [name]: value })}
             onHome={() => showWhole(homePose(ranges))}
             onRandomize={() => {

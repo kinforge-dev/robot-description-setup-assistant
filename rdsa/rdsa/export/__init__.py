@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import io
 import json
-import re
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import asdict, replace
@@ -225,7 +224,10 @@ def view(assembly: Assembly) -> dict[str, float]:
 
 def used_packages(assembly: Assembly, urdf: str) -> list[str]:
     """The packages with the macros, and those with only meshes."""
-    meshes = re.findall(r'filename="package://([^/"]+)/', urdf)
+    # From the XML: xacro keeps comments, and those can name other packages.
+    files = (element.get("filename", "") for element in ET.fromstring(urdf).iter())
+    meshes = {name.removeprefix("package://").split("/", 1)[0]
+              for name in files if name.startswith("package://")}
     return list(dict.fromkeys([*assembly.packages, *sorted(meshes)]))
 
 

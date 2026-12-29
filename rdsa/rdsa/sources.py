@@ -17,6 +17,7 @@ import sys
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from rdsa.packages import in_package
 
@@ -38,8 +39,19 @@ class Source:
 
 def public(address: str) -> str:
     """Without a password, and in the form that needs no key."""
-    address = re.sub(r"^(?:ssh://)?git@([^:/]+)[:/]", r"https://\1/", address)
-    return re.sub(r"^(https?://)[^/@]*@", r"\1", address)
+    # user@host:path, as git writes it for SSH. Not C:/path or a URL.
+    short = re.fullmatch(r"[^@/:]+@([^@/:]+):(?!//)(.+)", address)
+    if short:
+        return f"https://{short[1]}/{short[2].lstrip('/')}"
+    parts = urlsplit(address)
+    if parts.scheme not in ("ssh", "git+ssh", "http", "https") or not parts.hostname:
+        return address
+    host = parts.hostname  # without the user, its password and the port
+    # The port of SSH is not that of the web page. That of HTTPS is.
+    if parts.scheme in ("http", "https") and parts.port:
+        host = f"{host}:{parts.port}"
+    scheme = "http" if parts.scheme == "http" else "https"
+    return urlunsplit((scheme, host, parts.path, "", ""))
 
 
 def from_git(folder: Path) -> Source | None:

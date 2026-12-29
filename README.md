@@ -39,7 +39,7 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 You need Ubuntu 24.04 with [ROS 2 Jazzy](https://docs.ros.org/en/jazzy/Installation.html), or Ubuntu 22.04 with
 [ROS 2 Humble](https://docs.ros.org/en/humble/Installation.html). You also need `python3-venv` or
 [uv](https://docs.astral.sh/uv/), and `git`, `curl`, `tar` and `gzip`. Allow about 4 GB of disk space.
-Node.js is optional: without `npm`, `run.sh` downloads its own copy into `.cache/`.
+Node.js is optional: without `npm`, or with a Node older than 18, `run.sh` downloads its own copy into `.cache/`.
 
 **1. Get the code.** The scripts expect the repository in the `src` folder of a colcon workspace.
 
@@ -81,7 +81,7 @@ meshes for the browser.
 | Command | Effect |
 |---|---|
 | `./run.sh 0.0.0.0 8000` | Also reachable from other machines. The app has no login, so use it only on a network you trust |
-| `SKIP_MESH_BUNDLE=1 ./run.sh` | Does not download the meshes for the browser. Large robots then load slowly |
+| `SKIP_MESH_BUNDLE=1 ./run.sh` | Does not download the meshes for the browser. Large robots then load slowly. Meshes already in `meshes-opt/` are used while their source has not changed |
 | `ROS_SETUP=<file> ./run.sh` | Uses this `setup.bash` of ROS. Otherwise that of the terminal, or else the newest in `/opt/ros` |
 
 <details>

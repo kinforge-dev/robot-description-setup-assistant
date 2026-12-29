@@ -254,8 +254,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ./bootstrap.sh
+          # True once every build-and-test of this run has ended. When one failed before its
+          # meshes, they never come.
+          tested() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name | endswith("build-and-test"))]
+                | length > 0 and all(.status == "completed")'
+          }
           n=0
           until tools/mesh-bundle.sh download || tools/mesh-bundle.sh reuse; do
+            if [ "$(tested || true)" = true ]; then
+              # It may have kept them just now.
+              tools/mesh-bundle.sh reuse && break
+              echo "::error::build-and-test ended without new meshes"; exit 1
+            fi
             [ $((n+=1)) -le 45 ] || { echo "::error::build-and-test gave no meshes"; exit 1; }
             sleep 60
           done

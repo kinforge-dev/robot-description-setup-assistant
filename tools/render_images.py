@@ -58,7 +58,8 @@ def main() -> None:
     files = [REPO / "rdsa_parts" / "catalog.yaml", *REPO.glob("vendor/*/catalog.yaml")]
     images = {part.id: part.image for path in files for part in read_file(path, "")[1]}
     robots = [r for r in robots if r["id"] in args.ids
-              or not args.ids and not images[r["id"]].exists()]
+              # The app also shows the robots of packages that are not in this repository.
+              or not args.ids and r["id"] in images and not images[r["id"]].exists()]
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium)

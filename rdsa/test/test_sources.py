@@ -121,11 +121,26 @@ def test_packages_with_only_meshes_count_too(repository, workspace):
     assert "<exec_depend>parts</exec_depend>" in files("cobot")["package.xml"]
 
 
+def test_a_package_that_only_a_comment_names_is_no_dependency(repository, workspace):
+    path = workspace / "share/acme_descriptions/urdf/cobot_macro.xacro"
+    path.write_text(path.read_text().replace('<link name="${prefix}tool0"/>', """
+      <link name="${prefix}tool0">
+        <!-- <mesh filename="package://parts/urdf/stand_macro.xacro"/> --></link>"""))
+    assert "<exec_depend>parts</exec_depend>" not in files("cobot")["package.xml"]
+
+
 @pytest.mark.parametrize("address, expected", [
     ("git@github.com:a/b.git", "https://github.com/a/b.git"),
     ("ssh://git@github.com/a/b.git", "https://github.com/a/b.git"),
     ("https://token@github.com/a/b", "https://github.com/a/b"),
     ("https://github.com/a/b", "https://github.com/a/b"),
+    ("ssh://git@github.com:22/a/b.git", "https://github.com/a/b.git"),
+    ("ssh://git@gitlab.example.com:2222/grp/b.git", "https://gitlab.example.com/grp/b.git"),
+    ("ssh://someone@host.example.com/a/b.git", "https://host.example.com/a/b.git"),
+    ("deploy@host.example.com:a/b.git", "https://host.example.com/a/b.git"),
+    ("https://user:p@ss@host.example.com/a/b", "https://host.example.com/a/b"),
+    ("https://host.example.com:8443/a/b", "https://host.example.com:8443/a/b"),
+    ("/home/me/robots", "/home/me/robots"),
 ])
 def test_addresses_without_secrets(address, expected):
     assert public(address) == expected

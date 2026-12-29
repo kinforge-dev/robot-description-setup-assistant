@@ -167,6 +167,18 @@ def prune(out: Path, ids: dict[str, str]) -> int:
     return sum(1 for _ in out.rglob("*.glb"))
 
 
+def record(out: Path, ids: dict[str, str]) -> int:
+    """Keep what a stopped or failed conversion made, so that the next one goes on from there.
+
+    Every .glb that is left after prune() was made from the current mesh. A cut-off one is
+    deleted, because the converter does not make a file again that is there.
+    """
+    for mesh in bad_glbs(out, ids):
+        (out / glb_of(mesh)).unlink(missing_ok=True)
+    write_lists(out, ids)
+    return sum(1 for _ in out.rglob("*.glb"))
+
+
 def bad_glbs(out: Path, ids: dict[str, str]) -> list[str]:
     """Meshes without a complete .glb file."""
     bad = []
@@ -190,7 +202,7 @@ def write_licenses(out: Path, repo: Path = REPO) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["id", "packages", "prune", "finish"])
+    parser.add_argument("command", choices=["id", "packages", "prune", "record", "finish"])
     parser.add_argument("out", nargs="?", type=Path, default=REPO / "meshes-opt")
     args = parser.parse_args()
     if args.command == "packages":
@@ -201,6 +213,8 @@ def main() -> int:
         print(bundle_id(ids, license_files()))
     elif args.command == "prune":
         print(f"{prune(args.out, ids)} of {len(ids)} meshes can be reused")
+    elif args.command == "record":
+        print(f"{record(args.out, ids)} of {len(ids)} meshes are converted")
     else:
         bad = bad_glbs(args.out, ids)
         if bad:
