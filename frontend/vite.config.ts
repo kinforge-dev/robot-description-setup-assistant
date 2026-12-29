@@ -1,10 +1,13 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import pkg from "./package.json";
 
 // "hosted" is the website without a server, see docs/architecture.md. Its paths are relative,
 // because it can be in a folder, such as https://<user>.github.io/<repository>/.
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  // The version of the release, shown on the start screen. See CHANGELOG.md.
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   base: mode === "hosted" ? "./" : "/",
   build: { outDir: mode === "hosted" ? "dist-hosted" : "dist" },
   server: {

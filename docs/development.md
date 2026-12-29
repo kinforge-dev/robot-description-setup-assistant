@@ -83,7 +83,8 @@ by surprise. To give them a new version, put the new commit there.
 
 ## Publish a release
 
-Set the same version in `rdsa/package.xml`, `rdsa_parts/package.xml` and `frontend/package.json` (run
+Set the same version in `rdsa/package.xml`, `rdsa_parts/package.xml` and `frontend/package.json`, which the start
+screen shows (run
 `npm version --no-git-tag-version <version>` in `frontend/` for its lock file too), and add a section for it at the top of
 [`CHANGELOG.md`](../CHANGELOG.md). Merge that to `master` and wait for CI on `master`, which publishes the mesh bundle
 if it is new. Then push the matching tag on that commit, such as `git tag v1.1.0 && git push origin v1.1.0`.

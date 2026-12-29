@@ -22,6 +22,7 @@ The first release.
 - A warning when the gripper alone is too heavy for the arm.
 - Live view: shows the joint states of a running robot. The topic and joint prefix can be chosen.
 - Download the assembly as a ROS 2 package that builds in an empty workspace. `view.launch.py` opens it in RViz.
+- The start screen shows the version, with a link to its release notes.
 - A website version without a server, which always shows the latest release:
   <https://sshaizkhan.github.io/robot-description-setup-assistant/>.
 
