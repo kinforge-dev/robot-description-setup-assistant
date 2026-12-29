@@ -1,12 +1,12 @@
 /**
  * Optimized-mesh swap-in. The backend serves pre-converted binary glTF (.glb)
  * meshes at /meshes-opt (generated offline by tools/optimize_meshes.py)
- * for the oversized COLLADA (.dae) visual meshes that otherwise blow the 5 MiB
+ * for the oversized visual meshes that otherwise blow the 5 MiB
  * cap and load slowly. A manifest lists which originals have a GLB; when one
  * does, we load the (welded, optionally Draco-compressed) GLB instead.
  *
  * Everything degrades gracefully: no manifest, or a mesh not in it, means the
- * original .dae loads through urdf-loader's default path exactly as before.
+ * original loads through urdf-loader's default path exactly as before.
  */
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
@@ -14,7 +14,7 @@ import { BASE } from "./site";
 
 const OPT_BASE = `${BASE}meshes-opt`;
 
-// original "<pkg>/<rel>.dae"  ->  optimized "<pkg>/<rel>.glb"
+// original "<pkg>/<rel>"  ->  optimized "<pkg>/<rel>.glb"
 let manifest: Map<string, string> | null = null;
 let manifestPromise: Promise<Map<string, string>> | null = null;
 

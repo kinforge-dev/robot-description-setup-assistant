@@ -14,7 +14,7 @@
 </p>
 
 **Find an industrial robot, look at it in 3D in your browser, and download a ROS 2 package that starts it.** The catalog
-holds 209 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases.
+holds 206 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases.
 
 Normally you search for a URDF, build it and open RViz, just to see whether it is the right robot. Here you click on it.
 
@@ -60,8 +60,8 @@ cd robot-description-setup-assistant
 ```bash
 source /opt/ros/jazzy/setup.bash
 rosdep install --ignore-src -y --skip-keys parallel_gripper_controller --from-paths \
-  rdsa* vendor/{abb,kuka,ur,yaskawa}_robot_descriptions vendor/fanuc_description \
-  vendor/ros2_robotiq_gripper/robotiq_description
+  rdsa* vendor/{abb,kuka,ur}_robot_descriptions vendor/fanuc_description \
+  vendor/motoman_ros2_support_packages vendor/ros2_robotiq_gripper/robotiq_description
 BUILD=1 ./bootstrap.sh
 ```
 
@@ -91,8 +91,10 @@ cd ~/ros2_ws
 source /opt/ros/jazzy/setup.bash
 colcon build --merge-install --symlink-install --parallel-workers 1 \
   --packages-select rdsa rdsa_parts abb_robot_descriptions kuka_robot_descriptions \
-    yaskawa_robot_descriptions ur_description robotiq_description \
-    fanuc_{cr,crx,lrmate,m10,m20,m710,m800,m810,paint,r1000ia,r2000}_description
+    ur_description robotiq_description motoman_resources \
+    fanuc_{cr,crx,lrmate,m10,m20,m710,m800,m810,paint,r1000ia,r2000}_description \
+    motoman_{ar2010,gp4,gp7,gp8,gp8l,gp12,gp20hl,gp25,gp50,gp70l,gp88,gp110,gp165r,gp180,gp200r,gp215,gp225}_support \
+    motoman_{gp250,hc10,hc20,ma2010,mh5,mh12,mh50,mh110,motomini,mpx1950,ms210,sia5d,sia10d,sia10f,sia20d,sia30d,sia50,up50n}_support
 source install/setup.bash
 ```
 
@@ -149,13 +151,13 @@ switched on, the robot in the browser follows the sliders too.
 |---|--:|---|
 | FANUC | 71 | [fanuc_description](https://github.com/FANUC-CORPORATION/fanuc_description), by FANUC |
 | KUKA | 56 | [kuka_robot_descriptions](https://github.com/sshaizkhan/kuka_robot_descriptions) |
-| Yaskawa Motoman | 47 | [yaskawa_robot_descriptions](https://github.com/sshaizkhan/yaskawa_robot_descriptions) |
+| Yaskawa Motoman | 44 | [motoman_ros2_support_packages](https://github.com/Yaskawa-Global/motoman_ros2_support_packages), by Yaskawa |
 | ABB | 26 | [abb_robot_descriptions](https://github.com/sshaizkhan/abb_robot_descriptions) |
 | Universal Robots | 9 | [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) |
 | Robotiq grippers | 2 | [ros2_robotiq_gripper](https://github.com/PickNikRobotics/ros2_robotiq_gripper) (2F-85, 2F-140) |
 | Bases | 5 | This repository: floor plate, small and large pedestal, workbench mount, mobile base |
 
-The KUKA, Yaskawa and ABB packages also work on their own, without this app. They hold only models under an open license.
+The KUKA and ABB packages also work on their own, without this app. They hold only models under an open license.
 Each README lists them with their known issues, and `THIRD_PARTY.md` names the source, the authors and the license of each one.
 
 ### Add robots
@@ -238,9 +240,9 @@ Released under the [BSD 3-Clause License](LICENSE).
 [Apache License 2.0](LICENSES/Apache-2.0.txt).
 
 The robot models keep the terms of their sources, which are BSD 3-Clause or Apache 2.0. See `THIRD_PARTY.md` in the
-[ABB](https://github.com/sshaizkhan/abb_robot_descriptions/blob/master/THIRD_PARTY.md),
-[KUKA](https://github.com/sshaizkhan/kuka_robot_descriptions/blob/master/THIRD_PARTY.md) and
-[Yaskawa](https://github.com/sshaizkhan/yaskawa_robot_descriptions/blob/master/THIRD_PARTY.md) packages. The models in
+[ABB](https://github.com/sshaizkhan/abb_robot_descriptions/blob/master/THIRD_PARTY.md) and
+[KUKA](https://github.com/sshaizkhan/kuka_robot_descriptions/blob/master/THIRD_PARTY.md) packages, and
+[here for Yaskawa](LICENSES/motoman_ros2_support_packages/THIRD_PARTY.md). The models in
 [fanuc_description](https://github.com/FANUC-CORPORATION/fanuc_description) are by FANUC, under the Apache License 2.0.
 The exceptions are the UR20 and UR30: their meshes are under Universal Robots' terms for graphical documentation, see the
 [license section](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description#license) of their package. Product

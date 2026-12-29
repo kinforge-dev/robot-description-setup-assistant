@@ -79,8 +79,8 @@
         "rdsa",
         "rdsa_parts",
         "abb_robot_descriptions",
-        "fanuc_robot_descriptions",
-        "yaskawa_robot_descriptions",
+        "fanuc_crx_description",
+        "motoman_gp7_support",
         "kuka_robot_descriptions"
       ],
       "default": "rdsa"

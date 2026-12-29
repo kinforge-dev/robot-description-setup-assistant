@@ -115,12 +115,9 @@ cmd_build() {
   rm -f "$HASH_FILE"
   mesh_files prune "$OUT" > /dev/null
   say "generating GLBs locally (this is slow)…"
-  if [ "${MESH_JOBS:-1}" -gt 1 ]; then
-    # Each run also writes manifest.json; "finish" writes the complete one.
-    mesh_files packages | xargs -P "$MESH_JOBS" -I{} python3 "$CONVERTER" --out "$OUT" --packages {}
-  else
-    python3 "$CONVERTER" --out "$OUT"
-  fi
+  # Each run also writes manifest.json; "finish" writes the complete one.
+  mesh_files packages \
+    | xargs -P "${MESH_JOBS:-1}" -I{} python3 "$CONVERTER" --out "$OUT" --packages {}
   mesh_files finish "$OUT"
   echo "$hash" > "$HASH_FILE"
 }

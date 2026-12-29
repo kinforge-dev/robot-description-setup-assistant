@@ -71,20 +71,34 @@ class Assembly:
             "",
             '  <link name="world"/>',
         ]
-        parent = "world"
+        parent, rpy = "world", "0 0 0"
         for part in self.parts:
-            values = {**part.args, part.prefix: "$(arg prefix)", "parent": parent}
+            values = {**part.args, part.prefix: "$(arg prefix)"}
+            origin = f'<origin xyz="0 0 0" rpy={quoteattr(rpy)}/>'
+            if not part.root:
+                values["parent"] = parent
             if part.child:
                 values[part.child] = end = f"$(arg prefix){part.id}_end"
                 lines += ["", f"  <link name={quoteattr(end)}/>"]
             attributes = "".join(f"\n      {key}={quoteattr(v)}" for key, v in values.items())
-            lines += [
-                "",
-                f"  <xacro:{part.macro}{attributes}>",
-                '    <origin xyz="0 0 0" rpy="0 0 0"/>',
-                f"  </xacro:{part.macro}>",
-            ]
-            parent = f"$(arg prefix){part.flange}"
+            if part.root:
+                lines += [
+                    "",
+                    f"  <xacro:{part.macro}{attributes}/>",
+                    f'  <joint name="$(arg prefix){part.id}_mount" type="fixed">',
+                    f"    <parent link={quoteattr(parent)}/>",
+                    f"    <child link={quoteattr(f'$(arg prefix){part.root}')}/>",
+                    f"    {origin}",
+                    "  </joint>",
+                ]
+            else:
+                lines += [
+                    "",
+                    f"  <xacro:{part.macro}{attributes}>",
+                    f"    {origin}",
+                    f"  </xacro:{part.macro}>",
+                ]
+            parent, rpy = f"$(arg prefix){part.flange}", part.flange_rpy
         return "\n".join([*lines, "</robot>", ""])
 
     def urdf(self) -> str:

@@ -102,8 +102,8 @@ jobs:
           # parallel_gripper_controller drives a real Robotiq gripper. The description does
           # not use it, and Humble has no release of it.
           options=(--ignore-src -y --skip-keys parallel_gripper_controller --from-paths
-            "$REPO"/rdsa* "$REPO"/vendor/{abb,kuka,ur,yaskawa}_robot_descriptions
-            "$REPO/vendor/fanuc_description"
+            "$REPO"/rdsa* "$REPO"/vendor/{abb,kuka,ur}_robot_descriptions
+            "$REPO"/vendor/{fanuc_description,motoman_ros2_support_packages}
             "$REPO/vendor/ros2_robotiq_gripper/robotiq_description")
           # rosdep installs one package at a time. Installing all at once is faster.
           rosdep install --simulate "${options[@]}" | sed -n 's/^ *apt-get install -y //p' \
@@ -138,7 +138,7 @@ jobs:
       - name: Try the check of the robot packages
         run: |
           source install/setup.bash
-          "$REPO/tools/robot_check/check.sh" "$REPO/vendor/yaskawa_robot_descriptions"
+          "$REPO/tools/robot_check/check.sh" "$REPO/vendor/abb_robot_descriptions"
 
       - uses: actions/setup-node@v7
         with:

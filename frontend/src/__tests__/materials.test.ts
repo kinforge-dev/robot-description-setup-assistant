@@ -26,6 +26,7 @@ describe("prepareMaterials", () => {
     expect(shownColor(1, 1, 0)).toBe("f5bd12");
     expect(shownColor(0, 0, 1)).toBe("0b57a4");
     expect(shownColor(0, 0, 0.8)).toBe("0b57a4");
+    expect(shownColor(33 / 255, 38 / 255, 191 / 255)).toBe("0b57a4");
     expect(shownColor(0.96, 0.25, 0.13)).toBe("f26a1b");
     expect(shownColor(1, 0, 0)).toBe("d0202e");
   });

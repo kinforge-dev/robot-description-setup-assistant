@@ -154,7 +154,7 @@ def main() -> int:
     parser.add_argument("base", help="address of the running app")
     parser.add_argument("--wait", type=float, default=0, help="seconds to wait for it")
     parser.add_argument("--bundle", action="store_true",
-                        help="also require a converted mesh for every .dae")
+                        help="also require a converted mesh for every visual mesh")
     args = parser.parse_args()
     import yaml  # here, so that the tests of this file do not need it
 
@@ -185,7 +185,7 @@ def main() -> int:
         bad += [e for e in pool.map(lambda ids: check_assembly(base, *ids), assemblies) if e]
         if args.bundle:
             converted = json.loads(get(f"{base}/meshes-opt/manifest.json"))["meshes"]
-            used = [name for name in meshes if name.endswith(".dae")]
+            used = [name for name in meshes if name.endswith(".dae") or "/visual/" in name]
             bad += [f"{name}: not in the mesh bundle" for name in used if name not in converted]
             web = [converted[name] for name in used if name in converted]
             assert web, "the mesh bundle is empty"

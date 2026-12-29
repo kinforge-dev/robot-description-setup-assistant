@@ -62,6 +62,18 @@ def test_only_meshes_textures_and_the_converter_change_the_id(repo):
     assert not set(m.mesh_ids(repo).values()) & set(textured.values())
 
 
+def test_only_visual_stl_meshes_are_converted(repo):
+    before = m.mesh_ids(repo)
+    commit(repo / m.PACKAGES["abb_robot_descriptions"][0], {
+        "meshes/visual/a.stl": "a", "meshes/visual/a.dae": "a", "meshes/collision/a.stl": "a"})
+    ids = m.mesh_ids(repo)
+    stl = "abb_robot_descriptions/meshes/visual/a.stl"
+    assert ids.keys() - before.keys() == {stl, stl.replace(".stl", ".dae")}
+    for mesh in ids:
+        assert m.mesh_of(m.glb_of(mesh)) == mesh
+    assert len({m.glb_of(mesh) for mesh in ids}) == len(ids)
+
+
 def test_prune_keeps_only_unchanged_meshes(repo, tmp_path):
     out = tmp_path / "out"
     ids = m.mesh_ids(repo)
@@ -109,6 +121,16 @@ def test_the_license_texts_go_with_the_meshes(repo, tmp_path):
                for path in out.rglob("*") if path.is_file()}
     assert written == {f"{package}/LICENSE" for package in m.PACKAGES} | {
         f"ur_description/{name}" for name in ur} | {"rdsa/LICENSE", "rdsa/LICENSES/Apache-2.0.txt"}
+
+
+def test_license_texts_for_a_repository_that_has_none(repo, tmp_path):
+    submodule = m.PACKAGES["motoman_gp7_support"][0]
+    for other in {folder for folder, _ in m.PACKAGES.values()} - {submodule}:
+        commit(repo / other, {"LICENSE": "x"})
+    commit(repo, {"LICENSE": "x", "LICENSES/Apache-2.0.txt": "x",
+                  f"LICENSES/{Path(submodule).name}/LICENSE-BSD.txt": "ours"})
+    m.write_licenses(tmp_path / "out", repo)
+    assert (tmp_path / "out/licenses/motoman_gp7_support/LICENSE-BSD.txt").read_text() == "ours"
 
 
 def test_missing_submodule_is_an_error(tmp_path):
