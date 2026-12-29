@@ -74,6 +74,9 @@ class Assembly:
         parent = "world"
         for part in self.parts:
             values = {**part.args, part.prefix: "$(arg prefix)", "parent": parent}
+            if part.child:
+                values[part.child] = end = f"$(arg prefix){part.id}_end"
+                lines += ["", f"  <link name={quoteattr(end)}/>"]
             attributes = "".join(f"\n      {key}={quoteattr(v)}" for key, v in values.items())
             lines += [
                 "",

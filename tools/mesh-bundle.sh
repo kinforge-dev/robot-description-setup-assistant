@@ -117,9 +117,7 @@ cmd_build() {
   say "generating GLBs locally (this is slow)…"
   if [ "${MESH_JOBS:-1}" -gt 1 ]; then
     # Each run also writes manifest.json; "finish" writes the complete one.
-    printf '%s\n' kuka_robot_descriptions fanuc_robot_descriptions abb_robot_descriptions \
-      yaskawa_robot_descriptions ur_description robotiq_description \
-      | xargs -P "$MESH_JOBS" -I{} python3 "$CONVERTER" --out "$OUT" --packages {}
+    mesh_files packages | xargs -P "$MESH_JOBS" -I{} python3 "$CONVERTER" --out "$OUT" --packages {}
   else
     python3 "$CONVERTER" --out "$OUT"
   fi

@@ -102,7 +102,8 @@ jobs:
           # parallel_gripper_controller drives a real Robotiq gripper. The description does
           # not use it, and Humble has no release of it.
           options=(--ignore-src -y --skip-keys parallel_gripper_controller --from-paths
-            "$REPO"/rdsa* "$REPO"/vendor/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions
+            "$REPO"/rdsa* "$REPO"/vendor/{abb,kuka,ur,yaskawa}_robot_descriptions
+            "$REPO/vendor/fanuc_description"
             "$REPO/vendor/ros2_robotiq_gripper/robotiq_description")
           # rosdep installs one package at a time. Installing all at once is faster.
           rosdep install --simulate "${options[@]}" | sed -n 's/^ *apt-get install -y //p' \
@@ -193,7 +194,7 @@ jobs:
           declare -A pids
           python3 "$tests/smoke_test.py" "$url" --bundle > entries.log 2>&1 &
           pids[entries]=$!
-          SCREENSHOTS=screenshots "$tests/test_packages.sh" "$url" irb_120_3_0_6 m_10ia gp7 \
+          SCREENSHOTS=screenshots "$tests/test_packages.sh" "$url" irb_120_3_0_6 crx10ia_l gp7 \
             ur3+robotiq_2f85+pedestal_small kr_10_r1420+robotiq_2f140+mobile_base \
             > packages.log 2>&1 &
           pids[packages]=$!
@@ -265,7 +266,7 @@ jobs:
       # In a folder of its host, as on GitHub Pages. website.yml writes the whole one.
       - name: Write a small website and use it in a browser
         run: |
-          docker/image.sh site "$RUNNER_TEMP/www/app" --only irb_120_3_0_6 m_10ia kr_10_r1420 \
+          docker/image.sh site "$RUNNER_TEMP/www/app" --only irb_120_3_0_6 crx10ia_l kr_10_r1420 \
             gp7 ur3 ur5 ur10 robotiq_2f85 pedestal_small table_mount
           python3 -m http.server 8001 --bind 127.0.0.1 --directory "$RUNNER_TEMP/www" \
             2> /dev/null &

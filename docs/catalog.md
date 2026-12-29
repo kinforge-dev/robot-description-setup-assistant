@@ -5,7 +5,7 @@ installed next to the robots it describes, so a robot package can be used, chang
 other list: install a package, start the app again, and its robots are there.
 
 [`rdsa_parts/catalog.yaml`](../rdsa_parts/catalog.yaml) does this for packages of others, which have no such file:
-Universal Robots and Robotiq.
+Universal Robots, FANUC and Robotiq.
 
 ## Add a package
 
@@ -56,6 +56,7 @@ These keys can stand in a part, or in a brand for all its parts. `{id}` stands f
 | `prefix` | `prefix` | Name of its parameter for the prefix |
 | `args` | none | Its other parameters. `$(find <package>)` works |
 | `flange` | `tool0` for arms, `mount_point` for bases | Link that the next part goes on |
+| `child` | none | For a macro that needs the name of a link to hang on the arm, as those of FANUC do: the name of this parameter. The app makes a link `<prefix><id>_end` for it |
 | `description` | "Acme industrial robot" | One sentence for the page |
 
 Ids consist of `a-z`, `0-9` and `_`, and must differ between all packages. If two packages use the same id, the first

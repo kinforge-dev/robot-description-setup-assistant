@@ -74,6 +74,14 @@ def test_the_licenses_go_with_the_meshes(folders):
     assert "&lt;terms&gt; of rdsa" in page and "&lt;terms&gt; of acme_descriptions" in page
 
 
+def test_a_license_that_packages_share_is_written_once(folders):
+    for package in ("rdsa", "acme_descriptions"):
+        (folders[2] / "licenses" / package / "LICENSE").write_text("the same")
+    write_site(Catalog.installed(), *folders)
+    page = (folders[0] / "licenses.html").read_text()
+    assert page.count("the same") == 1 and "<h2>rdsa, acme_descriptions: LICENSE</h2>" in page
+
+
 def test_a_robot_with_terms_of_its_own_is_left_out(folders):
     terms = folders[2] / "licenses/acme_descriptions/meshes/LICENSE.txt"
     terms.parent.mkdir()

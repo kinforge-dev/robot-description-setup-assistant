@@ -29,6 +29,88 @@ brands:
       ur20: {name: UR20, axes: 6, payload_kg: 20, reach_mm: 1750, weight_kg: 64, repeatability_mm: 0.05, collaborative: true}
       ur30: {name: UR30, axes: 6, payload_kg: 30, reach_mm: 1300, weight_kg: 63.5, repeatability_mm: 0.1, collaborative: true}
 
+  # Models by FANUC. The ids are FANUC's own. Payload, reach, weight and repeatability are data sheet
+  # figures, for the most part looked up in https://robodk.com/library. Unknown values are left out.
+  fanuc:
+    name: FANUC
+    website: https://www.fanuc.com
+    repository: https://github.com/FANUC-CORPORATION/fanuc_description
+    xacro: urdf/{id}_urdf_macro.xacro
+    flange: fanuc_flange
+    child: child
+    parts:
+      cr_50f_16b: {package: fanuc_cr_description, name: FANUC CR-35iB, axes: 6, payload_kg: 35, reach_mm: 1831, weight_kg: 375, repeatability_mm: 0.03, collaborative: true}
+      crx10ia_l: {package: fanuc_crx_description, name: FANUC CRX-10iA/L, axes: 6, payload_kg: 10, reach_mm: 1418, weight_kg: 40, repeatability_mm: 0.05, collaborative: true}
+      crx10ia_lp: {package: fanuc_crx_description, name: FANUC CRX-10iA/L Paint, axes: 6, payload_kg: 10, reach_mm: 1418, collaborative: true}
+      crx10ia: {package: fanuc_crx_description, name: FANUC CRX-10iA, axes: 6, payload_kg: 10, reach_mm: 1249, weight_kg: 40, repeatability_mm: 0.05, collaborative: true}
+      crx20ia_l: {package: fanuc_crx_description, name: FANUC CRX-20iA/L, axes: 6, payload_kg: 20, reach_mm: 1418, weight_kg: 41, repeatability_mm: 0.04, collaborative: true}
+      crx30ia: {package: fanuc_crx_description, name: FANUC CRX-30iA, axes: 6, payload_kg: 30, reach_mm: 1756, weight_kg: 135, repeatability_mm: 0.05, collaborative: true}
+      crx3ia: {package: fanuc_crx_description, name: FANUC CRX-3iA, axes: 6, payload_kg: 3, reach_mm: 692, weight_kg: 11, repeatability_mm: 0.02, collaborative: true}
+      crx5ia: {package: fanuc_crx_description, name: FANUC CRX-5iA, axes: 6, payload_kg: 5, reach_mm: 994, weight_kg: 25, repeatability_mm: 0.03, collaborative: true}
+      er4ia: {package: fanuc_lrmate_description, name: FANUC ER-4iA, axes: 6, payload_kg: 4, reach_mm: 550, weight_kg: 20, repeatability_mm: 0.01}
+      lrmate10_11a: {package: fanuc_lrmate_description, name: FANUC LR-10iA/10, axes: 6, payload_kg: 10, reach_mm: 1101, weight_kg: 46, repeatability_mm: 0.02}
+      lrmate10_11afc: {package: fanuc_lrmate_description, name: FANUC LR Mate/10-11A Food/Clean, axes: 6, payload_kg: 10, reach_mm: 1101}
+      lrmate200id4s: {package: fanuc_lrmate_description, name: FANUC LR Mate 200iD/4S, axes: 6, payload_kg: 4, reach_mm: 550, weight_kg: 20, repeatability_mm: 0.01}
+      lrmate200id7c: {package: fanuc_lrmate_description, name: FANUC LR Mate 200iD/7C, axes: 6, payload_kg: 7, reach_mm: 717}
+      lrmate200id7l: {package: fanuc_lrmate_description, name: FANUC LR Mate 200iD/7L, axes: 6, payload_kg: 7, reach_mm: 911, weight_kg: 27, repeatability_mm: 0.01}
+      lrmate200id7lc: {package: fanuc_lrmate_description, name: FANUC LR Mate 200iD/7LC, axes: 6, payload_kg: 7, reach_mm: 911}
+      lrmate200id7we: {package: fanuc_lrmate_description, name: FANUC LR Mate 200iD/7WE, axes: 6, payload_kg: 7, reach_mm: 717}
+      lrmate200id: {package: fanuc_lrmate_description, name: FANUC LR Mate 200iD, axes: 6, payload_kg: 7, reach_mm: 717, weight_kg: 25, repeatability_mm: 0.02}
+      lrmate25_19a: {package: fanuc_lrmate_description, name: FANUC M-20iB/25, axes: 6, payload_kg: 25, reach_mm: 1853, weight_kg: 210, repeatability_mm: 0.05}
+      lrmate25_19afc: {package: fanuc_lrmate_description, name: FANUC M-20iB/25C, axes: 6, payload_kg: 25, reach_mm: 1853}
+      lrmate35_14a: {package: fanuc_lrmate_description, name: FANUC M-20iB/35S, axes: 6, payload_kg: 35, reach_mm: 1445, weight_kg: 205, repeatability_mm: 0.02}
+      m10_10_16d: {package: fanuc_m10_description, name: FANUC M-10iD/10L, axes: 6, payload_kg: 10, reach_mm: 1636, weight_kg: 150, repeatability_mm: 0.03}
+      m10_12_14d: {package: fanuc_m10_description, name: FANUC M-10iD/12, axes: 6, payload_kg: 12, reach_mm: 1441, weight_kg: 145, repeatability_mm: 0.02}
+      m10_16_11d: {package: fanuc_m10_description, name: FANUC M-10iD/16S, axes: 6, payload_kg: 16, reach_mm: 1103, weight_kg: 140, repeatability_mm: 0.02}
+      m10_8_20d: {package: fanuc_m10_description, name: FANUC M-10iD/8L, axes: 6, payload_kg: 8, reach_mm: 2032, weight_kg: 180, repeatability_mm: 0.03}
+      m20_12_23d: {package: fanuc_m20_description, name: FANUC M-20iD/12L, axes: 6, payload_kg: 12, reach_mm: 2272, weight_kg: 250, repeatability_mm: 0.03}
+      m20_25_18d: {package: fanuc_m20_description, name: FANUC M-20iD/25, axes: 6, payload_kg: 25, reach_mm: 1831, weight_kg: 250, repeatability_mm: 0.02}
+      m20_35_18d: {package: fanuc_m20_description, name: FANUC M-20iD/35, axes: 6, payload_kg: 35, reach_mm: 1831, weight_kg: 250, repeatability_mm: 0.03}
+      m710ic_12l: {package: fanuc_m710_description, name: FANUC M-710iC/12L, axes: 6, payload_kg: 12, reach_mm: 3123, weight_kg: 540, repeatability_mm: 0.15}
+      m710ic_20l: {package: fanuc_m710_description, name: FANUC M-710iC/20L, axes: 6, payload_kg: 20, reach_mm: 3110, weight_kg: 540, repeatability_mm: 0.15}
+      m710ic_20m: {package: fanuc_m710_description, name: FANUC M-710iC/20M, axes: 6, payload_kg: 20, reach_mm: 2582, weight_kg: 530, repeatability_mm: 0.06}
+      m710ic_45m: {package: fanuc_m710_description, name: FANUC M-710iC/45M, axes: 6, payload_kg: 45, reach_mm: 2606, weight_kg: 570, repeatability_mm: 0.06}
+      m710ic_50: {package: fanuc_m710_description, name: FANUC M-710iC/50, axes: 6, payload_kg: 50, reach_mm: 2050, weight_kg: 545, repeatability_mm: 0.07}
+      m710ic_50e: {package: fanuc_m710_description, name: FANUC M-710iC/50E, axes: 6, payload_kg: 50, reach_mm: 2050}
+      m710ic_50s: {package: fanuc_m710_description, name: FANUC M-710iC/50S, axes: 6, payload_kg: 50, reach_mm: 1359, weight_kg: 545, repeatability_mm: 0.02}
+      m710ic_70: {package: fanuc_m710_description, name: FANUC M-710iC/70, axes: 6, payload_kg: 70, reach_mm: 2050, weight_kg: 560, repeatability_mm: 0.04}
+      m710id_50m: {package: fanuc_m710_description, name: FANUC M-710iD/50M, axes: 6, payload_kg: 50, reach_mm: 2606, weight_kg: 600, repeatability_mm: 0.06}
+      m710id_70: {package: fanuc_m710_description, name: FANUC M-710iD/70, axes: 6, payload_kg: 70, reach_mm: 2104, weight_kg: 580, repeatability_mm: 0.03}
+      m800_60_20b: {package: fanuc_m800_description, name: FANUC M-800iB/60, axes: 6, payload_kg: 60, reach_mm: 2040}
+      m810_190_20b: {package: fanuc_m810_description, name: FANUC M-810/190-20B, axes: 6, payload_kg: 190, reach_mm: 2040, weight_kg: 1360, repeatability_mm: 0.02}
+      m810_270_27b: {package: fanuc_m810_description, name: FANUC M-810/270-27B, axes: 6, payload_kg: 270, reach_mm: 2687, weight_kg: 1430, repeatability_mm: 0.03}
+      p350ia_45_lh: {package: fanuc_paint_description, name: FANUC P-350iA/45 (left hand), axes: 6, payload_kg: 45, reach_mm: 2606, weight_kg: 570, repeatability_mm: 0.06}
+      p350ia_45_rh: {package: fanuc_paint_description, name: FANUC P-350iA/45 (right hand), axes: 6, payload_kg: 45, reach_mm: 2606, weight_kg: 570, repeatability_mm: 0.06}
+      r1000ia_100f: {package: fanuc_r1000ia_description, name: FANUC R-1000iA/100F, axes: 6, payload_kg: 100, reach_mm: 2230, weight_kg: 665, repeatability_mm: 0.03}
+      r1000ia_130f: {package: fanuc_r1000ia_description, name: FANUC R-1000iA/130F, axes: 6, payload_kg: 130, reach_mm: 2230, weight_kg: 675, repeatability_mm: 0.03}
+      r1000ia_80f: {package: fanuc_r1000ia_description, name: FANUC R-1000iA/80F, axes: 6, payload_kg: 80, reach_mm: 2230, weight_kg: 620, repeatability_mm: 0.2}
+      r2000_120r_39e: {package: fanuc_r2000_description, name: FANUC R-2000/120R-39E, axes: 6, payload_kg: 120, reach_mm: 3905, weight_kg: 1540, repeatability_mm: 0.05}
+      r2000_125f_31e: {package: fanuc_r2000_description, name: FANUC R-2000/125F-31E, axes: 6, payload_kg: 125, reach_mm: 3100}
+      r2000_180f_27e: {package: fanuc_r2000_description, name: FANUC R-2000/180F-27E, axes: 6, payload_kg: 180, reach_mm: 2655}
+      r2000_210f_31e: {package: fanuc_r2000_description, name: FANUC R-2000/210F-31E, axes: 6, payload_kg: 210, reach_mm: 3100, weight_kg: 1390}
+      r2000_210r_31e: {package: fanuc_r2000_description, name: FANUC R-2000/210R-31E, axes: 6, payload_kg: 210, reach_mm: 3095}
+      r2000_225f_27e: {package: fanuc_r2000_description, name: FANUC R-2000/225F-27E, axes: 6, payload_kg: 225, reach_mm: 2655, weight_kg: 1105, repeatability_mm: 0.05}
+      r2000_270r_31e: {package: fanuc_r2000_description, name: FANUC R-2000/270R-31E, axes: 6, payload_kg: 270, reach_mm: 3095, weight_kg: 1570, repeatability_mm: 0.05}
+      r2000_300f_27e: {package: fanuc_r2000_description, name: FANUC R-2000/300F-27E, axes: 6, payload_kg: 300, reach_mm: 2655, weight_kg: 1365, repeatability_mm: 0.05}
+      r2000ic_100p: {package: fanuc_r2000_description, name: FANUC R-2000iC/100P, axes: 6, payload_kg: 100, reach_mm: 3540, weight_kg: 1470, repeatability_mm: 0.05}
+      r2000ic_100ph: {package: fanuc_r2000_description, name: FANUC R-2000iC/100PH, axes: 6, payload_kg: 100, reach_mm: 3540}
+      r2000ic_125l: {package: fanuc_r2000_description, name: FANUC R-2000iC/125L, axes: 6, payload_kg: 125, reach_mm: 3100, weight_kg: 1115, repeatability_mm: 0.05}
+      r2000ic_165f: {package: fanuc_r2000_description, name: FANUC R-2000iC/165F, axes: 6, payload_kg: 165, reach_mm: 2655, weight_kg: 1170, repeatability_mm: 0.2}
+      r2000ic_165r: {package: fanuc_r2000_description, name: FANUC R-2000iC/165R, axes: 6, payload_kg: 165, reach_mm: 3095}
+      r2000ic_190s: {package: fanuc_r2000_description, name: FANUC R-2000iC/190S, axes: 6, payload_kg: 190, reach_mm: 2040, weight_kg: 1120, repeatability_mm: 0.03}
+      r2000ic_190u: {package: fanuc_r2000_description, name: FANUC R-2000iC/190U, axes: 6, payload_kg: 190, reach_mm: 3100}
+      r2000ic_210f: {package: fanuc_r2000_description, name: FANUC R-2000iC/210F, axes: 6, payload_kg: 210, reach_mm: 2655, weight_kg: 1370, repeatability_mm: 0.05}
+      r2000ic_210l: {package: fanuc_r2000_description, name: FANUC R-2000iC/210L, axes: 6, payload_kg: 210, reach_mm: 3100, weight_kg: 1370, repeatability_mm: 0.05}
+      r2000ic_210r: {package: fanuc_r2000_description, name: FANUC R-2000iC/210R, axes: 6, payload_kg: 210, reach_mm: 3095}
+      r2000ic_210we: {package: fanuc_r2000_description, name: FANUC R-2000iC/210WE, axes: 6, payload_kg: 210, reach_mm: 2450}
+      r2000ic_220u: {package: fanuc_r2000_description, name: FANUC R-2000iC/220U, axes: 6, payload_kg: 220, reach_mm: 2518}
+      r2000ic_240f: {package: fanuc_r2000_description, name: FANUC R-2000iC/240F, axes: 6, payload_kg: 240, reach_mm: 2655}
+      r2000ic_270f: {package: fanuc_r2000_description, name: FANUC R-2000iC/270F, axes: 6, payload_kg: 270, reach_mm: 2655, weight_kg: 1370, repeatability_mm: 0.05}
+      r2000ic_270r: {package: fanuc_r2000_description, name: FANUC R-2000iC/270R, axes: 6, payload_kg: 270, reach_mm: 3095}
+      r2000id_100fh: {package: fanuc_r2000_description, name: FANUC R-2000iD/100FH, axes: 6, payload_kg: 100, reach_mm: 2605}
+      r2000id_165fh: {package: fanuc_r2000_description, name: FANUC R-2000iD/165FH, axes: 6, payload_kg: 165, reach_mm: 2605}
+      r2000id_210fh: {package: fanuc_r2000_description, name: FANUC R-2000iD/210FH, axes: 6, payload_kg: 210, reach_mm: 2605, weight_kg: 1130, repeatability_mm: 0.05}
+
   # Values from the product sheet on https://robotiq.com. The payload is for a grip by friction.
   robotiq:
     name: Robotiq

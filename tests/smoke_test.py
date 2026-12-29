@@ -96,7 +96,10 @@ def check_assembly(base: str, arm: str, gripper: str, stand: str) -> str:
         urdf = model(f"{base}/api/assembly/urdf?{query}")
         parents = {j.find("child").get("link"): j.find("parent").get("link")
                    for j in urdf.findall("joint")}
-        assert {"tool0", "mount_point"} <= set(parents.values()), "the parts are not joined"
+        carriers = set(parents.values())
+        # The gripper is on tool0, or on fanuc_flange of the arms by FANUC.
+        assert "mount_point" in carriers and carriers & {"tool0", "fanuc_flange"}, (
+            "the parts are not joined")
         if not shutil.which("xacro"):
             return ""  # outside of a ROS workspace, as when the Docker image is tested
         with (zipfile.ZipFile(io.BytesIO(get(f"{base}/api/assembly/package?{query}"))) as package,

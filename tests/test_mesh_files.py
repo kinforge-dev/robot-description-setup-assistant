@@ -41,7 +41,7 @@ def convert(out: Path, ids: dict[str, str]) -> None:
 
 def test_only_meshes_textures_and_the_converter_change_the_id(repo):
     ids = m.mesh_ids(repo)
-    assert len(ids) == 12
+    assert len(ids) == 2 * len(m.PACKAGES)
     assert "robotiq_description/meshes/a.dae" in ids
     abb = repo / m.PACKAGES["abb_robot_descriptions"][0]
 
@@ -66,14 +66,14 @@ def test_prune_keeps_only_unchanged_meshes(repo, tmp_path):
     out = tmp_path / "out"
     ids = m.mesh_ids(repo)
     convert(out, ids)
-    assert m.prune(out, ids) == 12
+    assert m.prune(out, ids) == len(ids)
 
     new = dict(ids)
     new["ur_description/meshes/a.dae"] = "changed"
     del new["ur_description/meshes/b.dae"]
-    assert m.prune(out, new) == 10
+    assert m.prune(out, new) == len(new) - 1
     assert not list((out / "ur_description").rglob("*.glb"))
-    assert len(json.loads((out / "manifest.json").read_text())["meshes"]) == 10
+    assert len(json.loads((out / "manifest.json").read_text())["meshes"]) == len(new) - 1
     assert m.bad_glbs(out, new) == ["ur_description/meshes/a.dae"]
 
 
@@ -98,7 +98,7 @@ def test_the_license_texts_go_with_the_meshes(repo, tmp_path):
     out = tmp_path / "out"
     with pytest.raises(SystemExit, match="no license"):
         m.write_licenses(out, repo)
-    for submodule, _ in m.PACKAGES.values():
+    for submodule in {submodule for submodule, _ in m.PACKAGES.values()}:
         commit(repo / submodule, {"LICENSE": "all of it"})
     commit(repo, {"LICENSE": "the page", "LICENSES/Apache-2.0.txt": "Draco"})
     ur = {"meshes/ur20/LICENSE.txt": "only this robot", "LICENSES/BSD.txt": "b",
