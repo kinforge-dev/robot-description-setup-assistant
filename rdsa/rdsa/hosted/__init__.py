@@ -36,7 +36,7 @@ def write_model(assembly: Assembly, folder: Path) -> set[str]:
     """Write the URDF and the package. Returns the meshes it needs, as <package>/<path>."""
     urdf = assembly.urdf()
     (folder / f"{assembly.id}.urdf").write_text(urdf, encoding="utf-8")
-    (folder / f"{package_name(assembly)}.zip").write_bytes(package_zip(assembly))
+    (folder / f"{package_name(assembly)}.zip").write_bytes(package_zip(assembly, urdf))
     return set(MESH.findall(urdf))
 
 

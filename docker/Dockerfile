@@ -50,6 +50,9 @@ COPY --from=page /page/dist frontend/dist
 # Some of these files only their owner can read.
 COPY --chown=rdsa meshes-opt meshes-opt
 COPY LICENSE run.sh ./
+# The commits of the robot packages, for dependencies.repos in every download.
+COPY docker/sources.json docker/
+ENV RDSA_SOURCES=/ws/src/robot-description-setup-assistant/docker/sources.json
 
 USER rdsa
 ENV SKIP_MESH_BUNDLE=1

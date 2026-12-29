@@ -67,13 +67,13 @@ def create_app(
     def zip_response(assembly: Assembly, wanted: str | None) -> Response:
         """The package of the model as it is now. With "wanted", only if it is still that one."""
         try:
-            now = revision(assembly.urdf())
+            urdf = assembly.urdf()
         except AssemblyError as error:
             raise HTTPException(422, f"no package of a broken model: {error}") from error
-        if wanted and wanted != now:
+        if wanted and wanted != revision(urdf):
             raise HTTPException(409, "the model has changed since it was shown")
         name = f"{package_name(assembly)}.zip"
-        return Response(package_zip(assembly), media_type="application/zip",
+        return Response(package_zip(assembly, urdf), media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/api/health")

@@ -144,6 +144,9 @@ source install/setup.bash
 ros2 launch kr_10_r1420_bringup view.launch.py
 ```
 
+On another computer, you need no part of this repository: the README in the package has the commands that get all robot
+packages at the right commits, build them and launch the robot.
+
 The robot opens in RViz, with a window that has one slider per joint. `rviz:=false` leaves RViz out. With **Live (ROS)**
 switched on, the robot in the browser follows the sliders too.
 
