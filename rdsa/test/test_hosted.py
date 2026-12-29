@@ -11,7 +11,6 @@ from rdsa.assembly import AssemblyError  # noqa: E402
 from rdsa.catalog import Catalog  # noqa: E402
 from rdsa.hosted import write_site  # noqa: E402
 from rdsa.server import create_app  # noqa: E402
-from rdsa.server.files import package_folders  # noqa: E402
 
 LINK = '<link name="${prefix}base_link"/>'
 WITH_MESHES = """<link name="${prefix}base_link">
@@ -22,7 +21,6 @@ WITH_MESHES = """<link name="${prefix}base_link">
 
 @pytest.fixture
 def folders(workspace, tmp_path):
-    package_folders.cache_clear()  # it remembers the workspace of the last test
     add_package(workspace, "acme_descriptions", {
         "meshes/a.dae": "large", "meshes/unused.stl": "x",
         "urdf/cobot_macro.xacro": ARM.format(name="cobot").replace(LINK, WITH_MESHES)})

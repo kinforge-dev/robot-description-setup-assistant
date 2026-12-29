@@ -4,13 +4,13 @@ import zipfile
 import pytest
 
 pytest.importorskip("httpx")
+from conftest import ARM  # noqa: E402
 from fastapi import WebSocketDisconnect  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from rdsa.assembly import expand  # noqa: E402
 from rdsa.catalog import Catalog  # noqa: E402
 from rdsa.server import create_app  # noqa: E402
-from rdsa.server.files import package_folders  # noqa: E402
 
 
 class FakeRelay:
@@ -26,7 +26,6 @@ class FakeRelay:
 
 @pytest.fixture
 def client(workspace, tmp_path):
-    package_folders.cache_clear()  # it remembers the workspace of the last test
     page, meshes = tmp_path / "dist", tmp_path / "meshes-opt"
     page.mkdir()
     meshes.mkdir()
@@ -177,3 +176,69 @@ def test_the_package_expands_to_the_model_of_the_preview(client, tmp_path):
             client.get("/api/assembly/package", params=ids).content)) as archive:
         name, = (n for n in archive.namelist() if n.endswith(".xacro"))
         assert expand(archive.read(name).decode()) == shown
+
+
+# ---- meshes that do not exist --------------------------------------------------------------
+def give_mesh(workspace, kind, address):
+    """The last link of the cobot gets this mesh."""
+    path = workspace / "share/acme_descriptions/urdf/cobot_macro.xacro"
+    path.write_text(ARM.format(name="cobot").replace(
+        '<link name="${prefix}tool0"/>',
+        f'<link name="${{prefix}}tool0"><{kind}><geometry><mesh filename="{address}"/></geometry>'
+        f'</{kind}></link>'))
+
+
+@pytest.mark.parametrize("part, assembly", [
+    ("/api/robots/cobot", "/api/robots/cobot"),
+    ("/api/assembly", "/api/assembly?arm=cobot&end_effector=hand&base=stand")])
+@pytest.mark.parametrize("kind", ["visual", "collision"])
+def test_no_package_while_a_mesh_is_missing(client, workspace, tmp_path, part, assembly, kind):
+    def url(what):
+        return assembly.replace(part, f"{part}/{what}")
+
+    address = "package://acme_descriptions/meshes/tool.dae"
+    give_mesh(workspace, kind, address)
+    # The small copy for the browser is of no use to ROS.
+    (tmp_path / "meshes-opt/tool.glb").write_text("small")
+    (tmp_path / "meshes-opt/manifest.json").write_text(
+        '{"meshes": {"acme_descriptions/meshes/tool.dae": "tool.glb"}}')
+    refused = client.get(url("package"))  # nobody has looked at the model before
+    assert refused.status_code == 422 and "content-disposition" not in refused.headers
+    shown = client.get(url("urdf")).json()
+    assert shown["urdf_xml"] == ""
+    for text in (refused.json()["detail"], shown["error"]):
+        assert f"{kind} mesh of link tool0: {address}: does not exist" in text
+
+    mesh = workspace / "share/acme_descriptions/meshes/tool.dae"
+    source = tmp_path / "source.dae"
+    source.write_text("mesh")
+    mesh.symlink_to(source)  # as colcon build --symlink-install does
+    assert client.get(url("urdf")).json()["urdf_xml"]
+    assert client.get(url("package")).headers["content-type"] == "application/zip"
+    source.unlink()  # between the preview and the download
+    assert client.get(url("package")).status_code == 422
+    source.write_text("mesh")
+    (tmp_path / "meshes-opt/tool.glb").unlink()  # the viewer then takes the original
+    assert client.get(url("package")).status_code == 200
+
+
+@pytest.mark.parametrize("address, problem", [
+    ("package://nowhere/a.stl", "nowhere is not installed"),
+    ("package://acme_descriptions/../../../secret.txt", "does not exist"),
+    ("file:///nowhere/a.stl", "does not exist"),
+    ("meshes/a.stl", "does not start with package://"),
+    ("", "no file name"),
+])
+def test_addresses_that_ros_cannot_load(client, workspace, address, problem):
+    give_mesh(workspace, "visual", address)
+    assert problem in client.get("/api/robots/cobot/package").json()["detail"]
+
+
+def test_shapes_without_a_file_and_file_addresses_are_fine(client, workspace, tmp_path):
+    (tmp_path / "a b.stl").write_text("solid")
+    give_mesh(workspace, "visual", f"file://{tmp_path}/a%20b.stl")
+    assert client.get("/api/robots/cobot/package").status_code == 200
+    path = workspace / "share/acme_descriptions/urdf/cobot_macro.xacro"
+    path.write_text(path.read_text().replace(
+        f'<mesh filename="file://{tmp_path}/a%20b.stl"/>', '<sphere radius="1"/>'))
+    assert client.get("/api/robots/cobot/package").status_code == 200

@@ -18,7 +18,7 @@ from rdsa.assembly import Assembly
 from rdsa.catalog import Catalog, Part
 from rdsa.catalog.answers import brands_json, part_json
 from rdsa.export import package_name, package_zip
-from rdsa.server.files import in_package
+from rdsa.packages import in_package
 
 MESH = re.compile(r'filename="package://([^"]+)"')
 

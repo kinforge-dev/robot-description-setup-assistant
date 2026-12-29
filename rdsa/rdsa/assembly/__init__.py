@@ -13,6 +13,7 @@ from xml.sax.saxutils import quoteattr
 
 from rdsa.catalog import Part
 
+from .meshes import mesh_problems
 from .tree import tree_problems
 
 ORDER = ("base", "arm", "end_effector")
@@ -107,7 +108,7 @@ class Assembly:
 
 
 def expand(text: str) -> str:
-    """Run xacro. The result is one tree that starts at the link "world".
+    """Run xacro. The result is one tree that starts at the link "world", and has all meshes.
 
     Not kept in memory: the text says nothing about the files it includes, which can change.
     """
@@ -125,4 +126,7 @@ def expand(text: str) -> str:
     problems = tree_problems(result.stdout)
     if problems:
         raise AssemblyError(f"the parts do not form one robot: {'; '.join(problems)}")
+    problems = mesh_problems(result.stdout)
+    if problems:
+        raise AssemblyError(f"meshes are missing: {'; '.join(problems)}")
     return result.stdout

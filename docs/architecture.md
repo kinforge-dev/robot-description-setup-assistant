@@ -54,7 +54,7 @@ flowchart LR
    ```
 
 4. The program `xacro` turns it into a URDF. `assembly` checks that all links form one tree that starts at `world`, and
-   names the joints and links that do not fit. This runs again for every request, so a changed xacro or YAML file shows
+   names the joints and links that do not fit. It also checks that every visual and collision mesh exists. This runs again for every request, so a changed xacro or YAML file shows
    without a restart. It takes about 0.15 s for a UR3 with a gripper and a base on a PC.
 5. `urdf-loader` parses the URDF in the browser and asks for the meshes. For `package://<package>/<path>.dae` the viewer
    first looks for a small copy in `/meshes-opt`, then takes the original from `/meshes`.
@@ -101,7 +101,7 @@ a downloaded package: its launch file starts `robot_state_publisher`, `joint_sta
 | `GET /api/robots/{id}/image` | The picture of an entry |
 | `GET /api/robots/{id}/urdf`, `GET /api/robots/{id}/package` | The same as below, for one part |
 | `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro` |
-| `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken |
+| `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken or a mesh is missing |
 | `GET /meshes/{package}/{path}` | A file of a ROS package |
 | `GET /meshes-opt/{path}` | A small mesh for the browser |
 | `WS /ws/joint_states` | The latest joint states |
