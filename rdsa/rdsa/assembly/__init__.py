@@ -6,6 +6,7 @@ downloaded package contains it, so both are the same robot.
 from __future__ import annotations
 
 import hashlib
+import re
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -62,7 +63,8 @@ class Assembly:
 
     def xacro(self) -> str:
         """The description, as a xacro file."""
-        title = self.title.replace("--", "- -")
+        # A comment holds no "--", which a name such as "Arm---X" has more than once.
+        title = re.sub(r"-(?=-)", "- ", self.title)
         lines = [
             '<?xml version="1.0"?>',
             f"<!-- {title}. Written by the Robot Description Setup Assistant. -->",

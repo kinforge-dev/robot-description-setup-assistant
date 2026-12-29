@@ -113,8 +113,10 @@ def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path) -> int:
     """Fill the empty folder "out". Returns the number of models."""
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"{out} is not empty")
-    catalog = Catalog(catalog.brands, [part for part in catalog.parts
-                                       if not own_terms(part, bundle / "licenses")])
+    parts = [part for part in catalog.parts if not own_terms(part, bundle / "licenses")]
+    # Without the brands that have nothing left, as the server does.
+    catalog = Catalog([brand for brand in catalog.brands
+                       if any(part.brand == brand.id for part in parts)], parts)
     models = assemblies(catalog)
     if len({model.id for model in models}) < len(models):
         raise ValueError("two assemblies have the same id")

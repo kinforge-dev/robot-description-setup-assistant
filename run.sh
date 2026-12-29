@@ -61,10 +61,18 @@ if [ ! -f "$VENV/.ready" ] || [ ! -d "$PYTHON_LIB" ] \
 fi
 
 # Ensure an `npm` is on PATH for the frontend build. Uses a system npm if
-# present; otherwise downloads a local Node into .cache/ (no sudo, no system
-# changes) and adds it to PATH. Reused on subsequent runs.
+# present and its Node is new enough; otherwise downloads a local Node into .cache/
+# (no sudo, no system changes) and adds it to PATH. Reused on subsequent runs.
+NODE_MIN=18 # of vite and esbuild. Ubuntu 22.04 has Node 12
+node_ok() {
+  command -v npm >/dev/null 2>&1 \
+    && [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge "$NODE_MIN" ]
+}
 ensure_node() {
-  command -v npm >/dev/null 2>&1 && return 0
+  if node_ok; then return 0; fi
+  if command -v npm >/dev/null 2>&1; then
+    echo "[run] the system Node $(node --version 2>/dev/null) is older than $NODE_MIN; using a local one"
+  fi
   if [ -x "$NODE_DIR/bin/npm" ]; then
     export PATH="$NODE_DIR/bin:$PATH"; return 0
   fi
@@ -81,12 +89,15 @@ ensure_node() {
   esac
   local url="https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-${os}-${arch}.tar.gz"
   echo "[run] npm not found — installing local Node ${NODE_VERSION} (${os}-${arch}, no sudo)…"
-  mkdir -p "$NODE_DIR"
-  if ! curl -fsSL "$url" | tar -xz -C "$NODE_DIR" --strip-components=1; then
+  # Into another folder first, so that a download that breaks off leaves nothing to reuse.
+  rm -rf "$NODE_DIR.part" && mkdir -p "$NODE_DIR.part"
+  if ! curl -fsSL "$url" | tar -xz -C "$NODE_DIR.part" --strip-components=1; then
+    rm -rf "$NODE_DIR.part"
     echo "[run] ERROR: failed to download Node from $url"; return 1
   fi
+  rm -rf "$NODE_DIR" && mv "$NODE_DIR.part" "$NODE_DIR"
   export PATH="$NODE_DIR/bin:$PATH"
-  command -v npm >/dev/null 2>&1 || { echo "[run] ERROR: local Node bootstrap failed"; return 1; }
+  node_ok || { echo "[run] ERROR: local Node bootstrap failed"; return 1; }
   echo "[run] local Node ready: $(node --version), npm $(npm --version)"
 }
 
@@ -110,6 +121,10 @@ if [ "${SKIP_MESH_BUNDLE:-0}" != "1" ]; then
   bash "$HERE/tools/mesh-bundle.sh" fetch \
     || echo "[run] mesh bundle unavailable — the viewer loads the large source meshes" \
             "(SKIP_MESH_BUNDLE=1 to silence)"
+elif [ -d "$HERE/meshes-opt" ]; then
+  # Without a download, but still without the meshes of files that have changed since.
+  python3 "$HERE/tools/mesh_files.py" prune "$HERE/meshes-opt" > /dev/null \
+    || echo "[run] could not check meshes-opt/ — the viewer may show old meshes"
 fi
 
 # --- 5. the app --------------------------------------------------------------

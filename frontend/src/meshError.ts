@@ -12,3 +12,15 @@ export function meshNameFromUrl(url: string): string {
   const segments = noQuery.split("/").filter(Boolean);
   return segments.length > 0 ? segments[segments.length - 1] : url;
 }
+
+/**
+ * The names to report for the meshes that failed, one per file. A name that two of
+ * them share, such as base_link.stl of an arm and of a gripper, is given as its path.
+ */
+export function missingMeshNames(urls: string[]): string[] {
+  const paths = [...new Set(urls.map((url) => url.split(/[?#]/)[0]))];
+  const names = paths.map(meshNameFromUrl);
+  return paths.map((path, i) =>
+    names.indexOf(names[i]) === names.lastIndexOf(names[i]) ? names[i] : path,
+  );
+}

@@ -80,4 +80,19 @@ describe("RobotGrid", () => {
     fireEvent.click(screen.getByText("Load more"));
     expect(onLoadMore).toHaveBeenCalled();
   });
+
+  it("finds its columns also when it was empty first", () => {
+    const width = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(1100);
+    try {
+      const props = { selectedId: null, onSelect: vi.fn(), onLoadMore: vi.fn() };
+      const { container, rerender } = render(<RobotGrid robots={[]} total={0} {...props} />);
+      rerender(<RobotGrid robots={robots} total={2} {...props} />);
+      const row = container.querySelector<HTMLElement>(".robot-row")!;
+      expect(row.style.gridTemplateColumns).toBe("repeat(5, minmax(0, 1fr))");
+    } finally {
+      width.mockRestore();
+    }
+  });
 });

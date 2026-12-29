@@ -2,6 +2,7 @@ import io
 import re
 import xml.etree.ElementTree as ET
 import zipfile
+from dataclasses import replace
 
 import pytest
 import yaml
@@ -42,6 +43,14 @@ def test_names_and_titles(of):
     assert everything.title == "Acme M-10iA/7L with Hand on Stand"
     assert of("m_10ia", "hand").title == "Acme M-10iA/7L with Hand"
     assert of("hand").title == "Hand"
+
+
+def test_dashes_in_a_name_give_good_xml(of):
+    arm = of("m_10ia").parts[0]
+    xacro = Assembly.of(replace(arm, name="Arm---X--")).xacro()
+    comment = re.search(r"<!--(.*?)-->", xacro, re.S)[1]
+    assert "--" not in comment
+    ET.fromstring(xacro)
 
 
 @pytest.mark.parametrize("ids, message", [
