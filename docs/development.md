@@ -86,9 +86,10 @@ by surprise. To give them a new version, put the new commit there.
 
 Set the same version in `rdsa/package.xml`, `rdsa_parts/package.xml` and `frontend/package.json`, which the start
 screen shows. Run `npm version --no-git-tag-version <version>` in `frontend/` to set its lock file too. Add a section
-for the version at the top of [`CHANGELOG.md`](../CHANGELOG.md). Merge that to `master` and wait for CI on `master`, which publishes the mesh bundle
-if it is new. Then push the matching tag on that commit, such as `git tag v1.1.0 && git push origin v1.1.0`.
-[`release.yml`](../.github/workflows/release.yml) checks the versions and the changelog, publishes the Docker image
-`ghcr.io/sshaizkhan/robot-description-setup-assistant` and makes the GitHub release, with the changelog section as
-its notes. When it succeeds, [`website.yml`](../.github/workflows/website.yml) publishes that release on
-GitHub Pages.
+for the version at the top of [`CHANGELOG.md`](../CHANGELOG.md), and merge that to `master`. Nothing else is needed.
+
+Once CI passes on `master`, which publishes the mesh bundle if it is new, [`release.yml`](../.github/workflows/release.yml)
+sees a version without a release. It checks the versions and the changelog, publishes the Docker image
+`ghcr.io/sshaizkhan/robot-description-setup-assistant`, makes the tag such as `v1.1.0` and the GitHub release, with the
+changelog section as its notes, and starts [`website.yml`](../.github/workflows/website.yml), which publishes that
+release on GitHub Pages. A merge that keeps the version releases nothing. Pushing a tag by hand works too.

@@ -1,49 +1,112 @@
 name: Release
 
-# Push a tag such as v1.2.0 to publish a release. run.sh downloads the mesh
-# bundle for the tagged commit, so that bundle must be published first
-# (ci.yml does it on every push to master that needs a new one).
+# Publishes a release when a new version reaches master: once CI passes on a push to master
+# whose rdsa/package.xml has a version without a tag yet, this makes the tag v<version>, the
+# GitHub release, the Docker image, and then starts website.yml. CI has published the mesh
+# bundle that run.sh downloads by then. Pushing a tag such as v1.2.0 by hand works too.
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
   push:
     tags: ["v*"]
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  version:
+    # Not after a pull request, nor after a failed CI.
+    if: >-
+      ${{ github.event_name == 'push'
+      || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.version.outputs.sha }}
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commit that CI tested, not a newer one on master.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Find the version, and whether it is released
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' rdsa/package.xml)"
+          fi
+          new=true
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > /dev/null 2>&1; then
+            echo "$tag is released already."
+            new=false
+          elif [ "$GITHUB_EVENT_NAME" != push ] \
+            && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
+            echo "::warning::Tag $tag exists without a release. Delete the tag, or push it again."
+            new=false
+          fi
+          {
+            echo "tag=$tag"
+            echo "sha=$(git rev-parse HEAD)"
+            echo "new=$new"
+          } >> "$GITHUB_OUTPUT"
+
+  # A pushed tag can be on any commit, so it gets the checks of CI here. On master, CI has run.
   ci:
+    needs: version
+    if: github.event_name == 'push' && needs.version.outputs.new == 'true'
     permissions:
       contents: write # ci.yml can publish meshes, but does that only on master
       actions: read
     uses: ./.github/workflows/ci.yml
 
   publish:
-    needs: ci
+    needs: [version, ci]
+    if: >-
+      ${{ !cancelled() && needs.version.outputs.new == 'true'
+      && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
       packages: write
+      actions: write # to start website.yml
     env:
       GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.version.outputs.tag }}
+      SHA: ${{ needs.version.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Check the version in every package.xml, the frontend and the changelog
         run: |
           for f in rdsa*/package.xml; do
             version="$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$f")"
-            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-              echo "::error file=$f::Tag $GITHUB_REF_NAME does not match version $version"
+            if [ "$TAG" != "v$version" ]; then
+              echo "::error file=$f::Tag $TAG does not match version $version"
               exit 1
             fi
           done
           version="$(jq -r .version frontend/package.json)"
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error file=frontend/package.json::Tag $GITHUB_REF_NAME does not match version $version"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error file=frontend/package.json::Tag $TAG does not match version $version"
             exit 1
           fi
-          if ! grep -qF "## [${GITHUB_REF_NAME#v}]" CHANGELOG.md; then
-            echo "::error file=CHANGELOG.md::CHANGELOG.md has no section for ${GITHUB_REF_NAME#v}"
+          if ! grep -qF "## [${TAG#v}]" CHANGELOG.md; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md has no section for ${TAG#v}"
             exit 1
           fi
 
@@ -62,9 +125,9 @@ jobs:
       - name: Publish the Docker image
         run: |
           image="ghcr.io/$GITHUB_REPOSITORY"
-          docker/image.sh build "$image:${GITHUB_REF_NAME#v}"
-          docker/image.sh test "$image:${GITHUB_REF_NAME#v}"
-          docker tag "$image:${GITHUB_REF_NAME#v}" "$image:latest"
+          docker/image.sh build "$image:${TAG#v}"
+          docker/image.sh test "$image:${TAG#v}"
+          docker tag "$image:${TAG#v}" "$image:latest"
           echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push --all-tags "$image"
 
@@ -73,7 +136,7 @@ jobs:
           BUNDLE: ${{ steps.bundle.outputs.tag }}
         run: |
           # The section of this version in CHANGELOG.md, without its heading.
-          awk -v v="## [${GITHUB_REF_NAME#v}]" \
+          awk -v v="## [${TAG#v}]" \
             'index($0, v) == 1 {on = 1; next} on && /^## \[/ {exit} on && !/^\[[^]]*\]: / {print}' \
             CHANGELOG.md > notes.md
           cat >> notes.md <<EOF
@@ -82,11 +145,15 @@ jobs:
           The source archives below do not contain the submodules. Install with git:
 
           \`\`\`bash
-          git clone --branch $GITHUB_REF_NAME https://github.com/$GITHUB_REPOSITORY.git
+          git clone --branch $TAG https://github.com/$GITHUB_REPOSITORY.git
           cd ${GITHUB_REPOSITORY#*/} && BUILD=1 ./bootstrap.sh && ./run.sh
           \`\`\`
 
           Clone it into the \`src/\` folder of a ROS 2 Jazzy or Humble workspace. \`run.sh\` downloads the
           mesh bundle [$BUNDLE](https://github.com/$GITHUB_REPOSITORY/releases/tag/$BUNDLE).
           EOF
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest --generate-notes --notes-file notes.md
+          # Makes the tag too, when master brought the version.
+          gh release create "$TAG" --target "$SHA" --latest --generate-notes --notes-file notes.md
+
+      - name: Publish the website of this release
+        run: gh workflow run website.yml --ref master -f ref="$TAG"
