@@ -81,7 +81,7 @@
         "abb_robot_descriptions",
         "fanuc_crx_description",
         "motoman_gp7_support",
-        "kuka_robot_descriptions"
+        "kuka_extra_descriptions"
       ],
       "default": "rdsa"
     }

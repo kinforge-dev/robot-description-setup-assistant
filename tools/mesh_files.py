@@ -29,7 +29,11 @@ PACKAGES = {
     **{f"fanuc_{series}_description": ("vendor/fanuc_description", f"fanuc_{series}_description/")
        for series in ("cr", "crx", "lrmate", "m10", "m20", "m710", "m800", "m810", "paint",
                       "r1000ia", "r2000")},
-    "kuka_robot_descriptions": ("vendor/kuka_robot_descriptions", ""),
+    **{f"kuka_{series}_support": ("vendor/kroshu_kuka_robot_descriptions",
+                                 f"kuka_{series}_support/")
+       for series in ("agilus", "cybertech", "fortec", "iontec", "lbr_iico", "lbr_iisy",
+                      "quantec")},
+    "kuka_extra_descriptions": ("vendor/kuka_robot_descriptions", ""),
     **{f"motoman_{series}_support": ("vendor/motoman_ros2_support_packages",
                                     f"motoman_{series}_support/")
        for series in ("ar2010", "gp4", "gp7", "gp8", "gp8l", "gp12", "gp20hl", "gp25",

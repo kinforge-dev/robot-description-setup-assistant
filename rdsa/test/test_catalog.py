@@ -137,6 +137,14 @@ def test_optional_fields_can_be_left_out(tmp_path):
     assert (part.name, part.args) == ("7", {"n": "2", "flag": "False", "empty": ""})
 
 
+def test_args_can_name_the_package_and_the_part(tmp_path):
+    path = tmp_path / "catalog.yaml"
+    path.write_text("catalog_version: 1\nbrands: {a: {name: A, args: {from: '{package}/{id}'}, "
+                    "parts: {x: {name: X, package: other}, y: {name: Y}}}}")
+    parts = read_file(path, package="p")[1]
+    assert [part.args["from"] for part in parts] == ["other/x", "p/y"]
+
+
 def test_a_mistake_in_our_own_code_is_not_hidden(workspace, monkeypatch):
     monkeypatch.setattr("rdsa.catalog.catalog.read_file", lambda path, package: 1 / 0)
     with pytest.raises(ZeroDivisionError):

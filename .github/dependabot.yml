@@ -5,6 +5,10 @@ updates:
     schedule: {interval: monthly}
     groups:
       actions: {patterns: ["*"]}
+  # The robot packages. One pull request for each, because new meshes can take 30 minutes in CI.
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule: {interval: monthly}
   # Only new builds of the same ROS and Node.js versions.
   - package-ecosystem: docker
     directories: [/docker, /.devcontainer]
