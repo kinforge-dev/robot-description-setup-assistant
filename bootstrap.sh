@@ -27,7 +27,7 @@ for distro in "$ROS_DISTRO" jazzy humble; do
 done
 
 # Submodules whose *.dae are stored gzipped behind the daegz filter.
-DAEGZ_SUBMODULES=(abb fanuc kuka yaskawa)
+DAEGZ_SUBMODULES=(abb kuka yaskawa)
 
 # True if the file starts with XML. Pipe to grep (not $()) so binary/gzipped
 # .dae don't trip bash's "ignored null byte" warning; -a treats input as text.
@@ -88,8 +88,9 @@ fi
 
 PKGS=(
   rdsa rdsa_parts
-  abb_robot_descriptions fanuc_robot_descriptions kuka_robot_descriptions
-  ur_description yaskawa_robot_descriptions robotiq_description
+  abb_robot_descriptions kuka_robot_descriptions yaskawa_robot_descriptions
+  ur_description robotiq_description
+  fanuc_{cr,crx,lrmate,m10,m20,m710,m800,m810,paint,r1000ia,r2000}_description
 )
 
 if [ "${BUILD:-0}" = "1" ]; then

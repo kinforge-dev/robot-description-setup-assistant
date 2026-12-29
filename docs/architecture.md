@@ -5,8 +5,8 @@ One Python program serves a web page, the catalog and the robot models. The brow
 ```mermaid
 flowchart LR
     subgraph packages["ROS 2 packages in the workspace"]
-        Brand["<b>abb_, fanuc_, kuka_,<br/>yaskawa_robot_descriptions</b><br/>robots + catalog.yaml"]
-        Parts["<b>rdsa_parts</b><br/>bases + catalog.yaml for<br/>ur_description, robotiq_description"]
+        Brand["<b>abb_, kuka_,<br/>yaskawa_robot_descriptions</b><br/>robots + catalog.yaml"]
+        Parts["<b>rdsa_parts</b><br/>bases + catalog.yaml for<br/>fanuc_, ur_ and robotiq_description"]
     end
     subgraph rdsa["rdsa (Python)"]
         Catalog["<b>catalog</b><br/>finds and reads<br/>catalog.yaml"]

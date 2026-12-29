@@ -59,14 +59,19 @@ def write_licenses(used: set[str], licenses: Path, out: Path) -> None:
     text = ["<!doctype html><html lang=en><meta charset=utf-8><title>Licenses</title>",
             "<style>body { font: 15px sans-serif; margin: 2em } pre { white-space: pre-wrap }",
             "</style><h1>Licenses of the robot models and of this page</h1>"]
+    packages_with: dict[tuple[str, str], list[str]] = {}  # (file name, text) -> packages
     for package in ["rdsa", *sorted({mesh.split("/")[0] for mesh in used})]:
         # A deeper LICENSE is about robots that are left out.
         files = [path for pattern in ("THIRD_PARTY.md", "LICENSE*", "LICENSES/*")
                  for path in sorted((licenses / package).glob(pattern)) if path.is_file()]
         if not files:
             raise ValueError(f"the bundle has no license of {package}")
-        text += [f"<h2>{html.escape(package)}: {html.escape(path.name)}</h2>"
-                 f"<pre>{html.escape(path.read_text(encoding='utf-8'))}</pre>" for path in files]
+        for path in files:
+            key = path.name, path.read_text(encoding="utf-8")
+            packages_with.setdefault(key, []).append(package)
+    text += [f"<h2>{html.escape(', '.join(packages))}: {html.escape(name)}</h2>"
+             f"<pre>{html.escape(content)}</pre>"
+             for (name, content), packages in packages_with.items()]
     (out / "licenses.html").write_text("\n".join(text), encoding="utf-8")
 
 

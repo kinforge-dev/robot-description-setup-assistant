@@ -15,7 +15,7 @@ COPY rdsa_parts src/rdsa_parts
 COPY vendor/ros2_robotiq_gripper/robotiq_description src/robotiq_description
 COPY vendor/ur_robot_descriptions src/ur_robot_descriptions
 COPY vendor/abb_robot_descriptions src/abb_robot_descriptions
-COPY vendor/fanuc_robot_descriptions src/fanuc_robot_descriptions
+COPY vendor/fanuc_description src/fanuc_description
 COPY vendor/kuka_robot_descriptions src/kuka_robot_descriptions
 COPY vendor/yaskawa_robot_descriptions src/yaskawa_robot_descriptions
 RUN . /opt/ros/jazzy/setup.sh \

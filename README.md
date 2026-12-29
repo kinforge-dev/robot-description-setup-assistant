@@ -14,7 +14,7 @@
 </p>
 
 **Find an industrial robot, look at it in 3D in your browser, and download a ROS 2 package that starts it.** The catalog
-holds 177 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases.
+holds 209 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases.
 
 Normally you search for a URDF, build it and open RViz, just to see whether it is the right robot. Here you click on it.
 
@@ -38,7 +38,7 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 
 You need Ubuntu 24.04 with [ROS 2 Jazzy](https://docs.ros.org/en/jazzy/Installation.html), or Ubuntu 22.04 with
 [ROS 2 Humble](https://docs.ros.org/en/humble/Installation.html). You also need `python3-venv` or
-[uv](https://docs.astral.sh/uv/), and `git`, `curl`, `tar` and `gzip`. Allow about 3 GB of disk space.
+[uv](https://docs.astral.sh/uv/), and `git`, `curl`, `tar` and `gzip`. Allow about 4 GB of disk space.
 Node.js is optional: without `npm`, `run.sh` downloads its own copy into `.cache/`.
 
 **1. Get the code.** The scripts expect the repository in the `src` folder of a colcon workspace.
@@ -60,7 +60,8 @@ cd robot-description-setup-assistant
 ```bash
 source /opt/ros/jazzy/setup.bash
 rosdep install --ignore-src -y --skip-keys parallel_gripper_controller --from-paths \
-  rdsa* vendor/{abb,fanuc,kuka,ur,yaskawa}_robot_descriptions vendor/ros2_robotiq_gripper/robotiq_description
+  rdsa* vendor/{abb,kuka,ur,yaskawa}_robot_descriptions vendor/fanuc_description \
+  vendor/ros2_robotiq_gripper/robotiq_description
 BUILD=1 ./bootstrap.sh
 ```
 
@@ -89,8 +90,9 @@ meshes for the browser.
 cd ~/ros2_ws
 source /opt/ros/jazzy/setup.bash
 colcon build --merge-install --symlink-install --parallel-workers 1 \
-  --packages-select rdsa rdsa_parts abb_robot_descriptions fanuc_robot_descriptions \
-    kuka_robot_descriptions ur_description yaskawa_robot_descriptions robotiq_description
+  --packages-select rdsa rdsa_parts abb_robot_descriptions kuka_robot_descriptions \
+    yaskawa_robot_descriptions ur_description robotiq_description \
+    fanuc_{cr,crx,lrmate,m10,m20,m710,m800,m810,paint,r1000ia,r2000}_description
 source install/setup.bash
 ```
 
@@ -145,16 +147,16 @@ switched on, the robot in the browser follows the sliders too.
 
 | Brand | Entries | Package |
 |---|--:|---|
+| FANUC | 71 | [fanuc_description](https://github.com/FANUC-CORPORATION/fanuc_description), by FANUC |
 | KUKA | 56 | [kuka_robot_descriptions](https://github.com/sshaizkhan/kuka_robot_descriptions) |
 | Yaskawa Motoman | 47 | [yaskawa_robot_descriptions](https://github.com/sshaizkhan/yaskawa_robot_descriptions) |
-| FANUC | 39 | [fanuc_robot_descriptions](https://github.com/sshaizkhan/fanuc_robot_descriptions) |
 | ABB | 26 | [abb_robot_descriptions](https://github.com/sshaizkhan/abb_robot_descriptions) |
 | Universal Robots | 9 | [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) |
 | Robotiq grippers | 2 | [ros2_robotiq_gripper](https://github.com/PickNikRobotics/ros2_robotiq_gripper) (2F-85, 2F-140) |
 | Bases | 5 | This repository: floor plate, small and large pedestal, workbench mount, mobile base |
 
-The four packages at the top also work on their own, without this app. They hold only models under an open license. Each
-README lists them with their known issues, and `THIRD_PARTY.md` names the source, the authors and the license of each one.
+The KUKA, Yaskawa and ABB packages also work on their own, without this app. They hold only models under an open license.
+Each README lists them with their known issues, and `THIRD_PARTY.md` names the source, the authors and the license of each one.
 
 ### Add robots
 
@@ -209,7 +211,7 @@ and the meshes for the browser.
 
 - **Payload, reach and weight are for choosing a robot, not for planning a cell.** They were collected from the
   [RoboDK library](https://robodk.com/library) and compared with the model names and the robot models. What did not fit is left
-  out: 1 arm has no reach and 55 have no weight, and filters for these do not find them.
+  out: 1 arm has no reach and 63 have no weight, and filters for these do not find them.
 - **The app does not check for collisions.** *Randomize pose* tries up to 60 poses and takes the one in which the parts
   seem to overlap the least, estimated from boxes around the links. *Collision shapes* only shows what the URDF contains.
 - **The assembly builder compares only the mass of the gripper with the payload of the arm**, and warns if it is more. No
@@ -237,9 +239,9 @@ Released under the [BSD 3-Clause License](LICENSE).
 
 The robot models keep the terms of their sources, which are BSD 3-Clause or Apache 2.0. See `THIRD_PARTY.md` in the
 [ABB](https://github.com/sshaizkhan/abb_robot_descriptions/blob/master/THIRD_PARTY.md),
-[FANUC](https://github.com/sshaizkhan/fanuc_robot_descriptions/blob/master/THIRD_PARTY.md),
 [KUKA](https://github.com/sshaizkhan/kuka_robot_descriptions/blob/master/THIRD_PARTY.md) and
-[Yaskawa](https://github.com/sshaizkhan/yaskawa_robot_descriptions/blob/master/THIRD_PARTY.md) packages. The exceptions are
-the UR20 and UR30: their meshes are under Universal Robots' terms for graphical documentation, see the
+[Yaskawa](https://github.com/sshaizkhan/yaskawa_robot_descriptions/blob/master/THIRD_PARTY.md) packages. The models in
+[fanuc_description](https://github.com/FANUC-CORPORATION/fanuc_description) are by FANUC, under the Apache License 2.0.
+The exceptions are the UR20 and UR30: their meshes are under Universal Robots' terms for graphical documentation, see the
 [license section](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description#license) of their package. Product
 names are trademarks of their owners. This project is not affiliated with or endorsed by any robot manufacturer.

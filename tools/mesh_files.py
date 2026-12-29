@@ -5,6 +5,7 @@ Every .dae gets an id made of its content, the textures of its package and the c
 A bundle stores these ids in sources.json, so meshes that did not change can be reused.
 
     python3 tools/mesh_files.py id            # id of the bundle for this checkout
+    python3 tools/mesh_files.py packages      # names of the ROS packages with the meshes
     python3 tools/mesh_files.py prune <dir>   # delete the .glb that are out of date
     python3 tools/mesh_files.py finish <dir>  # check the .glb, add the lists and the licenses
 
@@ -25,7 +26,9 @@ REPO = Path(__file__).resolve().parent.parent
 # ROS package -> (submodule, folder of the package in it)
 PACKAGES = {
     "abb_robot_descriptions": ("vendor/abb_robot_descriptions", ""),
-    "fanuc_robot_descriptions": ("vendor/fanuc_robot_descriptions", ""),
+    **{f"fanuc_{series}_description": ("vendor/fanuc_description", f"fanuc_{series}_description/")
+       for series in ("cr", "crx", "lrmate", "m10", "m20", "m710", "m800", "m810", "paint",
+                      "r1000ia", "r2000")},
     "kuka_robot_descriptions": ("vendor/kuka_robot_descriptions", ""),
     "robotiq_description": ("vendor/ros2_robotiq_gripper", "robotiq_description/"),
     "ur_description": ("vendor/ur_robot_descriptions", ""),
@@ -135,9 +138,12 @@ def write_licenses(out: Path, repo: Path = REPO) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["id", "prune", "finish"])
+    parser.add_argument("command", choices=["id", "packages", "prune", "finish"])
     parser.add_argument("out", nargs="?", type=Path, default=REPO / "meshes-opt")
     args = parser.parse_args()
+    if args.command == "packages":
+        print(*PACKAGES, sep="\n")
+        return 0
     ids = mesh_ids()
     if args.command == "id":
         print(bundle_id(ids))

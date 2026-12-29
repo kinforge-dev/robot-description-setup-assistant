@@ -136,6 +136,22 @@ def test_a_long_list_of_loose_links_is_cut_short():
     assert problem.endswith("l0, l1, l2, l3, l4 and 35 more")
 
 
+def test_a_macro_that_needs_a_link_for_its_end(of, workspace):
+    """Such as the macros of FANUC. The next part still goes on the flange."""
+    share = workspace / "share/acme_descriptions"
+    macro = share / "urdf/m_10ia_macro.xacro"
+    macro.write_text(macro.read_text().replace('parent *origin"', 'parent *origin tip"').replace(
+        "  </xacro:macro>", """    <joint name="${prefix}end" type="fixed">
+      <parent link="${prefix}tool0"/><child link="${tip}"/>
+    </joint>
+  </xacro:macro>"""))
+    path = share / "catalog.yaml"
+    path.write_text(path.read_text().replace("payload_kg: 7", "payload_kg: 7, child: tip"))
+    arm, hand = (Catalog.installed().get(part_id) for part_id in ("m_10ia", "hand"))
+    assert tree(Assembly.of(arm, hand).urdf()) == {
+        "base_link": "world", "tool0": "base_link", "m_10ia_end": "tool0", "hand": "tool0"}
+
+
 def test_a_wrong_flange_is_an_error_that_names_the_link(of, workspace):
     path = workspace / "share/acme_descriptions/catalog.yaml"
     path.write_text(path.read_text().replace("payload_kg: 7", "payload_kg: 7, flange: wrong_frame"))

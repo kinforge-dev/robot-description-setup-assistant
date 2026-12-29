@@ -5,7 +5,7 @@ describe("meshNameFromUrl", () => {
   it("returns the file name from a mesh URL", () => {
     expect(
       meshNameFromUrl(
-        "/meshes/fanuc_robot_descriptions/meshes/lr_mate_200id_4s/visual/link_1.dae",
+        "/meshes/yaskawa_robot_descriptions/meshes/gp7/visual/link_1.dae",
       ),
     ).toBe("link_1.dae");
   });
