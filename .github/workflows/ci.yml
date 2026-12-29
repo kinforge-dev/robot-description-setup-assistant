@@ -328,7 +328,7 @@ jobs:
       - name: The website gives the same packages as the app
         run: |
           for from in app-jazzy website; do
-            for zip in packages/packages-$from/*.zip; do
+            for zip in "packages/packages-$from"/*.zip; do
               python3 -m zipfile -e "$zip" "unpacked/$from"
             done
           done
