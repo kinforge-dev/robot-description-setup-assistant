@@ -1,0 +1,3 @@
+# For browser_check.py and tools/render_images.py. CI installs exactly these.
+pillow==11.3.0
+playwright==1.66.1

@@ -39,6 +39,15 @@ These use a running app:
 | `tests/test_clean_workspace.sh PACKAGE.zip` | Follows the README of a downloaded package in an empty workspace. Needs a ROS 2 without our packages |
 | `python3 tests/browser_check.py http://127.0.0.1:8000` | Uses the app in a browser. With `--hosted`, the [website without a server](architecture.md#the-website-without-a-server) |
 
+The browser check needs the same versions as CI, in an environment of its own:
+
+```bash
+python3 -m venv .cache/browser
+.cache/browser/bin/pip install -r tests/requirements-browser.txt
+.cache/browser/bin/playwright install --with-deps chromium
+.cache/browser/bin/python tests/browser_check.py http://127.0.0.1:8000
+```
+
 CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.devcontainer) for VS Code is included.
 
 ## Tools
