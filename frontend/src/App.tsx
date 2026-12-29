@@ -9,7 +9,6 @@ import {
 } from "./api";
 import { Builder, type AssemblyParts } from "./Builder";
 import { FilterPanel } from "./FilterPanel";
-import { Intro } from "./Intro";
 import { Logo } from "./Logo";
 import type { SavedPose } from "./pose";
 import { buildRobotFilter, EMPTY_FORM, formFor, type FilterForm } from "./robotFilter";
@@ -37,22 +36,13 @@ function initialTheme(): Theme {
   }
 }
 
-function introPending(): boolean {
-  // Plays on every load. The flag only lets tests opt out.
-  try {
-    return sessionStorage.getItem("rdsa-skip-intro") !== "1";
-  } catch {
-    return true;
-  }
-}
-
 export function App() {
   const [{ robots, total, foundWith }, setList] = useState<{
     robots: RobotConfig[];
     total: number;
     foundWith: RobotFilter | null;
   }>({ robots: [], total: 0, foundWith: null });
-  // Of the whole catalog, for the intro and the start screen.
+  // Of the whole catalog, for the start screen.
   const [catalogSize, setCatalogSize] = useState(0);
   const [filter, setFilter] = useState<FilterForm>(EMPTY_FORM);
   const [typeFilter, setTypeFilter] = useState<PartType | "">("");
@@ -67,7 +57,6 @@ export function App() {
   const [assembly, setAssembly] = useState<AssemblyParts>({});
   const assemblyPose = useRef<SavedPose | null>(null);
   const [theme, setTheme] = useState<Theme>(initialTheme);
-  const [showIntro, setShowIntro] = useState(introPending);
   const [view, setView] = useState<View>("start");
 
   const loadBrands = useCallback(() => {
@@ -132,7 +121,6 @@ export function App() {
 
   const themeToggle = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
   const closeRobot = useCallback(() => setSelected(null), []);
-  const endIntro = useCallback(() => setShowIntro(false), []);
 
   const changeAssembly = (parts: AssemblyParts) => {
     if (parts.arm?.id !== assembly.arm?.id) assemblyPose.current = null;
@@ -143,10 +131,6 @@ export function App() {
     setSelected(null);
     setView("builder");
   };
-
-  if (showIntro) {
-    return <Intro onDone={endIntro} robotCount={catalogSize} failed={!!error} />;
-  }
 
   if (view === "start") {
     return (
