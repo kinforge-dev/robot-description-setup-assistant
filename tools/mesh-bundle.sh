@@ -32,6 +32,9 @@ REPO_SLUG="${RDSA_REPO_SLUG:-sshaizkhan/robot-description-setup-assistant}"
 
 say() { echo "[mesh-bundle] $*"; }
 mesh_files() { python3 "$HERE/tools/mesh_files.py" "$@"; }
+# The converter leaves its Draco files readable by their owner alone, and tar keeps that.
+# Others must read them too: the Docker image runs as a user of its own.
+readable() { chmod -R u+rwX,go+rX "$1"; }
 
 get() {
   if [ -n "${GH_TOKEN:-}" ]; then
@@ -54,7 +57,8 @@ download() {
       "https://github.com/$REPO_SLUG/releases/download/$tag/meshes-opt.tar.gz"; then
     ok=1
   fi
-  if [ "$ok" = 1 ] && mkdir "$tmp/new" && tar -xzf "$tmp/meshes-opt.tar.gz" -C "$tmp/new"; then
+  if [ "$ok" = 1 ] && mkdir "$tmp/new" && tar -xzf "$tmp/meshes-opt.tar.gz" -C "$tmp/new" \
+      && readable "$tmp/new"; then
     rm -rf "$OUT"
     mv "$tmp/new" "$OUT"
   else
@@ -120,9 +124,13 @@ cmd_build() {
   rm -f "$HASH_FILE"
   mesh_files prune "$OUT" > /dev/null
   say "generating GLBs locally (this is slow)…"
+  # Also when it is stopped or a mesh fails: the next build goes on from there.
+  trap 'readable "$OUT"; mesh_files record "$OUT" > /dev/null' EXIT
   # Each run also writes manifest.json; "finish" writes the complete one.
   mesh_files packages \
     | xargs -P "${MESH_JOBS:-1}" -I{} python3 "$CONVERTER" --out "$OUT" --packages {}
+  trap - EXIT
+  readable "$OUT"
   mesh_files finish "$OUT"
   echo "$hash" > "$HASH_FILE"
 }
@@ -151,7 +159,7 @@ for a in json.load(sys.stdin)["artifacts"]:
   if get -o "$tmp/artifact.zip" "$url" \
       && python3 -m zipfile -e "$tmp/artifact.zip" "$tmp" \
       && mkdir "$tmp/new" && tar -xzf "$tmp/meshes-opt.tar.gz" -C "$tmp/new" \
-      && mesh_files finish "$tmp/new"; then
+      && readable "$tmp/new" && mesh_files finish "$tmp/new"; then
     rm -rf "$OUT"
     mv "$tmp/new" "$OUT"
     rm -rf "$tmp"
@@ -164,6 +172,7 @@ for a in json.load(sys.stdin)["artifacts"]:
 }
 
 cmd_pack() {
+  readable "$OUT"
   mesh_files finish "$OUT"
   mesh_files id > "$HASH_FILE"
   # Archive the CONTENTS of meshes-opt/ (manifest.json, .bundle-hash, <pkg>/…)

@@ -136,6 +136,21 @@ def test_cut_off_files_are_found(repo, tmp_path):
     assert m.bad_glbs(out, ids) == ["ur_description/meshes/a.dae"]
 
 
+def test_a_stopped_conversion_keeps_what_it_made(repo, tmp_path):
+    out = tmp_path / "out"
+    ids = m.mesh_ids(repo)
+    m.prune(out, ids)  # the start of a build
+    done, cut_off = list(ids)[:2]
+    for mesh, data in ((done, GLB), (cut_off, GLB[:-2])):
+        (out / m.glb_of(mesh)).parent.mkdir(parents=True, exist_ok=True)
+        (out / m.glb_of(mesh)).write_bytes(data)
+
+    assert m.record(out, ids) == 1
+    assert not (out / m.glb_of(cut_off)).exists()
+    assert m.prune(out, ids) == 1  # the next build
+    assert (out / m.glb_of(done)).read_bytes() == GLB
+
+
 def test_the_license_texts_go_with_the_meshes(repo, tmp_path):
     out = tmp_path / "out"
     with pytest.raises(SystemExit, match="no license"):
