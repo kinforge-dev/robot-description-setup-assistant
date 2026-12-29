@@ -59,6 +59,7 @@ CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.d
 | [`tools/used_meshes.py`](../tools/used_meshes.py) | Writes the list of the meshes that the catalog uses. Only those are converted |
 | [`tools/mesh_slim.py`](../tools/mesh_slim.py) | Simplifies the meshes of a robot package, before you commit them |
 | [`tools/render_images.py`](../tools/render_images.py) | Draws the catalog pictures with the 3D viewer of a running app |
+| [`frontend/start-animation/`](../frontend/start-animation) | Draws the start screen animation: robots, poses and timing are in `timeline.ts`, how to run it is in `render.py` |
 | [`tools/check-submodules.sh`](../tools/check-submodules.sh) | Checks that every submodule commit is on a branch or tag |
 | [`tools/robot_check/`](../tools/robot_check) | The check of the robot packages |
 | [`docker/image.sh`](../docker/image.sh) | Builds and tests the Docker image |

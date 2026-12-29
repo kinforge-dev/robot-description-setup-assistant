@@ -37,6 +37,27 @@ describe("StartScreen", () => {
     );
   });
 
+  it("moves the robots, in the colors of the theme", () => {
+    const { container } = render(
+      <StartScreen onBegin={vi.fn()} onBuild={vi.fn()} theme="dark" onThemeToggle={vi.fn()} />,
+    );
+    const video = container.querySelector("video");
+    expect(video?.getAttribute("src")).toMatch(/start-robots-dark\.mp4$/);
+    expect(video?.muted).toBe(true);
+  });
+
+  it("shows the robots still when motion is reduced", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const { container } = render(
+      <StartScreen onBegin={vi.fn()} onBuild={vi.fn()} theme="light" onThemeToggle={vi.fn()} />,
+    );
+    vi.unstubAllGlobals();
+    expect(container.querySelector("video")).toBeNull();
+    expect(container.querySelector("img.start-robots")?.getAttribute("src")).toMatch(
+      /start-robots\.webp$/,
+    );
+  });
+
   it("leads to the catalog and to the assembly builder", () => {
     const { onBegin, onBuild } = show();
     fireEvent.click(screen.getByRole("button", { name: /browse robots/i }));

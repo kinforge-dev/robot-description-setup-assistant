@@ -65,11 +65,6 @@ function enterCatalog() {
   fireEvent.click(screen.getByRole("button", { name: /browse robots/i }));
 }
 
-// Skip the intro animation in these tests.
-beforeEach(() => {
-  sessionStorage.setItem("rdsa-skip-intro", "1");
-});
-
 describe("App", () => {
   it("renders the catalog on load", async () => {
     vi.mocked(filterRobotsPage).mockResolvedValue({ items: robots, total: robots.length });
@@ -432,20 +427,12 @@ describe("the filters and the kind of part", () => {
 });
 
 describe("a catalog that does not load", () => {
-  it("is not called ready by the intro, and can be tried again", async () => {
-    sessionStorage.removeItem("rdsa-skip-intro");
+  it("can be tried again", async () => {
     vi.mocked(fetchCategories).mockReset().mockRejectedValue(new Error("503"));
     vi.mocked(filterRobotsPage).mockReset().mockRejectedValue(new Error("503"));
     render(<App />);
-    expect(
-      await screen.findByText(/catalog could not be loaded/, {}, { timeout: 3000 }),
-    ).toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(/ok|ready/);
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: /browse robots/i }, { timeout: 4000 }),
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent("503");
+    fireEvent.click(screen.getByRole("button", { name: /browse robots/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("503");
 
     vi.mocked(filterRobotsPage).mockResolvedValue({ items: robots, total: 2 });
     vi.mocked(fetchCategories).mockResolvedValue([
