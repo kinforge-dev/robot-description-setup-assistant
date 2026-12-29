@@ -129,6 +129,24 @@ def check_filters(page: Page) -> None:
     print("filters: those for arms do not hide grippers and bases")
 
 
+def check_brands(page: Page, base: str, out: Path, hosted: bool) -> None:
+    """Without the brands, the robots are still there, and the brands can be loaded again."""
+    address = "**/data/categories.json" if hosted else "**/api/categories"
+    page.route(address, lambda route: route.fulfill(status=503))
+    page.goto(f"{base}/")
+    page.get_by_role("button", name="Browse robots").click()
+    page.get_by_role("alert").get_by_text("brands could not be loaded").wait_for()
+    page.locator(".robot-card").first.wait_for()
+    page.screenshot(path=out / "brands_missing.png")
+    page.unroute_all()
+    page.get_by_role("button", name="Load the brands again").click()
+    page.get_by_role("group", name="Brand").get_by_role("button", name="ABB").click()
+    page.locator('.robot-card img[src*="/robots/ur3/image"]').wait_for(state="detached")
+    page.locator('.robot-card img[src*="/robots/irb_120_3_0_6/image"]').wait_for()
+    assert not page.get_by_role("alert").count(), "the brands are there, but the warning is too"
+    print("brands: the robots show without them, and they can be loaded again")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", help="address of the running app")
@@ -205,6 +223,10 @@ def main() -> int:
         # The website can be in a folder of its host, and must not ask for anything outside.
         problems += [f"outside of the page: {url}" for url in asked
                      if not url.startswith(f"{base}/")]
+        page.close()  # before the next one, which gets errors on purpose
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.set_default_timeout(TIMEOUT_MS)
+        check_brands(page, base, args.out, args.hosted)
         browser.close()
     assert not problems, "\n".join(problems)
     assert web_meshes or not args.bundle, "the viewer did not load any mesh of the bundle"

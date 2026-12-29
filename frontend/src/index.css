@@ -198,6 +198,7 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
   font-size: 0.94rem;
   overflow-wrap: anywhere;
 }
+.catalog main > .notice { margin-top: 14px; }
 .notice ul { margin: 4px 0 0; padding-left: 18px; }
 .notice .button { margin-top: 10px; }
 
