@@ -20,8 +20,8 @@ import io
 import json
 import re
 import subprocess
-import urllib.request
 import tempfile
+import urllib.request
 from pathlib import Path
 
 from PIL import Image
@@ -46,7 +46,9 @@ def main() -> None:
     parser.add_argument("base", nargs="?", help="address of the served scene")
     parser.add_argument("--fetch", type=Path, help="copy the models of the scene into this folder")
     parser.add_argument("--chromium", help="path of a browser to use instead of Playwright's")
-    parser.add_argument("--crf", type=int, default=24, help="quality of the videos, lower is better")
+    parser.add_argument(
+        "--crf", type=int, default=24, help="quality of the videos, lower is better"
+    )
     parser.add_argument("--frames", type=Path, help="keep the frames here, or use the ones there")
     args = parser.parse_args()
     if args.fetch:
@@ -55,7 +57,10 @@ def main() -> None:
 
     if args.frames and any(args.frames.glob("r*.png")):
         frames = [
-            (Image.open(r).convert("RGBA"), Image.open(r.with_name("l" + r.name[1:])).convert("RGBA"))
+            (
+                Image.open(r).convert("RGBA"),
+                Image.open(r.with_name("l" + r.name[1:])).convert("RGBA"),
+            )
             for r in sorted(args.frames.glob("r*.png"))
         ]
     else:
@@ -83,7 +88,7 @@ def fetch(folder: Path) -> None:
         get(f"draco/{name}")
     for model in re.findall(r'model: "([^"]+)"', (HERE / "timeline.ts").read_text()):
         urdf = get(f"data/models/{model}.urdf").decode()
-        visuals = "".join(re.findall(r"<visual.*?</visual>", urdf, re.S))
+        visuals = "".join(re.findall(r"<visual.*?</visual>", urdf, re.DOTALL))
         for mesh in sorted(set(re.findall(r'filename="package://([^"]+)"', visuals))):
             get(f"meshes-opt/{optimized[mesh]}" if mesh in optimized else f"meshes/{mesh}")
         print(model)
