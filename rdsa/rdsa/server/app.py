@@ -14,8 +14,7 @@ from rdsa.catalog import Catalog, Filter, Part
 from rdsa.catalog.answers import brands_json, part_json
 from rdsa.export import package_name, package_zip
 from rdsa.live import JointStateRelay
-
-from .files import in_package, inside
+from rdsa.packages import in_package, inside
 
 ONE_DAY = {"Cache-Control": "public, max-age=86400"}
 MEDIA_TYPES = {".glb": "model/gltf-binary", ".dae": "model/vnd.collada+xml", ".stl": "model/stl"}
