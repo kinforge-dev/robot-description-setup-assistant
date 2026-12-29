@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 import io
+import json
+import re
+import xml.etree.ElementTree as ET
 import zipfile
+from dataclasses import asdict, replace
 from xml.sax.saxutils import escape
 
-from rdsa.assembly import Assembly
+from rdsa.assembly import Assembly, revision
+from rdsa.sources import Source, source_of
 
 PACKAGE_XML = """<?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
@@ -159,22 +164,47 @@ README = """# {title}
 
 Put together with the [Robot Description Setup Assistant][rdsa].
 
-`urdf/{robot}.urdf.xacro` is the whole robot, from the link `world` up. It uses the models of
-these packages, which must be in the same workspace:
+| File | What it is |
+|---|---|
+| `urdf/{robot}.urdf.xacro` | The whole robot, from the link `world` up. Edit this one |
+| `urdf/{robot}.urdf` | The same after `xacro`, as the assistant showed it |
+| `dependencies.repos` | The repositories of the packages below, at the commits that were used |
+| `assembly.json` | The parts, the commits and the checks, for programs |
+
+It uses the models of these packages:
 
 {packages}
 
+## Build it
+
+You need ROS 2 with `vcstool`, `rosdep` and `colcon`. Unpack this package into the folder `src` of a
+workspace, so that there is `~/ros2_ws/src/{name}`. If the packages above are there
+already, leave out `vcs import`. Then, in the folder `~/ros2_ws`:
+
 ```bash
-rosdep install --from-paths src --ignore-src -y
-colcon build --packages-select {name}
+{clone}
+rosdep update
+rosdep install -r -y --ignore-src --from-paths $(colcon list --packages-up-to {name} --paths-only)
+colcon build --packages-up-to {name} --parallel-workers 1
 source install/setup.bash
+```
+
+```bash
 ros2 launch {name} view.launch.py
 ```
 
 This opens the robot in RViz, and a window with one slider per joint. The robot in the assistant
-moves too, if **Live (ROS)** is switched on there. With `rviz:=false`, RViz stays closed.
+moves too, if **Live (ROS)** is switched on there. With `rviz:=false`, RViz stays closed. With
+`prefix:=left_`, every link and joint gets this prefix, apart from `world`.
 
 [rdsa]: https://github.com/sshaizkhan/robot-description-setup-assistant
+"""
+
+# Without it, git leaves the meshes compressed. Only for this command, not in the settings of git.
+UNPACK = """\
+GIT_CONFIG_COUNT=2 \\
+GIT_CONFIG_KEY_0=filter.daegz.smudge GIT_CONFIG_VALUE_0="gzip -d" \\
+GIT_CONFIG_KEY_1=filter.daegz.clean GIT_CONFIG_VALUE_1="gzip -n -9" \\
 """
 
 
@@ -193,18 +223,82 @@ def view(assembly: Assembly) -> dict[str, float]:
     return {"distance": 3 * size, "height": 0.4 * size}
 
 
-def package_files(assembly: Assembly) -> dict[str, str]:
-    """Path in the package -> content."""
+def used_packages(assembly: Assembly, urdf: str) -> list[str]:
+    """The packages with the macros, and those with only meshes."""
+    meshes = re.findall(r'filename="package://([^/"]+)/', urdf)
+    return list(dict.fromkeys([*assembly.packages, *sorted(meshes)]))
+
+
+def problem(source: Source) -> str:
+    """Why others may get another package from this source, or "" if they cannot."""
+    if source.changed:
+        return "it had local changes, which are not in that commit"
+    return "" if source.published else "its commit is only on the computer of the author"
+
+
+def repos_file(sources: dict[str, Source | None]) -> str:
+    """For vcs import. A repository with many packages is in it once."""
+    lines = ["# vcs import src < src/<this package>/dependencies.repos", "repositories:"]
+    for source in dict.fromkeys(replace(source, folder="", changed=False)
+                                for source in sources.values() if source):
+        lines += [f"  {source.name}:", "    type: git", f"    url: {source.repository}",
+                  f"    version: {source.commit}"]
+    if len(lines) == 2:
+        lines[1] += " {}"
+    for package, source in sources.items():
+        if source is None:
+            lines.append(f"# MISSING: nobody knows where {package} comes from. Get it yourself.")
+        elif problem(source):
+            lines.append(f"# WARNING: {package}: {problem(source)}.")
+    return "\n".join([*lines, ""])
+
+
+def package_line(name: str, repository: str | None, source: Source | None) -> str:
+    """For the README."""
+    address = repository or (source.repository if source else None)
+    line = f"- [`{name}`]({address})" if address else f"- `{name}`"
+    if source is None:
+        return f"{line}. **Its source is not known, so `dependencies.repos` does not have it**"
+    line += f", commit `{source.commit[:7]}`"
+    return f"{line}. **But {problem(source)}**" if problem(source) else line
+
+
+def recipe(assembly: Assembly, urdf: str, sources: dict[str, Source | None]) -> str:
+    """The assembly for programs, as JSON."""
+    robot = ET.fromstring(urdf)
+    meshes = {mesh.get("filename") for mesh in robot.iter("mesh")}
+    return json.dumps({
+        "version": 1,
+        "id": assembly.id,
+        "title": assembly.title,
+        "revision": revision(urdf),
+        "parts": [{"type": part.type, "id": part.id, "name": part.name, "package": part.package,
+                   "xacro": part.xacro, "macro": part.macro, "args": part.args}
+                  for part in assembly.parts],
+        "packages": {name: asdict(source) if source else None
+                     for name, source in sources.items()},
+        # A model that fails one of them has no package.
+        "checks": {
+            "one_tree_from_world": True,
+            "all_meshes_exist": True,
+            "links": len(robot.findall("link")),
+            "joints": len(robot.findall("joint")),
+            "meshes": len(meshes),
+        },
+    }, indent=2) + "\n"
+
+
+def package_files(assembly: Assembly, urdf: str) -> dict[str, str]:
+    """Path in the package -> content. "urdf" is what assembly.urdf() gave."""
     repositories = {part.package: part.repository for part in assembly.parts}
+    sources = {name: source_of(name) for name in used_packages(assembly, urdf)}
     values = {
         "name": package_name(assembly),
         "robot": assembly.id,
         "title": assembly.title,
     }
-    depends = "\n".join(f"  <exec_depend>{name}</exec_depend>" for name in assembly.packages)
-    packages = "\n".join(
-        f"- [`{name}`]({repositories[name]})" if repositories[name] else f"- `{name}`"
-        for name in assembly.packages)
+    depends = "\n".join(f"  <exec_depend>{name}</exec_depend>" for name in sources)
+    unpack = UNPACK if any(source and source.compressed for source in sources.values()) else ""
     return {
         "package.xml": PACKAGE_XML.format(
             **{**values, "title": escape(assembly.title)}, depends=depends),
@@ -212,13 +306,20 @@ def package_files(assembly: Assembly) -> dict[str, str]:
         "launch/view.launch.py": LAUNCH.format(**values),
         "rviz/view.rviz": RVIZ.format(**view(assembly)),
         f"urdf/{assembly.id}.urdf.xacro": assembly.xacro(),
-        "README.md": README.format(**values, packages=packages),
+        f"urdf/{assembly.id}.urdf": urdf,
+        "assembly.json": recipe(assembly, urdf, sources),
+        "dependencies.repos": repos_file(sources),
+        "README.md": README.format(
+            **values,
+            packages="\n".join(package_line(name, repositories.get(name), source)
+                               for name, source in sources.items()),
+            clone=f"{unpack}vcs import src < src/{values['name']}/dependencies.repos"),
     }
 
 
-def package_zip(assembly: Assembly) -> bytes:
+def package_zip(assembly: Assembly, urdf: str) -> bytes:
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path, content in package_files(assembly).items():
+        for path, content in package_files(assembly, urdf).items():
             archive.writestr(f"{package_name(assembly)}/{path}", content)
     return data.getvalue()

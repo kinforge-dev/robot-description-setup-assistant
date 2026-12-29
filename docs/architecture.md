@@ -62,6 +62,17 @@ flowchart LR
 6. The download names the `revision` that came with the URDF. It is a hash of the URDF, in which comments, white space and
    the order of attributes do not count. `server` expands the model again, and refuses if the hash is another one.
 
+## What is in a download
+
+A package with the xacro file, the URDF, a launch file and the RViz settings, and what is needed to build it elsewhere:
+
+- **`dependencies.repos`** lists the repositories of all robot packages at the commits in use, for `vcs import`. `sources`
+  asks git for them. A Docker image has no git repositories, so `docker/image.sh` writes them to `docker/sources.json`.
+- **`assembly.json`** has the parts, the commits, the `revision` and the result of the checks, for programs.
+- **`README.md`** has the commands. CI runs exactly these in a container that has only ROS 2.
+
+If a package has local changes, a commit that was never pushed or no known source, the file and the README say so.
+
 ## The website without a server
 
 `python3 -m rdsa.hosted` writes the app as files, which any static host can serve. A visitor needs no ROS.

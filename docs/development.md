@@ -36,6 +36,7 @@ These use a running app:
 |---|---|
 | `python3 tests/smoke_test.py http://127.0.0.1:8000` | Every catalog entry, and an arm of every brand with every gripper and base |
 | `tests/test_packages.sh http://127.0.0.1:8000 ur3+robotiq_2f85` | Downloads packages, builds them and opens them in RViz. Needs Xvfb and ImageMagick |
+| `tests/test_clean_workspace.sh PACKAGE.zip` | Follows the README of a downloaded package in an empty workspace. Needs a ROS 2 without our packages |
 | `python3 tests/browser_check.py http://127.0.0.1:8000` | Uses the app in a browser. With `--hosted`, the [website without a server](architecture.md#the-website-without-a-server) |
 
 CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.devcontainer) for VS Code is included.

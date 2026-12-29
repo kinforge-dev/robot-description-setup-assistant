@@ -62,7 +62,7 @@ def test_an_error_of_xacro_is_reported(of, workspace):
 
 def test_the_package_holds_the_file_that_the_3d_view_shows(of):
     assembly = of("m_10ia", "hand", "stand")
-    files = package_files(assembly)
+    files = package_files(assembly, assembly.urdf())
     assert files["urdf/m_10ia_hand_stand.urdf.xacro"] == assembly.xacro()
     depends = [e.text for e in ET.fromstring(files["package.xml"]).iter("exec_depend")]
     assert {"parts", "acme_descriptions", "other_tools", "xacro"} <= set(depends)
@@ -72,7 +72,8 @@ def test_the_package_holds_the_file_that_the_3d_view_shows(of):
 
 
 def test_the_package_opens_the_robot_in_rviz(of):
-    files = package_files(of("m_10ia", "hand", "stand"))
+    assembly = of("m_10ia", "hand", "stand")
+    files = package_files(assembly, assembly.urdf())
     display = yaml.safe_load(files["rviz/view.rviz"])["Visualization Manager"]
     assert display["Global Options"]["Fixed Frame"] == "world"  # the root of every assembly
     model = next(d for d in display["Displays"] if d["Name"] == "RobotModel")
@@ -86,7 +87,7 @@ def test_the_package_opens_the_robot_in_rviz(of):
 
 def test_the_camera_of_rviz_fits_the_robot(of, workspace):
     def distance(*ids):
-        view = yaml.safe_load(package_files(of(*ids))["rviz/view.rviz"])
+        view = yaml.safe_load(package_files(of(*ids), of(*ids).urdf())["rviz/view.rviz"])
         return view["Visualization Manager"]["Views"]["Current"]["Distance"]
 
     assert distance("hand") < distance("stand") < distance("m_10ia")
@@ -97,7 +98,7 @@ def test_the_camera_of_rviz_fits_the_robot(of, workspace):
 def test_the_zip_has_one_folder_with_the_name_of_the_package(of):
     assembly = of("m_10ia")
     assert package_name(assembly) == "m_10ia_bringup"
-    with zipfile.ZipFile(io.BytesIO(package_zip(assembly))) as archive:
+    with zipfile.ZipFile(io.BytesIO(package_zip(assembly, assembly.urdf()))) as archive:
         assert {name.split("/")[0] for name in archive.namelist()} == {"m_10ia_bringup"}
 
 
