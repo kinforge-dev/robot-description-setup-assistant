@@ -17,6 +17,7 @@ import {
   type CustomPart,
   type Vec3,
 } from "./custom";
+import { DropZone } from "./DropZone";
 import { meshBox, readMesh, snapArm, type ArmSnap } from "./customMesh";
 
 const UNITS = [
@@ -180,19 +181,18 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
 
   return (
     <form className="custom-form" onSubmit={submit} aria-label={`Add your own ${WHAT[type]}`}>
-      <label>
-        <span>Mesh file (STL, DAE or OBJ)</span>
-        <input
-          type="file"
-          accept={MESH_TYPES.join(",")}
-          required
-          onChange={(e) => {
-            const picked = e.target.files?.[0] ?? null;
-            setFile(picked);
-            if (picked && !name) setName(picked.name.replace(/\.[^.]+$/, ""));
-          }}
-        />
-      </label>
+      <DropZone
+        label="Mesh file"
+        title="Drop a mesh here, or browse"
+        hint="One STL, DAE or OBJ file"
+        accept={MESH_TYPES.join(",")}
+        required
+        files={file ? [file] : []}
+        onFiles={([picked]) => {
+          setFile(picked);
+          if (!name) setName(picked.name.replace(/\.[^.]+$/, ""));
+        }}
+      />
       {error && (
         <p className="notice" role="alert">
           {error}
@@ -343,32 +343,22 @@ function ArmForm({ onAdd, onCancel }: FormProps) {
     onAdd({ id, type: "arm", name: name.trim() || "Arm", files: used, urdf, flange: on });
   };
 
-  const pick = (list: FileList | null) => setFiles(list ? Array.from(list) : []);
-
   return (
     <form className="custom-form" onSubmit={submit} aria-label="Add your own arm">
       <p className="custom-hint">
         An arm needs its joints, so it comes as a URDF file with its meshes. Pick them all, or the
         folder of its package.
       </p>
-      <label>
-        <span>URDF and mesh files</span>
-        <input
-          type="file"
-          multiple
-          accept={[".urdf", ...MESH_TYPES].join(",")}
-          onChange={(e) => pick(e.target.files)}
-        />
-      </label>
-      <label>
-        <span>Or a folder</span>
-        <input
-          type="file"
-          // @ts-expect-error: not in the types of React, but in every browser
-          webkitdirectory=""
-          onChange={(e) => pick(e.target.files)}
-        />
-      </label>
+      <DropZone
+        label="URDF and mesh files"
+        title="Drop the URDF and meshes, or browse"
+        hint="One .urdf file with its STL, DAE or OBJ meshes"
+        accept={[".urdf", ...MESH_TYPES].join(",")}
+        multiple
+        folder
+        files={files}
+        onFiles={setFiles}
+      />
       {error && (
         <p className="notice" role="alert">
           {error}
