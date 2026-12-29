@@ -463,6 +463,44 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .builder-cards .robot-card-name { font-size: 0.9rem; }
 .builder-cards .robot-card-specs { font-size: 0.8rem; }
 .builder-cards .empty-state { grid-column: 1 / -1; }
+.builder-cards .custom-add { grid-column: 1 / -1; justify-content: center; border-style: dashed; }
+.custom-card { position: relative; display: grid; }
+.custom-card .icon-button {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+.custom-card .icon-button:hover { border-color: var(--ink-2); color: var(--ink); }
+.custom-card .icon-button svg { width: 16px; height: 16px; }
+.robot-card-own { position: absolute; inset: 0; width: 38%; height: 38%; margin: auto; color: var(--ink-2); stroke-width: 1.25; }
+.custom-form { flex: 1; display: grid; grid-auto-rows: max-content; gap: 12px; min-height: 0; margin: 0 -4px; padding: 2px 4px; overflow-y: auto; }
+.custom-form label:not(.custom-check) { display: grid; gap: 4px; color: var(--ink-2); font-size: 0.86rem; }
+.custom-form input:not([type="checkbox"]):not([type="file"]), .custom-form select {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.custom-form input[type="file"] { color: var(--ink); font-size: 0.86rem; }
+.custom-triple { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; padding: 0; border: 0; }
+.custom-triple legend { margin-bottom: 4px; padding: 0; color: var(--ink-2); font-size: 0.86rem; }
+.custom-triple legend span { font-family: var(--mono); font-size: 0.8rem; }
+.custom-triple label span { font-size: 0.78rem; }
+.custom-check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.custom-hint, .custom-size { margin: 0; color: var(--ink-2); font-size: 0.86rem; }
+.custom-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 .builder-view { flex: 1; display: flex; flex-direction: column; }
 .builder-view > .notice { border-radius: 0; }
 

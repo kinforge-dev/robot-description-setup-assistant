@@ -14,6 +14,7 @@ import { DEFAULT_SOURCE, liveStatus, type LiveSource, type LiveState } from "./l
 import { compareRobots } from "./liveRobot";
 import { disposeObject3D, LINEAR_COLORS, prepareMaterials } from "./materials";
 import { missingMeshNames } from "./meshError";
+import { customKey, loadCustomMesh } from "./customMesh";
 import { getGltfLoader, loadManifest, optGlbUrl } from "./meshOpt";
 import { resolvePackageUrl } from "./meshUrl";
 import { movableJoints } from "./movableJoints";
@@ -184,6 +185,11 @@ export function Viewer3D({
         pending -= 1;
         maybeReveal();
       };
+      const own = customKey(path, meshBase);
+      if (own) {
+        loadCustomMesh(own, material, settle);
+        return;
+      }
       const fromSource = () =>
         loadSource.call(loader, path, manager, material, (mesh, err) => {
           if (/\.dae$/i.test(path)) {

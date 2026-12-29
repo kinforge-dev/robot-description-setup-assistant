@@ -1,0 +1,53 @@
+# Your own parts
+
+The Assembly Builder takes parts that are not in the catalog, from files on your computer. Each tab has
+**Add your own arm**, **Add your own gripper or tool** and **Add your own base**. It works the same in the app and on the
+website, because the browser does all of it. No file goes to a server.
+
+| Part | Files | What you give |
+|---|---|---|
+| Gripper or tool | One mesh: STL, DAE or OBJ | Name, unit of the file, a turn of the mesh, the tool point (TCP), the mass |
+| Base | One mesh: STL, DAE or OBJ | Name, unit of the file, a turn of the mesh, where the arm goes, the mass |
+| Arm | A URDF file and its meshes, picked together or as a folder | Name, the flange link |
+
+**An arm needs its joints**, so one mesh is not enough. A xacro file is refused: run `xacro robot.urdf.xacro > robot.urdf`
+and add the result. Each mesh of the URDF is found among the files by the longest matching end of its path, so
+`package://my_arm/meshes/link_1.stl` finds `meshes/link_1.stl`. The flange is the link that the gripper goes on. The
+proposal is the link at the end of the longest chain. Textures are left out; colors from the URDF stay.
+
+**A gripper or a base is one link** with the mesh as its visual and collision shape, and a link `<id>_flange` for the next
+part. The form starts with the mesh centred and standing on z = 0, and the frame for the next part at the middle of its
+top. A mass gives an inertia of a solid box of the size of the mesh. A gripper's mass is compared with the payload of the
+arm, as for catalog grippers.
+
+## Where they are kept
+
+In the browser (IndexedDB), until you remove a part with the bin on its card. Another browser or computer does not have
+them. Clearing the site data of the browser removes them too.
+
+## How they are joined
+
+Each catalog part comes as its single-part model, which the app (`/api/robots/<id>/urdf`) and the website
+(`data/models/<id>.urdf`) have anyway. `frontend/src/custom.ts` puts each part on the flange of the one below, as
+`rdsa/rdsa/assembly` does: the joints that hang from `world` hang from that flange instead, and a `flange_rpy` gets a link
+of its own. For this the catalog answers have `flange` and `flange_rpy`. A link or joint name that two parts have is
+refused. An assembly of catalog parts only is still made by the app or taken from the website as before.
+
+## The package
+
+**Download ROS 2 package** writes a zip file in the browser (`frontend/src/customAssembly.ts`):
+
+```
+<robot>_bringup/
+  package.xml          depends on the packages of the catalog parts in it
+  CMakeLists.txt
+  launch/view.launch.py
+  rviz/view.rviz
+  urdf/<robot>.urdf    meshes of your parts at package://<robot>_bringup/meshes/...
+  meshes/<part>/...    your files
+  README.md
+```
+
+It has no xacro file, `dependencies.repos` or `assembly.json`, and its launch file has no `prefix`. Get the packages of the
+catalog parts as the README of a catalog package says. Your files go into the package as they are, so mind their license
+before you share it.

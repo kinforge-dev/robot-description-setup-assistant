@@ -1,0 +1,356 @@
+/**
+ * Parts that the user brings: an arm as a URDF with its meshes, a gripper or a base as one mesh.
+ * They stay in the browser. The browser joins them with parts of the catalog, which come as the
+ * single-part models that the app or the website has anyway (see docs/custom-parts.md).
+ */
+import type { PartType, RobotConfig } from "./api";
+
+/** Mesh addresses of custom parts: package://rdsa_custom/<part id>/<file>. */
+export const CUSTOM_PACKAGE = "rdsa_custom";
+
+export const MESH_TYPES = [".stl", ".dae", ".obj"];
+
+export type Vec3 = [number, number, number];
+
+export interface CustomFile {
+  path: string; // relative, with "/" between folders, such as "meshes/visual/link_1.stl"
+  data: Blob;
+}
+
+interface CustomBase {
+  id: string; // custom_<name>_<random>, so that a new part never has the name of an old one
+  type: PartType;
+  name: string;
+  files: CustomFile[]; // the meshes
+}
+
+/** A gripper or a base: one mesh, and the frame where the next part goes. */
+export interface MeshPart extends CustomBase {
+  type: "end_effector" | "base";
+  mesh: string; // path of the file in files
+  scale: number; // 0.001 for a file in millimetres
+  meshXyz: Vec3; // where the mesh sits in the link, in metres
+  meshRpy: Vec3; // and how it is turned, in radians
+  mountXyz: Vec3; // the frame for the next part: the top of a base, the tool point of a gripper
+  mountRpy: Vec3;
+  mass: number; // kg, 0 if not known
+  size: Vec3; // of the box around the mesh, in metres, after scale and turn
+  center: Vec3; // of that box, in the link
+}
+
+/** An arm: a URDF whose meshes are among the files. */
+export interface ArmPart extends CustomBase {
+  type: "arm";
+  urdf: string; // with every mesh at package://rdsa_custom/<id>/<path>
+  flange: string; // the link that the gripper goes on
+}
+
+export type CustomPart = MeshPart | ArmPart;
+
+/** For the list of parts. */
+export function customConfig(part: CustomPart): RobotConfig {
+  const axes =
+    part.type === "arm"
+      ? (part.urdf.match(/<joint\b[^>]*\btype="(revolute|continuous|prismatic)"/g) ?? []).length
+      : 0;
+  return {
+    id: part.id,
+    display_name: part.name,
+    category: "custom",
+    type: part.type,
+    description: "Your own part. It stays in this browser.",
+    specifications: {
+      degrees_of_freedom: axes,
+      payload_kg: 0,
+      reach_mm: 0,
+      weight_kg: part.type === "arm" ? 0 : part.mass,
+      repeatability_mm: 0,
+      collaborative: false,
+    },
+    custom: true,
+  };
+}
+
+export function newId(name: string, random: () => number = Math.random): string {
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 30) || "part";
+  return `custom_${slug}_${Math.floor(random() * 36 ** 4).toString(36).padStart(4, "0")}`;
+}
+
+const num = (n: number) => String(Number(n.toFixed(6)));
+export const vec = (v: Vec3) => v.map(num).join(" ");
+
+function escapeXml(text: string): string {
+  return text.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** A solid box of this mass, about its middle. */
+function boxInertia(mass: number, [x, y, z]: Vec3): string {
+  const k = mass / 12;
+  return `<inertia ixx="${num(k * (y * y + z * z))}" ixy="0" ixz="0" iyy="${num(
+    k * (x * x + z * z),
+  )}" iyz="0" izz="${num(k * (x * x + y * y))}"/>`;
+}
+
+/** The part alone, from the link "world" up, like a single part of the catalog. */
+export function meshPartUrdf(part: MeshPart): string {
+  const { id } = part;
+  const link = `${id}_link`;
+  const file = `package://${CUSTOM_PACKAGE}/${id}/${part.mesh}`;
+  const scale = vec([part.scale, part.scale, part.scale]);
+  const geometry = `<origin xyz="${vec(part.meshXyz)}" rpy="${vec(part.meshRpy)}"/>
+      <geometry><mesh filename="${escapeXml(file)}" scale="${scale}"/></geometry>`;
+  const inertial =
+    part.mass > 0
+      ? `
+    <inertial>
+      <origin xyz="${vec(part.center)}" rpy="0 0 0"/>
+      <mass value="${num(part.mass)}"/>
+      ${boxInertia(part.mass, part.size)}
+    </inertial>`
+      : "";
+  return `<?xml version="1.0"?>
+<robot name="${id}">
+  <link name="world"/>
+  <joint name="${id}_mount" type="fixed">
+    <parent link="world"/>
+    <child link="${link}"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <link name="${link}">
+    <visual>
+      ${geometry}
+      <material name="${id}_grey"><color rgba="0.7 0.7 0.72 1"/></material>
+    </visual>
+    <collision>
+      ${geometry}
+    </collision>${inertial}
+  </link>
+  <joint name="${id}_flange_joint" type="fixed">
+    <parent link="${link}"/>
+    <child link="${id}_flange"/>
+    <origin xyz="${vec(part.mountXyz)}" rpy="${vec(part.mountRpy)}"/>
+  </joint>
+  <link name="${id}_flange"/>
+</robot>
+`;
+}
+
+export function flangeOf(part: CustomPart): string {
+  return part.type === "arm" ? part.flange : `${part.id}_flange`;
+}
+
+/** The single-part model of a custom part, from "world" up. */
+export function customUrdf(part: CustomPart): string {
+  return part.type === "arm" ? part.urdf : meshPartUrdf(part);
+}
+
+// ---------------------------------------------------------------- arms from a URDF
+
+export class CustomPartError extends Error {}
+
+function parseXml(text: string): Document {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) {
+    throw new CustomPartError("the URDF is not valid XML");
+  }
+  const robot = doc.documentElement;
+  if (robot.nodeName !== "robot") throw new CustomPartError("the file has no <robot>");
+  return doc;
+}
+
+const own = (robot: Element, tag: string) =>
+  Array.from(robot.children).filter((e) => e.nodeName === tag);
+
+function jointEnds(robot: Element): { parent: string; child: string }[] {
+  return own(robot, "joint").map((joint) => ({
+    parent: joint.getElementsByTagName("parent")[0]?.getAttribute("link") ?? "",
+    child: joint.getElementsByTagName("child")[0]?.getAttribute("link") ?? "",
+  }));
+}
+
+/** The links that are no joint's child. A robot has one. */
+function roots(robot: Element): string[] {
+  const children = new Set(jointEnds(robot).map((j) => j.child));
+  return own(robot, "link")
+    .map((l) => l.getAttribute("name") ?? "")
+    .filter((name) => !children.has(name));
+}
+
+/** The link at the end of the longest chain, which is the flange of most arms. */
+export function tipLink(robot: Element): string {
+  const ends = jointEnds(robot);
+  const below = new Map<string, string[]>();
+  for (const { parent, child } of ends) below.set(parent, [...(below.get(parent) ?? []), child]);
+  let best = { link: roots(robot)[0] ?? "", depth: -1 };
+  const walk = (link: string, depth: number) => {
+    if (depth > best.depth) best = { link, depth };
+    for (const child of below.get(link) ?? []) walk(child, depth + 1);
+  };
+  walk(best.link, 0);
+  return best.link;
+}
+
+export interface ArmFile {
+  urdf: string;
+  links: string[]; // every link, for the choice of the flange
+  flange: string; // a good guess
+  meshes: string[]; // the mesh paths that the URDF names, as in the files
+  missing: string[]; // mesh addresses that no file fits
+}
+
+/** The file that a mesh address means: the one whose path is the longest end of it. */
+export function matchFile(address: string, paths: string[]): string | undefined {
+  const wanted = address.replace(/^package:\/\/|^file:\/\//, "").split("/").filter(Boolean);
+  let best: { path: string; length: number } | undefined;
+  for (const path of paths) {
+    const have = path.split("/");
+    let n = 0;
+    while (
+      n < have.length &&
+      n < wanted.length &&
+      have[have.length - 1 - n] === wanted[wanted.length - 1 - n]
+    ) {
+      n += 1;
+    }
+    if (n > 0 && (!best || n > best.length)) best = { path, length: n };
+  }
+  return best?.path;
+}
+
+/**
+ * Reads an arm. Every mesh goes to package://rdsa_custom/<id>/<path of its file>, and the arm
+ * stands on the link "world", which it gets if it has none.
+ */
+export function readArm(text: string, id: string, paths: string[]): ArmFile {
+  if (/xmlns:xacro|<xacro:/.test(text)) {
+    throw new CustomPartError(
+      "this is a xacro file. Run `xacro robot.urdf.xacro > robot.urdf` and upload the result",
+    );
+  }
+  const doc = parseXml(text);
+  const robot = doc.documentElement;
+  if (own(robot, "joint").every((j) => ["fixed", null].includes(j.getAttribute("type")))) {
+    throw new CustomPartError("the URDF has no joint that moves, so it is not an arm");
+  }
+  const tops = roots(robot);
+  if (tops.length !== 1) {
+    throw new CustomPartError(
+      `the links form ${tops.length} trees, not one: they start at ${tops.join(", ")}`,
+    );
+  }
+  const meshes: string[] = [];
+  const missing: string[] = [];
+  for (const mesh of Array.from(robot.getElementsByTagName("mesh"))) {
+    const address = mesh.getAttribute("filename") ?? "";
+    const file = matchFile(address, paths);
+    if (!file) {
+      missing.push(address);
+      continue;
+    }
+    meshes.push(file);
+    mesh.setAttribute("filename", `package://${CUSTOM_PACKAGE}/${id}/${file}`);
+  }
+  // Colors only, no pictures: the textures are not among the files.
+  for (const texture of Array.from(robot.getElementsByTagName("texture"))) texture.remove();
+  if (tops[0] !== "world") {
+    const world = doc.createElement("link");
+    world.setAttribute("name", "world");
+    const joint = doc.createElement("joint");
+    joint.setAttribute("name", `${id}_mount`);
+    joint.setAttribute("type", "fixed");
+    joint.innerHTML = `<parent link="world"/><child link="${escapeXml(tops[0])}"/><origin xyz="0 0 0" rpy="0 0 0"/>`;
+    robot.insertBefore(joint, robot.firstElementChild);
+    robot.insertBefore(world, joint);
+  }
+  const links = own(robot, "link")
+    .map((l) => l.getAttribute("name") ?? "")
+    .filter((name) => name !== "world");
+  return {
+    urdf: new XMLSerializer().serializeToString(doc),
+    links,
+    flange: tipLink(robot),
+    meshes: [...new Set(meshes)],
+    missing,
+  };
+}
+
+// ---------------------------------------------------------------- joining
+
+/** A part from "world" up, and the link that the next one goes on. */
+export interface Piece {
+  id: string;
+  urdf: string;
+  flange: string;
+  flangeRpy?: string; // turns the next part, as flange_rpy in the catalog
+}
+
+/**
+ * Puts each piece on the flange of the one below, as rdsa/rdsa/assembly does: the joints that
+ * hang from "world" hang from that flange instead.
+ */
+export function joinPieces(pieces: Piece[], name: string): string {
+  if (!pieces.length) throw new CustomPartError("no parts");
+  const out = document.implementation.createDocument(null, "robot", null);
+  const robot = out.documentElement;
+  robot.setAttribute("name", name);
+  const seen = { link: new Set<string>(), joint: new Set<string>(), material: new Set<string>() };
+  const add = (element: Element) => {
+    const tag = element.nodeName as keyof typeof seen;
+    const key = element.getAttribute("name") ?? "";
+    if (tag in seen) {
+      if (seen[tag].has(key)) {
+        if (tag === "material") return; // the same color twice
+        throw new CustomPartError(`two parts have a ${tag} named "${key}"`);
+      }
+      seen[tag].add(key);
+    }
+    robot.appendChild(out.importNode(element, true));
+  };
+  const world = out.createElement("link");
+  world.setAttribute("name", "world");
+  add(world);
+
+  let parent = "world";
+  for (const piece of pieces) {
+    const part = parseXml(piece.urdf).documentElement;
+    for (const element of Array.from(part.children)) {
+      if (element.nodeName === "link" && element.getAttribute("name") === "world") continue;
+      if (element.nodeName === "joint") {
+        const from = element.getElementsByTagName("parent")[0];
+        if (from?.getAttribute("link") === "world") from.setAttribute("link", parent);
+      }
+      add(element);
+    }
+    if (!seen.link.has(piece.flange)) {
+      throw new CustomPartError(`${piece.id} has no link "${piece.flange}"`);
+    }
+    parent = piece.flange;
+    const turn = piece.flangeRpy ?? "0 0 0";
+    if (turn.trim().split(/\s+/).some((v) => Number(v) !== 0) && piece !== pieces[pieces.length - 1]) {
+      // As in rdsa/rdsa/assembly: a link of its own, not the origin of the next part.
+      const turned = `${piece.id}_flange`;
+      const link = out.createElement("link");
+      link.setAttribute("name", turned);
+      add(link);
+      const joint = parseXml(
+        `<robot><joint name="${turned}_joint" type="fixed"><parent link="${parent}"/><child link="${turned}"/><origin xyz="0 0 0" rpy="${turn}"/></joint></robot>`,
+      ).documentElement.firstElementChild!;
+      add(joint);
+      parent = turned;
+    }
+  }
+  return `<?xml version="1.0"?>\n${new XMLSerializer().serializeToString(out)}\n`;
+}
+
+/** The order of rdsa/rdsa/assembly: from the floor up. */
+export const FLOOR_UP: PartType[] = ["base", "arm", "end_effector"];
+
+/** The order of names: the arm first, such as ur3_robotiq_2f85_pedestal_small. */
+export function assemblyName(ids: Partial<Record<PartType, string>>): string {
+  return [ids.arm, ids.end_effector, ids.base].filter(Boolean).join("_");
+}

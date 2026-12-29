@@ -1,16 +1,19 @@
-import { Search, X } from "lucide-react";
+import { Plus, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type MutableRefObject } from "react";
 import { filterRobots, type PartType, type RobotConfig } from "./api";
+import { customConfig, type CustomPart } from "./custom";
+import { CustomPartForm } from "./CustomPartForm";
+import { addPart, customParts, deletePart } from "./customStore";
 import { ModelView } from "./ModelView";
 import { payloadAdvice } from "./payload";
 import type { SavedPose } from "./pose";
 import { RobotCard } from "./RobotCard";
 import { ViewerFrame } from "./ViewerFrame";
 
-const PARTS: { value: PartType; label: string; empty: string }[] = [
-  { value: "arm", label: "Arm", empty: "Required" },
-  { value: "end_effector", label: "End-effector", empty: "Optional" },
-  { value: "base", label: "Base", empty: "Optional" },
+const PARTS: { value: PartType; label: string; empty: string; own: string }[] = [
+  { value: "arm", label: "Arm", empty: "Required", own: "arm" },
+  { value: "end_effector", label: "End-effector", empty: "Optional", own: "gripper or tool" },
+  { value: "base", label: "Base", empty: "Optional", own: "base" },
 ];
 
 /** Only letters and digits count in a search, so "m10ia" finds "M-10iA". */
@@ -30,6 +33,12 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
   const [part, setPart] = useState<PartType>(picked.arm ? "end_effector" : "arm");
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [own, setOwn] = useState<CustomPart[]>([]);
+  const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    customParts().then((parts) => setOwn([...parts.values()]));
+  }, []);
 
   useEffect(() => {
     for (const { value } of PARTS) {
@@ -41,16 +50,31 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
 
   const cards = useMemo(() => {
     const words = search.split(/\s+/).map(plain);
-    return (lists[part] ?? []).filter((robot) => {
+    const mine = own.filter((p) => p.type === part).map(customConfig);
+    return [...mine, ...(lists[part] ?? [])].filter((robot) => {
       const name = plain(`${robot.display_name} ${robot.category}`);
       return words.every((word) => name.includes(word));
     });
-  }, [lists, part, search]);
+  }, [lists, part, search, own]);
 
   const toggle = (id: string) => {
-    const robot = lists[part]?.find((r) => r.id === id);
+    const robot = cards.find((r) => r.id === id);
     if (!robot) return;
     onChange({ ...picked, [part]: picked[part]?.id === id ? undefined : robot });
+  };
+
+  const add = async (made: CustomPart) => {
+    await addPart(made);
+    setOwn((old) => [...old, made]);
+    setAdding(false);
+    onChange({ ...picked, [made.type]: customConfig(made) });
+  };
+
+  const remove = async (id: string) => {
+    await deletePart(id);
+    setOwn((old) => old.filter((p) => p.id !== id));
+    const type = (Object.keys(picked) as PartType[]).find((t) => picked[t]?.id === id);
+    if (type) onChange({ ...picked, [type]: undefined });
   };
 
   const advice = payloadAdvice(picked.arm, picked.end_effector);
@@ -70,6 +94,7 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
               onClick={() => {
                 setPart(value);
                 setSearch("");
+                setAdding(false);
               }}
             >
               <span>{label}</span>{" "}
@@ -92,19 +117,50 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
             The parts could not be loaded. {error}
           </p>
         )}
-        <div className="builder-cards">
-          {cards.map((robot) => (
-            <RobotCard
-              key={robot.id}
-              robot={robot}
-              selected={robot.id === picked[part]?.id}
-              onSelect={toggle}
-            />
-          ))}
-          {lists[part] && cards.length === 0 && (
-            <p className="empty-state">No parts match this search.</p>
-          )}
-        </div>
+        {adding ? (
+          <CustomPartForm
+            key={part}
+            type={part}
+            onAdd={(made) => void add(made)}
+            onCancel={() => setAdding(false)}
+          />
+        ) : (
+          <div className="builder-cards">
+            <button type="button" className="button custom-add" onClick={() => setAdding(true)}>
+              <Plus aria-hidden /> Add your own {PARTS.find((p) => p.value === part)!.own}
+            </button>
+            {cards.map((robot) =>
+              robot.custom ? (
+                <div className="custom-card" key={robot.id}>
+                  <RobotCard
+                    robot={robot}
+                    selected={robot.id === picked[part]?.id}
+                    onSelect={toggle}
+                  />
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Remove ${robot.display_name}`}
+                    title="Remove from this browser"
+                    onClick={() => void remove(robot.id)}
+                  >
+                    <Trash2 aria-hidden />
+                  </button>
+                </div>
+              ) : (
+                <RobotCard
+                  key={robot.id}
+                  robot={robot}
+                  selected={robot.id === picked[part]?.id}
+                  onSelect={toggle}
+                />
+              ),
+            )}
+            {lists[part] && cards.length === 0 && (
+              <p className="empty-state">No parts match this search.</p>
+            )}
+          </div>
+        )}
         <button
           type="button"
           className="button"
@@ -127,6 +183,7 @@ export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
               base: picked.base?.id,
             }}
             savedPose={savedPose}
+            parts={picked}
           >
             {advice && (
               <p

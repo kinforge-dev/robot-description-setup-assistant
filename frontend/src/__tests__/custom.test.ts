@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import {
+  CustomPartError,
+  joinPieces,
+  matchFile,
+  meshPartUrdf,
+  newId,
+  readArm,
+  type MeshPart,
+} from "../custom";
+import { meshPackages, packageFiles } from "../customAssembly";
+import { crc32, zipFiles } from "../zip";
+
+const ARM = `<?xml version="1.0"?>
+<robot name="my_arm">
+  <link name="base_link"><visual><geometry><mesh filename="package://my_arm/meshes/base.stl"/></geometry></visual></link>
+  <joint name="joint_1" type="revolute">
+    <parent link="base_link"/><child link="link_1"/>
+    <axis xyz="0 0 1"/><limit lower="-1" upper="1" effort="1" velocity="1"/>
+  </joint>
+  <link name="link_1"><visual><geometry><mesh filename="meshes/link_1.STL"/></geometry></visual></link>
+  <joint name="joint_2" type="fixed"><parent link="link_1"/><child link="flange"/></joint>
+  <link name="flange"/>
+  <joint name="joint_cam" type="fixed"><parent link="base_link"/><child link="camera"/></joint>
+  <link name="camera"/>
+</robot>`;
+
+const xml = (text: string) => new DOMParser().parseFromString(text, "application/xml");
+const names = (text: string, tag: string) =>
+  Array.from(xml(text).documentElement.children)
+    .filter((e) => e.nodeName === tag)
+    .map((e) => e.getAttribute("name"));
+const parentOf = (text: string, joint: string) =>
+  Array.from(xml(text).getElementsByTagName("joint"))
+    .find((j) => j.getAttribute("name") === joint)
+    ?.getElementsByTagName("parent")[0]
+    .getAttribute("link");
+
+const gripper: MeshPart = {
+  id: "custom_hand_0001",
+  type: "end_effector",
+  name: "Hand",
+  files: [],
+  mesh: "hand.stl",
+  scale: 0.001,
+  meshXyz: [0, 0, 0],
+  meshRpy: [0, 0, 0],
+  mountXyz: [0, 0, 0.12],
+  mountRpy: [0, 0, 0],
+  mass: 1.2,
+  size: [0.1, 0.1, 0.12],
+  center: [0, 0, 0.06],
+};
+
+describe("custom parts", () => {
+  it("names a part so that it never has the name of another", () => {
+    expect(newId("My Gripper (v2)", () => 0.5)).toBe("custom_my_gripper_v2_i000");
+    expect(newId("??", () => 0)).toBe("custom_part_0000");
+  });
+
+  it("finds the file that a mesh address means", () => {
+    const paths = ["meshes/base.stl", "meshes/link_1.STL", "other/base.stl"];
+    expect(matchFile("package://my_arm/meshes/base.stl", paths)).toBe("meshes/base.stl");
+    expect(matchFile("file:///home/me/meshes/link_1.STL", paths)).toBe("meshes/link_1.STL");
+    expect(matchFile("package://x/meshes/nothing.stl", paths)).toBeUndefined();
+  });
+
+  it("reads an arm, puts it on world and points its meshes at the browser", () => {
+    const arm = readArm(ARM, "custom_arm_0001", ["meshes/base.stl", "meshes/link_1.STL"]);
+    expect(arm.missing).toEqual([]);
+    expect(arm.flange).toBe("flange");
+    expect(arm.links).toEqual(["base_link", "link_1", "flange", "camera"]);
+    expect(parentOf(arm.urdf, "custom_arm_0001_mount")).toBe("world");
+    expect(arm.urdf).toContain('filename="package://rdsa_custom/custom_arm_0001/meshes/base.stl"');
+    expect(arm.urdf).toContain('filename="package://rdsa_custom/custom_arm_0001/meshes/link_1.STL"');
+  });
+
+  it("says which meshes are missing", () => {
+    expect(readArm(ARM, "a", ["meshes/base.stl"]).missing).toEqual(["meshes/link_1.STL"]);
+  });
+
+  it("refuses xacro, a robot without joints that move, and a forest", () => {
+    expect(() => readArm('<robot xmlns:xacro="x"/>', "a", [])).toThrow(/xacro/);
+    expect(() => readArm('<robot name="r"><link name="a"/></robot>', "a", [])).toThrow(
+      /not an arm/,
+    );
+    const two = ARM.replace('<joint name="joint_cam" type="fixed"><parent link="base_link"/>', '<joint name="joint_cam" type="fixed"><parent link="elsewhere"/>').replace("</robot>", '<link name="elsewhere"/></robot>');
+    expect(() => readArm(two, "a", [])).toThrow(CustomPartError);
+  });
+
+  it("writes a gripper of one mesh, with its tool point and mass", () => {
+    const urdf = meshPartUrdf(gripper);
+    expect(names(urdf, "link")).toEqual(["world", "custom_hand_0001_link", "custom_hand_0001_flange"]);
+    expect(urdf).toContain('scale="0.001 0.001 0.001"');
+    expect(urdf).toContain('<mass value="1.2"/>');
+    expect(urdf).toContain('xyz="0 0 0.12"');
+    expect(meshPartUrdf({ ...gripper, mass: 0 })).not.toContain("<inertial>");
+  });
+
+  it("puts each part on the flange of the one below", () => {
+    const arm = readArm(ARM, "custom_arm_0001", ["meshes/base.stl", "meshes/link_1.STL"]);
+    const base = `<robot name="stand"><link name="world"/><joint name="stand_mount" type="fixed"><parent link="world"/><child link="stand_link"/></joint><link name="stand_link"/><joint name="m" type="fixed"><parent link="stand_link"/><child link="mount_point"/></joint><link name="mount_point"/></robot>`;
+    const urdf = joinPieces(
+      [
+        { id: "stand", urdf: base, flange: "mount_point", flangeRpy: "0 0 1.5" },
+        { id: "custom_arm_0001", urdf: arm.urdf, flange: "flange" },
+        { id: gripper.id, urdf: meshPartUrdf(gripper), flange: "custom_hand_0001_flange" },
+      ],
+      "custom_arm_0001_custom_hand_0001_stand",
+    );
+    expect(names(urdf, "link").filter((n) => n === "world")).toHaveLength(1);
+    expect(parentOf(urdf, "stand_mount")).toBe("world");
+    // The turn of the base gets a link of its own, as in rdsa/rdsa/assembly.
+    expect(parentOf(urdf, "stand_flange_joint")).toBe("mount_point");
+    expect(parentOf(urdf, "custom_arm_0001_mount")).toBe("stand_flange");
+    expect(parentOf(urdf, "custom_hand_0001_mount")).toBe("flange");
+  });
+
+  it("refuses two parts with the same names", () => {
+    const one = meshPartUrdf(gripper);
+    expect(() =>
+      joinPieces(
+        [
+          { id: "a", urdf: one, flange: "custom_hand_0001_flange" },
+          { id: "b", urdf: one, flange: "custom_hand_0001_flange" },
+        ],
+        "x",
+      ),
+    ).toThrow(/two parts have a joint named "custom_hand_0001_mount"/);
+  });
+});
+
+describe("the package of a custom assembly", () => {
+  it("has the meshes, points the URDF at them and depends on the catalog packages", async () => {
+    const part = {
+      ...gripper,
+      files: [{ path: "hand.stl", data: new Blob(["solid hand"]) }],
+    };
+    const urdf = joinPieces(
+      [
+        {
+          id: "ur3",
+          urdf: `<robot name="ur3"><link name="world"/><joint name="j" type="fixed"><parent link="world"/><child link="tool0"/></joint><link name="tool0"><visual><geometry><mesh filename="package://ur_description/meshes/ur3/base.dae"/></geometry></visual></link></robot>`,
+          flange: "tool0",
+        },
+        { id: part.id, urdf: meshPartUrdf(part), flange: "custom_hand_0001_flange" },
+      ],
+      "ur3_custom_hand_0001",
+    );
+    const files = await packageFiles(
+      {
+        arm: { id: "ur3", display_name: "UR3", category: "ur", type: "arm" },
+        end_effector: { id: part.id, display_name: "Hand", category: "custom", custom: true },
+      },
+      new Map([[part.id, part]]),
+      urdf,
+    );
+    const name = "ur3_hand_0001_bringup";
+    expect(Object.keys(files).sort()).toEqual(
+      [
+        "CMakeLists.txt",
+        "README.md",
+        "launch/view.launch.py",
+        "meshes/custom_hand_0001/hand.stl",
+        "package.xml",
+        "rviz/view.rviz",
+        "urdf/ur3_hand_0001.urdf",
+      ].map((p) => `${name}/${p}`),
+    );
+    const own = files[`${name}/urdf/ur3_hand_0001.urdf`] as string;
+    expect(own).toContain(`package://${name}/meshes/custom_hand_0001/hand.stl`);
+    expect(meshPackages(own)).toEqual([name, "ur_description"]);
+    expect(files[`${name}/package.xml`]).toContain("<exec_depend>ur_description</exec_depend>");
+    expect(files[`${name}/launch/view.launch.py`]).toContain('"urdf", "ur3_hand_0001.urdf"');
+  });
+});
+
+describe("zip", () => {
+  it("has the CRC-32 of the standard", () => {
+    expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
+  });
+
+  it("writes a file that starts and ends as a zip file does", async () => {
+    const zip = zipFiles({ "a/b.txt": "hello", "a/c.bin": new Uint8Array([1, 2, 3]) });
+    const bytes = new Uint8Array(await zip.arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    expect(view.getUint32(0, true)).toBe(0x04034b50);
+    const end = bytes.length - 22;
+    expect(view.getUint32(end, true)).toBe(0x06054b50);
+    expect(view.getUint16(end + 10, true)).toBe(2);
+  });
+});

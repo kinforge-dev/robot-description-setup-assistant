@@ -24,6 +24,8 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 - **Look closely.** Turn the robot in 3D, move each joint with a slider, and show its collision shapes over the picture.
   *Randomize pose* gives a random pose for a look at the robot.
 - **Combine.** Put an arm on a base and a gripper on its flange. The result is one robot model, with one URDF.
+- **Bring your own parts.** Add a gripper or a base from one STL, DAE or OBJ file, or an arm from its URDF and meshes, and
+  combine them with the catalog. The files stay in your browser. See [docs/custom-parts.md](docs/custom-parts.md).
 - **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`, or the topic and joint prefix you choose.
 - **Export.** Download the robot or the whole assembly as a ROS 2 package. Its launch file opens the robot in RViz, with
   one slider per joint. It holds the same model that the 3D view shows.
@@ -223,7 +225,9 @@ and the meshes for the browser.
   seem to overlap the least, estimated from boxes around the links. *Collision shapes* only shows what the URDF contains.
 - **The assembly builder compares only the mass of the gripper with the payload of the arm**, and warns if it is more. No
   warning does not mean that they go together: the adapter, the workpiece, the mounting and the speed count too.
-- **An assembly has one arm, one gripper and one base**, joined at their flanges without an offset.
+- **An assembly has one arm, one gripper and one base**, joined at their flanges without an offset. Only your own
+  gripper or base can have one: the frame where the next part goes.
+- **Your own arm must be a URDF.** The browser cannot run `xacro`, so expand a xacro file first.
 - **Delta robots are left out.** Their arms form closed loops, which a URDF cannot describe.
 - **Some models have known inaccuracies**, for example where a balancer moves beside the arm. Read the README of the robot
   package before you use a model on a real robot.
