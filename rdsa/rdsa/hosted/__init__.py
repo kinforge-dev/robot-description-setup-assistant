@@ -62,7 +62,7 @@ def write_licenses(used: set[str], licenses: Path, out: Path) -> None:
     packages_with: dict[tuple[str, str], list[str]] = {}  # (file name, text) -> packages
     for package in ["rdsa", *sorted({mesh.split("/")[0] for mesh in used})]:
         # A deeper LICENSE is about robots that are left out.
-        files = [path for pattern in ("THIRD_PARTY.md", "LICENSE*", "LICENSES/*")
+        files = [path for pattern in ("THIRD_PARTY.md", "NOTICE*", "LICENSE*", "LICENSES/*")
                  for path in sorted((licenses / package).glob(pattern)) if path.is_file()]
         if not files:
             raise ValueError(f"the bundle has no license of {package}")
