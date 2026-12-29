@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  downloadPackage,
   fetchCategories,
   fetchUrdf,
   filterRobots,
   imageUrl,
+  ModelChanged,
   packageUrl,
 } from "../api";
 
@@ -66,5 +68,43 @@ describe("catalog API", () => {
     expect(packageUrl({ base: "table_mount", arm: "ur3", end_effector: undefined })).toBe(
       "/api/assembly/package?arm=ur3&base=table_mount",
     );
+    expect(packageUrl({ arm: "ur3" }, "r1")).toBe("/api/assembly/package?arm=ur3&revision=r1");
+  });
+});
+
+describe("downloadPackage", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const answer = (status: number, body: BodyInit, headers = {}) =>
+    vi.fn(async () => new Response(body, { status, headers })) as unknown as typeof fetch;
+
+  it("saves the file under the name that the app gives it", async () => {
+    vi.useFakeTimers();
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(`${this.href} ${this.download}`);
+    });
+    const headers = { "Content-Disposition": 'attachment; filename="ur3_bringup.zip"' };
+    await downloadPackage("/x", answer(200, "zip", headers));
+    expect(saved).toEqual(["blob:x ur3_bringup.zip"]);
+    vi.runAllTimers();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
+    vi.useRealTimers();
+  });
+
+  it("never saves an error as a package, and knows a changed model", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click");
+    const refusal = (status: number, body: string) =>
+      downloadPackage("/x", answer(status, body)).catch((e) => e);
+    expect(await refusal(409, '{"detail":"changed"}')).toBeInstanceOf(ModelChanged);
+    const broken = await refusal(422, '{"detail":"a mesh is missing"}');
+    expect(broken).not.toBeInstanceOf(ModelChanged);
+    expect(broken.message).toBe("a mesh is missing");
+    expect((await refusal(502, "<html>")).message).toContain("502");
+    expect(click).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchUrdf, type PartIds, type UrdfResponse } from "../api";
+import {
+  downloadPackage,
+  fetchUrdf,
+  ModelChanged,
+  type PartIds,
+  type UrdfResponse,
+} from "../api";
 import { connectJointStates } from "../jointSocket";
 import type { LiveSource, LiveState } from "../liveJoints";
 import { ModelView } from "../ModelView";
@@ -11,6 +17,7 @@ vi.mock("../jointSocket", () => ({ connectJointStates: vi.fn() }));
 vi.mock("../api", async (orig) => ({
   ...(await orig<typeof import("../api")>()),
   fetchUrdf: vi.fn(),
+  downloadPackage: vi.fn(),
 }));
 
 interface ViewerProps {
@@ -121,6 +128,62 @@ describe("the download of a model", () => {
     expect(link()).toBeNull();
     await good("a");
     expect(link()).toHaveAttribute("href", "/api/assembly/package?arm=a");
+  });
+});
+
+describe("a model that changes after it was shown", () => {
+  const revision = (name: string, revision: string) =>
+    act(async () => answers.a.ok({ urdf_xml: name, mesh_base: "/meshes", revision }));
+  const click = () => act(async () => void fireEvent.click(link()!));
+
+  it("is not downloaded until the user has seen it", async () => {
+    const save = vi.mocked(downloadPackage);
+    save.mockRejectedValueOnce(new ModelChanged("changed"));
+    render(<ModelView ids={{ arm: "a" }} />);
+    await revision("old", "r1");
+    expect(link()).toHaveAttribute("href", "/api/assembly/package?arm=a&revision=r1");
+    await click();
+    expect(screen.getByRole("alert")).toHaveTextContent(/have changed/);
+    expect(screen.getByTestId("viewer")).toHaveTextContent("old");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show the new model" }));
+    expect(link()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await revision("new", "r2");
+    expect(screen.getByTestId("viewer")).toHaveTextContent("new");
+    save.mockResolvedValueOnce();
+    await click();
+    expect(save).toHaveBeenLastCalledWith("/api/assembly/package?arm=a&revision=r2");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("is something else than a model that is broken now", async () => {
+    vi.mocked(downloadPackage).mockRejectedValueOnce(new Error("meshes are missing"));
+    render(<ModelView ids={{ arm: "a" }} />);
+    await revision("old", "r1");
+    await click();
+    expect(screen.getByRole("alert")).toHaveTextContent("meshes are missing");
+    fireEvent.click(screen.getByRole("button", { name: "Load the model again" }));
+    await bad("a");
+    expect(link()).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("a is broken");
+  });
+
+  it("says nothing about a model that was chosen meanwhile", async () => {
+    let refuse: (error: Error) => void = () => {};
+    vi.mocked(downloadPackage).mockReturnValueOnce(
+      new Promise((_, fail) => {
+        refuse = fail;
+      }),
+    );
+    const { rerender } = render(<ModelView ids={{ arm: "a" }} />);
+    await good("a");
+    await click();
+    rerender(<ModelView ids={{ arm: "b" }} />);
+    await act(async () => refuse(new ModelChanged("changed")));
+    await good("b");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(link()).toHaveAttribute("href", "/api/assembly/package?arm=b");
   });
 });
 

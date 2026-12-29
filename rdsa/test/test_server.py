@@ -298,3 +298,40 @@ def test_shapes_without_a_file_and_file_addresses_are_fine(client, workspace, tm
     path.write_text(path.read_text().replace(
         f'<mesh filename="file://{tmp_path}/a%20b.stl"/>', '<sphere radius="1"/>'))
     assert client.get("/api/robots/cobot/package").status_code == 200
+
+
+# ---- a model that changes between the preview and the download -------------------------------
+@pytest.mark.parametrize("part", ["/api/robots/cobot/", "/api/assembly/?arm=cobot&base=stand"])
+def test_the_package_is_of_the_model_that_was_shown(client, workspace, part):
+    path, _, query = part.partition("?")
+
+    def ask(what, **more):
+        return client.get(f"{path}{what}?{query}", params={**dict(
+            pair.split("=") for pair in query.split("&") if pair), **more})
+
+    macro = workspace / "share/acme_descriptions/urdf/cobot_macro.xacro"
+    shown = ask("urdf").json()
+    assert ask("package", revision=shown["revision"]).status_code == 200
+    # Another way to write the same robot is no other robot.
+    macro.write_text(macro.read_text().replace(
+        '<limit lower="-1" upper="1"', '<!-- new -->\n  <limit   upper="1" lower="-1"'))
+    assert ask("urdf").json()["revision"] == shown["revision"]
+    assert ask("package", revision=shown["revision"]).status_code == 200
+
+    macro.write_text(macro.read_text().replace('upper="1"', 'upper="0.75"'))
+    refused = ask("package", revision=shown["revision"])
+    assert refused.status_code == 409 and "has changed" in refused.json()["detail"]
+    assert "content-disposition" not in refused.headers
+    assert ask("package").status_code == 200  # who names no revision gets the one of now
+
+    again = ask("urdf").json()
+    assert again["revision"] != shown["revision"]
+    package = ask("package", revision=again["revision"])
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        name, = (n for n in archive.namelist() if n.endswith(".xacro"))
+        assert expand(archive.read(name).decode()) == again["urdf_xml"]
+    assert 'upper="0.75"' in again["urdf_xml"]
+
+    macro.unlink()  # broken is not the same as changed
+    assert ask("package", revision=again["revision"]).status_code == 422
+    assert ask("urdf").json()["revision"] == ""
