@@ -57,9 +57,11 @@ jobs:
             echo "::warning::Tag $tag exists without a release. Delete the tag, or push it again."
             new=false
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "new=$new" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$tag"
+            echo "sha=$(git rev-parse HEAD)"
+            echo "new=$new"
+          } >> "$GITHUB_OUTPUT"
 
   # A pushed tag can be on any commit, so it gets the checks of CI here. On master, CI has run.
   ci:
