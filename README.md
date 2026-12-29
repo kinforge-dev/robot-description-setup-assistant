@@ -24,7 +24,7 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 - **Look closely.** Turn the robot in 3D, move each joint with a slider, and show its collision shapes over the picture.
   *Randomize pose* gives a random pose for a look at the robot.
 - **Combine.** Put an arm on a base and a gripper on its flange. The result is one robot model, with one URDF.
-- **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`.
+- **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`, or the topic and joint prefix you choose.
 - **Export.** Download the robot or the whole assembly as a ROS 2 package. Its launch file opens the robot in RViz, with
   one slider per joint. It holds the same model that the 3D view shows.
 

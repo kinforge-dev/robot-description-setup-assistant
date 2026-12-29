@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdsa.live import JointStateRelay
+from rdsa.live import JointStateRelay, Relays
 
 
 class Clock:
@@ -86,3 +86,74 @@ def test_it_gets_what_ros_publishes(monkeypatch):
     node.destroy_node()
     relay.stop()
     assert relay.latest()["joints"] == {"a": 0.25}
+
+
+def test_a_relay_starts_for_the_first_viewer_and_stops_after_the_last():
+    log = []
+
+    class Relay:
+        def __init__(self, topic):
+            self.topic = topic
+
+        def start(self):
+            log.append(f"start {self.topic}")
+            if self.topic == "/bad":
+                raise RuntimeError("no such topic")
+
+        def stop(self):
+            log.append(f"stop {self.topic}")
+
+    relays = Relays(Relay)
+    with relays.follow("/a") as one, relays.follow("/a") as two:
+        assert one is two
+        with relays.follow("/b") as other:
+            assert other is not one
+        assert log[-1] == "stop /b" and "stop /a" not in log
+    assert log[-1] == "stop /a"
+    with relays.follow("/a") as again:
+        assert again is not one  # it knows nothing of the time before
+    for _ in range(2):
+        with pytest.raises(RuntimeError), relays.follow("/bad"):
+            pass
+
+
+def test_the_description_is_the_one_next_to_the_joints():
+    assert JointStateRelay().description_topic == "/robot_description"
+    assert JointStateRelay("/cell_a/joint_states").description_topic == "/cell_a/robot_description"
+
+
+def test_two_robots_in_ros_stay_apart():
+    rclpy = pytest.importorskip("rclpy")
+    from rclpy.qos import DurabilityPolicy, QoSProfile
+    from sensor_msgs.msg import JointState
+    from std_msgs.msg import String
+
+    space = f"/rdsa_test_{threading.get_ident()}"
+    cells = {f"{space}/a": 0.25, f"{space}/b": 0.75}
+    once = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+    relays = Relays()
+    with (relays.follow(f"{space}/a/joint_states") as a,
+          relays.follow(f"{space}/b/joint_states") as b):
+        node = rclpy.create_node("rdsa_test_cells")
+        joints = {node.create_publisher(JointState, f"{cell}/joint_states", 10): value
+                  for cell, value in cells.items()}
+        robot = node.create_publisher(String, f"{space}/a/robot_description", once)
+        robot.publish(String(data="<robot/>"))
+
+        def wait_for(condition):
+            end = time.monotonic() + 10
+            while not condition() and time.monotonic() < end:
+                for publisher, value in joints.items():
+                    publisher.publish(JointState(name=["joint_1"], position=[value]))
+                time.sleep(0.05)
+            assert condition()
+
+        wait_for(lambda: a.latest()["joints"] and b.latest()["joints"] and a.description())
+        assert a.latest()["joints"] == {"joint_1": 0.25}
+        assert b.latest()["joints"] == {"joint_1": 0.75}
+        assert a.description() == "<robot/>" and b.description() is None
+        assert {f"{cell}/joint_states" for cell in cells} <= set(a.topics())
+        # A robot that is gone says nothing about the joints that come now.
+        node.destroy_publisher(robot)
+        wait_for(lambda: a.description() is None)
+        node.destroy_node()

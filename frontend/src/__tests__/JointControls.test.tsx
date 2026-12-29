@@ -1,20 +1,24 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { JointControls } from "../JointControls";
-import { failed, liveStatus, type LiveState } from "../liveJoints";
+import { DEFAULT_SOURCE, failed, liveStatus, type LiveState } from "../liveJoints";
+import type { Match } from "../liveRobot";
 import { randomPoseNote } from "../pose";
 
 const range = { min: -1, max: 1, linear: false };
 
-function show(live: LiveState | null) {
+const same = { same: true, text: "it matches" };
+
+function show(live: LiveState | null, match: Match | null = same, onAnyway = vi.fn()) {
   render(
     <JointControls
       ranges={{ a: range, b: range }}
       pose={{ a: 0, b: 0 }}
-      live={live && liveStatus(live, ["a", "b"])}
+      live={live && liveStatus(live, ["a", "b"], DEFAULT_SOURCE, match)}
       onChange={vi.fn()}
       onHome={vi.fn()}
       onRandomize={vi.fn()}
+      onAnyway={onAnyway}
     />,
   );
   const [a, b] = screen.getAllByRole("slider");
@@ -54,6 +58,24 @@ describe("JointControls", () => {
     expect(b).toBeDisabled();
     expect(home).toBeNull();
     expect(note()).toHaveClass("live");
+  });
+
+  it("is not called live while nobody knows the robot", () => {
+    const { a } = show({ joints: { a: 0, b: 0 }, ages: { a: 0, b: 0 } }, null);
+    expect(a).toBeDisabled();
+    expect(note()).toHaveClass("unverified");
+    expect(screen.getByText(/not verified/)).toBeInTheDocument();
+  });
+
+  it("does not follow another robot unless the user wants it", () => {
+    const anyway = vi.fn();
+    const other = { same: false, text: "it is another" };
+    const { a } = show({ joints: { a: 0, b: 0 }, ages: { a: 0, b: 0 } }, other, anyway);
+    expect(a).toBeEnabled();
+    expect(note()).toHaveClass("mismatch");
+    expect(screen.getByText("it is another")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Move it anyway" }));
+    expect(anyway).toHaveBeenCalledOnce();
   });
 
   it("leaves the joints that ROS does not move to the user", () => {

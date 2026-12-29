@@ -32,11 +32,13 @@ export function connectJointStates(
     timer = setTimeout(() => lose(failed("the app does not answer")), SILENCE_MS);
   };
   const open = () => {
+    let description: string | null = null; // the app sends it only when it changes
     ws = new WS(url);
     ws.onmessage = (event: MessageEvent) => {
       const state = parseJointMessage(event.data);
       if (state.error) return lose(state);
-      onState(state);
+      if (state.description !== undefined) description = state.description;
+      onState({ ...state, description });
       expectMessage();
     };
     ws.onclose = ws.onerror = () => lose(failed("no connection to the app"));

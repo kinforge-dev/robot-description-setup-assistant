@@ -10,6 +10,7 @@ interface JointControlsProps {
   onChange: (name: string, value: number) => void;
   onHome: () => void;
   onRandomize: () => void;
+  onAnyway?: () => void; // follow another robot
 }
 
 export function JointControls({
@@ -20,6 +21,7 @@ export function JointControls({
   onChange,
   onHome,
   onRandomize,
+  onAnyway,
 }: JointControlsProps) {
   const joints = Object.entries(ranges);
   if (joints.length === 0 && !live) return null;
@@ -37,6 +39,18 @@ export function JointControls({
           >
             {live.text}
           </p>
+        )}
+        {live?.robot && (
+          <p className="pose-note" aria-live="polite">
+            {live.robot}
+          </p>
+        )}
+        {live?.kind === "mismatch" && (
+          <div className="button-row">
+            <button type="button" className="button small" onClick={onAnyway}>
+              Move it anyway
+            </button>
+          </div>
         )}
         {joints.length > 0 && Object.keys(driven).length === 0 && (
           <div className="button-row">

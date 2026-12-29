@@ -1,4 +1,5 @@
 import io
+import time
 import zipfile
 
 import pytest
@@ -10,18 +11,36 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from rdsa.assembly import expand  # noqa: E402
 from rdsa.catalog import Catalog  # noqa: E402
+from rdsa.live import Relays  # noqa: E402
 from rdsa.server import create_app  # noqa: E402
 
 
 class FakeRelay:
     error = None
+    running: list[str] = []
+    urdf: str | None = None
+
+    def __init__(self, topic):
+        self.topic = topic
 
     def start(self):
         if self.error:
             raise self.error
+        if self.topic not in self.running:
+            self.running.append(self.topic)
+
+    def stop(self):
+        self.running.remove(self.topic)
 
     def latest(self):
-        return {"joints": {"joint_1": 0.5}, "ages": {"joint_1": 0.1}}
+        value = {"/joint_states": 0.5}.get(self.topic, 0.75)
+        return {"joints": {"joint_1": value}, "ages": {"joint_1": 0.1}}
+
+    def topics(self):
+        return ["/cell_a/joint_states", "/joint_states"]
+
+    def description(self):
+        return self.urdf
 
 
 @pytest.fixture
@@ -32,7 +51,7 @@ def client(workspace, tmp_path):
     (page / "index.html").write_text("<title>page</title>")
     (meshes / "manifest.json").write_text("{}")
     (tmp_path / "secret.txt").write_text("secret")
-    return TestClient(create_app(Catalog.installed(), page, meshes, FakeRelay()))
+    return TestClient(create_app(Catalog.installed(), page, meshes, Relays(FakeRelay)))
 
 
 def test_lists_and_pages(client):
@@ -103,11 +122,48 @@ def test_page_and_health(client):
     assert client.get("/api/health").json() == {"status": "ok"}
 
 
+def until(condition):
+    end = time.monotonic() + 5
+    while not condition() and time.monotonic() < end:
+        time.sleep(0.01)
+    assert condition()
+
+
 def test_joint_states(client):
     with client.websocket_connect("/ws/joint_states") as socket:
         for _ in range(2):
             assert socket.receive_json() == {
-                "joints": {"joint_1": 0.5}, "ages": {"joint_1": 0.1}}
+                "joints": {"joint_1": 0.5}, "ages": {"joint_1": 0.1},
+                "topics": ["/cell_a/joint_states", "/joint_states"]}
+    until(lambda: not FakeRelay.running)
+
+
+def test_two_viewers_follow_two_topics(client):
+    def value(socket):
+        return socket.receive_json()["joints"]["joint_1"]
+
+    with client.websocket_connect("/ws/joint_states") as one:
+        with client.websocket_connect("/ws/joint_states?topic=/cell_a/joint_states") as two:
+            with client.websocket_connect("/ws/joint_states") as three:
+                assert [value(s) for s in (one, two, three, one, two)] == [.5, .75, .5, .5, .75]
+                assert sorted(FakeRelay.running) == ["/cell_a/joint_states", "/joint_states"]
+        until(lambda: FakeRelay.running == ["/joint_states"])
+        assert value(one) == 0.5  # goes on without the others
+    until(lambda: not FakeRelay.running)
+
+
+def test_the_robot_description_comes_when_it_changes(client, monkeypatch):
+    def next_with_description(socket):
+        while "description" not in (message := socket.receive_json()):
+            pass
+        return message["description"]
+
+    monkeypatch.setattr(FakeRelay, "urdf", "<robot/>")
+    with client.websocket_connect("/ws/joint_states") as socket:
+        assert socket.receive_json()["description"] == "<robot/>"
+        assert "description" not in socket.receive_json()
+        monkeypatch.setattr(FakeRelay, "urdf", None)
+        assert next_with_description(socket) is None
 
 
 def test_without_ros_live_says_why_and_can_be_tried_again(client, monkeypatch):

@@ -1,18 +1,30 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchUrdf, type PartIds, type UrdfResponse } from "../api";
+import { connectJointStates } from "../jointSocket";
+import type { LiveSource, LiveState } from "../liveJoints";
 import { ModelView } from "../ModelView";
+
+vi.mock("../jointSocket", () => ({ connectJointStates: vi.fn() }));
 
 vi.mock("../api", async (orig) => ({
   ...(await orig<typeof import("../api")>()),
   fetchUrdf: vi.fn(),
 }));
 
+interface ViewerProps {
+  urdfXml: string;
+  children?: ReactNode;
+  live?: LiveState | null;
+  source?: LiveSource;
+}
+
 // Viewer3D pulls in three.js/WebGL which jsdom cannot run; stub it.
 vi.mock("../Viewer3D", () => ({
-  Viewer3D: ({ urdfXml, children }: { urdfXml: string; children?: ReactNode }) => (
+  Viewer3D: ({ urdfXml, children, live, source }: ViewerProps) => (
     <div>
+      <output data-testid="live">{JSON.stringify({ live, source })}</output>
       <div data-testid="viewer">{urdfXml}</div>
       {children}
     </div>
@@ -109,5 +121,39 @@ describe("the download of a model", () => {
     expect(link()).toBeNull();
     await good("a");
     expect(link()).toHaveAttribute("href", "/api/assembly/package?arm=a");
+  });
+});
+
+describe("the live source", () => {
+  it("is chosen with a topic and a prefix, and starts empty each time", async () => {
+    const close = vi.fn();
+    const connect = vi.mocked(connectJointStates).mockReturnValue(close);
+    const addresses = () => connect.mock.calls.map(([url]) => url.split("/ws/")[1]);
+    const shown = () => JSON.parse(screen.getByTestId("live").textContent!);
+    render(<ModelView ids={{ arm: "a" }} />);
+    await good("a");
+    expect(screen.queryByLabelText("Topic")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Live (ROS)"));
+    expect(addresses()).toEqual(["joint_states?topic=%2Fjoint_states"]);
+    const state = { joints: { a: 1 }, ages: { a: 0 }, topics: ["/cell_b/joint_states"] };
+    act(() => connect.mock.calls[0][1](state));
+    expect(shown().live.joints).toEqual({ a: 1 });
+    expect(document.querySelector("datalist option")).toHaveValue("/cell_b/joint_states");
+
+    // Not before it is complete.
+    const topic = screen.getByLabelText("Topic");
+    fireEvent.change(topic, { target: { value: "cell_b/joint_states" } });
+    expect(connect).toHaveBeenCalledOnce();
+    fireEvent.keyDown(topic, { key: "Enter" });
+    fireEvent.blur(topic);
+    expect(addresses()[1]).toBe("joint_states?topic=%2Fcell_b%2Fjoint_states");
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledOnce();
+    expect(shown().live).toMatchObject({ joints: {}, connecting: true });
+
+    // The prefix needs no new connection.
+    fireEvent.change(screen.getByLabelText("Joint prefix"), { target: { value: "cell_b_" } });
+    expect(shown().source).toEqual({ topic: "/cell_b/joint_states", prefix: "cell_b_" });
+    expect(connect).toHaveBeenCalledTimes(2);
   });
 });
