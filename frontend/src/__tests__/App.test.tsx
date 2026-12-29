@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { MutableRefObject, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -6,6 +6,7 @@ import {
   fetchUrdf,
   filterRobots,
   filterRobotsPage,
+  type CategoryInfo,
   type RobotConfig,
 } from "../api";
 import { App } from "../App";
@@ -457,5 +458,95 @@ describe("a catalog that does not load", () => {
     expect(
       await screen.findByRole("button", { name: "Universal Robots" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("brands that do not load", () => {
+  const brands: CategoryInfo[] = [
+    { id: "kuka", display_name: "KUKA", types: ["arm"] },
+    { id: "ur", display_name: "Universal Robots", types: ["arm"] },
+  ];
+  /** Requests that the test answers when and in the order it wants. */
+  function deferred<T>() {
+    let ok: (value: T) => void = () => {};
+    let fail: (error: Error) => void = () => {};
+    const promise = new Promise<T>((resolve, reject) => {
+      ok = resolve;
+      fail = reject;
+    });
+    return {
+      promise,
+      ok: (value: T) => act(async () => ok(value)),
+      fail: () => act(async () => fail(new Error("503"))),
+    };
+  }
+  const list = { items: robots, total: 60 };
+  const again = () => screen.getByRole("button", { name: "Load the brands again" });
+  const expectOnlyBrandsMissing = () => {
+    expect(screen.getByRole("alert")).toHaveTextContent(/brands could not be loaded.*503/);
+    expect(screen.getByText("UR3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Brand" })).toHaveTextContent(/not available/i);
+  };
+
+  it.each(["brands", "list"])("leave the robots in view when the %s answer first", async (first) => {
+    const [brand, robotList] = [deferred<CategoryInfo[]>(), deferred<typeof list>()];
+    vi.mocked(fetchCategories).mockReset().mockReturnValueOnce(brand.promise);
+    vi.mocked(filterRobotsPage).mockReset().mockReturnValue(robotList.promise);
+    render(<App />);
+    enterCatalog();
+    if (first === "brands") await brand.fail();
+    await robotList.ok(list);
+    if (first === "list") await brand.fail();
+    expectOnlyBrandsMissing();
+
+    // A new list does not hide it.
+    fireEvent.change(screen.getByPlaceholderText("Search robots..."), {
+      target: { value: "ur" },
+    });
+    await act(async () => {});
+    expectOnlyBrandsMissing();
+
+    vi.mocked(fetchCategories).mockResolvedValueOnce(brands);
+    vi.mocked(filterRobotsPage).mockClear();
+    fireEvent.click(again());
+    fireEvent.click(await screen.findByRole("button", { name: "KUKA" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Only the brand was added to the filter.
+    expect(vi.mocked(filterRobotsPage).mock.calls.map(([filter]) => filter)).toEqual([
+      { search_text: "ur", category: "kuka" },
+    ]);
+  });
+
+  it("are not lost to an older request that fails late", async () => {
+    const [first, slow, quick] = [1, 2, 3].map(() => deferred<CategoryInfo[]>());
+    vi.mocked(fetchCategories)
+      .mockReset()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(slow.promise)
+      .mockReturnValueOnce(quick.promise);
+    vi.mocked(filterRobotsPage).mockReset().mockResolvedValue(list);
+    render(<App />);
+    enterCatalog();
+    await first.fail();
+    fireEvent.click(again());
+    fireEvent.click(again());
+    await quick.ok(brands);
+    await slow.fail();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "KUKA" })).toBeInTheDocument();
+  });
+
+  it("are something else than a list that does not load", async () => {
+    vi.mocked(fetchCategories).mockReset().mockResolvedValue(brands);
+    vi.mocked(filterRobotsPage).mockReset().mockRejectedValueOnce(new Error("500"));
+    render(<App />);
+    enterCatalog();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/catalog could not be loaded.*500/);
+    expect(await screen.findByRole("button", { name: "KUKA" })).toBeInTheDocument();
+    vi.mocked(filterRobotsPage).mockResolvedValue(list);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("UR3")).toBeInTheDocument();
+    expect(fetchCategories).toHaveBeenCalledOnce();
   });
 });

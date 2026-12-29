@@ -1,4 +1,4 @@
-"""Relay ROS /joint_states to the web layer via rclpy.
+"""Relay the joint states of ROS to the web layer via rclpy. It only listens.
 
 rclpy is imported lazily inside start() so that importing this module (and
 running static-mode code) never requires a ROS environment.
@@ -8,19 +8,29 @@ from __future__ import annotations
 import math
 import threading
 import time
-from typing import Callable
+from contextlib import contextmanager
+from typing import Callable, Iterator
+
+TOPIC = "/joint_states"
 
 
 class JointStateRelay:
-    """Keeps the last position of every joint, and when it came."""
+    """Keeps the last position of every joint of one topic, and when it came.
+
+    Also the robot description next to it, such as /cell_a/robot_description for
+    /cell_a/joint_states. It is the only evidence of which robot the joints belong to: many
+    robots call them joint_1 to joint_6.
+    """
 
     def __init__(
-        self, topic: str = "/joint_states", clock: Callable[[], float] = time.monotonic
+        self, topic: str = TOPIC, clock: Callable[[], float] = time.monotonic
     ) -> None:
         self.topic = topic
+        self.description_topic = f"{topic.rpartition('/')[0]}/robot_description"
         self._clock = clock
         # Per joint, because an arm and its gripper often publish in turn.
         self._samples: dict[str, tuple[float, float]] = {}  # position, time it came
+        self._description: str | None = None
         self._lock = threading.Lock()
         self._start_lock = threading.Lock()
         self._node = None
@@ -46,12 +56,18 @@ class JointStateRelay:
     def _subscribe(self) -> None:
         import rclpy
         from rclpy.executors import SingleThreadedExecutor
+        from rclpy.qos import DurabilityPolicy, QoSProfile
         from sensor_msgs.msg import JointState
+        from std_msgs.msg import String
 
         if not rclpy.ok():
             rclpy.init()
         self._node = rclpy.create_node("rdsa_joint_relay")
         self._node.create_subscription(JointState, self.topic, self.receive, 10)
+        # robot_state_publisher sends it only once, also to those who come later.
+        once = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self._node.create_subscription(
+            String, self.description_topic, self.receive_description, once)
         self._executor = SingleThreadedExecutor()
         self._executor.add_node(self._node)
         self._thread = threading.Thread(target=self._executor.spin, daemon=True)
@@ -64,6 +80,26 @@ class JointStateRelay:
             for name, position in zip(message.name, message.position):
                 if math.isfinite(position):  # JSON has no NaN
                     self._samples[name] = (float(position), now)
+
+    def receive_description(self, message) -> None:
+        """Take a std_msgs/String with a URDF."""
+        with self._lock:
+            self._description = message.data
+
+    def description(self) -> str | None:
+        """The URDF next to the joints. None as soon as nobody publishes it any more."""
+        if self._node is not None and not self._node.count_publishers(self.description_topic):
+            with self._lock:
+                self._description = None
+        with self._lock:
+            return self._description
+
+    def topics(self) -> list[str]:
+        """All topics with joint states that ROS knows now."""
+        if self._node is None:
+            return []
+        return sorted(name for name, types in self._node.get_topic_names_and_types()
+                      if "sensor_msgs/msg/JointState" in types)
 
     def latest(self) -> dict[str, dict[str, float]]:
         """The position of each joint, and the seconds since ROS delivered it."""
@@ -82,3 +118,31 @@ class JointStateRelay:
             self._node.destroy_node()
         self._executor = self._node = None
         self._started = False
+
+
+class Relays:
+    """One relay per topic, for as long as somebody looks at it.
+
+    So two viewers can follow two robots, and nobody sees what came before they looked.
+    """
+
+    def __init__(self, make: Callable[[str], JointStateRelay] = JointStateRelay) -> None:
+        self._make = make
+        self._open: dict[str, tuple[JointStateRelay, int]] = {}  # and the number of viewers
+        self._lock = threading.Lock()
+
+    @contextmanager
+    def follow(self, topic: str) -> Iterator[JointStateRelay]:
+        with self._lock:
+            relay, viewers = self._open.get(topic) or (self._make(topic), 0)
+            relay.start()
+            self._open[topic] = relay, viewers + 1
+        try:
+            yield relay
+        finally:
+            with self._lock:
+                relay, viewers = self._open.pop(topic)
+                if viewers > 1:
+                    self._open[topic] = relay, viewers - 1
+                else:
+                    relay.stop()

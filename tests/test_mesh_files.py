@@ -51,7 +51,7 @@ def test_only_meshes_textures_and_the_converter_change_the_id(repo):
     commit(abb, {"meshes/a.dae": "changed"})
     changed = m.mesh_ids(repo)
     assert {k for k in ids if ids[k] != changed[k]} == {"abb_robot_descriptions/meshes/a.dae"}
-    assert m.bundle_id(changed) != m.bundle_id(ids)
+    assert m.bundle_id(changed, {}) != m.bundle_id(ids, {})
 
     commit(abb, {"meshes/skin.PNG": "new"})
     textured = m.mesh_ids(repo)
@@ -121,6 +121,58 @@ def test_the_license_texts_go_with_the_meshes(repo, tmp_path):
                for path in out.rglob("*") if path.is_file()}
     assert written == {f"{package}/LICENSE" for package in m.PACKAGES} | {
         f"ur_description/{name}" for name in ur} | {"rdsa/LICENSE", "rdsa/LICENSES/Apache-2.0.txt"}
+
+
+@pytest.fixture
+def licensed(repo):
+    for submodule in {submodule for submodule, _ in m.PACKAGES.values()}:
+        commit(repo / submodule, {"LICENSE": "all of it"})
+    commit(repo, {"LICENSE": "the page", "LICENSES/Apache-2.0.txt": "Draco"})
+    return repo
+
+
+def test_every_change_of_a_license_gives_a_new_bundle_with_the_same_meshes(licensed):
+    ur = licensed / m.PACKAGES["ur_description"][0]
+    ids = m.mesh_ids(licensed)
+
+    def bundle() -> str:
+        assert m.mesh_ids(licensed) == ids  # so no mesh is converted again
+        return m.bundle_id(ids, m.license_files(licensed))
+
+    seen = [bundle()]
+    assert bundle() == seen[0]
+    commit(ur, {"urdf/r.xacro": "changed"})
+    assert bundle() == seen[0]
+    commit(ur, {"meshes/ur20/LICENSE.txt": "ask first"})  # added
+    seen.append(bundle())
+    commit(ur, {"meshes/ur20/LICENSE.txt": "ask twice"})  # modified
+    seen.append(bundle())
+    (ur / "meshes/ur20").rename(ur / "meshes/ur30")
+    commit(ur, {})
+    seen.append(bundle())
+    commit(ur, {"THIRD_PARTY.md": "sources"})
+    seen.append(bundle())
+    commit(licensed, {"LICENSE": "another page"})  # of this repository
+    seen.append(bundle())
+    assert len(set(seen)) == len(seen)
+    (ur / "THIRD_PARTY.md").unlink()  # removed
+    (ur / "meshes/ur30/LICENSE.txt").unlink()
+    commit(ur, {})
+    commit(licensed, {"LICENSE": "the page"})
+    assert bundle() == seen[0]
+
+
+def test_a_license_next_to_meshes_belongs_to_their_package_alone(licensed, tmp_path):
+    """Also in a repository with many packages, such as those of FANUC and KUKA."""
+    submodule, folder = m.PACKAGES["fanuc_crx_description"]
+    commit(licensed / submodule, {f"{folder}meshes/r/LICENSE.txt": "ask first",
+                                  f"{folder}LICENSE": "of crx"})
+    m.write_licenses(tmp_path / "out", licensed)
+    written = tmp_path / "out/licenses"
+    assert (written / "fanuc_crx_description/meshes/r/LICENSE.txt").read_text() == "ask first"
+    assert (written / "fanuc_crx_description/LICENSE").read_text() == "of crx"
+    assert [path.name for path in (written / "fanuc_cr_description").rglob("*")] == ["LICENSE"]
+    assert (written / "fanuc_cr_description/LICENSE").read_text() == "all of it"
 
 
 def test_license_texts_for_a_repository_that_has_none(repo, tmp_path):

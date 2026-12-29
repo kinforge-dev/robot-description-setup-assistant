@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Use a running app (run.sh) in a real browser, as a user would.
 
-    pip install playwright pillow && playwright install --with-deps chromium
+    pip install -r tests/requirements-browser.txt && playwright install --with-deps chromium
     python3 tests/browser_check.py http://127.0.0.1:8000 --out screenshots
 
 Opens one arm of each brand in the 3D viewer, moves its joints, and builds an assembly
@@ -71,10 +71,10 @@ def check_download(page: Page, slow: str, failing: str, hosted: bool) -> None:
 
     held = []
     if hosted:
-        page.route(f"**/data/models/{slow}_*.urdf", held.append)
+        page.route(f"**/data/models/{slow}_*.urdf", lambda route: held.append(route))
         page.route(f"**/data/models/{failing}_*.urdf", lambda route: route.abort())
     else:
-        page.route(f"**/api/assembly/urdf?arm={slow}*", held.append)
+        page.route(f"**/api/assembly/urdf?arm={slow}*", lambda route: held.append(route))
         page.route(f"**/api/assembly/urdf?arm={failing}*", lambda route: route.fulfill(
             json={"urdf_xml": "", "mesh_base": "/meshes", "error": "a test"}))
     back = chosen.locator("img").get_attribute("src")
@@ -127,6 +127,24 @@ def check_filters(page: Page) -> None:
     page.get_by_role("tab", name="All").click()
     page.get_by_role("button", name="Clear filters").click()
     print("filters: those for arms do not hide grippers and bases")
+
+
+def check_brands(page: Page, base: str, out: Path, hosted: bool) -> None:
+    """Without the brands, the robots are still there, and the brands can be loaded again."""
+    address = "**/data/categories.json" if hosted else "**/api/categories"
+    page.route(address, lambda route: route.fulfill(status=503))
+    page.goto(f"{base}/")
+    page.get_by_role("button", name="Browse robots").click()
+    page.get_by_role("alert").get_by_text("brands could not be loaded").wait_for()
+    page.locator(".robot-card").first.wait_for()
+    page.screenshot(path=out / "brands_missing.png")
+    page.unroute_all()
+    page.get_by_role("button", name="Load the brands again").click()
+    page.get_by_role("group", name="Brand").get_by_role("button", name="ABB").click()
+    page.locator('.robot-card img[src*="/robots/ur3/image"]').wait_for(state="detached")
+    page.locator('.robot-card img[src*="/robots/irb_120_3_0_6/image"]').wait_for()
+    assert not page.get_by_role("alert").count(), "the brands are there, but the warning is too"
+    print("brands: the robots show without them, and they can be loaded again")
 
 
 def main() -> int:
@@ -205,6 +223,10 @@ def main() -> int:
         # The website can be in a folder of its host, and must not ask for anything outside.
         problems += [f"outside of the page: {url}" for url in asked
                      if not url.startswith(f"{base}/")]
+        page.close()  # before the next one, which gets errors on purpose
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.set_default_timeout(TIMEOUT_MS)
+        check_brands(page, base, args.out, args.hosted)
         browser.close()
     assert not problems, "\n".join(problems)
     assert web_meshes or not args.bundle, "the viewer did not load any mesh of the bundle"

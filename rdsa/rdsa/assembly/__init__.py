@@ -5,14 +5,17 @@ downloaded package contains it, so both are the same robot.
 """
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 from rdsa.catalog import Part
 
+from .meshes import mesh_problems
 from .tree import tree_problems
 
 ORDER = ("base", "arm", "end_effector")
@@ -71,10 +74,10 @@ class Assembly:
             "",
             '  <link name="world"/>',
         ]
-        parent, rpy = "world", "0 0 0"
+        parent = "world"
         for part in self.parts:
             values = {**part.args, part.prefix: "$(arg prefix)"}
-            origin = f'<origin xyz="0 0 0" rpy={quoteattr(rpy)}/>'
+            origin = '<origin xyz="0 0 0" rpy="0 0 0"/>'
             if not part.root:
                 values["parent"] = parent
             if part.child:
@@ -98,7 +101,21 @@ class Assembly:
                     f"    {origin}",
                     f"  </xacro:{part.macro}>",
                 ]
-            parent, rpy = f"$(arg prefix){part.flange}", part.flange_rpy
+            parent = f"$(arg prefix){part.flange}"
+            if part.flange_rpy != "0 0 0" and part is not self.parts[-1]:
+                # Not as the origin of the next macro. That of the Robotiq 2F-140 turns the
+                # gripper by 90 degrees first, so the turn would be about another axis.
+                turned = f"$(arg prefix){part.id}_flange"
+                lines += [
+                    "",
+                    f"  <link name={quoteattr(turned)}/>",
+                    f"  <joint name={quoteattr(f'{turned}_joint')} type=\"fixed\">",
+                    f"    <parent link={quoteattr(parent)}/>",
+                    f"    <child link={quoteattr(turned)}/>",
+                    f'    <origin xyz="0 0 0" rpy={quoteattr(part.flange_rpy)}/>',
+                    "  </joint>",
+                ]
+                parent = turned
         return "\n".join([*lines, "</robot>", ""])
 
     def urdf(self) -> str:
@@ -106,8 +123,13 @@ class Assembly:
         return expand(self.xacro())
 
 
+def revision(urdf: str) -> str:
+    """Names this model. Comments, white space and the order of attributes do not count."""
+    return hashlib.sha256(ET.canonicalize(urdf, strip_text=True).encode()).hexdigest()[:16]
+
+
 def expand(text: str) -> str:
-    """Run xacro. The result is one tree that starts at the link "world".
+    """Run xacro. The result is one tree that starts at the link "world", and has all meshes.
 
     Not kept in memory: the text says nothing about the files it includes, which can change.
     """
@@ -125,4 +147,7 @@ def expand(text: str) -> str:
     problems = tree_problems(result.stdout)
     if problems:
         raise AssemblyError(f"the parts do not form one robot: {'; '.join(problems)}")
+    problems = mesh_problems(result.stdout)
+    if problems:
+        raise AssemblyError(f"meshes are missing: {'; '.join(problems)}")
     return result.stdout

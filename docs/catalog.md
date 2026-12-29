@@ -58,7 +58,7 @@ These keys can stand in a part, or in a brand for all its parts. `{id}` stands f
 | `flange` | `tool0` for arms, `mount_point` for bases | Link that the next part goes on |
 | `child` | none | For a macro that needs the name of a link to hang on the arm, as those of FANUC do: the name of this parameter. The app makes a link `<prefix><id>_end` for it |
 | `root` | none | For a macro without `parent` and `*origin`, as those of KUKA and Yaskawa: its first link. The app makes a joint from the part below to it |
-| `flange_rpy` | `0 0 0` | Turns the next part on the flange, for an arm whose flange has no z axis that points out |
+| `flange_rpy` | `0 0 0` | Turns the next part on the flange, for an arm whose flange has no z axis that points out. Adds the link `<id>_flange` |
 | `description` | "Acme industrial robot" | One sentence for the page |
 
 Ids consist of `a-z`, `0-9` and `_`, and must differ between all packages. If two packages use the same id, the first

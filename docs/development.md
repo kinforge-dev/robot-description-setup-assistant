@@ -27,7 +27,7 @@ another build.
 |---|---|
 | `cd frontend && npm run lint && npm test` | The web page |
 | `cd rdsa && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest` | The Python packages, with small fake robots. Needs a sourced ROS 2 |
-| `python3 -m pytest tests` | The tools. Those for the meshes are skipped without the packages in `tools/mesh-tools.txt` |
+| `python3 -m pytest tests` | `bootstrap.sh` and the tools. Those for the meshes are skipped without the packages in `tools/mesh-tools.txt` |
 | `tools/robot_check/check.sh vendor/abb_robot_descriptions` | Every robot of a package. Needs the sourced workspace |
 
 These use a running app:
@@ -36,7 +36,17 @@ These use a running app:
 |---|---|
 | `python3 tests/smoke_test.py http://127.0.0.1:8000` | Every catalog entry, and an arm of every brand with every gripper and base |
 | `tests/test_packages.sh http://127.0.0.1:8000 ur3+robotiq_2f85` | Downloads packages, builds them and opens them in RViz. Needs Xvfb and ImageMagick |
+| `tests/test_clean_workspace.sh PACKAGE.zip` | Follows the README of a downloaded package in an empty workspace. Needs a ROS 2 without our packages |
 | `python3 tests/browser_check.py http://127.0.0.1:8000` | Uses the app in a browser. With `--hosted`, the [website without a server](architecture.md#the-website-without-a-server) |
+
+The browser check needs the same versions as CI, in an environment of its own:
+
+```bash
+python3 -m venv .cache/browser
+.cache/browser/bin/pip install -r tests/requirements-browser.txt
+.cache/browser/bin/playwright install --with-deps chromium
+.cache/browser/bin/python tests/browser_check.py http://127.0.0.1:8000
+```
 
 CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.devcontainer) for VS Code is included.
 

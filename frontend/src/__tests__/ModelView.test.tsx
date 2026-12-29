@@ -1,18 +1,37 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchUrdf, type PartIds, type UrdfResponse } from "../api";
+import {
+  downloadPackage,
+  fetchUrdf,
+  ModelChanged,
+  type PartIds,
+  type UrdfResponse,
+} from "../api";
+import { connectJointStates } from "../jointSocket";
+import type { LiveSource, LiveState } from "../liveJoints";
 import { ModelView } from "../ModelView";
+
+vi.mock("../jointSocket", () => ({ connectJointStates: vi.fn() }));
 
 vi.mock("../api", async (orig) => ({
   ...(await orig<typeof import("../api")>()),
   fetchUrdf: vi.fn(),
+  downloadPackage: vi.fn(),
 }));
+
+interface ViewerProps {
+  urdfXml: string;
+  children?: ReactNode;
+  live?: LiveState | null;
+  source?: LiveSource;
+}
 
 // Viewer3D pulls in three.js/WebGL which jsdom cannot run; stub it.
 vi.mock("../Viewer3D", () => ({
-  Viewer3D: ({ urdfXml, children }: { urdfXml: string; children?: ReactNode }) => (
+  Viewer3D: ({ urdfXml, children, live, source }: ViewerProps) => (
     <div>
+      <output data-testid="live">{JSON.stringify({ live, source })}</output>
       <div data-testid="viewer">{urdfXml}</div>
       {children}
     </div>
@@ -109,5 +128,95 @@ describe("the download of a model", () => {
     expect(link()).toBeNull();
     await good("a");
     expect(link()).toHaveAttribute("href", "/api/assembly/package?arm=a");
+  });
+});
+
+describe("a model that changes after it was shown", () => {
+  const revision = (name: string, revision: string) =>
+    act(async () => answers.a.ok({ urdf_xml: name, mesh_base: "/meshes", revision }));
+  const click = () => act(async () => void fireEvent.click(link()!));
+
+  it("is not downloaded until the user has seen it", async () => {
+    const save = vi.mocked(downloadPackage);
+    save.mockRejectedValueOnce(new ModelChanged("changed"));
+    render(<ModelView ids={{ arm: "a" }} />);
+    await revision("old", "r1");
+    expect(link()).toHaveAttribute("href", "/api/assembly/package?arm=a&revision=r1");
+    await click();
+    expect(screen.getByRole("alert")).toHaveTextContent(/have changed/);
+    expect(screen.getByTestId("viewer")).toHaveTextContent("old");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show the new model" }));
+    expect(link()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await revision("new", "r2");
+    expect(screen.getByTestId("viewer")).toHaveTextContent("new");
+    save.mockResolvedValueOnce();
+    await click();
+    expect(save).toHaveBeenLastCalledWith("/api/assembly/package?arm=a&revision=r2");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("is something else than a model that is broken now", async () => {
+    vi.mocked(downloadPackage).mockRejectedValueOnce(new Error("meshes are missing"));
+    render(<ModelView ids={{ arm: "a" }} />);
+    await revision("old", "r1");
+    await click();
+    expect(screen.getByRole("alert")).toHaveTextContent("meshes are missing");
+    fireEvent.click(screen.getByRole("button", { name: "Load the model again" }));
+    await bad("a");
+    expect(link()).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("a is broken");
+  });
+
+  it("says nothing about a model that was chosen meanwhile", async () => {
+    let refuse: (error: Error) => void = () => {};
+    vi.mocked(downloadPackage).mockReturnValueOnce(
+      new Promise((_, fail) => {
+        refuse = fail;
+      }),
+    );
+    const { rerender } = render(<ModelView ids={{ arm: "a" }} />);
+    await good("a");
+    await click();
+    rerender(<ModelView ids={{ arm: "b" }} />);
+    await act(async () => refuse(new ModelChanged("changed")));
+    await good("b");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(link()).toHaveAttribute("href", "/api/assembly/package?arm=b");
+  });
+});
+
+describe("the live source", () => {
+  it("is chosen with a topic and a prefix, and starts empty each time", async () => {
+    const close = vi.fn();
+    const connect = vi.mocked(connectJointStates).mockReturnValue(close);
+    const addresses = () => connect.mock.calls.map(([url]) => url.split("/ws/")[1]);
+    const shown = () => JSON.parse(screen.getByTestId("live").textContent!);
+    render(<ModelView ids={{ arm: "a" }} />);
+    await good("a");
+    expect(screen.queryByLabelText("Topic")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Live (ROS)"));
+    expect(addresses()).toEqual(["joint_states?topic=%2Fjoint_states"]);
+    const state = { joints: { a: 1 }, ages: { a: 0 }, topics: ["/cell_b/joint_states"] };
+    act(() => connect.mock.calls[0][1](state));
+    expect(shown().live.joints).toEqual({ a: 1 });
+    expect(document.querySelector("datalist option")).toHaveValue("/cell_b/joint_states");
+
+    // Not before it is complete.
+    const topic = screen.getByLabelText("Topic");
+    fireEvent.change(topic, { target: { value: "cell_b/joint_states" } });
+    expect(connect).toHaveBeenCalledOnce();
+    fireEvent.keyDown(topic, { key: "Enter" });
+    fireEvent.blur(topic);
+    expect(addresses()[1]).toBe("joint_states?topic=%2Fcell_b%2Fjoint_states");
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledOnce();
+    expect(shown().live).toMatchObject({ joints: {}, connecting: true });
+
+    // The prefix needs no new connection.
+    fireEvent.change(screen.getByLabelText("Joint prefix"), { target: { value: "cell_b_" } });
+    expect(shown().source).toEqual({ topic: "/cell_b/joint_states", prefix: "cell_b_" });
+    expect(connect).toHaveBeenCalledTimes(2);
   });
 });

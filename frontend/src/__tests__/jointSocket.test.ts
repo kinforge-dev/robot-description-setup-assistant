@@ -41,7 +41,7 @@ const last = () => states[states.length - 1];
 describe("connectJointStates", () => {
   it("forwards the joints, and ends when told to", () => {
     sockets[0].onmessage!({ data: GOOD });
-    expect(last()).toEqual({ joints: { a: 0.5 }, ages: { a: 0 } });
+    expect(last()).toEqual({ joints: { a: 0.5 }, ages: { a: 0 }, description: null });
     close();
     expect(sockets[0].closed).toBe(true);
     vi.advanceTimersByTime(60_000);
@@ -67,6 +67,22 @@ describe("connectJointStates", () => {
     vi.advanceTimersByTime(RETRY_MS);
     sockets[1].onmessage!({ data: GOOD });
     expect(last().joints).toEqual({ a: 0.5 });
+  });
+
+  it("keeps the description until the app sends another, or the connection ends", () => {
+    const send = (n: number, more: object) =>
+      sockets[n].onmessage!({ data: JSON.stringify({ joints: {}, ages: {}, ...more }) });
+    send(0, { description: "<robot/>" });
+    send(0, {});
+    expect(last().description).toBe("<robot/>");
+    send(0, { description: null });
+    send(0, {});
+    expect(last().description).toBeNull();
+    send(0, { description: "<robot/>" });
+    sockets[0].onclose!();
+    vi.advanceTimersByTime(RETRY_MS);
+    send(1, {});
+    expect(last().description).toBeNull();
   });
 
   it("does not trust a connection that went silent", () => {

@@ -58,6 +58,9 @@ export function App() {
   const [typeFilter, setTypeFilter] = useState<PartType | "">("");
   const listReq = useRef(0);
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const brandsReq = useRef(0);
+  // Apart from each other: without the brands, the list still works.
+  const [brandsError, setBrandsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<RobotConfig | null>(null);
   // Here, and not in the builder, so that a look at the catalog does not lose them.
@@ -68,7 +71,16 @@ export function App() {
   const [view, setView] = useState<View>("start");
 
   const loadBrands = useCallback(() => {
-    fetchCategories().then(setCategories).catch((e) => setError(String(e)));
+    const token = ++brandsReq.current;
+    fetchCategories()
+      .then((brands) => {
+        if (token !== brandsReq.current) return;
+        setBrandsError(null);
+        setCategories(brands);
+      })
+      .catch((e) => {
+        if (token === brandsReq.current) setBrandsError(String(e));
+      });
   }, []);
   useEffect(loadBrands, [loadBrands]);
 
@@ -190,6 +202,7 @@ export function App() {
         <div className="catalog">
           <FilterPanel
             categories={categories}
+            brandsFailed={!!brandsError}
             type={typeFilter}
             form={filter}
             onChange={setFilter}
@@ -208,6 +221,17 @@ export function App() {
                 </button>
               ))}
             </div>
+            {brandsError && !error && (
+              <div className="notice" role="alert">
+                <p>
+                  The brands could not be loaded, so you cannot filter by brand.{" "}
+                  {brandsError}
+                </p>
+                <button type="button" className="button" onClick={loadBrands}>
+                  Load the brands again
+                </button>
+              </div>
+            )}
             {error ? (
               <div className="notice" role="alert">
                 <p>The catalog could not be loaded. {error}</p>
@@ -215,7 +239,7 @@ export function App() {
                   type="button"
                   className="button"
                   onClick={() => {
-                    loadBrands();
+                    if (brandsError) loadBrands();
                     loadPage(0);
                   }}
                 >

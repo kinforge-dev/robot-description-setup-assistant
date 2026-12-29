@@ -8,14 +8,14 @@ from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDiscon
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.websockets import WebSocketState
 
-from rdsa.assembly import Assembly, AssemblyError
+from rdsa.assembly import Assembly, AssemblyError, revision
 from rdsa.catalog import Catalog, Filter, Part
 from rdsa.catalog.answers import brands_json, part_json
 from rdsa.export import package_name, package_zip
-from rdsa.live import JointStateRelay
-
-from .files import in_package, inside
+from rdsa.live import TOPIC, Relays
+from rdsa.packages import in_package, inside
 
 ONE_DAY = {"Cache-Control": "public, max-age=86400"}
 MEDIA_TYPES = {".glb": "model/gltf-binary", ".dae": "model/vnd.collada+xml", ".stl": "model/stl"}
@@ -31,11 +31,11 @@ def create_app(
     catalog: Catalog,
     page: Path | None = None,
     meshes: Path | None = None,
-    relay: JointStateRelay | None = None,
+    relays: Relays | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Robot Description Setup Assistant")
     app.add_middleware(GZipMiddleware, minimum_size=1024)
-    relay = relay or JointStateRelay()
+    relays = relays or Relays()
 
     def find(part_id: str, kind: str | None = None) -> Part:
         part = catalog.get(part_id)
@@ -58,17 +58,22 @@ def create_app(
 
     def urdf_json(assembly: Assembly) -> dict:
         try:
-            return {"urdf_xml": assembly.urdf(), "mesh_base": "/meshes", "error": ""}
+            urdf = assembly.urdf()
+            return {"urdf_xml": urdf, "mesh_base": "/meshes", "revision": revision(urdf),
+                    "error": ""}
         except AssemblyError as error:
-            return {"urdf_xml": "", "mesh_base": "/meshes", "error": str(error)}
+            return {"urdf_xml": "", "mesh_base": "/meshes", "revision": "", "error": str(error)}
 
-    def zip_response(assembly: Assembly) -> Response:
+    def zip_response(assembly: Assembly, wanted: str | None) -> Response:
+        """The package of the model as it is now. With "wanted", only if it is still that one."""
         try:
-            assembly.urdf()  # the files may have changed since the preview, if there was one
+            urdf = assembly.urdf()
         except AssemblyError as error:
             raise HTTPException(422, f"no package of a broken model: {error}") from error
+        if wanted and wanted != revision(urdf):
+            raise HTTPException(409, "the model has changed since it was shown")
         name = f"{package_name(assembly)}.zip"
-        return Response(package_zip(assembly), media_type="application/zip",
+        return Response(package_zip(assembly, urdf), media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/api/health")
@@ -103,8 +108,8 @@ def create_app(
         return urdf_json(Assembly.of(find(part_id)))
 
     @app.get("/api/robots/{part_id}/package")
-    def package(part_id: str) -> Response:
-        return zip_response(Assembly.of(find(part_id)))
+    def package(part_id: str, revision: str | None = None) -> Response:
+        return zip_response(Assembly.of(find(part_id)), revision)
 
     @app.get("/api/assembly/urdf")
     def assembly_urdf(
@@ -114,9 +119,10 @@ def create_app(
 
     @app.get("/api/assembly/package")
     def assembly_package(
-        arm: str | None = None, end_effector: str | None = None, base: str | None = None
+        arm: str | None = None, end_effector: str | None = None, base: str | None = None,
+        revision: str | None = None,
     ) -> Response:
-        return zip_response(assemble(arm=arm, end_effector=end_effector, base=base))
+        return zip_response(assemble(arm=arm, end_effector=end_effector, base=base), revision)
 
     @app.get("/meshes/{name}/{relative:path}")
     def mesh(name: str, relative: str) -> FileResponse:
@@ -128,20 +134,25 @@ def create_app(
         return file_response(inside(meshes.resolve(), relative) if meshes else None)
 
     @app.websocket("/ws/joint_states")
-    async def joint_states(socket: WebSocket) -> None:
+    async def joint_states(socket: WebSocket, topic: str = TOPIC) -> None:
+        """Ten times a second. The robot description comes only when it changes."""
         await socket.accept()
         try:
-            try:
-                relay.start()
-            except Exception as error:  # without ROS the page still works, only not live
-                await socket.send_json({"error": str(error)})
-                await socket.close()  # the page connects again, which is another try
-                return
-            while True:
-                await socket.send_json(relay.latest())
-                await asyncio.sleep(0.1)
+            with relays.follow(topic) as relay:
+                known = None
+                while True:
+                    message = {**relay.latest(), "topics": relay.topics()}
+                    description = relay.description()
+                    if description != known:
+                        message["description"] = known = description
+                    await socket.send_json(message)
+                    await asyncio.sleep(0.1)
         except WebSocketDisconnect:
             return
+        except Exception as error:  # without ROS the page still works, only not live
+            if socket.application_state == WebSocketState.CONNECTED:
+                await socket.send_json({"error": str(error)})
+                await socket.close()  # the page connects again, which is another try
 
     if page and page.is_dir():
         app.mount("/", StaticFiles(directory=page, html=True), name="page")

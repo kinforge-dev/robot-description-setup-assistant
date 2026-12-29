@@ -23,6 +23,7 @@ case "${1:-}" in
     ./bootstrap.sh
     # Without the exact bundle, the viewer shows the source meshes for the rest.
     bash tools/mesh-bundle.sh download || mkdir -p meshes-opt
+    PYTHONPATH=rdsa python3 -m rdsa.sources vendor rdsa_parts > docker/sources.json
     docker build -t "$name" -f docker/Dockerfile .
     ;;
   test)
