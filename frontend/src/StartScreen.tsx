@@ -1,3 +1,6 @@
+import { useRef } from "react";
+import robotsDark from "../resources/start-robots-dark.mp4";
+import robotsLight from "../resources/start-robots-light.mp4";
 import robots from "../resources/start-robots.webp";
 import { Logo } from "./Logo";
 import { BASE, HOSTED, RELEASE_URL, REPOSITORY, VERSION } from "./site";
@@ -50,7 +53,38 @@ export function StartScreen({
           <a href={RELEASE_URL}>Version {VERSION}</a>
         </p>
       </div>
-      <img className="start-robots" src={robots} alt="" />
+      <StartRobots theme={theme} />
     </div>
+  );
+}
+
+/**
+ * The letters R, D, S and A are drawn, then the robots bend into them, once.
+ * start-animation/ makes the videos. Without motion only the last frame shows.
+ */
+function StartRobots({ theme }: { theme: Theme }) {
+  // Once it has played, a change of the theme shows the end of the other video.
+  const ended = useRef(false);
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    return <img className="start-robots" src={robots} alt="" />;
+  }
+  return (
+    <video
+      className="start-robots start-robots-video"
+      src={theme === "dark" ? robotsDark : robotsLight}
+      width={900}
+      height={810}
+      autoPlay
+      muted
+      playsInline
+      aria-hidden="true"
+      onEnded={() => (ended.current = true)}
+      onLoadedMetadata={(event) => {
+        if (!ended.current) return;
+        const video = event.currentTarget;
+        video.pause();
+        video.currentTime = video.duration;
+      }}
+    />
   );
 }
