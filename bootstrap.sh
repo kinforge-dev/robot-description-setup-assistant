@@ -4,9 +4,9 @@
 # Why this exists: the robot description submodules store *.dae gzip-compressed
 # behind a custom 'daegz' git filter (marked *required*). Without that filter
 # configured first, a plain `git clone --recurse-submodules` FAILS or leaves the
-# gzipped blobs in the tree. This script registers the filter, initializes the
-# submodules so the .dae decompress to real COLLADA, and (optionally) builds the
-# ROS workspace.
+# gzipped blobs in the tree. This script initializes the submodules with the filter,
+# so the .dae decompress to real COLLADA, and (optionally) builds the ROS workspace.
+# It never overwrites a file that you have changed.
 #
 # Usage:
 #   git clone https://github.com/sshaizkhan/robot-description-setup-assistant.git
@@ -29,22 +29,36 @@ done
 # Submodules whose *.dae are stored gzipped behind the daegz filter.
 DAEGZ_SUBMODULES=(abb kuka)
 
-# True if the file starts with XML. Pipe to grep (not $()) so binary/gzipped
-# .dae don't trip bash's "ignored null byte" warning; -a treats input as text.
-is_xml() { head -c 16 "$1" 2>/dev/null | grep -qa '<?xml'; }
+DAEGZ=(-c "filter.daegz.clean=gzip -n -9" -c "filter.daegz.smudge=gzip -d" -c filter.daegz.required=true)
 
-# Register the daegz filter in a repo. $1 = "" for the current repo's global
-# config (--global), or a submodule path to set it locally there.
-set_daegz() {
-  if [ -z "$1" ]; then
-    git config --global filter.daegz.clean  "gzip -n -9"
-    git config --global filter.daegz.smudge "gzip -d"
-    git config --global filter.daegz.required true
-  else
-    git -C "$1" config filter.daegz.clean  "gzip -n -9"
-    git -C "$1" config filter.daegz.smudge "gzip -d"
-    git -C "$1" config filter.daegz.required true
-  fi
+is_gzipped() { [ "$(head -c 2 "$1" | od -An -tx1 | tr -d ' ')" = 1f8b ]; }
+
+# Unpack the meshes of a submodule that were checked out without the filter. Touches only files
+# that are exactly as git stores them, so no edit is lost. Returns 1 if a compressed one stays.
+unpack_meshes() {
+  local repo="$1" entry path stored kept failed=0
+  while IFS= read -r -d '' entry; do
+    path="$repo/${entry#*$'\t'}"
+    if [ ! -f "$path" ] || [ -L "$path" ] || ! is_gzipped "$path"; then continue; fi
+    stored="$(cut -d ' ' -f 2 <<< "${entry%%$'\t'*}")"
+    if [ "$(git -C "$repo" hash-object --no-filters -- "${entry#*$'\t'}")" != "$stored" ]; then
+      echo "[bootstrap] WARNING: left alone, because it was changed: $path" >&2
+      echo "  It is compressed. Unpack it: gzip -d < FILE > NEW_FILE" >&2
+      failed=1
+      continue
+    fi
+    # git writes a file only if it is gone or changed. Until it has, keep the old one.
+    kept="$(mktemp "$path.XXXXXX")"
+    mv -f "$path" "$kept"
+    if git -C "$repo" "${DAEGZ[@]}" checkout-index -q -u -- "${entry#*$'\t'}" && [ -f "$path" ]; then
+      rm -f "$kept"
+    else
+      mv -f "$kept" "$path"
+      echo "[bootstrap] WARNING: could not unpack $path" >&2
+      failed=1
+    fi
+  done < <(git -C "$repo" ls-files -z --stage -- '*.dae')
+  return "$failed"
 }
 
 # Until version 0.2 the robot repositories were in deps/. Git leaves them there, and colcon
@@ -56,34 +70,26 @@ for old in deps/*/; do
   exit 1
 done
 
-echo "[bootstrap] registering daegz git filter (global; only affects daegz-tagged files)…"
-set_daegz ""
-
 echo "[bootstrap] initializing submodules…"
 git submodule sync --recursive
-# Shallow: nothing here needs the history of the robot packages.
-git submodule update --init --recursive --depth 1 --jobs 4
+# Shallow: nothing here needs the history of the robot packages. With the filter, which the
+# submodules do not know before they are cloned.
+git "${DAEGZ[@]}" submodule update --init --recursive --depth 1 --jobs 4
 
-# Make sure each daegz submodule's .dae are decompressed. Handles both a fresh
-# clone (filter now applies) and a prior bad clone (re-materialize gzipped ones).
+meshes=OK
 for s in "${DAEGZ_SUBMODULES[@]}"; do
   d="vendor/${s}_robot_descriptions"
   [ -e "$d/.git" ] || continue
-  set_daegz "$d"
-  sample="$(find "$d" -name '*.dae' -print -quit 2>/dev/null || true)"
-  [ -n "$sample" ] || continue
-  if ! is_xml "$sample"; then
-    echo "[bootstrap] re-materializing gzipped .dae in $d…"
-    find "$d" -name '*.dae' -delete
-    git -C "$d" checkout -- .
-  fi
+  # For every later git command in the submodule.
+  git -C "$d" config filter.daegz.clean "gzip -n -9"
+  git -C "$d" config filter.daegz.smudge "gzip -d"
+  git -C "$d" config filter.daegz.required true
+  unpack_meshes "$d" || meshes=""
 done
-
-sample="$(find vendor/abb_robot_descriptions -name '*.dae' -print -quit 2>/dev/null || true)"
-if [ -n "$sample" ] && is_xml "$sample"; then
-  echo "[bootstrap] OK: .dae meshes are real COLLADA."
+if [ -n "$meshes" ]; then
+  echo "[bootstrap] OK: the meshes are unpacked."
 else
-  echo "[bootstrap] WARNING: .dae still not decompressed — check 'gzip' is installed and the daegz filter." >&2
+  echo "[bootstrap] WARNING: some meshes are still compressed, see above. Is 'gzip' installed?" >&2
 fi
 
 PKGS=(

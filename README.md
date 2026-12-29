@@ -52,8 +52,8 @@ cd robot-description-setup-assistant
 
 > [!IMPORTANT]
 > Do not use `git clone --recurse-submodules`. The robot packages store their meshes gzip-compressed, and git can only
-> unpack them after `bootstrap.sh` has registered the `daegz` filter (in your global git configuration). If you already
-> cloned that way, run `./bootstrap.sh` to repair it.
+> unpack them with the `daegz` filter, which `bootstrap.sh` sets. If you already cloned that way, run `./bootstrap.sh` to
+> repair it. It leaves every file alone that you have changed.
 
 **2. Install the dependencies and build**, once. On Ubuntu 22.04, write `humble` instead of `jazzy`:
 
