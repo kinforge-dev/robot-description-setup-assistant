@@ -112,8 +112,9 @@ a downloaded package: its launch file starts `robot_state_publisher`, `joint_sta
 
 The robot packages hold COLLADA and STL meshes (`.dae`, `.stl`), which are slow to load in a browser. CI converts them once to
 compressed glTF (`.glb`) and publishes them as a GitHub pre-release named `meshes-<hash>`. These bundles are not versions
-of the software. The hash is made of the meshes and the converter, so a new bundle is only needed when one of them
-changes. The folder `licenses/` in a bundle holds the license texts of the robot packages.
+of the software. The hash is made of the meshes, the converter and the license texts, so a new bundle is only needed when
+one of them changes. A new license text converts no mesh again. The folder `licenses/` in a bundle holds these texts, and
+the website takes from there which robots it must leave out.
 
 `run.sh` calls [`tools/mesh-bundle.sh`](../tools/mesh-bundle.sh), which gets the bundle for your checkout:
 
