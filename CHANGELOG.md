@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The versions follow [Semantic Versioning](https://semver.org).
 `rdsa/package.xml`, `rdsa_parts/package.xml` and `frontend/package.json` always carry the same version.
 
+## [Unreleased]
+
+### App
+
+- Add your own parts in the Assembly Builder: a gripper or a base from one STL, DAE or OBJ file, an arm from its URDF and
+  meshes. They stay in the browser, work on the website too, and go into the downloaded package.
+- Your parts snap into place: the mounted side faces the flange or the floor, centred, and an arm's flange is the end face
+  of its last link. The snap fills in fields that stay editable.
+- Frames in the 3D view show x, y and z at each flange and mount, and Mounting turns a part about the flange below it.
+
 ## [1.0.0] - 2026-12-29
 
 The first release.
