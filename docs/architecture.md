@@ -85,11 +85,24 @@ python3 -m http.server --directory site
 ## Joint states
 
 The app never publishes joint states. The sliders move only the picture. With **Live (ROS)** switched on, `live`
-subscribes to `/joint_states`, and the page gets the latest values about 10 times a second, each with the seconds since
-ROS delivered it. The page compares them with the joints of the model: it is live only if every joint is at most 2 seconds
-old. It says when only some joints come, when they stop, or when ROS is missing, and leaves the other joints to the
-sliders. If the connection fails, the page tries again every 3 seconds. The values can come from a robot driver, a bag, or
-a downloaded package: its launch file starts `robot_state_publisher`, `joint_state_publisher_gui` and RViz.
+subscribes to `/joint_states` or another topic, and the page gets the latest values about 10 times a second, each with the
+seconds since ROS delivered it. The page compares them with the joints of the model, whose names have the prefix that the
+user typed. It never guesses one. It says when only some joints come, when they stop, or when ROS is missing, and leaves
+the other joints to the sliders. If the connection fails, the page tries again every 3 seconds.
+
+Each viewer has its own topic and prefix. `live` has one subscription per topic, and ends it with the last viewer.
+
+Many robots have the joints `joint_1` to `joint_6`, so names do not show whose they are. `live` also listens to the
+`robot_description` next to the topic, and the page compares where the moving joints are:
+
+| `robot_description` | What the page does |
+|---|---|
+| Has the same joints, within 5 mm and 0.01 rad | Moves the model. **Live**, in green, if every joint is at most 2 seconds old |
+| Is not published | Moves the model, and says that the robot is not verified |
+| Is of another robot | Says so. Moves the model only after **Move it anyway** |
+
+A robot that was calibrated by its maker can differ by more than that. The values can come from a robot driver, a bag, or a
+downloaded package: its launch file starts `robot_state_publisher`, `joint_state_publisher_gui` and RViz.
 
 ## Addresses
 
@@ -104,7 +117,7 @@ a downloaded package: its launch file starts `robot_state_publisher`, `joint_sta
 | `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken or a mesh is missing |
 | `GET /meshes/{package}/{path}` | A file of a ROS package |
 | `GET /meshes-opt/{path}` | A small mesh for the browser |
-| `WS /ws/joint_states` | The latest joint states |
+| `WS /ws/joint_states?topic=…` | The latest joint states, and the robot description next to them |
 
 `http://127.0.0.1:8000/docs` lists them too, with a form to try each one.
 

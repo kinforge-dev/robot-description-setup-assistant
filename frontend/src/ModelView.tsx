@@ -2,7 +2,8 @@ import { Download } from "lucide-react";
 import { useEffect, useState, type MutableRefObject, type ReactNode } from "react";
 import { fetchUrdf, packageUrl, type PartIds, type UrdfResponse } from "./api";
 import { connectJointStates } from "./jointSocket";
-import { CONNECTING, type LiveState } from "./liveJoints";
+import { CONNECTING, DEFAULT_SOURCE, type LiveSource, type LiveState } from "./liveJoints";
+import { LiveSwitch } from "./LiveSwitch";
 import type { SavedPose } from "./pose";
 import { HOSTED } from "./site";
 import { Viewer3D } from "./Viewer3D";
@@ -24,6 +25,7 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
   );
   const [failure, setFailure] = useState<{ url: string; message: string } | null>(null);
   const [live, setLive] = useState(false);
+  const [source, setSource] = useState<LiveSource>(DEFAULT_SOURCE);
   const [liveState, setLiveState] = useState<LiveState>(CONNECTING);
 
   useEffect(() => {
@@ -50,14 +52,14 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
     if (!live) return;
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const close = connectJointStates(
-      `${proto}://${window.location.host}/ws/joint_states`,
+      `${proto}://${window.location.host}/ws/joint_states?topic=${encodeURIComponent(source.topic)}`,
       setLiveState,
     );
     return () => {
       close();
       setLiveState(CONNECTING);
     };
-  }, [live]);
+  }, [live, source.topic]);
 
   const error = failure?.url === url ? failure.message : null;
   const ready = model?.url === url;
@@ -89,14 +91,13 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
         <p id="download-note">No package, because the model could not be loaded.</p>
       )}
       {!HOSTED && (
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={live}
-            onChange={(e) => setLive(e.target.checked)}
-          />
-          Live (ROS)
-        </label>
+        <LiveSwitch
+          on={live}
+          source={source}
+          topics={liveState.topics ?? []}
+          onToggle={setLive}
+          onSource={setSource}
+        />
       )}
     </section>
   );
@@ -125,6 +126,7 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
       poseKey={model.arm}
       savedPose={savedPose}
       live={live ? liveState : null}
+      source={source}
     >
       {panel}
     </Viewer3D>

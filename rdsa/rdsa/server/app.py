@@ -8,12 +8,13 @@ from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDiscon
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.websockets import WebSocketState
 
 from rdsa.assembly import Assembly, AssemblyError
 from rdsa.catalog import Catalog, Filter, Part
 from rdsa.catalog.answers import brands_json, part_json
 from rdsa.export import package_name, package_zip
-from rdsa.live import JointStateRelay
+from rdsa.live import TOPIC, Relays
 from rdsa.packages import in_package, inside
 
 ONE_DAY = {"Cache-Control": "public, max-age=86400"}
@@ -30,11 +31,11 @@ def create_app(
     catalog: Catalog,
     page: Path | None = None,
     meshes: Path | None = None,
-    relay: JointStateRelay | None = None,
+    relays: Relays | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Robot Description Setup Assistant")
     app.add_middleware(GZipMiddleware, minimum_size=1024)
-    relay = relay or JointStateRelay()
+    relays = relays or Relays()
 
     def find(part_id: str, kind: str | None = None) -> Part:
         part = catalog.get(part_id)
@@ -127,20 +128,25 @@ def create_app(
         return file_response(inside(meshes.resolve(), relative) if meshes else None)
 
     @app.websocket("/ws/joint_states")
-    async def joint_states(socket: WebSocket) -> None:
+    async def joint_states(socket: WebSocket, topic: str = TOPIC) -> None:
+        """Ten times a second. The robot description comes only when it changes."""
         await socket.accept()
         try:
-            try:
-                relay.start()
-            except Exception as error:  # without ROS the page still works, only not live
-                await socket.send_json({"error": str(error)})
-                await socket.close()  # the page connects again, which is another try
-                return
-            while True:
-                await socket.send_json(relay.latest())
-                await asyncio.sleep(0.1)
+            with relays.follow(topic) as relay:
+                known = None
+                while True:
+                    message = {**relay.latest(), "topics": relay.topics()}
+                    description = relay.description()
+                    if description != known:
+                        message["description"] = known = description
+                    await socket.send_json(message)
+                    await asyncio.sleep(0.1)
         except WebSocketDisconnect:
             return
+        except Exception as error:  # without ROS the page still works, only not live
+            if socket.application_state == WebSocketState.CONNECTED:
+                await socket.send_json({"error": str(error)})
+                await socket.close()  # the page connects again, which is another try
 
     if page and page.is_dir():
         app.mount("/", StaticFiles(directory=page, html=True), name="page")
