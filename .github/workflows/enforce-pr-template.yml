@@ -1,0 +1,96 @@
+name: Enforce PR template
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read # read the closing issue references
+  issues: read
+
+concurrency:
+  group: pr-template-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate-pr:
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      # Passed through the environment, never pasted into the script, so the body cannot run as code.
+      PR_BODY: ${{ github.event.pull_request.body }}
+      PLACEHOLDER: "<!-- Describe what changed and why:"
+      TEMPLATE: .github/pull_request_template.md
+    steps:
+      - name: Check that the description is not empty
+        run: |
+          if [ -z "${PR_BODY//[[:space:]]/}" ]; then
+            echo "::error::The pull request description is empty. Fill in the sections of $TEMPLATE."
+            exit 1
+          fi
+          echo "The description is not empty."
+
+      - name: Check that the required headings are present
+        if: ${{ !cancelled() }}
+        run: |
+          missing=0
+          for heading in "## Linked Issue" "## Description" "## Checklist"; do
+            if ! printf '%s\n' "$PR_BODY" | sed 's/[[:space:]]*$//' | grep -qxF -- "$heading"; then
+              echo "::error::The heading \"$heading\" is missing. Keep every heading of $TEMPLATE."
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] && echo "All required headings are present."
+          exit "$missing"
+
+      - name: Check that the Description placeholder is replaced
+        if: ${{ !cancelled() }}
+        run: |
+          if printf '%s\n' "$PR_BODY" | grep -qF -- "$PLACEHOLDER"; then
+            echo "::error::The placeholder comment under \"## Description\" is still there. Replace it with what changed and why."
+            exit 1
+          fi
+          echo "The placeholder is replaced."
+
+      - name: Check that every checklist item is checked
+        if: ${{ !cancelled() }}
+        run: |
+          unchecked=$(printf '%s\n' "$PR_BODY" | tr -d '\r' | grep -E '^[[:space:]]*[-*+] \[ \]' || true)
+          if [ -n "$unchecked" ]; then
+            echo "::error::$(printf '%s\n' "$unchecked" | wc -l) checklist item(s) are unchecked. Check them, as \"- [x]\"."
+            printf '%s\n' "$unchecked"
+            exit 1
+          fi
+          echo "Every checklist item is checked."
+
+      - name: Check that the pull request closes an issue
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.event.repository.owner.login }}
+          REPO: ${{ github.event.repository.name }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # GitHub links the issues a moment after the body is saved, so ask a few times.
+          for attempt in 1 2 3; do
+            issues=$(gh api graphql \
+              -F owner="$OWNER" -F repo="$REPO" -F number="$NUMBER" \
+              -f query='query($owner: String!, $repo: String!, $number: Int!) {
+                repository(owner: $owner, name: $repo) {
+                  pullRequest(number: $number) {
+                    closingIssuesReferences(first: 10) { nodes { number } }
+                  }
+                }
+              }' \
+              --jq '[.data.repository.pullRequest.closingIssuesReferences.nodes[].number | "#\(.)"] | join(" ")')
+            if [ -n "$issues" ]; then
+              echo "The pull request closes $issues."
+              exit 0
+            fi
+            [ "$attempt" -lt 3 ] && sleep 10
+          done
+          echo "::error::The pull request closes no issue. Write \"Closes #<issue>\" under \"## Linked Issue\" with an issue of this repository."
+          exit 1
+

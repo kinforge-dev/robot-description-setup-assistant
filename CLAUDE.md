@@ -21,4 +21,5 @@
   `.github/ISSUE_TEMPLATE/`, also when you open it through the API, which does not show the form.
 - **Use the pull request template.** ALWAYS fill in `.github/pull_request_template.md`: short sections
   with some detail on how the change works, and before and after pictures for everything visible.
-  Commit pictures to the repository, or link to ones that are there.
+  Commit pictures to the repository, or link to ones that are there. Remove the Description
+  placeholder comment and check every Checklist box: the `validate-pr` check fails otherwise.
