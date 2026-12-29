@@ -74,56 +74,40 @@ def frames(robot: ET.Element) -> dict[str, Matrix]:
 
 def differences(ours: str, xacro: str) -> list[str]:
     """Links, joints, limits, mimic, meshes and frames."""
-    def parts(robot: ET.Element) -> dict[tuple[str, str | None], str]:
-        found = {}
-        for node in robot:
-            name = node.get("name", "")
-            if name.endswith("_mount_joint"):  # the frames tell whether these two fit
-                node.remove(node.find("origin"))
-                node.remove(node.find("parent"))
-            if not name.endswith(("_flange", "_flange_joint")):
-                text = ET.tostring(node, "unicode")
-                found[node.tag, name] = ET.canonicalize(text, strip_text=True)
-        return found
-
     a, b = ET.fromstring(ours), ET.fromstring(xacro)
     where, expected = frames(a), frames(b)
-    problems = []
-    for link in expected.keys() & where.keys():
+    # The order of links and joints has no meaning.
+    first, second = (Counter(ET.canonicalize(ET.tostring(node, "unicode"), strip_text=True)
+                             for node in robot) for robot in (a, b))
+    problems = [f"differs: {text[:80]}" for text in (first - second) + (second - first)]
+    for link in expected.keys() | where.keys():
+        if link not in where or link not in expected:
+            problems.append(f"only one has the link {link}")
+            continue
         far = max(abs(x - y) for p, q in zip(where[link], expected[link]) for x, y in zip(p, q))
         if far > 1e-9:
             problems.append(f"{link} is off by {far}")
-    first, second = parts(a), parts(b)
-    return problems + [f"{key} differs" for key in first.keys() | second.keys()
-                       if first.get(key) != second.get(key)]
+    return problems
 
 
 def moved(assembly: Assembly, offsets: dict, prefix: str) -> str:
-    """What xacro makes of the assembly, with two links between two parts.
-
-    <id>_flange has the turn of the catalog, and <id>_mount_link the offset. So nobody has to
-    multiply them here, and the macros get no origin that they could use in another way.
-    """
+    """What xacro makes of the assembly, with a link for the offset between two parts."""
     text = assembly.xacro().replace('name="prefix" default=""', f'name="prefix" default="{prefix}"')
-    parent, rpy = "world", "0 0 0"
+    parent = "world"
     for part in assembly.parts:
         head, mark, rest = text.partition(f"<xacro:{part.macro}\n")
         call = mark + rest
         old = f'<parent link="{parent}"/>' if part.root else f'parent="{parent}"'
-        origin = f'<origin xyz="0 0 0" rpy="{rpy}"/>'
-        assert old in call and origin in call
+        assert old in call
         name = f"$(arg prefix){part.id}"
-        call = call.replace(old, old.replace(parent, f"{name}_mount_link"), 1).replace(
-            origin, '<origin xyz="0 0 0" rpy="0 0 0"/>', 1)
+        call = call.replace(old, old.replace(parent, f"{name}_mount_link"), 1)
         xyz, turn = (" ".join(map(str, offsets[part.id][key])) for key in ("xyz", "rpy"))
-        text = f'''{head}<link name="{name}_flange"/><link name="{name}_mount_link"/>
-          <joint name="{name}_flange_joint" type="fixed">
-            <parent link="{parent}"/><child link="{name}_flange"/>{origin}</joint>
+        text = f'''{head}<link name="{name}_mount_link"/>
           <joint name="{name}_mount_joint" type="fixed">
-            <parent link="{name}_flange"/><child link="{name}_mount_link"/>
+            <parent link="{parent}"/><child link="{name}_mount_link"/>
             <origin xyz="{xyz}" rpy="{turn}"/></joint>
           {call}'''
-        parent, rpy = f"$(arg prefix){part.flange}", part.flange_rpy
+        parent = f"{name}_flange" if part.flange_rpy != "0 0 0" else f"$(arg prefix){part.flange}"
     return expand(text)
 
 

@@ -50,8 +50,8 @@ The recipe says what to join. The app on a computer and the website use the same
 
 - **Parts** have the ids of the catalog. `revision` is a hash of the expanded part, its packages and commits.
 - **Frames** are link names without the prefix. `null` is the link `world`. A parent comes before the parts on it.
-- **Offsets** are in metres and radians (roll, pitch, yaw, as in URDF). They start at the parent frame, after the `flange_rpy` of
-  the catalog.
+- **Offsets** are in metres and radians (roll, pitch, yaw, as in URDF). They start at the parent frame. For a
+  flange with a `flange_rpy` in the catalog, this is the link `<prefix><id>_flange`, whose z axis points out.
 - **An offset gets a link of its own,** `<prefix><id>_mount_link`, and the macro gets a zero origin. The macro of the Robotiq
   2F-140 applies its origin only after a turn of 90°, so an offset given to it would point another way.
 - **The prefix** has only letters, digits and `_`. It goes before every link and joint except `world`.
@@ -114,8 +114,7 @@ GitHub Pages allows 1 GB for a site.
 - **All 3679 models of the website:** the URDF is the same XML, apart from comments and white space. This covers links, joints,
   limits, mimic joints and `package://` addresses. All package files are the same bytes, except the `assembly.json`, which is a
   recipe here, and the comments in the URDF.
-- **80 models with random offsets, half of them with a prefix:** the same XML for each part, and every link within 1e-9 of where
-  `xacro` puts it. Among them are the `ur3` with gripper and pedestal, and the `crx10ia_l`.
+- **80 models with random offsets, half of them with a prefix:** the same links and joints as `xacro` makes, and every link in the same place. Among them are the `ur3` with gripper and pedestal, and the `crx10ia_l`.
 - **The xacro file in 80 composed packages:** `xacro` makes the composed URDF of it.
 
 Six broken recipes are refused. The license page, the meshes and the pictures are the same files on both sites. Preview and
@@ -128,8 +127,8 @@ download ran in a folder of the host, without a server program, and asked for no
 - **No fields for offsets.** The prototype takes them from the address, for example `?mount=ur3:-0.18,0.15,0:0,0,-0.6`.
 - **The app on a computer knows no offsets.** `assembly` sets them to zero.
 - **`CompressionStream` is needed** for the zip file. Browsers have it since 2023.
-- **Found on the way:** today the 2F-140 points sideways on the Yaskawa GP165R, the only arm with a `flange_rpy`, for the reason
-  given above. The composed model repeats this to stay comparable. It needs an issue of its own. A mount link solves it.
+- **Found on the way and fixed (#115):** the 2F-140 pointed sideways on the Yaskawa GP165R, the only arm with a `flange_rpy`, for
+  the reason given above.
 
 ## Steps
 

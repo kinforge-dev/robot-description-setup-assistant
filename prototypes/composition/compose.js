@@ -40,34 +40,26 @@ export function defaultRecipe(parts, offsets = {}, prefix = "") {
   };
 }
 
-function matrix([r, p, y]) {
-  const [cr, sr, cp, sp, cy, sy] = [r, p, y].flatMap((a) => [Math.cos(a), Math.sin(a)]);
-  return [
-    [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
-    [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
-    [-sp, cp * sr, cp * cr],
-  ];
-}
-
-function angles(m) {
-  const pitch = Math.asin(Math.max(-1, Math.min(1, -m[2][0])));
-  // Looking straight up or down, roll and yaw turn about the same axis.
-  if (Math.abs(m[2][0]) > 1 - 1e-12) return [0, pitch, Math.atan2(-m[0][1], m[1][1])];
-  return [Math.atan2(m[2][1], m[2][2]), pitch, Math.atan2(m[1][0], m[0][0])];
-}
-
 const isMoved = ({ xyz, rpy }) => [...xyz, ...rpy].some((value) => value !== 0);
 
-/** The offset of the recipe, seen from the link of the parent. */
-function origin(flangeRpy, { xyz, rpy }) {
-  const turn = matrix(flangeRpy.split(/\s+/).map(Number));
-  const offset = matrix(rpy);
-  const both = turn.map((row) => [0, 1, 2].map((c) => row.reduce((s, v, k) => s + v * offset[k][c], 0)));
-  const text = (values) => values.map((value) => String(value + 0)).join(" ");
-  return {
-    xyz: text(turn.map((row) => row.reduce((sum, v, k) => sum + v * xyz[k], 0))),
-    rpy: text(angles(both)),
-  };
+/** The link that this part is on. A flange that points sideways has one more, <id>_flange. */
+function parentOf(step, parts, prefix) {
+  if (!step.parent) return "world";
+  const below = parts[step.parent.part];
+  const turned = step.parent.frame === below.flange && below.flange_rpy !== "0 0 0";
+  return prefix + (turned ? `${below.id}_flange` : step.parent.frame);
+}
+
+function link(name, parent, xyz, rpy) {
+  const joint = name.replace(/_link$/, "");
+  return [
+    `  <link name="${name}"/>`,
+    `  <joint name="${joint}_joint" type="fixed">`,
+    `    <parent link="${parent}"/>`,
+    `    <child link="${name}"/>`,
+    `    <origin xyz="${xyz}" rpy="${rpy}"/>`,
+    "  </joint>",
+  ].join("\n");
 }
 
 function check(recipe, parts) {
@@ -92,6 +84,11 @@ function check(recipe, parts) {
     }
     seen.add(step.id);
     for (const kind of ["links", "joints"]) names[kind].push(...part[kind]);
+    const parent = parentOf(step, parts, "@prefix@");
+    if (parent.endsWith("_flange") && parent !== `@prefix@${step.parent.frame}` && !names.links.includes(parent)) {
+      names.links.push(parent);
+      names.joints.push(`${parent}_joint`);
+    }
     if (isMoved(step)) {
       names.links.push(`@prefix@${step.id}_mount_link`);
       names.joints.push(`@prefix@${step.id}_mount_joint`);
@@ -107,23 +104,22 @@ function check(recipe, parts) {
 
 /** The text of every part, where "field" is "urdf" or "xacro". */
 function joined(recipe, parts, field, prefix) {
+  const flanges = new Set();
   return recipe.parts.map((step) => {
+    const texts = [];
+    let parent = parentOf(step, parts, prefix);
     const below = step.parent && parts[step.parent.part];
-    // Only the flange of the catalog is turned.
-    const turned = below && step.parent.frame === below.flange ? below.flange_rpy : "0 0 0";
-    const parent = step.parent ? `${prefix}${step.parent.frame}` : "world";
-    if (!isMoved(step)) return fill(parts[step.id][field], { prefix, parent, xyz: "0 0 0", rpy: turned });
-    const link = `${prefix}${step.id}_mount_link`;
-    const { xyz, rpy } = origin(turned, step);
-    return [
-      `  <link name="${link}"/>`,
-      `  <joint name="${prefix}${step.id}_mount_joint" type="fixed">`,
-      `    <parent link="${parent}"/>`,
-      `    <child link="${link}"/>`,
-      `    <origin xyz="${xyz}" rpy="${rpy}"/>`,
-      "  </joint>",
-      fill(parts[step.id][field], { prefix, parent: link, xyz: "0 0 0", rpy: "0 0 0" }),
-    ].join("\n");
+    if (below && parent === `${prefix}${below.id}_flange` && !flanges.has(parent)) {
+      flanges.add(parent);
+      texts.push(link(parent, `${prefix}${below.flange}`, "0 0 0", below.flange_rpy));
+    }
+    if (isMoved(step)) {
+      const mount = `${prefix}${step.id}_mount_link`;
+      texts.push(link(mount, parent, step.xyz.join(" "), step.rpy.join(" ")));
+      parent = mount;
+    }
+    const values = { prefix, parent, xyz: "0 0 0", rpy: "0 0 0" };
+    return [...texts, fill(parts[step.id][field], values)].join("\n\n");
   });
 }
 
