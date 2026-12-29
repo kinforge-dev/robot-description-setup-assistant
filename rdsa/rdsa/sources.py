@@ -1,0 +1,94 @@
+"""Where the installed packages come from: repository and commit.
+
+Read from git, because colcon build --symlink-install links an installed package to its source.
+A Docker image has no git repositories, so docker/image.sh writes the same to a file before:
+
+    PYTHONPATH=rdsa python3 -m rdsa.sources vendor rdsa_parts > docker/sources.json
+
+The variable RDSA_SOURCES holds the path of that file.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from rdsa.packages import in_package
+
+
+@dataclass(frozen=True)
+class Source:
+    repository: str
+    commit: str
+    folder: str  # of the package in the repository
+    changed: bool  # it has edits that are in no commit
+    published: bool  # false if the commit is only on this computer
+    compressed: bool  # its meshes are stored with the git filter daegz
+
+    @property
+    def name(self) -> str:
+        """<owner>/<repository>. Two owners can have a repository of the same name."""
+        return "/".join(re.split(r"[/:]", self.repository.removesuffix(".git"))[-2:])
+
+
+def public(address: str) -> str:
+    """Without a password, and in the form that needs no key."""
+    address = re.sub(r"^(?:ssh://)?git@([^:/]+)[:/]", r"https://\1/", address)
+    return re.sub(r"^(https?://)[^/@]*@", r"\1", address)
+
+
+def from_git(folder: Path) -> Source | None:
+    """The source of the package in this folder. None if it is not in a repository."""
+    def git(*command: str) -> str:
+        return subprocess.run(["git", "-C", str(folder), *command], check=True, text=True,
+                              capture_output=True, timeout=30).stdout.strip()
+
+    try:
+        # A copy in the install folder can be inside of another repository.
+        git("ls-files", "--error-unmatch", "package.xml")
+        commit, top = git("rev-parse", "HEAD", "--show-toplevel").splitlines()
+        # A shallow clone, such as our submodules, cannot tell. It got its commit from there.
+        published = (git("rev-parse", "--is-shallow-repository") == "true"
+                     or bool(git("for-each-ref", "--contains", "HEAD", "refs/remotes")))
+        attributes = Path(top, ".gitattributes")
+        return Source(
+            repository=public(git("remote", "get-url", "origin")),
+            commit=commit,
+            folder=git("rev-parse", "--show-prefix").rstrip("/"),
+            changed=bool(git("status", "--porcelain", "--", ".")),
+            published=published,
+            compressed=attributes.is_file() and "filter=daegz" in attributes.read_text(),
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def source_of(package: str) -> Source | None:
+    """The source of an installed package, or None if nothing says it."""
+    listed = os.environ.get("RDSA_SOURCES")
+    if listed:
+        found = json.loads(Path(listed).read_text(encoding="utf-8")).get(package)
+        return Source(**found) if found else None
+    description = in_package(package, "package.xml")
+    return from_git(description.resolve().parent) if description else None
+
+
+def main() -> None:
+    found = {}
+    for folder in sys.argv[1:]:
+        for path in sorted(Path(folder).rglob("package.xml")):
+            source = from_git(path.parent)
+            if source:
+                found[ET.parse(path).getroot().findtext("name").strip()] = asdict(source)
+    if not found:
+        sys.exit("ERROR: no package from a git repository here")
+    print(json.dumps(found, indent=2))
+
+
+if __name__ == "__main__":
+    main()

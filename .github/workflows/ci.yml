@@ -116,7 +116,7 @@ jobs:
           (
             set -e
             python3 -m venv "$RUNNER_TEMP/browser"
-            "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1 pillow==11.3.0
+            "$RUNNER_TEMP/browser/bin/pip" install -r "$REPO/tests/requirements-browser.txt"
             "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
           ) > "$RUNNER_TEMP/browser.log" 2>&1 &
           browser=$!
@@ -211,6 +211,20 @@ jobs:
           done
           exit "$failed"
 
+      - name: Download packages for the job clean-workspace
+        run: |
+          mkdir "$RUNNER_TEMP/packages" && cd "$RUNNER_TEMP/packages"
+          url=http://127.0.0.1:8000/api/assembly/package
+          curl -fsSOJ "$url?arm=irb_120_3_0_6"
+          curl -fsSOJ "$url?arm=ur3&end_effector=robotiq_2f85&base=pedestal_small"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-app-${{ inputs.ros || 'jazzy' }}
+          path: ${{ runner.temp }}/packages
+          retention-days: 7
+          overwrite: true
+
       - name: Show the log of the app
         if: failure()
         run: cat "$RUNNER_TEMP/run.log" || true
@@ -252,7 +266,7 @@ jobs:
       - name: Get a browser
         run: |
           python3 -m venv "$RUNNER_TEMP/browser"
-          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1 pillow==11.3.0
+          "$RUNNER_TEMP/browser/bin/pip" install -r tests/requirements-browser.txt
           "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
 
       - name: Check every catalog entry and use a browser
@@ -274,6 +288,70 @@ jobs:
           curl -fsS --retry 30 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8001/app/
           "$RUNNER_TEMP/browser/bin/python" tests/browser_check.py http://127.0.0.1:8001/app \
             --hosted --bundle
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-website
+          path: |
+            ${{ runner.temp }}/www/app/data/models/irb_120_3_0_6_bringup.zip
+            ${{ runner.temp }}/www/app/data/models/ur3_robotiq_2f85_pedestal_small_bringup.zip
+          retention-days: 7
+          overwrite: true
+
+  # As a user who has ROS 2 and nothing of this repository. Follows the README in each package.
+  clean-workspace:
+    needs: [changes, build-and-test, docker]
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: app
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: packages
+
+      - name: Get what the test itself needs
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends imagemagick python3-yaml xvfb
+
+      - name: The website gives the same packages as the app
+        run: |
+          for from in app-jazzy website; do
+            for zip in "packages/packages-$from"/*.zip; do
+              python3 -m zipfile -e "$zip" "unpacked/$from"
+            done
+          done
+          diff -r unpacked/app-jazzy unpacked/website
+
+      - name: Build and open the packages as their README says
+        env:
+          SCREENSHOTS: screenshots
+        run: |
+          git config --global --add safe.directory '*'
+          # The commit of a pull request is in no branch, so get this repository from here.
+          git config --global "url.file://$GITHUB_WORKSPACE/app.insteadOf" \
+            "https://github.com/$GITHUB_REPOSITORY"
+          source /opt/ros/jazzy/setup.bash
+          app/tests/test_clean_workspace.sh packages/packages-app-jazzy/irb_120_3_0_6_bringup.zip \
+            packages/packages-website/ur3_robotiq_2f85_pedestal_small_bringup.zip
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-clean-workspace
+          path: screenshots
+          if-no-files-found: ignore
 
   # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
   publish-meshes:

@@ -18,7 +18,7 @@ from rdsa.assembly import Assembly
 from rdsa.catalog import Catalog, Part
 from rdsa.catalog.answers import brands_json, part_json
 from rdsa.export import package_name, package_zip
-from rdsa.server.files import in_package
+from rdsa.packages import in_package
 
 MESH = re.compile(r'filename="package://([^"]+)"')
 
@@ -36,7 +36,7 @@ def write_model(assembly: Assembly, folder: Path) -> set[str]:
     """Write the URDF and the package. Returns the meshes it needs, as <package>/<path>."""
     urdf = assembly.urdf()
     (folder / f"{assembly.id}.urdf").write_text(urdf, encoding="utf-8")
-    (folder / f"{package_name(assembly)}.zip").write_bytes(package_zip(assembly))
+    (folder / f"{package_name(assembly)}.zip").write_bytes(package_zip(assembly, urdf))
     return set(MESH.findall(urdf))
 
 
@@ -62,7 +62,7 @@ def write_licenses(used: set[str], licenses: Path, out: Path) -> None:
     packages_with: dict[tuple[str, str], list[str]] = {}  # (file name, text) -> packages
     for package in ["rdsa", *sorted({mesh.split("/")[0] for mesh in used})]:
         # A deeper LICENSE is about robots that are left out.
-        files = [path for pattern in ("THIRD_PARTY.md", "LICENSE*", "LICENSES/*")
+        files = [path for pattern in ("THIRD_PARTY.md", "NOTICE*", "LICENSE*", "LICENSES/*")
                  for path in sorted((licenses / package).glob(pattern)) if path.is_file()]
         if not files:
             raise ValueError(f"the bundle has no license of {package}")

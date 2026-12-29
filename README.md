@@ -24,7 +24,7 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
 - **Look closely.** Turn the robot in 3D, move each joint with a slider, and show its collision shapes over the picture.
   *Randomize pose* gives a random pose for a look at the robot.
 - **Combine.** Put an arm on a base and a gripper on its flange. The result is one robot model, with one URDF.
-- **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`.
+- **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`, or the topic and joint prefix you choose.
 - **Export.** Download the robot or the whole assembly as a ROS 2 package. Its launch file opens the robot in RViz, with
   one slider per joint. It holds the same model that the 3D view shows.
 
@@ -52,8 +52,8 @@ cd robot-description-setup-assistant
 
 > [!IMPORTANT]
 > Do not use `git clone --recurse-submodules`. The robot packages store their meshes gzip-compressed, and git can only
-> unpack them after `bootstrap.sh` has registered the `daegz` filter (in your global git configuration). If you already
-> cloned that way, run `./bootstrap.sh` to repair it.
+> unpack them with the `daegz` filter, which `bootstrap.sh` sets. If you already cloned that way, run `./bootstrap.sh` to
+> repair it. It leaves every file alone that you have changed.
 
 **2. Install the dependencies and build**, once. On Ubuntu 22.04, write `humble` instead of `jazzy`:
 
@@ -143,6 +143,9 @@ colcon build --merge-install --symlink-install --packages-select kr_10_r1420_bri
 source install/setup.bash
 ros2 launch kr_10_r1420_bringup view.launch.py
 ```
+
+On another computer, you need no part of this repository: the README in the package has the commands that get all robot
+packages at the right commits, build them and launch the robot.
 
 The robot opens in RViz, with a window that has one slider per joint. `rviz:=false` leaves RViz out. With **Live (ROS)**
 switched on, the robot in the browser follows the sliders too.

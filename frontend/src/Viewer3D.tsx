@@ -10,7 +10,8 @@ import {
 import * as THREE from "three";
 import URDFLoader, { type URDFRobot } from "urdf-loader";
 import { JointControls } from "./JointControls";
-import { liveStatus, type LiveState } from "./liveJoints";
+import { DEFAULT_SOURCE, liveStatus, type LiveSource, type LiveState } from "./liveJoints";
+import { compareRobots } from "./liveRobot";
 import { disposeObject3D, LINEAR_COLORS, prepareMaterials } from "./materials";
 import { meshNameFromUrl } from "./meshError";
 import { getGltfLoader, loadManifest, optGlbUrl } from "./meshOpt";
@@ -60,6 +61,7 @@ interface Viewer3DProps {
   poseKey?: string; // the pose stays while this does, as when a gripper is added to an arm
   savedPose?: MutableRefObject<SavedPose | null>; // to keep it when the view closes
   live?: LiveState | null; // null while the user moves the joints
+  source?: LiveSource; // of the live joints
   children?: ReactNode; // shown in the panel, above the joints
 }
 
@@ -69,6 +71,7 @@ export function Viewer3D({
   poseKey,
   savedPose,
   live,
+  source = DEFAULT_SOURCE,
   children,
 }: Viewer3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -254,9 +257,22 @@ export function Viewer3D({
   };
 
   // For the joints of the model in view, so nothing remains of the last one.
+  const description = live?.description;
+  const match = useMemo(
+    () =>
+      description
+        ? compareRobots(urdfXml, description, source.prefix, Object.keys(ranges), source.topic)
+        : null,
+    [description, urdfXml, source, ranges],
+  );
+  // Only for this pair of robots.
+  const [anyway, setAnyway] = useState<typeof match>(null);
   const status = useMemo(
-    () => (live ? liveStatus(live, Object.keys(ranges)) : null),
-    [live, ranges],
+    () =>
+      live
+        ? liveStatus(live, Object.keys(ranges), source, match, match === anyway)
+        : null,
+    [live, ranges, source, match, anyway],
   );
 
   useEffect(() => {
@@ -337,6 +353,7 @@ export function Viewer3D({
             pose={pose}
             live={status}
             note={poseNote}
+            onAnyway={() => setAnyway(match)}
             onChange={(name, value) => show({ ...pose, [name]: value })}
             onHome={() => showWhole(homePose(ranges))}
             onRandomize={() => {

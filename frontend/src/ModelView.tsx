@@ -1,8 +1,22 @@
 import { Download } from "lucide-react";
-import { useEffect, useState, type MutableRefObject, type ReactNode } from "react";
-import { fetchUrdf, packageUrl, type PartIds, type UrdfResponse } from "./api";
+import {
+  useEffect,
+  useState,
+  type MouseEvent,
+  type MutableRefObject,
+  type ReactNode,
+} from "react";
+import {
+  downloadPackage,
+  fetchUrdf,
+  ModelChanged,
+  packageUrl,
+  type PartIds,
+  type UrdfResponse,
+} from "./api";
 import { connectJointStates } from "./jointSocket";
-import { CONNECTING, type LiveState } from "./liveJoints";
+import { CONNECTING, DEFAULT_SOURCE, type LiveSource, type LiveState } from "./liveJoints";
+import { LiveSwitch } from "./LiveSwitch";
 import type { SavedPose } from "./pose";
 import { HOSTED } from "./site";
 import { Viewer3D } from "./Viewer3D";
@@ -17,50 +31,70 @@ interface ModelViewProps {
 /** A robot or an assembly in 3D, with its joints and the package to download. */
 export function ModelView({ ids, savedPose, children }: ModelViewProps) {
   const { arm, end_effector, base } = ids;
-  const url = packageUrl(ids);
+  const [round, setRound] = useState(0); // goes up to load the same model again
+  const key = `${round} ${packageUrl(ids)}`;
   // The last model stays until the next one is here, so both know what they belong to.
-  const [model, setModel] = useState<(UrdfResponse & { arm?: string; url: string }) | null>(
+  const [model, setModel] = useState<(UrdfResponse & { arm?: string; key: string }) | null>(
     null,
   );
-  const [failure, setFailure] = useState<{ url: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
+  const [refusal, setRefusal] = useState<{
+    key: string;
+    changed: boolean;
+    message: string;
+  } | null>(null);
   const [live, setLive] = useState(false);
+  const [source, setSource] = useState<LiveSource>(DEFAULT_SOURCE);
   const [liveState, setLiveState] = useState<LiveState>(CONNECTING);
 
   useEffect(() => {
     let current = true;
     const ids = { arm, end_effector, base };
-    const url = packageUrl(ids);
+    const key = `${round} ${packageUrl(ids)}`;
     const fail = (message: string) => {
       setModel(null);
-      setFailure({ url, message });
+      setFailure({ key, message });
     };
     fetchUrdf(ids)
       .then((answer) => {
         if (!current) return;
-        if (answer.urdf_xml) setModel({ ...answer, arm, url });
+        if (answer.urdf_xml) setModel({ ...answer, arm, key });
         else fail(answer.error || "no model");
       })
       .catch((e) => current && fail(String(e)));
     return () => {
       current = false;
     };
-  }, [arm, end_effector, base]);
+  }, [arm, end_effector, base, round]);
 
   useEffect(() => {
     if (!live) return;
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const close = connectJointStates(
-      `${proto}://${window.location.host}/ws/joint_states`,
+      `${proto}://${window.location.host}/ws/joint_states?topic=${encodeURIComponent(source.topic)}`,
       setLiveState,
     );
     return () => {
       close();
       setLiveState(CONNECTING);
     };
-  }, [live]);
+  }, [live, source.topic]);
 
-  const error = failure?.url === url ? failure.message : null;
-  const ready = model?.url === url;
+  const error = failure?.key === key ? failure.message : null;
+  const ready = model?.key === key;
+  const url = packageUrl(ids, ready ? model.revision : undefined);
+  const refused = refusal?.key === key ? refusal : null;
+  const download = async (event: MouseEvent) => {
+    if (HOSTED) return; // a plain file, which the browser can get by itself
+    event.preventDefault();
+    setRefusal(null);
+    try {
+      await downloadPackage(url);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      setRefusal({ key, changed: e instanceof ModelChanged, message });
+    }
+  };
   const label = (
     <>
       <Download aria-hidden /> Download ROS 2 package
@@ -70,8 +104,7 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
     <section className="detail-panel" aria-label="Details">
       {children}
       {ready ? (
-        // "download" keeps the page open if the server refuses.
-        <a className="button primary" href={url} download>
+        <a className="button primary" href={url} download onClick={download}>
           {label}
         </a>
       ) : (
@@ -88,15 +121,26 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
       {error && (
         <p id="download-note">No package, because the model could not be loaded.</p>
       )}
+      {refused && (
+        <div className="notice" role="alert">
+          <p>
+            {refused.changed
+              ? "Nothing was downloaded, because the files of this model have changed since it was loaded."
+              : `Nothing was downloaded: ${refused.message}`}
+          </p>
+          <button type="button" className="button" onClick={() => setRound(round + 1)}>
+            {refused.changed ? "Show the new model" : "Load the model again"}
+          </button>
+        </div>
+      )}
       {!HOSTED && (
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={live}
-            onChange={(e) => setLive(e.target.checked)}
-          />
-          Live (ROS)
-        </label>
+        <LiveSwitch
+          on={live}
+          source={source}
+          topics={liveState.topics ?? []}
+          onToggle={setLive}
+          onSource={setSource}
+        />
       )}
     </section>
   );
@@ -125,6 +169,7 @@ export function ModelView({ ids, savedPose, children }: ModelViewProps) {
       poseKey={model.arm}
       savedPose={savedPose}
       live={live ? liveState : null}
+      source={source}
     >
       {panel}
     </Viewer3D>

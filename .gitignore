@@ -19,6 +19,9 @@ node_modules/
 /meshes-opt/
 /meshes-opt.tar.gz
 
+# The commits of the robot packages. docker/image.sh writes them.
+/docker/sources.json
+
 # Node.js, downloaded by run.sh when it is missing
 /.cache/
 

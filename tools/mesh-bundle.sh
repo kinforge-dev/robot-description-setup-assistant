@@ -3,8 +3,8 @@
 #
 # The web viewer needs compact Draco-compressed .glb meshes (see optimize_meshes.py), but generating them is slow. So CI generates them and publishes them as a GitHub
 # pre-release named meshes-<id>; end users just download it. The id is made of the
-# contents of the meshes and of the converter (see mesh_files.py), so a new bundle is
-# only needed when one of those changes.
+# contents of the meshes, the converter and the license texts (see mesh_files.py), so a new
+# bundle is only needed when one of those changes.
 #
 # Subcommands:
 #   hash    print the bundle id
@@ -102,6 +102,11 @@ cmd_fetch() {
   local hash
   hash="$(mesh_files id)"
   get_bundle "$hash" && return 0
+  # Often only the license texts are new. Then nothing is left to convert.
+  if mesh_files finish "$OUT" 2> /dev/null; then
+    echo "$hash" > "$HASH_FILE"
+    return 0
+  fi
   if [ -n "$(find "$OUT" -name '*.glb' -print -quit)" ]; then
     say "the viewer shows the source meshes for the rest ('$0 build' converts them)"
     return 0

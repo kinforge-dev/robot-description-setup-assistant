@@ -30,7 +30,8 @@ flowchart LR
 - **A fact about a robot has one place: the package that holds the robot.** Name, payload, picture and model are there.
   This repository has no copy.
 - **What you see is what you download.** `assembly` writes one xacro file. The 3D view shows it after `xacro`, and the
-  downloaded package contains the same text.
+  downloaded package contains the same text. If a file of the robot changed in between, the page says so, shows the new
+  model on request, and only then downloads it.
 - **The server has no robot logic.** It turns an address into a call of the other parts, and the result into an answer.
 - **Generated files are not in git.** The meshes for the browser are attached to releases.
 
@@ -54,10 +55,23 @@ flowchart LR
    ```
 
 4. The program `xacro` turns it into a URDF. `assembly` checks that all links form one tree that starts at `world`, and
-   names the joints and links that do not fit. This runs again for every request, so a changed xacro or YAML file shows
+   names the joints and links that do not fit. It also checks that every visual and collision mesh exists. This runs again for every request, so a changed xacro or YAML file shows
    without a restart. It takes about 0.15 s for a UR3 with a gripper and a base on a PC.
 5. `urdf-loader` parses the URDF in the browser and asks for the meshes. For `package://<package>/<path>.dae` the viewer
    first looks for a small copy in `/meshes-opt`, then takes the original from `/meshes`.
+6. The download names the `revision` that came with the URDF. It is a hash of the URDF, in which comments, white space and
+   the order of attributes do not count. `server` expands the model again, and refuses if the hash is another one.
+
+## What is in a download
+
+A package with the xacro file, the URDF, a launch file and the RViz settings, and what is needed to build it elsewhere:
+
+- **`dependencies.repos`** lists the repositories of all robot packages at the commits in use, for `vcs import`. `sources`
+  asks git for them. A Docker image has no git repositories, so `docker/image.sh` writes them to `docker/sources.json`.
+- **`assembly.json`** has the parts, the commits, the `revision` and the result of the checks, for programs.
+- **`README.md`** has the commands. CI runs exactly these in a container that has only ROS 2.
+
+If a package has local changes, a commit that was never pushed or no known source, the file and the README say so.
 
 ## The website without a server
 
@@ -73,6 +87,9 @@ flowchart LR
 - **Licenses:** `licenses.html` holds the license texts of all meshes on the website. A robot whose folder of meshes has a
   license file of its own is left out. These are the UR20 and UR30, whose terms do not allow every website.
 
+A website with parts that the browser joins would be much smaller, and could have offsets between parts. This is
+[proposed, with a prototype](decisions/0001-join-parts-in-the-browser.md).
+
 The workflow [`website.yml`](../.github/workflows/website.yml) publishes it on GitHub Pages when somebody starts it. To
 try it on your computer:
 
@@ -85,11 +102,24 @@ python3 -m http.server --directory site
 ## Joint states
 
 The app never publishes joint states. The sliders move only the picture. With **Live (ROS)** switched on, `live`
-subscribes to `/joint_states`, and the page gets the latest values about 10 times a second, each with the seconds since
-ROS delivered it. The page compares them with the joints of the model: it is live only if every joint is at most 2 seconds
-old. It says when only some joints come, when they stop, or when ROS is missing, and leaves the other joints to the
-sliders. If the connection fails, the page tries again every 3 seconds. The values can come from a robot driver, a bag, or
-a downloaded package: its launch file starts `robot_state_publisher`, `joint_state_publisher_gui` and RViz.
+subscribes to `/joint_states` or another topic, and the page gets the latest values about 10 times a second, each with the
+seconds since ROS delivered it. The page compares them with the joints of the model, whose names have the prefix that the
+user typed. It never guesses one. It says when only some joints come, when they stop, or when ROS is missing, and leaves
+the other joints to the sliders. If the connection fails, the page tries again every 3 seconds.
+
+Each viewer has its own topic and prefix. `live` has one subscription per topic, and ends it with the last viewer.
+
+Many robots have the joints `joint_1` to `joint_6`, so names do not show whose they are. `live` also listens to the
+`robot_description` next to the topic, and the page compares where the moving joints are:
+
+| `robot_description` | What the page does |
+|---|---|
+| Has the same joints, within 5 mm and 0.01 rad | Moves the model. **Live**, in green, if every joint is at most 2 seconds old |
+| Is not published | Moves the model, and says that the robot is not verified |
+| Is of another robot | Says so. Moves the model only after **Move it anyway** |
+
+A robot that was calibrated by its maker can differ by more than that. The values can come from a robot driver, a bag, or a
+downloaded package: its launch file starts `robot_state_publisher`, `joint_state_publisher_gui` and RViz.
 
 ## Addresses
 
@@ -100,11 +130,11 @@ a downloaded package: its launch file starts `robot_state_publisher`, `joint_sta
 | `GET /api/categories` | The brands |
 | `GET /api/robots/{id}/image` | The picture of an entry |
 | `GET /api/robots/{id}/urdf`, `GET /api/robots/{id}/package` | The same as below, for one part |
-| `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro` |
-| `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken |
+| `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro`, and its `revision` |
+| `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken or a mesh is missing. With `&revision=…`, 409 if the model is another one by now |
 | `GET /meshes/{package}/{path}` | A file of a ROS package |
 | `GET /meshes-opt/{path}` | A small mesh for the browser |
-| `WS /ws/joint_states` | The latest joint states |
+| `WS /ws/joint_states?topic=…` | The latest joint states, and the robot description next to them |
 
 `http://127.0.0.1:8000/docs` lists them too, with a form to try each one.
 
@@ -112,8 +142,9 @@ a downloaded package: its launch file starts `robot_state_publisher`, `joint_sta
 
 The robot packages hold COLLADA and STL meshes (`.dae`, `.stl`), which are slow to load in a browser. CI converts them once to
 compressed glTF (`.glb`) and publishes them as a GitHub pre-release named `meshes-<hash>`. These bundles are not versions
-of the software. The hash is made of the meshes and the converter, so a new bundle is only needed when one of them
-changes. The folder `licenses/` in a bundle holds the license texts of the robot packages.
+of the software. The hash is made of the meshes, the converter and the license texts, so a new bundle is only needed when
+one of them changes. A new license text converts no mesh again. The folder `licenses/` in a bundle holds these texts, and
+the website takes from there which robots it must leave out.
 
 `run.sh` calls [`tools/mesh-bundle.sh`](../tools/mesh-bundle.sh), which gets the bundle for your checkout:
 

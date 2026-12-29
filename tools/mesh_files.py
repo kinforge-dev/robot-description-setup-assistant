@@ -3,6 +3,8 @@
 
 Every mesh gets an id made of its content, the textures of its package and the converter.
 A bundle stores these ids in sources.json, so meshes that did not change can be reused.
+The id of a bundle also covers the license texts in it. So a change of only these gives a new
+bundle, but converts no mesh again.
 
     python3 tools/mesh_files.py id            # id of the bundle for this checkout
     python3 tools/mesh_files.py packages      # names of the ROS packages with the meshes
@@ -45,7 +47,7 @@ PACKAGES = {
     "ur_description": ("vendor/ur_robot_descriptions", ""),
 }
 CONVERTER = ["tools/optimize_meshes.py", "tools/mesh_slim.py", "tools/mesh-tools.txt"]
-LICENSE_FILE = re.compile(r"(^|/)(LICENSE[^/]*|LICENSES/.*|THIRD_PARTY\.md)$")
+LICENSE_FILE = re.compile(r"(^|/)(LICENSE[^/]*|LICENSES/.*|NOTICE[^/]*|THIRD_PARTY\.md)$")
 TEXTURES = (".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff")
 
 
@@ -80,8 +82,37 @@ def mesh_ids(repo: Path = REPO) -> dict[str, str]:
     return dict(sorted(ids.items()))
 
 
-def bundle_id(ids: dict[str, str]) -> str:
-    return digest(*(f"{mesh} {mesh_id}" for mesh, mesh_id in sorted(ids.items())))
+def license_files(repo: Path = REPO) -> dict[str, Path]:
+    """"<package>/<path>" -> file, for every license text that must go with the meshes.
+
+    The path is the one in the package. So a file next to meshes is found next to them.
+    """
+    # Also those of this repository, for the page and the Draco decoder in it.
+    found = {f"rdsa/{name}": repo / name for name in ("LICENSE", "LICENSES/Apache-2.0.txt")}
+    folders: dict[str, set[str]] = {}
+    for submodule, folder in PACKAGES.values():
+        folders.setdefault(submodule, set()).add(folder)
+    for package, (submodule, folder) in PACKAGES.items():
+        source = repo / submodule
+        others = tuple(folders[submodule] - {folder, ""})
+        files = {name: source / name for name in committed_files(source)
+                 if LICENSE_FILE.search(name) and not name.startswith(others)}
+        # The license of the package itself counts more than the one of the whole repository.
+        files |= {name[len(folder):]: path for name, path in files.items()
+                  if folder and name.startswith(folder)}
+        if not files:  # this repository has the texts for it
+            files = {path.name: path for path in (repo / "LICENSES" / source.name).glob("*")}
+        if not files:
+            raise SystemExit(f"{submodule} has no license file")
+        found |= {f"{package}/{name}": path for name, path in files.items()
+                  if not (folder and name.startswith(folder))}
+    return dict(sorted(found.items()))
+
+
+def bundle_id(ids: dict[str, str], licenses: dict[str, Path]) -> str:
+    return digest(*(f"{mesh} {mesh_id}" for mesh, mesh_id in sorted(ids.items())),
+                  *(f"{name} {hashlib.sha256(path.read_bytes()).hexdigest()}"
+                    for name, path in sorted(licenses.items())))
 
 
 def is_converted(path: str) -> bool:
@@ -143,22 +174,10 @@ def bad_glbs(out: Path, ids: dict[str, str]) -> list[str]:
 def write_licenses(out: Path, repo: Path = REPO) -> None:
     """Copy the license texts to <out>/licenses/<package>/, because they must go with the meshes."""
     shutil.rmtree(out / "licenses", ignore_errors=True)
-    # Also those of this repository, for the page and the Draco decoder in it.
-    files = {"rdsa": (repo, ["LICENSE", "LICENSES/Apache-2.0.txt"])}
-    for package, (submodule, _) in PACKAGES.items():
-        folder = repo / submodule
-        names = [name for name in committed_files(folder) if LICENSE_FILE.search(name)]
-        if not names:  # this repository has the texts for it
-            folder = repo / "LICENSES" / folder.name
-            names = sorted(path.name for path in folder.glob("*"))
-        if not names:
-            raise SystemExit(f"{submodule} has no license file")
-        files[package] = (folder, names)
-    for package, (folder, names) in files.items():
-        for name in names:
-            target = out / "licenses" / package / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(folder / name, target)
+    for name, path in license_files(repo).items():
+        target = out / "licenses" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
 
 
 def main() -> int:
@@ -171,7 +190,7 @@ def main() -> int:
         return 0
     ids = mesh_ids()
     if args.command == "id":
-        print(bundle_id(ids))
+        print(bundle_id(ids, license_files()))
     elif args.command == "prune":
         print(f"{prune(args.out, ids)} of {len(ids)} meshes can be reused")
     else:

@@ -11,7 +11,6 @@ from rdsa.assembly import AssemblyError  # noqa: E402
 from rdsa.catalog import Catalog  # noqa: E402
 from rdsa.hosted import write_site  # noqa: E402
 from rdsa.server import create_app  # noqa: E402
-from rdsa.server.files import package_folders  # noqa: E402
 
 LINK = '<link name="${prefix}base_link"/>'
 WITH_MESHES = """<link name="${prefix}base_link">
@@ -22,7 +21,6 @@ WITH_MESHES = """<link name="${prefix}base_link">
 
 @pytest.fixture
 def folders(workspace, tmp_path):
-    package_folders.cache_clear()  # it remembers the workspace of the last test
     add_package(workspace, "acme_descriptions", {
         "meshes/a.dae": "large", "meshes/unused.stl": "x",
         "urdf/cobot_macro.xacro": ARM.format(name="cobot").replace(LINK, WITH_MESHES)})
@@ -90,6 +88,15 @@ def test_a_robot_with_terms_of_its_own_is_left_out(folders):
     robots = json.loads((folders[0] / "data/robots.json").read_text())
     assert {robot["id"] for robot in robots} == {"m_10ia", "hand", "stand"}
     assert not list(folders[0].rglob("cobot*"))
+
+
+def test_new_credits_and_notices_are_on_the_page(folders):
+    terms = folders[2] / "licenses/acme_descriptions"
+    (terms / "THIRD_PARTY.md").write_text("made by somebody else")
+    (terms / "NOTICE").write_text("a notice")
+    write_site(Catalog.installed(), *folders)
+    page = (folders[0] / "licenses.html").read_text()
+    assert "made by somebody else" in page and "a notice" in page
 
 
 def test_a_package_without_a_license_is_an_error(folders):
