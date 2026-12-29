@@ -5,8 +5,10 @@ downloaded package contains it, so both are the same robot.
 """
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
@@ -105,6 +107,11 @@ class Assembly:
     def urdf(self) -> str:
         """The description after xacro, as robot_state_publisher gets it."""
         return expand(self.xacro())
+
+
+def revision(urdf: str) -> str:
+    """A short name for this model. Comments, white space and the order of attributes do not count."""
+    return hashlib.sha256(ET.canonicalize(urdf, strip_text=True).encode()).hexdigest()[:16]
 
 
 def expand(text: str) -> str:

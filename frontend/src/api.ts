@@ -47,6 +47,7 @@ export interface RobotFilter {
 export interface UrdfResponse {
   urdf_xml: string;
   mesh_base: string;
+  revision?: string; // names exactly this model. The website has files, which never change
   error?: string;
 }
 
@@ -138,6 +139,31 @@ export function imageUrl(robotId: string): string {
   return HOSTED ? hosted.imageUrl(robotId) : `/api/robots/${robotId}/image`;
 }
 
-export function packageUrl(ids: PartIds): string {
-  return HOSTED ? hosted.packageUrl(ids) : assemblyUrl("package", ids);
+/** With a revision, the app gives the package only of exactly that model. */
+export function packageUrl(ids: PartIds, revision?: string): string {
+  if (HOSTED) return hosted.packageUrl(ids);
+  const url = assemblyUrl("package", ids);
+  return revision ? `${url}&revision=${revision}` : url;
+}
+
+/** The files of the robot have changed since the model was shown. */
+export class ModelChanged extends Error {}
+
+/** Get a package, and give it to the user as a file. Nothing is saved if the app refuses. */
+export async function downloadPackage(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const resp = await fetchImpl(url);
+  if (!resp.ok) {
+    const answer = await resp.json().catch(() => null);
+    const reason = String(answer?.detail ?? `the app answered ${resp.status}`);
+    throw resp.status === 409 ? new ModelChanged(reason) : new Error(reason);
+  }
+  const name = /filename="([^"]+)"/.exec(resp.headers.get("Content-Disposition") ?? "")?.[1];
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await resp.blob());
+  link.download = name ?? "package.zip";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // after the browser has it
 }

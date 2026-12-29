@@ -30,7 +30,8 @@ flowchart LR
 - **A fact about a robot has one place: the package that holds the robot.** Name, payload, picture and model are there.
   This repository has no copy.
 - **What you see is what you download.** `assembly` writes one xacro file. The 3D view shows it after `xacro`, and the
-  downloaded package contains the same text.
+  downloaded package contains the same text. If a file of the robot changed in between, the page says so, shows the new
+  model on request, and only then downloads it.
 - **The server has no robot logic.** It turns an address into a call of the other parts, and the result into an answer.
 - **Generated files are not in git.** The meshes for the browser are attached to releases.
 
@@ -58,6 +59,8 @@ flowchart LR
    without a restart. It takes about 0.15 s for a UR3 with a gripper and a base on a PC.
 5. `urdf-loader` parses the URDF in the browser and asks for the meshes. For `package://<package>/<path>.dae` the viewer
    first looks for a small copy in `/meshes-opt`, then takes the original from `/meshes`.
+6. The download names the `revision` that came with the URDF. It is a hash of the URDF, in which comments, white space and
+   the order of attributes do not count. `server` expands the model again, and refuses if the hash is another one.
 
 ## The website without a server
 
@@ -113,8 +116,8 @@ downloaded package: its launch file starts `robot_state_publisher`, `joint_state
 | `GET /api/categories` | The brands |
 | `GET /api/robots/{id}/image` | The picture of an entry |
 | `GET /api/robots/{id}/urdf`, `GET /api/robots/{id}/package` | The same as below, for one part |
-| `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro` |
-| `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken or a mesh is missing |
+| `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro`, and its `revision` |
+| `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken or a mesh is missing. With `&revision=…`, 409 if the model is another one by now |
 | `GET /meshes/{package}/{path}` | A file of a ROS package |
 | `GET /meshes-opt/{path}` | A small mesh for the browser |
 | `WS /ws/joint_states?topic=…` | The latest joint states, and the robot description next to them |
