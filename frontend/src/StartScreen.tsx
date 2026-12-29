@@ -3,7 +3,7 @@ import robotsDark from "../resources/start-robots-dark.mp4";
 import robotsLight from "../resources/start-robots-light.mp4";
 import robots from "../resources/start-robots.webp";
 import { Logo } from "./Logo";
-import { BASE, HOSTED, RELEASE_URL, REPOSITORY, VERSION } from "./site";
+import { BASE, HOSTED, REPOSITORY, VERSION } from "./site";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
 interface StartScreenProps {
@@ -49,11 +49,11 @@ export function StartScreen({
             with any robot manufacturer.
           </p>
         )}
-        <p className="start-version">
-          <a href={RELEASE_URL}>Version {VERSION}</a>
-        </p>
       </div>
       <StartRobots theme={theme} />
+      <a className="start-version" href={REPOSITORY} title="Source code on GitHub">
+        Version {VERSION}
+      </a>
     </div>
   );
 }

@@ -27,13 +27,13 @@ describe("StartScreen", () => {
     expect(screen.getByText(/458 robots/)).toBeInTheDocument();
   });
 
-  it("shows the version of the release, with a link to its notes", () => {
+  it("shows the version of the release, with a link to the repository", () => {
     show();
     const version = pkg.version;
     const link = screen.getByRole("link", { name: `Version ${version}` });
     expect(link).toHaveAttribute(
       "href",
-      `https://github.com/sshaizkhan/robot-description-setup-assistant/releases/tag/v${version}`,
+      "https://github.com/sshaizkhan/robot-description-setup-assistant",
     );
   });
 
