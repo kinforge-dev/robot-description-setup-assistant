@@ -90,7 +90,8 @@ If a package has local changes, a commit that was never pushed or no known sourc
 A website with parts that the browser joins would be much smaller, and could have offsets between parts. This is
 [proposed, with a prototype](decisions/0001-join-parts-in-the-browser.md).
 
-The workflow [`website.yml`](../.github/workflows/website.yml) publishes it on GitHub Pages when somebody starts it. To
+The workflow [`website.yml`](../.github/workflows/website.yml) publishes it on GitHub Pages after CI passes on every push to
+master, and when somebody starts it. It waits for CI, because CI publishes the mesh bundle that the website needs. To
 try it on your computer:
 
 ```bash
