@@ -8,12 +8,28 @@ website, because the browser does all of it. No file goes to a server.
 |---|---|---|
 | Gripper or tool | One mesh: STL, DAE or OBJ | Name, unit of the file, a turn of the mesh, the tool point (TCP), the mass |
 | Base | One mesh: STL, DAE or OBJ | Name, unit of the file, a turn of the mesh, where the arm goes, the mass |
-| Arm | A URDF file and its meshes, picked together or as a folder | Name, the flange link |
+| Arm | A URDF file and its meshes, picked together or as a folder | Name, the flange link (snapped, see below) |
 
 **An arm needs its joints**, so one mesh is not enough. A xacro file is refused: run `xacro robot.urdf.xacro > robot.urdf`
 and add the result. Each mesh of the URDF is found among the files by the longest matching end of its path, so
 `package://my_arm/meshes/link_1.stl` finds `meshes/link_1.stl`. The flange is the link that the gripper goes on. The
 proposal is the link at the end of the longest chain. Textures are left out; colors from the URDF stay.
+
+## Snapping
+
+The forms place a part so that it seldom needs a correction. Each snap fills in fields, which stay editable:
+
+- **Gripper or base: which side is mounted.** CAD programs put the origin of a part where it is mounted, so the side of the
+  mesh nearest the origin goes on the flange, or stands on the floor. If the origin is well inside the mesh, it is the
+  bottom (−Z). The mesh is turned so that this side faces down, and *Turn the mesh* shows the turn.
+- **Gripper or base: centred.** The mesh is moved so that the middle of that side is on the flange axis, or on the floor
+  at the origin. *Mesh offset* shows by how much.
+- **Base: where the arm goes** is the middle of its top. **Gripper: the tool point** is the middle of its far end.
+- **Arm: the flange.** If the last link has meshes, its frame is usually in its joint, not on its face. The flange is then a
+  new link on the axis of that joint, at the end face of the link's meshes, with z pointing out. If the last link has no
+  meshes, such as `tool0`, it is the flange itself.
+- **Arm: standing on the base.** If the meshes of the first link reach below its origin, the arm is raised so that its
+  lowest point sits on the base, and the form says by how much.
 
 **A gripper or a base is one link** with the mesh as its visual and collision shape, and a link `<id>_flange` for the next
 part. The form starts with the mesh centred and standing on z = 0, and the frame for the next part at the middle of its

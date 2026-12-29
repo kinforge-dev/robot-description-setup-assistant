@@ -3,15 +3,21 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { PartType } from "./api";
 import {
   CustomPartError,
+  addFrame,
+  liftArm,
   MESH_TYPES,
+  mountingSide,
   newId,
   readArm,
+  SIDE_DOWN,
+  SIDES,
+  type Side,
   type ArmFile,
   type CustomFile,
   type CustomPart,
   type Vec3,
 } from "./custom";
-import { meshBox, readMesh } from "./customMesh";
+import { meshBox, readMesh, snapArm, type ArmSnap } from "./customMesh";
 
 const UNITS = [
   { label: "Millimetres", scale: 0.001 },
@@ -27,6 +33,8 @@ const WHAT: Record<PartType, string> = {
 };
 
 const DEG = Math.PI / 180;
+/** The flange choice for a frame on the end face of the last link. */
+const SNAPPED = "\u0000snapped";
 const round = (n: number) => Math.round(n * 10) / 10;
 const nums = (v: string[]) => v.map(Number) as Vec3;
 const isMesh = (name: string) => MESH_TYPES.some((t) => name.toLowerCase().endsWith(t));
@@ -88,6 +96,19 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
   const [mountTurn, setMountTurn] = useState(["0", "0", "0"]);
   const [mass, setMass] = useState("0");
   const [error, setError] = useState("");
+  const [side, setSide] = useState<Side | "auto">("auto");
+
+  // The side nearest the origin of the file is the one that is mounted, as CAD programs do it.
+  const detected = useMemo(() => {
+    if (!mesh) return "-z" as Side;
+    const raw = meshBox(mesh, 1, [0, 0, 0]);
+    return mountingSide(raw.min.toArray() as Vec3, raw.max.toArray() as Vec3);
+  }, [mesh]);
+  const down = side === "auto" ? detected : side;
+  // That side faces down: onto the flange, or onto the floor.
+  useEffect(() => {
+    setTurn(SIDE_DOWN[down].map((r) => String(round(r / DEG))));
+  }, [down, mesh]);
 
   useEffect(() => {
     if (!file) return;
@@ -107,9 +128,16 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
     () => (mesh ? meshBox(mesh, scale, nums(turnKey.split(" ")).map((d) => d * DEG) as Vec3) : null),
     [mesh, scale, turnKey],
   );
-  const shift: Vec3 = box && center
-    ? [-(box.min.x + box.max.x) / 2, -(box.min.y + box.max.y) / 2, -box.min.z]
-    : [0, 0, 0];
+  // The snap fills the offset in; the user can change it afterwards.
+  const [offset, setOffset] = useState(["0", "0", "0"]);
+  const snapKey =
+    box && center
+      ? [-(box.min.x + box.max.x) / 2, -(box.min.y + box.max.y) / 2, -box.min.z]
+          .map((m) => String(round(m * 1000)))
+          .join(" ")
+      : "0 0 0";
+  useEffect(() => setOffset(snapKey.split(" ")), [snapKey]);
+  const shift = nums(offset).map((mm) => mm / 1000) as Vec3;
   const size: Vec3 = box ? [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z] : [0, 0, 0];
   const top = (): string[] =>
     box
@@ -184,15 +212,29 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
           ))}
         </select>
       </label>
+      <label>
+        <span>{type === "base" ? "Side that stands on the floor" : "Side that goes on the flange"}</span>
+        <select value={side} onChange={(e) => setSide(e.target.value as Side | "auto")}>
+          <option value="auto">
+            Snap: {SIDES.find((s) => s.value === detected)!.label}, the side nearest the origin
+          </option>
+          {SIDES.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <Triple label="Turn the mesh" unit="deg" value={turn} onChange={setTurn} />
       <label className="custom-check">
         <input type="checkbox" checked={center} onChange={(e) => setCenter(e.target.checked)} />
         <span>
           {type === "base"
-            ? "Stand the mesh on the floor, centred"
-            : "Put the mesh on the flange, centred"}
+            ? "Snap: centre the mesh, standing on the floor"
+            : "Snap: centre the mesh on the flange"}
         </span>
       </label>
+      <Triple label="Mesh offset" unit="mm" value={offset} onChange={setOffset} />
       <Triple
         label={type === "base" ? "Where the arm goes" : "Tool point (TCP)"}
         unit="mm"
@@ -229,6 +271,8 @@ function ArmForm({ onAdd, onCancel }: FormProps) {
   const [name, setName] = useState("");
   const [flange, setFlange] = useState("");
   const [error, setError] = useState("");
+  const [snap, setSnap] = useState<ArmSnap | null>(null);
+  const [lift, setLift] = useState(true);
 
   useEffect(() => {
     if (!files.length) return;
@@ -253,6 +297,17 @@ function ArmForm({ onAdd, onCancel }: FormProps) {
         setText(text);
         setArm(read);
         setFlange(read.flange);
+        setSnap(null);
+        const meshes = new Map(files.filter((f) => isMesh(f.name)).map((f) => [relative(f), f]));
+        // A last link with meshes has its frame in its joint: the gripper goes on its end face.
+        snapArm(read.urdf, read.flange, read.root, "arm", meshes).then(
+          (found) => {
+            if (!current) return;
+            setSnap(found);
+            if (found.end) setFlange(SNAPPED);
+          },
+          () => undefined, // the meshes show the error when the arm is loaded
+        );
         setError(
           read.missing.length
             ? `these meshes are not among the files: ${read.missing.join(", ")}`
@@ -278,7 +333,14 @@ function ArmForm({ onAdd, onCancel }: FormProps) {
     const id = newId(name);
     const final = readArm(text, id, files.filter((f) => isMesh(f.name)).map(relative));
     const used: CustomFile[] = final.meshes.map((path) => ({ path, data: byPath.get(path)! }));
-    onAdd({ id, type: "arm", name: name.trim() || "Arm", files: used, urdf: final.urdf, flange });
+    let urdf = final.urdf;
+    if (snap && lift && snap.lift) urdf = liftArm(urdf, id, snap.lift);
+    let on = flange;
+    if (snap && flange === SNAPPED) {
+      on = `${id}_flange`;
+      urdf = addFrame(urdf, final.flange, on, snap.flangeXyz, snap.flangeRpy);
+    }
+    onAdd({ id, type: "arm", name: name.trim() || "Arm", files: used, urdf, flange: on });
   };
 
   const pick = (list: FileList | null) => setFiles(list ? Array.from(list) : []);
@@ -321,11 +383,26 @@ function ArmForm({ onAdd, onCancel }: FormProps) {
           <label>
             <span>Flange: the link that the gripper goes on</span>
             <select value={flange} onChange={(e) => setFlange(e.target.value)}>
+              {snap?.end && (
+                <option value={SNAPPED}>
+                  Snap: end face of {arm.flange}, on the axis of its joint (
+                  {round(Math.hypot(...snap.flangeXyz) * 1000)} mm out)
+                </option>
+              )}
               {arm.links.map((link) => (
                 <option key={link}>{link}</option>
               ))}
             </select>
           </label>
+          {snap && snap.lift !== 0 && (
+            <label className="custom-check">
+              <input type="checkbox" checked={lift} onChange={(e) => setLift(e.target.checked)} />
+              <span>
+                Snap: stand the arm on its lowest point ({round(snap.lift * 1000)} mm{" "}
+                {snap.lift > 0 ? "up" : "down"})
+              </span>
+            </label>
+          )}
           <p className="custom-size">{arm.meshes.length} meshes found.</p>
         </>
       )}

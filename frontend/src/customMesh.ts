@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { ColladaLoader } from "three/examples/jsm/loaders/ColladaLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import { CUSTOM_PACKAGE, type CustomPart } from "./custom";
+import { CUSTOM_PACKAGE, jointAxis, linkMeshes, type CustomPart, type Vec3 } from "./custom";
 
 /** "<part id>/<path>" -> the file. */
 const files = new Map<string, Blob>();
@@ -80,4 +80,69 @@ export function meshBox(
   const box = new THREE.Box3().setFromObject(object, true);
   holder.remove(object);
   return box;
+}
+
+/** The box around the visual meshes of a link, in its frame, or null if it has none. */
+export async function linkBox(
+  urdf: string,
+  link: string,
+  id: string,
+  files: ReadonlyMap<string, Blob>,
+): Promise<THREE.Box3 | null> {
+  const prefix = `package://${CUSTOM_PACKAGE}/${id}/`;
+  const box = new THREE.Box3();
+  for (const mesh of linkMeshes(urdf, link)) {
+    const path = mesh.file.startsWith(prefix) ? mesh.file.slice(prefix.length) : mesh.file;
+    const data = files.get(path);
+    if (!data) continue;
+    const object = await readMesh(path, data);
+    const holder = new THREE.Group();
+    holder.add(object);
+    object.scale.set(...mesh.scale);
+    object.rotation.set(mesh.rpy[0], mesh.rpy[1], mesh.rpy[2], "ZYX");
+    object.position.set(...mesh.xyz);
+    holder.updateMatrixWorld(true);
+    box.union(new THREE.Box3().setFromObject(object, true));
+  }
+  return box.isEmpty() ? null : box;
+}
+
+export interface ArmSnap {
+  flangeXyz: Vec3; // the end face of the last link, on the axis of its joint
+  flangeRpy: Vec3; // z out of that face
+  lift: number; // what the arm's mount joint is raised by, so that its lowest point sits on the base
+  end: boolean; // the last link has meshes, so the flange above is its end face
+}
+
+/** Where a gripper and a base go on an arm, from its meshes. */
+export async function snapArm(
+  urdf: string,
+  tip: string,
+  root: string,
+  id: string,
+  files: ReadonlyMap<string, Blob>,
+): Promise<ArmSnap> {
+  const end = await linkBox(urdf, tip, id, files);
+  const snap: ArmSnap = { flangeXyz: [0, 0, 0], flangeRpy: [0, 0, 0], lift: 0, end: !!end };
+  if (end) {
+    const axis = new THREE.Vector3(...jointAxis(urdf, tip));
+    const corners = [end.min, end.max].flatMap((a) =>
+      [end.min, end.max].flatMap((b) =>
+        [end.min, end.max].map((c) => new THREE.Vector3(a.x, b.y, c.z)),
+      ),
+    );
+    const out = Math.max(...corners.map((c) => c.dot(axis)));
+    const back = Math.max(...corners.map((c) => -c.dot(axis)));
+    // The end of the link is on the side where it reaches further from its joint.
+    const direction = out >= back ? axis : axis.clone().negate();
+    snap.flangeXyz = direction.clone().multiplyScalar(Math.max(out, back)).toArray() as Vec3;
+    const turn = new THREE.Euler().setFromQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction),
+      "ZYX",
+    );
+    snap.flangeRpy = [turn.x, turn.y, turn.z];
+  }
+  const bottom = await linkBox(urdf, root, id, files);
+  if (bottom && Math.abs(bottom.min.z) > 0.001) snap.lift = -bottom.min.z;
+  return snap;
 }
