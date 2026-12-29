@@ -116,7 +116,7 @@ jobs:
           (
             set -e
             python3 -m venv "$RUNNER_TEMP/browser"
-            "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1 pillow==11.3.0
+            "$RUNNER_TEMP/browser/bin/pip" install -r "$REPO/tests/requirements-browser.txt"
             "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
           ) > "$RUNNER_TEMP/browser.log" 2>&1 &
           browser=$!
@@ -266,7 +266,7 @@ jobs:
       - name: Get a browser
         run: |
           python3 -m venv "$RUNNER_TEMP/browser"
-          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1 pillow==11.3.0
+          "$RUNNER_TEMP/browser/bin/pip" install -r tests/requirements-browser.txt
           "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
 
       - name: Check every catalog entry and use a browser

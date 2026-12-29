@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Use a running app (run.sh) in a real browser, as a user would.
 
-    pip install playwright pillow && playwright install --with-deps chromium
+    pip install -r tests/requirements-browser.txt && playwright install --with-deps chromium
     python3 tests/browser_check.py http://127.0.0.1:8000 --out screenshots
 
 Opens one arm of each brand in the 3D viewer, moves its joints, and builds an assembly
@@ -71,10 +71,10 @@ def check_download(page: Page, slow: str, failing: str, hosted: bool) -> None:
 
     held = []
     if hosted:
-        page.route(f"**/data/models/{slow}_*.urdf", held.append)
+        page.route(f"**/data/models/{slow}_*.urdf", lambda route: held.append(route))
         page.route(f"**/data/models/{failing}_*.urdf", lambda route: route.abort())
     else:
-        page.route(f"**/api/assembly/urdf?arm={slow}*", held.append)
+        page.route(f"**/api/assembly/urdf?arm={slow}*", lambda route: held.append(route))
         page.route(f"**/api/assembly/urdf?arm={failing}*", lambda route: route.fulfill(
             json={"urdf_xml": "", "mesh_base": "/meshes", "error": "a test"}))
     back = chosen.locator("img").get_attribute("src")

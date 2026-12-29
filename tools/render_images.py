@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw the catalog images with the 3D viewer of a running app (run.sh).
 
-    pip install playwright pillow && playwright install --with-deps chromium
+    pip install -r tests/requirements-browser.txt && playwright install --with-deps chromium
     python3 tools/render_images.py http://127.0.0.1:8000 [id ...]
 
 Without ids it draws every entry that has no image yet. The images go to the package that

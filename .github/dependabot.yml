@@ -23,6 +23,12 @@ updates:
     versioning-strategy: increase-if-necessary
     groups:
       python: {patterns: ["*"]}
+  # The versions of the browser checks, for CI and for you.
+  - package-ecosystem: pip
+    directory: /tests
+    schedule: {interval: monthly}
+    groups:
+      browser: {patterns: ["*"]}
   # A new major version often needs changes in the code.
   - package-ecosystem: npm
     directory: /frontend
