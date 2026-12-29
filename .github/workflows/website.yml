@@ -1,14 +1,19 @@
 name: Website
 
-# Publishes the app as a website on GitHub Pages, for people without ROS. After CI passes on
-# a push to master, because CI publishes the mesh bundle that the website needs; or when
-# somebody starts it. Needs Settings > Pages > Source: GitHub Actions.
+# Publishes the app of the latest release as a website on GitHub Pages, for people without
+# ROS. After the Release workflow succeeds on a pushed tag, or when somebody starts it: then
+# it publishes the latest release, or the tag or commit given. Merges to master wait for the
+# next release. Needs Settings > Pages > Source: GitHub Actions.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [Release]
     types: [completed]
-    branches: [master]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag or commit to publish. Empty for the latest release
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -18,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    # Not after a pull request, nor after a failed CI.
+    # Not after a failed release.
     if: >-
       ${{ github.event_name == 'workflow_dispatch'
       || (github.event.workflow_run.conclusion == 'success'
@@ -26,10 +31,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Choose the commit
+        id: ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASED: ${{ github.event.workflow_run.head_sha }}
+          GIVEN: ${{ inputs.ref }}
+        run: |
+          # The commit that the Release workflow tagged and tested, else the one given, else
+          # the latest release (pre-releases such as the mesh bundles do not count).
+          ref="${RELEASED:-$GIVEN}"
+          if [ -z "$ref" ]; then
+            ref="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          fi
+          echo "Publishing $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
         with:
-          # The commit that CI tested, not a newer one on master.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ steps.ref.outputs.ref }}
 
       - uses: actions/setup-node@v7
         with:

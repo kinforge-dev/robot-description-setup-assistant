@@ -1,6 +1,6 @@
 import robots from "../resources/start-robots.webp";
 import { Logo } from "./Logo";
-import { BASE, HOSTED, REPOSITORY } from "./site";
+import { BASE, HOSTED, RELEASE_URL, REPOSITORY, VERSION } from "./site";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
 interface StartScreenProps {
@@ -46,6 +46,9 @@ export function StartScreen({
             with any robot manufacturer.
           </p>
         )}
+        <p className="start-version">
+          <a href={RELEASE_URL}>Version {VERSION}</a>
+        </p>
       </div>
       <img className="start-robots" src={robots} alt="" />
     </div>
