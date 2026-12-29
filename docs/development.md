@@ -83,5 +83,10 @@ by surprise. To give them a new version, put the new commit there.
 
 ## Publish a release
 
-Set the same version in `rdsa/package.xml` and `rdsa_parts/package.xml` on `master`, and wait for CI on `master`. Then
-push the matching tag, such as `v0.2.0`. [`release.yml`](../.github/workflows/release.yml) does the rest.
+Set the same version in `rdsa/package.xml`, `rdsa_parts/package.xml` and `frontend/package.json` (run
+`npm version --no-git-tag-version <version>` in `frontend/` for its lock file too), and add a section for it at the top of
+[`CHANGELOG.md`](../CHANGELOG.md). Merge that to `master` and wait for CI on `master`, which publishes the mesh bundle
+if it is new. Then push the matching tag on that commit, such as `git tag v1.1.0 && git push origin v1.1.0`.
+[`release.yml`](../.github/workflows/release.yml) checks the versions and the changelog, publishes the Docker image
+`ghcr.io/sshaizkhan/robot-description-setup-assistant` and makes the GitHub release, with the changelog section as
+its notes.
