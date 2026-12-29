@@ -1,13 +1,10 @@
 name: Website
 
 # Publishes the app of the latest release as a website on GitHub Pages, for people without
-# ROS. After the Release workflow succeeds on a pushed tag, or when somebody starts it: then
-# it publishes the latest release, or the tag or commit given. Merges to master wait for the
-# next release. Needs Settings > Pages > Source: GitHub Actions.
+# ROS. release.yml starts it after each release, with the tag. Started by hand, it publishes
+# the latest release, or the tag or commit given. Merges to master wait for the next release.
+# Needs Settings > Pages > Source: GitHub Actions.
 on:
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
   workflow_dispatch:
     inputs:
       ref:
@@ -23,11 +20,6 @@ concurrency:
 
 jobs:
   build:
-    # Not after a failed release.
-    if: >-
-      ${{ github.event_name == 'workflow_dispatch'
-      || (github.event.workflow_run.conclusion == 'success'
-          && github.event.workflow_run.event == 'push') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -35,12 +27,11 @@ jobs:
         id: ref
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASED: ${{ github.event.workflow_run.head_sha }}
           GIVEN: ${{ inputs.ref }}
         run: |
-          # The commit that the Release workflow tagged and tested, else the one given, else
-          # the latest release (pre-releases such as the mesh bundles do not count).
-          ref="${RELEASED:-$GIVEN}"
+          # The one given, else the latest release (pre-releases such as the mesh bundles do
+          # not count).
+          ref="$GIVEN"
           if [ -z "$ref" ]; then
             ref="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
           fi
