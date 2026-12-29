@@ -27,7 +27,7 @@ another build.
 |---|---|
 | `cd frontend && npm run lint && npm test` | The web page |
 | `cd rdsa && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest` | The Python packages, with small fake robots. Needs a sourced ROS 2 |
-| `python3 -m pytest tests` | The tools. Those for the meshes are skipped without the packages in `tools/mesh-tools.txt` |
+| `python3 -m pytest tests` | `bootstrap.sh` and the tools. Those for the meshes are skipped without the packages in `tools/mesh-tools.txt` |
 | `tools/robot_check/check.sh vendor/abb_robot_descriptions` | Every robot of a package. Needs the sourced workspace |
 
 These use a running app:
