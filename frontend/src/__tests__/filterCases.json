@@ -6,6 +6,8 @@
       "display_name": "Acme Cobot",
       "description": "Acme collaborative robot",
       "category": "acme",
+      "flange": "tool0",
+      "flange_rpy": "0 0 0",
       "specifications": {
         "degrees_of_freedom": 6,
         "payload_kg": 0.0,
@@ -21,6 +23,8 @@
       "display_name": "Hand",
       "description": "Tools & More end-effector",
       "category": "tools",
+      "flange": "",
+      "flange_rpy": "0 0 0",
       "specifications": {
         "degrees_of_freedom": 0,
         "payload_kg": 5.0,
@@ -36,6 +40,8 @@
       "display_name": "Acme M-10iA/7L",
       "description": "Acme industrial robot",
       "category": "acme",
+      "flange": "tool0",
+      "flange_rpy": "0 0 0",
       "specifications": {
         "degrees_of_freedom": 6,
         "payload_kg": 7.0,
@@ -51,6 +57,8 @@
       "display_name": "Stand",
       "description": "Bases base",
       "category": "bases",
+      "flange": "mount_point",
+      "flange_rpy": "0 0 0",
       "specifications": {
         "degrees_of_freedom": 0,
         "payload_kg": 0.0,

@@ -13,6 +13,9 @@ def part_json(part: Part) -> dict:
         "display_name": part.name,
         "description": part.description,
         "category": part.brand,
+        # For the browser, which joins these parts with the user's own.
+        "flange": part.flange,
+        "flange_rpy": part.flange_rpy,
         "specifications": {
             "degrees_of_freedom": specs.axes,
             "payload_kg": specs.payload_kg,

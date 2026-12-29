@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchUrdf, filterRobots, type RobotConfig } from "../api";
 import { Builder, type AssemblyParts } from "../Builder";
+import type { MeshPart } from "../custom";
 
 vi.mock("../api", async (orig) => {
   const actual = await orig<typeof import("../api")>();
@@ -12,6 +13,28 @@ vi.mock("../api", async (orig) => {
     fetchUrdf: vi.fn(),
   };
 });
+
+const hand: MeshPart = {
+  id: "custom_hand_0001",
+  type: "end_effector",
+  name: "My hand",
+  files: [],
+  mesh: "hand.stl",
+  scale: 0.001,
+  meshXyz: [0, 0, 0],
+  meshRpy: [0, 0, 0],
+  mountXyz: [0, 0, 0.1],
+  mountRpy: [0, 0, 0],
+  mass: 1,
+  size: [0.1, 0.1, 0.1],
+  center: [0, 0, 0.05],
+};
+
+vi.mock("../customStore", () => ({
+  customParts: async () => new Map([[hand.id, hand]]),
+  addPart: vi.fn(),
+  deletePart: vi.fn(),
+}));
 
 // Viewer3D pulls in three.js/WebGL which jsdom cannot run; stub it.
 vi.mock("../Viewer3D", () => ({
@@ -107,6 +130,22 @@ describe("Builder", () => {
     fireEvent.click(await screen.findByText("UR3"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load");
     expect(screen.getByText("UR5")).toBeInTheDocument();
+  });
+
+  it("offers the user's own parts, and joins them with the catalog in the browser", async () => {
+    vi.mocked(fetchUrdf).mockResolvedValue({
+      urdf_xml:
+        '<robot name="ur3"><link name="world"/><joint name="m" type="fixed"><parent link="world"/><child link="tool0"/></joint><link name="tool0"/></robot>',
+      mesh_base: "/meshes",
+    });
+    render(<Page start={{ arm: arms[0] }} />);
+    fireEvent.click(screen.getByRole("tab", { name: /end-effector/i }));
+    fireEvent.click(await screen.findByText("My hand"));
+    await waitFor(() => expect(fetchUrdf).toHaveBeenLastCalledWith({ arm: "ur3" }));
+    expect(await screen.findByTestId("viewer")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /add your own gripper/i }));
+    expect(screen.getByRole("form", { name: /add your own gripper/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/mesh file/i)).toHaveAttribute("accept", ".stl,.dae,.obj");
   });
 
   it("switches tabs to show end-effector cards (no None card)", async () => {
