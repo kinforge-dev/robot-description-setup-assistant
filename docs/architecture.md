@@ -87,6 +87,9 @@ If a package has local changes, a commit that was never pushed or no known sourc
 - **Licenses:** `licenses.html` holds the license texts of all meshes on the website. A robot whose folder of meshes has a
   license file of its own is left out. These are the UR20 and UR30, whose terms do not allow every website.
 
+A website with parts that the browser joins would be much smaller, and could have offsets between parts. This is
+[proposed, with a prototype](decisions/0001-join-parts-in-the-browser.md).
+
 The workflow [`website.yml`](../.github/workflows/website.yml) publishes it on GitHub Pages when somebody starts it. To
 try it on your computer:
 
