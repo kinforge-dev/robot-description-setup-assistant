@@ -74,10 +74,10 @@ class Assembly:
             "",
             '  <link name="world"/>',
         ]
-        parent, rpy = "world", "0 0 0"
+        parent = "world"
         for part in self.parts:
             values = {**part.args, part.prefix: "$(arg prefix)"}
-            origin = f'<origin xyz="0 0 0" rpy={quoteattr(rpy)}/>'
+            origin = '<origin xyz="0 0 0" rpy="0 0 0"/>'
             if not part.root:
                 values["parent"] = parent
             if part.child:
@@ -101,7 +101,21 @@ class Assembly:
                     f"    {origin}",
                     f"  </xacro:{part.macro}>",
                 ]
-            parent, rpy = f"$(arg prefix){part.flange}", part.flange_rpy
+            parent = f"$(arg prefix){part.flange}"
+            if part.flange_rpy != "0 0 0" and part is not self.parts[-1]:
+                # Not as the origin of the next macro. That of the Robotiq 2F-140 turns the
+                # gripper by 90 degrees first, so the turn would be about another axis.
+                turned = f"$(arg prefix){part.id}_flange"
+                lines += [
+                    "",
+                    f"  <link name={quoteattr(turned)}/>",
+                    f"  <joint name={quoteattr(f'{turned}_joint')} type=\"fixed\">",
+                    f"    <parent link={quoteattr(parent)}/>",
+                    f"    <child link={quoteattr(turned)}/>",
+                    f'    <origin xyz="0 0 0" rpy={quoteattr(part.flange_rpy)}/>',
+                    "  </joint>",
+                ]
+                parent = turned
         return "\n".join([*lines, "</robot>", ""])
 
     def urdf(self) -> str:

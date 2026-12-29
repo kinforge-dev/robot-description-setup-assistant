@@ -166,11 +166,14 @@ def test_a_macro_without_parent_and_a_flange_that_points_sideways(of, workspace)
     parts = [Catalog.installed().get(part_id) for part_id in ("m_10ia", "hand", "stand")]
     urdf = Assembly.of(*parts).urdf()
     assert tree(urdf) == {"mount_point": "world", "base_link": "mount_point",
-                          "tool0": "base_link", "hand": "tool0"}
+                          "tool0": "base_link", "m_10ia_flange": "tool0", "hand": "m_10ia_flange"}
     turns = {j.find("child").get("link"): j.find("origin").get("rpy")
              for j in ET.fromstring(urdf).iter("joint") if j.find("origin") is not None}
-    assert turns["base_link"] == "0 0 0" and turns["hand"] == "0 1.5708 0"
-    assert "$(arg prefix)m_10ia_mount" in Assembly.of(parts[0]).xacro()
+    assert turns["base_link"] == turns["hand"] == "0 0 0"
+    # The macro of the next part can use its origin as it likes, so it gets none.
+    assert turns["m_10ia_flange"] == "0 1.5708 0"
+    alone = Assembly.of(parts[0]).xacro()
+    assert "$(arg prefix)m_10ia_mount" in alone and "_flange" not in alone
 
 
 def test_a_wrong_flange_is_an_error_that_names_the_link(of, workspace):

@@ -13,6 +13,7 @@ import argparse
 import io
 import itertools
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -116,6 +117,49 @@ def check_assembly(base: str, arm: str, gripper: str, stand: str) -> str:
     return ""
 
 
+def turned(matrix: list[list[float]], joint: ET.Element) -> list[list[float]]:
+    """The rotation of the child link, from that of the parent link."""
+    origin = joint.find("origin")
+    text = origin.get("rpy") if origin is not None else None
+    (cr, sr), (cp, sp), (cy, sy) = ((math.cos(float(angle)), math.sin(float(angle)))
+                                    for angle in (text or "0 0 0").split())
+    own = [[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+           [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+           [-sp, cp * sr, cp * cr]]
+    return [[sum(row[k] * own[k][c] for k in range(3)) for c in range(3)] for row in matrix]
+
+
+def direction(urdf: ET.Element, arm: set[str]) -> list[float]:
+    """The z axis of the first link with a shape that does not belong to the arm."""
+    rotation = {"world": [[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]}
+    shapes = {link.get("name") for link in urdf.findall("link") if link.find("visual") is not None}
+    order = ["world"]
+    for link in order:
+        if link in shapes - arm:
+            return [row[2] for row in rotation[link]]
+        for joint in urdf.findall("joint"):
+            if joint.find("parent").get("link") == link:
+                child = joint.find("child").get("link")
+                rotation[child] = turned(rotation[link], joint)
+                order.append(child)
+    raise AssertionError("the gripper has no shape")
+
+
+def check_directions(base: str, arm: str, grippers: list[str]) -> str:
+    """Return what is wrong if the grippers point in different ways on this arm."""
+    try:
+        url = f"{base}/api/assembly/urdf?arm={arm}"
+        links = {link.get("name") for link in model(url).findall("link")}
+        found = {gripper: direction(model(f"{url}&end_effector={gripper}"), links)
+                 for gripper in grippers}
+        first = next(iter(found.values()))
+        assert all(math.dist(first, other) < 1e-3 for other in found.values()), (
+            f"the grippers point in different directions: {found}")
+    except (AssertionError, OSError, ValueError, ET.ParseError) as error:
+        return f"{arm}: {error}"
+    return ""
+
+
 def check_mesh(base: str, name: str) -> str:
     """Return what is wrong with a mesh."""
     try:
@@ -164,8 +208,9 @@ def main() -> int:
     page = get(f"{base}/").decode()
     assert '<div id="root">' in page, "the web page is not served"
 
-    expected = {part for path in FILES for brand in yaml.safe_load(path.read_text())[
-        "brands"].values() for part in brand["parts"]}
+    listed = {part: values for path in FILES for brand in yaml.safe_load(path.read_text())[
+        "brands"].values() for part, values in brand["parts"].items()}
+    expected = set(listed)
     robots = json.loads(get(f"{base}/api/robots"))
     served = {robot["id"] for robot in robots}
     assert served == expected, f"catalog differs: {sorted(served ^ expected)[:10]}"
@@ -183,6 +228,10 @@ def main() -> int:
         bad = [error for error, _ in results if error]
         bad += [error for error in pool.map(lambda name: check_mesh(base, name), meshes) if error]
         bad += [e for e in pool.map(lambda ids: check_assembly(base, *ids), assemblies) if e]
+        # The macro of a gripper can use a turned flange in another way than others do.
+        sideways = [arm for arm in kinds["arm"] if "flange_rpy" in listed[arm]]
+        bad += [e for arm in {*one_of_each_brand, *sideways}
+                if (e := check_directions(base, arm, kinds["end_effector"]))]
         if args.bundle:
             converted = json.loads(get(f"{base}/meshes-opt/manifest.json"))["meshes"]
             used = [name for name in meshes if name.endswith(".dae") or "/visual/" in name]
