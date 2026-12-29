@@ -90,9 +90,10 @@ If a package has local changes, a commit that was never pushed or no known sourc
 A website with parts that the browser joins would be much smaller, and could have offsets between parts. This is
 [proposed, with a prototype](decisions/0001-join-parts-in-the-browser.md).
 
-The workflow [`website.yml`](../.github/workflows/website.yml) publishes it on GitHub Pages after CI passes on every push to
-master, and when somebody starts it. It waits for CI, because CI publishes the mesh bundle that the website needs. To
-try it on your computer:
+The workflow [`website.yml`](../.github/workflows/website.yml) publishes the latest release on GitHub Pages, so the
+website and the release always match. It runs after the Release workflow succeeds on a pushed tag, and when somebody
+starts it, with the latest release, or a tag or commit given. Merges to master wait for the next release. To try it on
+your computer:
 
 ```bash
 docker/image.sh build

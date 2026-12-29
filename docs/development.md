@@ -89,4 +89,5 @@ Set the same version in `rdsa/package.xml`, `rdsa_parts/package.xml` and `fronte
 if it is new. Then push the matching tag on that commit, such as `git tag v1.1.0 && git push origin v1.1.0`.
 [`release.yml`](../.github/workflows/release.yml) checks the versions and the changelog, publishes the Docker image
 `ghcr.io/sshaizkhan/robot-description-setup-assistant` and makes the GitHub release, with the changelog section as
-its notes.
+its notes. When it succeeds, [`website.yml`](../.github/workflows/website.yml) publishes that release on
+GitHub Pages.
