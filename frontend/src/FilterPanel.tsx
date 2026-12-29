@@ -12,6 +12,7 @@ import {
 
 interface FilterPanelProps {
   categories: CategoryInfo[];
+  brandsFailed?: boolean; // so there are none to choose from
   type: PartType | ""; // the tab above the list
   form: FilterForm;
   onChange: (form: FilterForm) => void;
@@ -46,7 +47,13 @@ function Choice({ label, value, options, onChange }: ChoiceProps) {
 
 const AXES = ["", "4", "5", "6", "7"].map((n) => ({ value: n, label: n || "Any" }));
 
-export function FilterPanel({ categories, type, form, onChange }: FilterPanelProps) {
+export function FilterPanel({
+  categories,
+  brandsFailed,
+  type,
+  form,
+  onChange,
+}: FilterPanelProps) {
   // Only matters on narrow screens, where the filters are folded away.
   const [open, setOpen] = useState(false);
 
@@ -100,18 +107,25 @@ export function FilterPanel({ categories, type, form, onChange }: FilterPanelPro
         </button>
       </div>
       <div className="filter-fields">
-        <Choice
-          label="Brand"
-          value={formFor(form, type, categories).category}
-          options={[
-            { value: "", label: "All" },
-            ...brandsFor(type, categories).map((c) => ({
-              value: c.id,
-              label: c.display_name,
-            })),
-          ]}
-          onChange={(category) => update({ category })}
-        />
+        {brandsFailed && categories.length === 0 ? (
+          <fieldset className="choice">
+            <legend>Brand</legend>
+            <p className="pose-note">Not available, because the brands could not be loaded.</p>
+          </fieldset>
+        ) : (
+          <Choice
+            label="Brand"
+            value={formFor(form, type, categories).category}
+            options={[
+              { value: "", label: "All" },
+              ...brandsFor(type, categories).map((c) => ({
+                value: c.id,
+                label: c.display_name,
+              })),
+            ]}
+            onChange={(category) => update({ category })}
+          />
+        )}
         {hasField(type, "dof") && (
           <Choice
             label="Axes"
