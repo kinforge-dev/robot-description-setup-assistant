@@ -16,10 +16,10 @@ const EST_ROW = 270; // initial row-height guess; real height is measured
 
 // Columns by container width (mirrors the old CSS breakpoints). Falls back to 1
 // when width is unknown (e.g. jsdom) so all rows still render in tests.
-function useColumns(ref: React.RefObject<HTMLDivElement>): number {
+// The element, not a ref to it: the grid is made anew when the list was empty.
+function useColumns(el: HTMLDivElement | null): number {
   const [cols, setCols] = useState(3);
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const compute = () => {
       // Column count from the grid's own width (cards are ~220px min).
@@ -30,7 +30,7 @@ function useColumns(ref: React.RefObject<HTMLDivElement>): number {
     const ro = new ResizeObserver(compute);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref]);
+  }, [el]);
   return cols;
 }
 
@@ -41,8 +41,8 @@ export function RobotGrid({
   total,
   onLoadMore,
 }: RobotGridProps) {
-  const parentRef = useRef<HTMLDivElement>(null);
-  const cols = useColumns(parentRef);
+  const [grid, setGrid] = useState<HTMLDivElement | null>(null);
+  const cols = useColumns(grid);
   const hasMore = robots.length < total;
   const rowCount = Math.ceil(robots.length / cols);
 
@@ -50,14 +50,14 @@ export function RobotGrid({
   // scrollMargin = the grid's distance from the top of the document.
   const [scrollMargin, setScrollMargin] = useState(0);
   useLayoutEffect(() => {
-    const el = parentRef.current;
+    const el = grid;
     if (!el) return;
     const measure = () =>
       setScrollMargin(el.getBoundingClientRect().top + window.scrollY);
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [robots.length]);
+  }, [grid, robots.length]);
 
   const virtualizer = useWindowVirtualizer({
     count: rowCount,
@@ -89,7 +89,7 @@ export function RobotGrid({
         <p className="empty-state">No robots match these filters.</p>
       ) : (
         <>
-          <div ref={parentRef} className="robot-grid-virt">
+          <div ref={setGrid} className="robot-grid-virt">
             <div
               style={{
                 height: virtualizer.getTotalSize(),

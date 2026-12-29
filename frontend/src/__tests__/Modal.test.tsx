@@ -32,4 +32,14 @@ describe("Modal", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("keeps the page behind out of reach while it is open", () => {
+    const { container: page } = render(<button type="button">Builder</button>);
+    const { unmount } = render(<Modal onClose={vi.fn()} title="UR3"><p>body</p></Modal>, {
+      container: document.body.appendChild(document.createElement("div")),
+    });
+    expect(page).toHaveAttribute("inert");
+    unmount();
+    expect(page).not.toHaveAttribute("inert");
+  });
 });

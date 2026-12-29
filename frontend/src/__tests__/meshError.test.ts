@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meshNameFromUrl } from "../meshError";
+import { meshNameFromUrl, missingMeshNames } from "../meshError";
 
 describe("meshNameFromUrl", () => {
   it("returns the file name from a mesh URL", () => {
@@ -20,5 +20,22 @@ describe("meshNameFromUrl", () => {
 
   it("falls back to the original string when there is no path segment", () => {
     expect(meshNameFromUrl("")).toBe("");
+  });
+});
+
+describe("missingMeshNames", () => {
+  it("counts each file once, and names those of the same name by their path", () => {
+    expect(
+      missingMeshNames([
+        "/meshes/arm/visual/base_link.stl",
+        "/meshes/gripper/meshes/base_link.stl",
+        "/meshes/arm/visual/link_1.stl?v=2",
+        "/meshes/arm/visual/link_1.stl",
+      ]),
+    ).toEqual([
+      "/meshes/arm/visual/base_link.stl",
+      "/meshes/gripper/meshes/base_link.stl",
+      "link_1.stl",
+    ]);
   });
 });
