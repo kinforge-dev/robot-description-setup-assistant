@@ -75,6 +75,7 @@ jobs:
         run: |
           # GitHub links the issues a moment after the body is saved, so ask a few times.
           for attempt in 1 2 3; do
+            # shellcheck disable=SC2016 # $owner, $repo and $number are GraphQL variables
             issues=$(gh api graphql \
               -F owner="$OWNER" -F repo="$REPO" -F number="$NUMBER" \
               -f query='query($owner: String!, $repo: String!, $number: Int!) {
