@@ -8,7 +8,8 @@ far more triangles than a robot viewer can show. For each visual mesh this:
   1. welds vertices that share a position,
   2. drops degenerate triangles and repeats (including the flipped copies),
   3. simplifies with meshoptimizer, bounded by a geometric error relative to
-     the size of the mesh (default 0.1 % of its bounding-box diagonal),
+     the size of the mesh (default 0.1 % of its bounding-box diagonal), or less
+     where that would eat a thin flat part such as a logo,
   4. computes normals that stay sharp at edges above 30 degrees.
 
 COLLADA output re-adds one flipped copy of each remaining face: RViz ignores
@@ -39,6 +40,7 @@ import numpy as np
 
 DEFAULT_ERROR = 0.001
 CREASE_DEG = 30.0
+KEEP_AREA = 0.95
 MARKER = "rdsa-mesh-slim"  # written to <authoring_tool>; marks finished files
 GZIP_MAGIC = b"\x1f\x8b"
 
@@ -68,7 +70,25 @@ def dedupe_faces(faces: np.ndarray) -> np.ndarray:
 
 
 def simplify(vertices: np.ndarray, faces: np.ndarray, abs_error: float) -> np.ndarray:
-    """Fewest faces whose deviation stays within abs_error (mesh units)."""
+    """Fewest faces whose deviation stays within abs_error (mesh units).
+
+    The error says nothing about the edge of a thin flat part, such as the letters of a logo:
+    whole letters can go. So use a smaller error where too much of the surface gets lost.
+    """
+    wanted = KEEP_AREA * surface(vertices, faces)
+    for share in (1, 1 / 4, 1 / 16, 1 / 64):
+        result = _simplify(vertices, faces, abs_error * share)
+        if surface(vertices, result) >= wanted:
+            return result
+    return faces
+
+
+def surface(vertices: np.ndarray, faces: np.ndarray) -> float:
+    a, b, c = (vertices[faces[:, k]] for k in range(3))
+    return float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2)
+
+
+def _simplify(vertices: np.ndarray, faces: np.ndarray, abs_error: float) -> np.ndarray:
     import meshoptimizer as mo
 
     if not len(faces) or abs_error <= 0:

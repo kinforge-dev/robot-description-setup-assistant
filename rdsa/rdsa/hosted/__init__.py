@@ -80,7 +80,8 @@ def write_meshes(used: set[str], out: Path, bundle: Path) -> None:
     small = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))["meshes"]
     small = {mesh: small[mesh] for mesh in sorted(used & small.keys())}
     # They are slow to load and many times as large, so somebody forgot the bundle.
-    slow = sorted(mesh for mesh in used - small.keys() if mesh.lower().endswith(".dae"))
+    slow = sorted(mesh for mesh in used - small.keys()
+                  if mesh.lower().endswith(".dae") or "/visual/" in mesh)
     if slow:
         raise ValueError(f"{len(slow)} meshes are not in the bundle, such as {slow[0]}")
     for path in small.values():

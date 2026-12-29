@@ -8,6 +8,7 @@ const PAINT: [screen: string, paint: string][] = [
   ["#ffff00", "#f5bd12"], // FANUC
   ["#0000ff", "#0b57a4"], // Yaskawa
   ["#0052ff", "#0b57a4"],
+  ["#2126bf", "#0b57a4"],
   ["#f54021", "#f26a1b"], // KUKA
   ["#ff0000", "#d0202e"],
   ["#8cef31", "#7ab648"], // FANUC collaborative robots

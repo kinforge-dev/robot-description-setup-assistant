@@ -17,7 +17,7 @@ COPY vendor/ur_robot_descriptions src/ur_robot_descriptions
 COPY vendor/abb_robot_descriptions src/abb_robot_descriptions
 COPY vendor/fanuc_description src/fanuc_description
 COPY vendor/kuka_robot_descriptions src/kuka_robot_descriptions
-COPY vendor/yaskawa_robot_descriptions src/yaskawa_robot_descriptions
+COPY vendor/motoman_ros2_support_packages src/motoman_ros2_support_packages
 RUN . /opt/ros/jazzy/setup.sh \
   && colcon build --merge-install --parallel-workers 2 --cmake-args -DBUILD_TESTING=OFF
 

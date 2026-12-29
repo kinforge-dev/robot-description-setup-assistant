@@ -60,14 +60,16 @@ class Part:
     prefix: str  # name of the macro's parameter for the prefix
     flange: str  # link that the next part goes on
     child: str = ""  # name of the parameter for a link that the macro puts at its end
+    root: str = ""  # first link of a macro that has no parameters for parent and origin
+    flange_rpy: str = "0 0 0"  # turns the next part, if the z axis of the flange is not out
     args: dict[str, str] = field(default_factory=dict)
     repository: str = ""
 
 
 SPECIFICATIONS = {f.name: f.type for f in fields(Specifications)}
 BRAND_KEYS = {"name", "website", "repository"}
-MODEL_KEYS = {"type", "package", "xacro", "macro", "prefix", "flange", "child", "args",
-              "description"}
+MODEL_KEYS = {"type", "package", "xacro", "macro", "prefix", "flange", "child", "root",
+              "flange_rpy", "args", "description"}
 
 
 def find_files() -> list[Path]:
@@ -162,6 +164,8 @@ def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, fol
         prefix=value("prefix", "prefix"),
         flange=value("flange", FLANGES[kind]),
         child=value("child", ""),
+        root=value("root", ""),
+        flange_rpy=value("flange_rpy", "0 0 0"),
         args={key: str(text).replace("{id}", part_id) for key, text in args.items()},
         repository=brand.repository,
     )

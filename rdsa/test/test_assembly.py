@@ -152,6 +152,26 @@ def test_a_macro_that_needs_a_link_for_its_end(of, workspace):
         "base_link": "world", "tool0": "base_link", "m_10ia_end": "tool0", "hand": "tool0"}
 
 
+def test_a_macro_without_parent_and_a_flange_that_points_sideways(of, workspace):
+    """Such as the macros of Yaskawa. The app joins their first link to the part below."""
+    share = workspace / "share/acme_descriptions"
+    macro = share / "urdf/m_10ia_macro.xacro"
+    text = macro.read_text().replace(" parent *origin", "")
+    start, end = text.index("    <joint"), text.index('    <link name="${prefix}base_link"')
+    macro.write_text(text[:start] + text[end:])
+    path = share / "catalog.yaml"
+    path.write_text(path.read_text().replace(
+        "payload_kg: 7", 'payload_kg: 7, root: base_link, flange_rpy: "0 1.5708 0"'))
+    parts = [Catalog.installed().get(part_id) for part_id in ("m_10ia", "hand", "stand")]
+    urdf = Assembly.of(*parts).urdf()
+    assert tree(urdf) == {"mount_point": "world", "base_link": "mount_point",
+                          "tool0": "base_link", "hand": "tool0"}
+    turns = {j.find("child").get("link"): j.find("origin").get("rpy")
+             for j in ET.fromstring(urdf).iter("joint") if j.find("origin") is not None}
+    assert turns["base_link"] == "0 0 0" and turns["hand"] == "0 1.5708 0"
+    assert "$(arg prefix)m_10ia_mount" in Assembly.of(parts[0]).xacro()
+
+
 def test_a_wrong_flange_is_an_error_that_names_the_link(of, workspace):
     path = workspace / "share/acme_descriptions/catalog.yaml"
     path.write_text(path.read_text().replace("payload_kg: 7", "payload_kg: 7, flange: wrong_frame"))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert oversized COLLADA (.dae) robot visual meshes to compact glTF-binary.
+"""Convert COLLADA (.dae) and visual STL (.stl) robot meshes to compact glTF-binary.
 
 Why: vendor visual meshes ship as raw COLLADA XML. FANUC/KUKA links reach
 30-116 MiB each, which blows the 5 MiB mesh cap (HTTP 413 in the viewer) and,
@@ -14,7 +14,7 @@ swaps in the GLB whenever the manifest lists it (falling back to the .dae
 otherwise), so nothing breaks for meshes that were not converted.
 
 Pipeline per file:
-  1. trimesh loads the .dae.
+  1. trimesh loads the file.
   2. mesh_slim welds vertices, drops duplicate faces (the vendor files store a
      flipped copy of each; a double-sided material replaces it) and simplifies.
      Files mesh_slim.py already simplified are not simplified a second time.
@@ -49,6 +49,7 @@ from pathlib import Path
 
 import mesh_slim
 import numpy as np
+from mesh_files import glb_of, is_converted
 
 MiB = 1024 * 1024
 
@@ -99,8 +100,9 @@ def discover_packages(explicit: list[str] | None) -> dict[str, str]:
     return out
 
 
-def find_dae(share_dir: Path) -> list[Path]:
-    return sorted(p for p in share_dir.rglob("*.dae") if p.is_file())
+def find_meshes(share_dir: Path) -> list[Path]:
+    return sorted(p for p in share_dir.rglob("*.*") if p.is_file()
+                  and is_converted(p.relative_to(share_dir).as_posix()))
 
 
 def have_gltf_transform() -> bool:
@@ -172,7 +174,7 @@ def is_textured(geom) -> bool:
 def convert_one(
     src: Path, dst: Path, use_draco: bool, error: float = mesh_slim.DEFAULT_ERROR
 ) -> tuple[bool, str]:
-    """Convert a single .dae -> .glb. (ok, message)."""
+    """Convert a single mesh to .glb. (ok, message). An .stl has no colors: the viewer adds them."""
     import trimesh
 
     try:
@@ -220,7 +222,7 @@ def main() -> int:
     ap.add_argument("--out", default=str(DEFAULT_OUT), help="output dir "
                     f"(default: {DEFAULT_OUT})")
     ap.add_argument("--max-input-mb", type=float, default=0.0,
-                    help="skip .dae files larger than this (0 = no limit)")
+                    help="skip files larger than this (0 = no limit)")
     ap.add_argument("--force", action="store_true",
                     help="re-convert even if the .glb already exists")
     ap.add_argument("--no-draco", action="store_true",
@@ -257,14 +259,14 @@ def main() -> int:
 
     for pkg, share in pkgs.items():
         share_dir = Path(share)
-        files = find_dae(share_dir)
+        files = find_meshes(share_dir)
         if not files:
             continue
-        print(f"\n[{pkg}] {len(files)} .dae under {share_dir}")
+        print(f"\n[{pkg}] {len(files)} meshes under {share_dir}")
         for src in files:
             rel = src.relative_to(share_dir).as_posix()
             key = f"{pkg}/{rel}"
-            glb_rel = f"{pkg}/{rel[:-4]}.glb"  # strip .dae
+            glb_rel = glb_of(key)
             dst = out_dir / glb_rel
 
             in_mb = src.stat().st_size / MiB

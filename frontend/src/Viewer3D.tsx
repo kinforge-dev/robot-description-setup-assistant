@@ -180,7 +180,15 @@ export function Viewer3D({
         if (!glb) return fromSource();
         getGltfLoader().load(
           glb,
-          (gltf) => settle(gltf.scene),
+          (gltf) => {
+            // An .stl file has no colors. They are in the URDF.
+            if (/\.stl$/i.test(path)) {
+              gltf.scene.traverse((o) => {
+                if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = material;
+              });
+            }
+            settle(gltf.scene);
+          },
           undefined,
           (err) => {
             console.warn(`Viewer3D: optimized GLB failed, using source: ${glb}`, err);

@@ -5,8 +5,8 @@ One Python program serves a web page, the catalog and the robot models. The brow
 ```mermaid
 flowchart LR
     subgraph packages["ROS 2 packages in the workspace"]
-        Brand["<b>abb_, kuka_,<br/>yaskawa_robot_descriptions</b><br/>robots + catalog.yaml"]
-        Parts["<b>rdsa_parts</b><br/>bases + catalog.yaml for<br/>fanuc_, ur_ and robotiq_description"]
+        Brand["<b>abb_, kuka_<br/>robot_descriptions</b><br/>robots + catalog.yaml"]
+        Parts["<b>rdsa_parts</b><br/>bases + catalog.yaml for<br/>fanuc_, motoman_, ur_<br/>and robotiq_ packages"]
     end
     subgraph rdsa["rdsa (Python)"]
         Catalog["<b>catalog</b><br/>finds and reads<br/>catalog.yaml"]
@@ -110,7 +110,7 @@ a downloaded package: its launch file starts `robot_state_publisher`, `joint_sta
 
 ## Meshes for the browser
 
-The robot packages hold COLLADA meshes (`.dae`), which are slow to read in a browser. CI converts them once to
+The robot packages hold COLLADA and STL meshes (`.dae`, `.stl`), which are slow to load in a browser. CI converts them once to
 compressed glTF (`.glb`) and publishes them as a GitHub pre-release named `meshes-<hash>`. These bundles are not versions
 of the software. The hash is made of the meshes and the converter, so a new bundle is only needed when one of them
 changes. The folder `licenses/` in a bundle holds the license texts of the robot packages.
@@ -118,8 +118,8 @@ changes. The folder `licenses/` in a bundle holds the license texts of the robot
 `run.sh` calls [`tools/mesh-bundle.sh`](../tools/mesh-bundle.sh), which gets the bundle for your checkout:
 
 - **It is published:** the script downloads it.
-- **It is not published:** the script keeps the unchanged meshes of the newest bundle, and the viewer shows the `.dae`
-  for the rest. `tools/mesh-bundle.sh build` converts those.
+- **It is not published:** the script keeps the unchanged meshes of the newest bundle, and the viewer shows the
+  original ones for the rest. `tools/mesh-bundle.sh build` converts those.
 - **You are offline and have no bundle:** the script converts all meshes itself, which is slow.
 
 ## The robot packages

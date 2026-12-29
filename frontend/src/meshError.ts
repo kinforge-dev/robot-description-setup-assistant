@@ -2,8 +2,8 @@
  * Extract a human-readable mesh file name from a mesh URL, for reporting which
  * meshes failed to load (e.g. a 413 when the asset exceeds the server size cap).
  *
- * "/meshes/yaskawa_robot_descriptions/meshes/gp7/visual/link_1.dae"
- *   -> "link_1.dae"
+ * "/meshes/motoman_gp7_support/meshes/visual/link_1.stl"
+ *   -> "link_1.stl"
  * Query strings and hash fragments are stripped. A URL with no path segment
  * falls back to the original string.
  */

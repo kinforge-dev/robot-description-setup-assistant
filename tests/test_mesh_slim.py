@@ -202,3 +202,19 @@ def test_glb_is_single_copy_and_double_sided(dae, tmp_path, slim_first):
     n_glb = sum(len(g.faces) for g in glb.geometry.values())
     # A slimmed source only loses its flipped copies; a raw one is simplified too.
     assert n_glb == n_source // 2 if slim_first else n_glb < n_source / 5
+
+
+def test_letters_of_a_logo_keep_their_shape():
+    """Flat strips that are thinner than the error, in a zigzag like the letter W."""
+    x = np.linspace(0, 10, 41)
+    y = np.abs((x % 5) - 2.5) * 2
+    vertices = np.concatenate([np.stack([x, y + d, 0 * x], axis=1) for d in (0, 0.5)])
+    k = np.arange(40)
+    faces = np.concatenate([np.stack([k, k + 1, k + 41], axis=1),
+                            np.stack([k + 1, k + 42, k + 41], axis=1)])
+    limit = 1.0
+    assert mesh_slim.surface(vertices, mesh_slim._simplify(vertices, faces, limit)) < 0.9 * (
+        mesh_slim.surface(vertices, faces))
+    slim = mesh_slim.simplify(vertices, faces, limit)
+    assert len(slim) < len(faces)
+    assert mesh_slim.surface(vertices, slim) >= 0.95 * mesh_slim.surface(vertices, faces)
