@@ -46,10 +46,12 @@ red, green and blue are x, y and z. When a part sits right, the short arrows lie
 
 **Mounting**, beside the view, turns each part about the z axis of the flange below it: the arm on its base, the gripper on
 the arm, in steps of 90° or by any angle. A turn is a link of its own, `<part>_turn`, so it works for catalog parts too.
-In the app, an assembly of catalog parts with a turn still comes from the app: its package has the xacro file, the
-`prefix` argument and the pinned sources, and `assembly.json` gives the turn of each part (`turn_degrees`). On the website,
-which has a file of each assembly only as it comes, an assembly with a turn is joined in the browser, and its package comes
-from the browser, as for your own parts.
+An assembly of catalog parts with a turn keeps the package it has without one: the xacro file, the `prefix` argument
+and the pinned sources, and `assembly.json` gives the turn of each part (`turn_degrees`). The app turns the parts itself.
+The website has a file of each assembly only as it comes, so the page adds the same `<part>_turn` link to its xacro file
+and URDF (`frontend/src/hostedTurns.ts`; `turnCases.json` keeps it the same as the app). Its `assembly.json` then has the
+`revision` `null`, because the website did not expand the model with `xacro`. An assembly with a part of your own is
+joined in the browser, and so is its package.
 
 ## Where they are kept
 

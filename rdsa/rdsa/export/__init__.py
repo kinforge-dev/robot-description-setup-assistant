@@ -9,6 +9,7 @@ from dataclasses import asdict, replace
 from xml.sax.saxutils import escape
 
 from rdsa.assembly import Assembly, revision
+from rdsa.assembly.meshes import unchecked_meshes
 from rdsa.sources import Source, source_of
 
 PACKAGE_XML = """<?xml version="1.0"?>
@@ -269,6 +270,7 @@ def recipe(assembly: Assembly, urdf: str, sources: dict[str, Source | None]) -> 
     """The assembly for programs, as JSON."""
     robot = ET.fromstring(urdf)
     meshes = {mesh.get("filename") for mesh in robot.iter("mesh")}
+    unchecked = unchecked_meshes(urdf)
     return json.dumps({
         "version": 1,
         "id": assembly.id,
@@ -280,10 +282,12 @@ def recipe(assembly: Assembly, urdf: str, sources: dict[str, Source | None]) -> 
                   for part in assembly.parts],
         "packages": {name: asdict(source) if source else None
                      for name, source in sources.items()},
-        # A model that fails one of them has no package.
+        # A model that fails one of them has no package. Meshes at other addresses, such as
+        # http://, are not looked for: then all_meshes_exist is null, and they are listed.
         "checks": {
             "one_tree_from_world": True,
-            "all_meshes_exist": True,
+            "all_meshes_exist": None if unchecked else True,
+            "unchecked_meshes": unchecked,
             "links": len(robot.findall("link")),
             "joints": len(robot.findall("joint")),
             "meshes": len(meshes),

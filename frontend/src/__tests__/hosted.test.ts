@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RobotConfig, RobotFilter } from "../api";
 import data from "./filterCases.json";
+import turns from "./turnCases.json";
 
 // As on the website.
 vi.mock("../site", () => ({ HOSTED: true, BASE: "./", REPOSITORY: "" }));
@@ -53,5 +54,21 @@ describe("the website without a server", () => {
     expect(api.packageUrl(ids)).toBe("./data/models/m_10ia_hand_stand_bringup.zip");
     expect(api.packageUrl({ base: "stand" })).toBe("./data/models/stand_bringup.zip");
     expect(api.imageUrl("hand")).toBe("./data/robots/hand/image.webp");
+  });
+
+  it("turns a part as the app does, with the file of the part alone", async () => {
+    const { files, alone } = turns.package;
+    const get = vi.fn(async (url: string) => ({
+      ok: true,
+      text: async () =>
+        url.endsWith("/hand.urdf") ? alone.end_effector : files["urdf/m_10ia_hand_stand.urdf"],
+    })) as unknown as typeof fetch;
+    const ids = { base: "stand", arm: "m_10ia", end_effector: "hand" };
+    const { urdf_xml } = await api.fetchUrdf(ids, get, { end_effector: 90 });
+    expect(get).toHaveBeenCalledWith("./data/models/hand.urdf");
+    expect(urdf_xml).toMatch(/<joint name="hand_turn_joint" type="fixed"><parent link="tool0"\/>/);
+    expect(urdf_xml).toContain('rpy="0 0 1.5708"');
+    expect(api.changedHere(ids, { end_effector: 90 })).toBe(true);
+    expect(api.changedHere(ids, {})).toBe(false);
   });
 });

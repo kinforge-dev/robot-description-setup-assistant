@@ -64,3 +64,38 @@ export function zipFiles(files: Record<string, Uint8Array | string>): Blob {
     type: "application/zip",
   });
 }
+
+/** Path -> content of a zip file, stored or deflated, as Python's zipfile writes them. */
+export async function unzipFiles(zip: Uint8Array): Promise<Record<string, Uint8Array>> {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let end = zip.length - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error("this is no zip file");
+  const count = view.getUint16(end + 10, true);
+  let entry = view.getUint32(end + 16, true);
+  const decoder = new TextDecoder();
+  const files: Record<string, Uint8Array> = {};
+  for (let n = 0; n < count; n++) {
+    if (view.getUint32(entry, true) !== 0x02014b50) throw new Error("a broken zip file");
+    const method = view.getUint16(entry + 10, true);
+    const packed = view.getUint32(entry + 20, true);
+    const nameLength = view.getUint16(entry + 28, true);
+    const skip = nameLength + view.getUint16(entry + 30, true) + view.getUint16(entry + 32, true);
+    const local = view.getUint32(entry + 42, true);
+    const name = decoder.decode(zip.subarray(entry + 46, entry + 46 + nameLength));
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    const data = zip.slice(start, start + packed);
+    if (method === 0) files[name] = data;
+    else if (method === 8) files[name] = await inflate(data);
+    else throw new Error(`${name} is packed in a way this page cannot read`);
+    entry += 46 + skip;
+  }
+  return files;
+}
+
+async function inflate(data: Uint8Array): Promise<Uint8Array> {
+  const stream = new Response(data as BodyInit).body!.pipeThrough(
+    new DecompressionStream("deflate-raw"),
+  );
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}

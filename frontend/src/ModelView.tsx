@@ -8,7 +8,9 @@ import {
   type ReactNode,
 } from "react";
 import {
+  changedHere,
   downloadPackage,
+  downloadTurnedPackage,
   fetchUrdf,
   ModelChanged,
   packageUrl,
@@ -75,7 +77,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
   const [live, setLive] = useState(false);
   const [source, setSource] = useState<LiveSource>(DEFAULT_SOURCE);
   const [liveState, setLiveState] = useState<LiveState>(CONNECTING);
-  const own = parts && joinsHere(parts, turns) ? parts : null;
+  const own = parts && joinsHere(parts) ? parts : null;
   const turnsKey = JSON.stringify(turns ?? {});
   // Read by the effect below, which runs again only when the ids change.
   const ownRef = useRef(own);
@@ -99,7 +101,10 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
     )
       .then((answer) => {
         if (!current) return;
-        if (answer.urdf_xml) setModel({ ...answer, arm, key });
+        if (answer.urdf_xml) {
+          setModel({ ...answer, arm, key });
+          setFailure(null); // of a model shown before, such as this one when it was broken
+        }
         else fail(answer.error || "no model");
       })
       .catch((e) => current && fail(String(e)));
@@ -126,11 +131,14 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
   const url = packageUrl(ids, ready ? model.revision : undefined, turnsOf(ids, turns));
   const refused = refusal?.key === key ? refusal : null;
   const download = async (event: MouseEvent) => {
-    if (HOSTED && !own) return; // a plain file, which the browser can get by itself
+    const turned = turnsOf(ids, turns);
+    // A plain file, which the browser can get by itself
+    if (HOSTED && !own && !changedHere(ids, turned)) return;
     event.preventDefault();
     setRefusal(null);
     try {
       if (own && model) await downloadCustomPackage(own, model.urdf_xml);
+      else if (changedHere(ids, turned)) await downloadTurnedPackage(ids, turned);
       else await downloadPackage(url);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

@@ -98,6 +98,17 @@ describe("custom parts", () => {
     expect(meshPartUrdf({ ...gripper, mass: 0 })).not.toContain("<inertial>");
   });
 
+  it("keeps the inertia of a small, light part", () => {
+    // 10 g in a 10 mm cube: m (y² + z²) / 12 = 1.66667e-7 kg m², not 0.
+    const urdf = meshPartUrdf({ ...gripper, mass: 0.01, size: [0.01, 0.01, 0.01] });
+    expect(urdf).toContain('ixx="1.66667e-7"');
+    expect(urdf).toContain('izz="1.66667e-7"');
+    // And 0.2 kg in a 5 cm box keeps its digits: 8.33333e-5, not 0.000083.
+    expect(meshPartUrdf({ ...gripper, mass: 0.2, size: [0.05, 0.05, 0.05] })).toContain(
+      'ixx="0.0000833333"',
+    );
+  });
+
   it("puts each part on the flange of the one below", () => {
     const arm = readArm(ARM, "custom_arm_0001", ["meshes/base.stl", "meshes/link_1.STL"]);
     const base = `<robot name="stand"><link name="world"/><joint name="stand_mount" type="fixed"><parent link="world"/><child link="stand_link"/></joint><link name="stand_link"/><joint name="m" type="fixed"><parent link="stand_link"/><child link="mount_point"/></joint><link name="mount_point"/></robot>`;

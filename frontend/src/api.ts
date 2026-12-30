@@ -138,13 +138,13 @@ function assemblyUrl(what: "urdf" | "package", ids: PartIds, turns: PartTurns = 
   return `/api/assembly/${what}?${query}`;
 }
 
-/** The app turns the parts itself. The website has a file of each assembly only as it comes. */
+/** The app turns the parts itself. The website turns its file of the assembly in the page. */
 export function fetchUrdf(
   ids: PartIds,
   fetchImpl: typeof fetch = fetch,
   turns: PartTurns = {},
 ): Promise<UrdfResponse> {
-  if (HOSTED) return hosted.fetchUrdf(ids, fetchImpl);
+  if (HOSTED) return hosted.fetchUrdf(ids, fetchImpl, turns);
   return getJson<UrdfResponse>(assemblyUrl("urdf", ids, turns), fetchImpl);
 }
 
@@ -174,9 +174,28 @@ export async function downloadPackage(
     throw resp.status === 409 ? new ModelChanged(reason) : new Error(reason);
   }
   const name = /filename="([^"]+)"/.exec(resp.headers.get("Content-Disposition") ?? "")?.[1];
+  saveFile(await resp.blob(), name ?? "package.zip");
+}
+
+/** Give the user this file, as a download. */
+export function saveFile(blob: Blob, name: string): void {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(await resp.blob());
-  link.download = name ?? "package.zip";
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // after the browser has it
+}
+
+/** Whether the website changes its package in the page, because a part is turned. */
+export const changedHere = (ids: PartIds, turns: PartTurns) =>
+  HOSTED && hosted.turnsAny(ids, turns);
+
+/** The package of the website with the parts turned, as the app would give it. */
+export async function downloadTurnedPackage(
+  ids: PartIds,
+  turns: PartTurns,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const { name, zip } = await hosted.turnedPackage(ids, turns, fetchImpl);
+  saveFile(zip, name);
 }

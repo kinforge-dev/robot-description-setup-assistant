@@ -35,3 +35,26 @@ describe("compareRobots", () => {
     expect(match.text).toMatch(/another robot: \d of 2 joints differ/);
   });
 });
+
+describe("compareRobots with fixed joints between the moving ones", () => {
+  const chain = (spacer: number, mount = 0) => `<robot name="r">
+    <link name="world"/><link name="stand"/><link name="base"/><link name="one"/><link name="spacer"/><link name="two"/>
+    <joint name="mount" type="fixed"><parent link="world"/><child link="stand"/><origin xyz="0 0 ${mount}"/></joint>
+    <joint name="stand_top" type="fixed"><parent link="stand"/><child link="base"/></joint>
+    <joint name="j1" type="revolute"><parent link="base"/><child link="one"/><axis xyz="0 0 1"/></joint>
+    <joint name="offset" type="fixed"><parent link="one"/><child link="spacer"/><origin xyz="${spacer} 0 0"/></joint>
+    <joint name="j2" type="revolute"><parent link="spacer"/><child link="two"/><axis xyz="0 1 0"/></joint>
+  </robot>`;
+  const compare = (model: string, described: string) =>
+    compareRobots(model, described, "", ["j1", "j2"], "/joint_states");
+
+  it("knows arms of other lengths apart", () => {
+    const match = compare(chain(0.2), chain(0.8));
+    expect(match.same).toBe(false);
+    expect(match.text).toContain("such as j2");
+  });
+
+  it("knows the same arm on another stand", () => {
+    expect(compare(chain(0.2), chain(0.2, 0.5)).same).toBe(true);
+  });
+});

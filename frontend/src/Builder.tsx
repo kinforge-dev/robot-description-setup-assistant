@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type MutableRefObject } from "react";
 import { filterRobots, type PartType, type RobotConfig } from "./api";
 import { customConfig, type CustomPart } from "./custom";
 import { CustomPartForm } from "./CustomPartForm";
-import { addPart, customParts, deletePart } from "./customStore";
+import { addPart, customParts, deletePart, storageProblem } from "./customStore";
 import { ModelView } from "./ModelView";
 import { payloadAdvice } from "./payload";
 import type { SavedPose } from "./pose";
@@ -118,8 +118,12 @@ export function Builder({
     else setOwnTurns(next);
   };
 
+  const [stored, setStored] = useState<string | null>(null); // a problem of the browser storage
   useEffect(() => {
-    customParts().then((parts) => setOwn([...parts.values()]));
+    void customParts().then((parts) => {
+      setOwn([...parts.values()]);
+      setStored(storageProblem());
+    });
   }, []);
 
   useEffect(() => {
@@ -146,14 +150,27 @@ export function Builder({
   };
 
   const add = async (made: CustomPart) => {
-    await addPart(made);
+    const kept = await addPart(made);
+    setStored(
+      kept.saved
+        ? null
+        : `${made.name} is there for this page only, the browser did not keep it: ${kept.reason}. ` +
+            "It is gone when the page is reloaded.",
+    );
     setOwn((old) => [...old, made]);
     setAdding(false);
     onChange({ ...picked, [made.type]: customConfig(made) });
   };
 
   const remove = async (id: string) => {
-    await deletePart(id);
+    try {
+      await deletePart(id);
+    } catch (e) {
+      const name = own.find((p) => p.id === id)?.name ?? id;
+      setStored(`${name} could not be removed from this browser, so it would come back: ${String(e)}`);
+      return;
+    }
+    setStored(null);
     setOwn((old) => old.filter((p) => p.id !== id));
     const type = (Object.keys(picked) as PartType[]).find((t) => picked[t]?.id === id);
     if (type) onChange({ ...picked, [type]: undefined });
@@ -197,6 +214,11 @@ export function Builder({
         {error && (
           <p className="notice" role="alert">
             The parts could not be loaded. {error}
+          </p>
+        )}
+        {stored && (
+          <p className="notice" role="alert">
+            {stored}
           </p>
         )}
         {adding ? (

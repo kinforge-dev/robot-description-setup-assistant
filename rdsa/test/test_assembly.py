@@ -1,8 +1,10 @@
 import io
+import json
 import re
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 import yaml
@@ -123,22 +125,15 @@ def robot(links: str, *joints: str) -> str:
     return f"<robot name='r'>{text}</robot>"
 
 
-@pytest.mark.parametrize("urdf, message", [
-    (robot("world a", "j:world>a", "k:nowhere>a"), "joint k: parent link nowhere does not exist"),
-    (robot("world a", "j:world>a", "k:a>nowhere"), "joint k: child link nowhere does not exist"),
-    (robot("world a a", "j:world>a"), "more than one link is called a"),
-    (robot("world a b", "j:world>a", "j:a>b"), "more than one joint is called j"),
-    (robot("world a b", "j:world>a", "k:world>b", "l:a>b"), "link b has 2 parents: k, l"),
-    (robot("world a", "j:world>a", "k:a>world"), "cycle: world -> a -> world"),
-    # Only one link has no parent here, so counting them is not enough.
-    (robot("world a b c", "j:world>a", "k:b>c", "l:c>b"), "cycle: b -> c -> b"),
-    (robot("world a b", "j:world>a"), "not connected to world: b"),
-    (robot("a b", "j:a>b"), "no link is called world"),
-    ("<robot><link name='world'/><link/></robot>", "a link has no name"),
-    ("<robot><link name='world'/><joint name='j'/></robot>", "joint j: has no parent link"),
-])
-def test_a_broken_tree_is_reported(urdf, message):
-    assert message in "; ".join(tree_problems(urdf))
+# The same cases as frontend/src/tree.ts, so that the browser checks as the server does.
+TREE_CASES = json.loads(
+    (Path(__file__).parents[2] / "frontend/src/__tests__/treeCases.json").read_text())
+
+
+@pytest.mark.parametrize("case", TREE_CASES, ids=lambda c: c["problem"] or "fine")
+def test_a_broken_tree_is_reported(case):
+    problems = "; ".join(tree_problems(case["urdf"]))
+    assert case["problem"] in problems if case["problem"] else problems == ""
 
 
 def test_a_long_list_of_loose_links_is_cut_short():

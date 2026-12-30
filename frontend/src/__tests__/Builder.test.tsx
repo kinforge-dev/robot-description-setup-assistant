@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchUrdf, filterRobots, type RobotConfig } from "../api";
 import { Builder, type AssemblyParts } from "../Builder";
 import type { MeshPart } from "../custom";
+import { deletePart } from "../customStore";
 
 vi.mock("../api", async (orig) => {
   const actual = await orig<typeof import("../api")>();
@@ -34,6 +35,7 @@ vi.mock("../customStore", () => ({
   customParts: async () => new Map([[hand.id, hand]]),
   addPart: vi.fn(),
   deletePart: vi.fn(),
+  storageProblem: () => null,
 }));
 
 // Viewer3D pulls in three.js/WebGL which jsdom cannot run; stub it.
@@ -146,6 +148,17 @@ describe("Builder", () => {
     fireEvent.click(screen.getByRole("button", { name: /add your own gripper/i }));
     expect(screen.getByRole("form", { name: /add your own gripper/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/mesh file/i)).toHaveAttribute("accept", ".stl,.dae,.obj");
+  });
+
+  it("keeps a part that the browser could not remove, and says so", async () => {
+    vi.mocked(deletePart).mockRejectedValueOnce(new Error("QuotaExceededError"));
+    render(<Page />);
+    fireEvent.click(screen.getByRole("tab", { name: /end-effector/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove My hand" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /My hand could not be removed from this browser, so it would come back/,
+    );
+    expect(screen.getByText("My hand")).toBeInTheDocument();
   });
 
   it("switches tabs to show end-effector cards (no None card)", async () => {

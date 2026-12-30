@@ -17,7 +17,7 @@ from xml.sax.saxutils import quoteattr
 
 from rdsa.catalog import Part
 
-from .meshes import mesh_problems, package_paths
+from .meshes import mesh_contents, mesh_problems, package_paths
 from .tree import tree_problems
 
 ORDER = ("base", "arm", "end_effector")
@@ -156,8 +156,14 @@ class Assembly:
 
 
 def revision(urdf: str) -> str:
-    """Names this model. Comments, white space and the order of attributes do not count."""
-    return hashlib.sha256(ET.canonicalize(urdf, strip_text=True).encode()).hexdigest()[:16]
+    """Names this model and its meshes: a mesh changed in its file gives a new revision.
+
+    Comments, white space and the order of attributes do not count.
+    """
+    digest = hashlib.sha256(ET.canonicalize(urdf, strip_text=True).encode())
+    for address, content in mesh_contents(urdf):
+        digest.update(f"\0{address}\0{content}".encode())
+    return digest.hexdigest()[:16]
 
 
 def expand(text: str) -> str:

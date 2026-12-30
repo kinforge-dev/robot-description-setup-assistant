@@ -95,6 +95,18 @@ describe("the download of a model", () => {
     );
   });
 
+  it("drops the old failure of a model that loads now", async () => {
+    const { rerender } = render(<ModelView ids={{ arm: "a" }} />);
+    await bad("a");
+    rerender(<ModelView ids={{ arm: "b" }} />);
+    await good("b");
+    rerender(<ModelView ids={{ arm: "a" }} />);
+    await good("a");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("viewer")).toHaveTextContent("a");
+    expect(link()).not.toBeNull();
+  });
+
   it("looks at the tool and the base too", async () => {
     const { rerender } = render(<ModelView ids={{ arm: "a" }} />);
     await good("a");
