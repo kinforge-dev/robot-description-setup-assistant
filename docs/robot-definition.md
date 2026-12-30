@@ -146,6 +146,11 @@ document into the current one, and `migrate_file(source, destination)` writes th
 refuses to write over any file, so the source stays as it was. `assembly.json` v1 and AssemblySpec 1.x
 are unchanged by this contract.
 
+## Mesh files
+
+[geometry-ingestion.md](geometry-ingestion.md) reads the files that `geometry[].mesh.path` names: their units, sidecars,
+measurements and link frames.
+
 ## Not in this version
 
 - Turning a RobotDefinition into a `ResolvedModel` and an AssemblySpec source (#297), and into xacro (#299).
