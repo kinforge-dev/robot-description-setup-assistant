@@ -59,6 +59,26 @@
           "default": null,
           "title": "Role"
         },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "input",
+                "environment",
+                "artifact",
+                "policy",
+                "internal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filled in from the code",
+          "title": "Category"
+        },
         "expected": {
           "default": null,
           "title": "Expected"

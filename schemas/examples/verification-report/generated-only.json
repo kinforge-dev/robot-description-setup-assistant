@@ -1,0 +1,65 @@
+{
+  "schema": "rdsa.verification-report",
+  "version": "1.0",
+  "level": "generated",
+  "subject": {
+    "artifact": {
+      "kind": "directory",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "files": 3,
+      "bytes": 120
+    },
+    "model_revision": null,
+    "recipe_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "assets_sha256": null
+  },
+  "producer": {
+    "target": "ros2_description",
+    "target_version": "jazzy",
+    "exporter": "rdsa.export/1",
+    "options": {
+      "prefix": ""
+    },
+    "options_sha256": "sha256:07a8c76bdd9a11603b5535d4af9ef1b69a7258e238b8b61416a94cbf1a7f14a8"
+  },
+  "runtimes": [],
+  "required": [
+    "inventory",
+    "urdf_parses",
+    "one_tree",
+    "meshes_present"
+  ],
+  "checks": [
+    {
+      "id": "inventory",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "urdf_parses",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "one_tree",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "meshes_present",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    }
+  ],
+  "status": "pass",
+  "blocking": null,
+  "binding": "sha256:8d971c9bead42e657f692b1e6eeea09a32674643940ed0ca3e2a8dacc50eecbe"
+}
