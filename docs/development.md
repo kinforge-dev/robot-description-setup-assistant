@@ -50,6 +50,11 @@ python3 -m venv .cache/browser
 
 CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.devcontainer) for VS Code is included.
 
+A change of only text and pictures, such as `docs/`, `README.md` or the issue forms, skips the build: the list of such
+paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skips only when CI passed on the commit
+before. License files always build, because the mesh bundle carries them. Lint and the check of the pull request
+description always run.
+
 ## Tools
 
 | File | Purpose |
