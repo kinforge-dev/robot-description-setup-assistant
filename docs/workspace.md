@@ -65,7 +65,7 @@ unknown after a restart (`HANDLE_UNKNOWN`). The value behind it is opaque; #243 
 
 ## The README check of downloaded packages
 
-`tests/test_clean_workspace.sh` runs the build commands of a package README, as a user would. It does so only
-through [`tests/readme_commands.py`](../tests/readme_commands.py), which accepts exactly the commands that the
-package writer emits for that package name and refuses the README otherwise. It is a check of generated
-documentation on trusted fixtures, not a way to run what a package says.
+`tests/test_clean_workspace.sh` never runs a package README (#246). It runs its own commands, and checks with
+[`rdsa/rdsa/verify/readme_commands.py`](../rdsa/rdsa/verify/readme_commands.py) that the README tells users exactly
+the commands that the package writer emits for that package name. A changed template or a foreign README fails that
+check; nothing a package says is run.

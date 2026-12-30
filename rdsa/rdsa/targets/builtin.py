@@ -6,6 +6,7 @@ from typing import Literal
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 
 from . import ExportJob, ExportOutput, Options, Registry, Support, Target
+from .portable import ros_verifier, urdf, urdf_bundle, xacro
 
 # URDF holds all of these as they are: a ROS 2 package writes the model's own URDF and xacro.
 URDF_SUPPORT: dict[str, Support] = {
@@ -52,11 +53,14 @@ def ros2_description() -> Target:
     return Target(
         id="ros2_description", format="ROS 2 package", title="ROS 2 description package",
         version="rdsa.export/1", target_version="jazzy", options=Ros2Options,
-        support=URDF_SUPPORT, export=export_ros2,
+        support=URDF_SUPPORT, export=export_ros2, verifier=ros_verifier(),
         notes={"kinematic.closed_loop": "URDF is a tree"})
 
 
 def default_registry() -> Registry:
     registry = Registry()
     registry.register(ros2_description())
+    registry.register(urdf())
+    registry.register(urdf_bundle())
+    registry.register(xacro())
     return registry

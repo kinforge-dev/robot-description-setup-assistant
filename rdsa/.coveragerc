@@ -1,0 +1,4 @@
+[run]
+# A program for the Python of ROS that launches the package: CI runs it in the job
+# clean-workspace (tests/acceptance/ros_acceptance.py), where this test run cannot measure it.
+omit = */rdsa/verify/check_package.py
