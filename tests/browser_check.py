@@ -157,8 +157,13 @@ def check_own_gripper(page: Page, out: Path) -> None:
     add.click()
     chosen = page.locator('.robot-card[aria-pressed="true"]', has_text="Test gripper")
     expect(chosen).to_have_count(1)
-    after = picture(page, out, "own_gripper")
-    share = changed(before, after)
+    # The model before stays in view until the browser has joined the new one: no loading picture.
+    end = time.monotonic() + 30
+    while True:
+        share = changed(before, picture(page, out, "own_gripper"))
+        if share > 0.01 or time.monotonic() > end:
+            break
+        page.wait_for_timeout(500)
     assert share > 0.01, f"the own gripper does not show ({share:.0%} changed)"
     with page.expect_download() as download:
         page.get_by_text("Download ROS 2 package").click()
