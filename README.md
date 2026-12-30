@@ -20,6 +20,10 @@ and UR30 meshes does not allow it, so they are only in the app on your computer.
 
 Normally you search for a URDF, build it and open RViz, just to see whether it is the right robot. Here you click on it.
 
+**[Try it in your browser](https://sshaizkhan.github.io/robot-description-setup-assistant/)**, with nothing to install.
+Install it on your computer, as below, for **Live** and the UR20 and UR30. After the download,
+[docs/next-steps.md](docs/next-steps.md) shows how to go on to MoveIt 2 and simulation.
+
 ## What it does
 
 - **Browse.** Search the catalog, or filter it by type, brand, number of axes, payload and reach.
@@ -30,7 +34,8 @@ Normally you search for a URDF, build it and open RViz, just to see whether it i
   combine them with the catalog. The files stay in your browser. See [docs/custom-parts.md](docs/custom-parts.md).
 - **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`, or the topic and joint prefix you choose.
 - **Export.** Download the robot or the whole assembly as a ROS 2 package. Its launch file opens the robot in RViz, with
-  one slider per joint. It holds the same model that the 3D view shows.
+  one slider per joint, which start in the pose you left the joints in. It holds the same model that the 3D view shows.
+  For tools without ROS, download or copy the URDF alone, or, in the app on your computer, the URDF with its meshes.
 
 ![A KUKA arm in the 3D viewer, with one slider per joint and a button for a random pose](docs/images/05-viewer-3d.png)
 

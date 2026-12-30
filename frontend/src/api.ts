@@ -1,5 +1,7 @@
 import * as hosted from "./hosted";
+import { withPose } from "./packagePose";
 import { ID_ORDER } from "./parts";
+import type { Pose } from "./pose";
 import { HOSTED } from "./site";
 
 export type PartType = "arm" | "end_effector" | "base";
@@ -22,6 +24,7 @@ export interface RobotConfig {
   specifications: RobotSpecifications;
   flange: string; // the link that the next part goes on
   flange_rpy: string; // turns the next part, if the z axis of the flange does not point out
+  tcp: string; // of a gripper: its tool point "x y z" in metres from where it is mounted, or ""
   custom?: boolean; // the user's own part, which only this browser has
 }
 
@@ -30,6 +33,14 @@ export interface CategoryInfo {
   display_name: string;
   website: string;
   types: PartType[]; // what the brand has in the catalog
+}
+
+/** Where the files of a package come from, and their terms. Empty where it is not known. */
+export interface PackageSource {
+  package: string;
+  license: string; // as its package.xml says, such as BSD-3-Clause
+  repository: string;
+  commit: string;
 }
 
 /** The ids of the parts of an assembly. One part alone works too. */
@@ -80,6 +91,19 @@ async function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {
   const resp = await fetchImpl(url);
   if (!resp.ok) throw new Error(await refusal(resp));
   return (await resp.json()) as T;
+}
+
+/** Where the files of a package come from. */
+export async function fetchSource(
+  name: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PackageSource> {
+  if (HOSTED) {
+    const found = (await hosted.sources(fetchImpl))[name];
+    if (!found) throw new Error(`nothing is known of ${name}`);
+    return found;
+  }
+  return getJson<PackageSource>(`/api/sources/${encodeURIComponent(name)}`, fetchImpl);
 }
 
 export function fetchCategories(
@@ -179,6 +203,7 @@ export class ModelChanged extends Error {}
 export async function downloadPackage(
   url: string,
   fetchImpl: typeof fetch = fetch,
+  pose?: Pose, // that the sliders start in
 ): Promise<void> {
   const resp = await fetchImpl(url);
   if (!resp.ok) {
@@ -186,7 +211,10 @@ export async function downloadPackage(
     throw resp.status === 409 ? new ModelChanged(why) : new Error(why);
   }
   const name = /filename="([^"]+)"/.exec(resp.headers.get("Content-Disposition") ?? "")?.[1];
-  saveFile(await resp.blob(), name ?? "package.zip");
+  const zip = await resp.blob();
+  // A file of the website has no header: its own name then.
+  const own = /([^/?]+\.zip)$/.exec(url)?.[1];
+  saveFile(pose ? await withPose(zip, pose) : zip, name ?? own ?? "package.zip");
 }
 
 /** Give the user this file, as a download. */
@@ -207,7 +235,8 @@ export async function downloadTurnedPackage(
   ids: PartIds,
   turns: PartTurns,
   fetchImpl: typeof fetch = fetch,
+  pose?: Pose,
 ): Promise<void> {
   const { name, zip } = await hosted.turnedPackage(ids, turns, fetchImpl);
-  saveFile(zip, name);
+  saveFile(pose ? await withPose(zip, pose) : zip, name);
 }

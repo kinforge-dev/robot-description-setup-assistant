@@ -188,8 +188,21 @@ describe("a model that changes after it was shown", () => {
     expect(screen.getByTestId("viewer")).toHaveTextContent("new");
     save.mockResolvedValueOnce();
     await click();
-    expect(save).toHaveBeenLastCalledWith("/api/assembly/package?arm=a&revision=r2");
+    expect(save).toHaveBeenLastCalledWith("/api/assembly/package?arm=a&revision=r2", fetch, undefined);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("has the pose that the user set, for the sliders to start in (#219)", async () => {
+    const save = vi.mocked(downloadPackage).mockResolvedValue();
+    const savedPose = { current: { key: "a", pose: { joint_1: 0.5 } } };
+    render(<ModelView ids={{ arm: "a" }} savedPose={savedPose} />);
+    await revision("old", "r1");
+    await click();
+    expect(save).toHaveBeenLastCalledWith(expect.any(String), fetch, { joint_1: 0.5 });
+    // The pose of another arm is not this one's.
+    savedPose.current = { key: "b", pose: { joint_1: 1 } };
+    await click();
+    expect(save).toHaveBeenLastCalledWith(expect.any(String), fetch, undefined);
   });
 
   it("is something else than a model that is broken now", async () => {
@@ -280,5 +293,28 @@ describe("a model with a part of your own", () => {
     await act(async () => {});
     expect(composeModel).toHaveBeenCalledTimes(2);
     expect(vi.mocked(composeModel).mock.lastCall?.[0].end_effector?.specifications.weight_kg).toBe(2);
+  });
+});
+
+describe("the URDF alone (#216)", () => {
+  it("can be downloaded and copied as the 3D view shows it", async () => {
+    const saved: string[] = [];
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<ModelView ids={{ arm: "a" }} />);
+    const urdf = '<robot name="ur3_robotiq"><link name="world"/></robot>';
+    await act(async () => answers.a.ok({ urdf_xml: urdf, mesh_base: "/meshes" }));
+    fireEvent.click(screen.getByRole("button", { name: /download urdf/i }));
+    expect(saved).toEqual(["ur3_robotiq.urdf"]);
+    fireEvent.click(screen.getByRole("button", { name: /copy urdf/i }));
+    expect(writeText).toHaveBeenCalledWith(urdf);
+    expect(screen.getByRole("button", { name: /urdf with meshes/i })).toBeInTheDocument();
+    click.mockRestore();
   });
 });

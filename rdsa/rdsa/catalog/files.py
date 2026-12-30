@@ -64,12 +64,15 @@ class Part:
     flange_rpy: str = "0 0 0"  # turns the next part, if the z axis of the flange is not out
     args: dict[str, str] = field(default_factory=dict)
     repository: str = ""
+    # Of a gripper: its tool point, "x y z" in metres from where it is mounted. The assembly
+    # puts a link <id>_tcp there (#215). Empty if the catalog gives none.
+    tcp: str = ""
 
 
 SPECIFICATIONS = {f.name: f.type for f in fields(Specifications)}
 BRAND_KEYS = {"name", "website", "repository"}
 MODEL_KEYS = {"type", "package", "xacro", "macro", "prefix", "flange", "child", "root",
-              "flange_rpy", "args", "description"}
+              "flange_rpy", "args", "description", "tcp"}
 
 
 def find_files() -> list[Path]:
@@ -131,14 +134,14 @@ def _specifications(node: dict, where: str) -> Specifications:
     return Specifications(**values)
 
 
-def _rpy(text: str, where: str) -> str:
+def _rpy(text: str, where: str, key: str = "flange_rpy") -> str:
     """Three finite numbers, written so that no turn is always "0 0 0"."""
     try:
         values = [float(word) for word in text.split()]
     except ValueError:
         values = []
     if len(values) != 3 or not all(map(math.isfinite, values)):
-        raise CatalogError(f"{where}: flange_rpy must be three numbers, not {text!r}")
+        raise CatalogError(f"{where}: {key} must be three numbers, not {text!r}")
     return " ".join(repr(value + 0.0).removesuffix(".0") for value in values)
 
 
@@ -158,6 +161,9 @@ def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, fol
     if kind not in FLANGES:
         raise CatalogError(f"{where}: type cannot be {kind!r}")
     specifications = _specifications(own, where)
+    tcp = value("tcp", "")
+    if tcp and kind != "end_effector":
+        raise CatalogError(f"{where}: only an end-effector has a tcp")
     working = "collaborative " if specifications.collaborative else "industrial "
     in_package = value("package", package)
     args = {**shared.get("args", {}), **own.get("args", {})}
@@ -181,6 +187,7 @@ def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, fol
         args={key: str(text).replace("{id}", part_id).replace("{package}", in_package)
               for key, text in args.items()},
         repository=brand.repository,
+        tcp=_rpy(tcp, where, "tcp") if tcp else "",
     )
 
 

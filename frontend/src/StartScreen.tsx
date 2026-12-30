@@ -42,6 +42,20 @@ export function StartScreen({
             Build an assembly
           </button>
         </div>
+        <ol className="start-steps" aria-label="How it goes">
+          <li>Pick an arm, a gripper and a base</li>
+          <li>Look at the assembly in 3D</li>
+          <li>
+            Download its package, build it, and <code>ros2 launch</code> it in RViz
+          </li>
+        </ol>
+        <p className="start-source">
+          Then: <a href={`${REPOSITORY}/blob/master/docs/next-steps.md`}>MoveIt, simulation and other
+          tools</a>.{" "}
+          {HOSTED
+            ? "This website has everything but Live, which follows a running robot over ROS: for that, run the app on your computer."
+            : "This app runs on your computer, with ROS: Live follows a running robot."}
+        </p>
         {HOSTED && (
           <p className="start-source">
             <a href={REPOSITORY}>Source code and limits on GitHub</a>.{" "}
@@ -52,7 +66,11 @@ export function StartScreen({
         )}
       </div>
       <StartRobots theme={theme} />
-      <a className="start-version" href={REPOSITORY} title="Source code on GitHub">
+      <a
+        className="start-version"
+        href={`${REPOSITORY}/releases/tag/v${VERSION}`}
+        title="What is new in this version"
+      >
         Version {VERSION}
       </a>
     </div>

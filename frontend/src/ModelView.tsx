@@ -1,6 +1,7 @@
-import { Download } from "lucide-react";
+import { Copy, Download, FileCode, FolderDown } from "lucide-react";
 import {
   useEffect,
+  useRef,
   useState,
   type MouseEvent,
   type MutableRefObject,
@@ -17,10 +18,13 @@ import {
   type PartTurns,
   type UrdfResponse,
   reason,
+  saveFile,
 } from "./api";
+import { ModelSources } from "./ModelSources";
+import { urdfWithMeshes } from "./urdfFiles";
+import { zipFiles } from "./zip";
 import { composeModel, downloadCustomPackage, joinsHere } from "./customAssembly";
-import { FLOOR_UP, ID_ORDER, type AssemblyParts, type Turns } from "./parts";
-import type { Frame } from "./custom";
+import { catalogFrames, ID_ORDER, type AssemblyParts, type Turns } from "./parts";
 import { connectJointStates } from "./jointSocket";
 import { CONNECTING, DEFAULT_SOURCE, type LiveSource, type LiveState } from "./liveJoints";
 import { LiveSwitch } from "./LiveSwitch";
@@ -39,17 +43,6 @@ interface ModelViewProps {
   turns?: Turns; // degrees by part id, about the flange below
 }
 
-/** The flanges of an assembly of catalog parts, where each next part goes. */
-function catalogFrames(parts: AssemblyParts): Frame[] {
-  const order = FLOOR_UP.filter((t) => parts[t]);
-  return order.slice(0, -1).flatMap((type) => {
-    const part = parts[type]!;
-    const turned = part.flange_rpy.split(/\s+/).some((v) => Number(v) !== 0);
-    const link = turned ? `${part.id}_flange` : part.flange;
-    return link ? [{ link, kind: "flange" as const }] : [];
-  });
-}
-
 /** The turns of these parts by kind, as the app wants them. Degrees by part id come in. */
 function turnsOf(ids: PartIds, turns: Turns = {}): PartTurns {
   const out: PartTurns = {};
@@ -58,6 +51,61 @@ function turnsOf(ids: PartIds, turns: Turns = {}): PartTurns {
     if (id && turns[id]) out[type] = turns[id];
   }
   return out;
+}
+
+/** The URDF as the 3D view shows it, for tools without ROS: as a file, copied, or with meshes. */
+function UrdfButtons({ urdf, meshBase }: { urdf: string; meshBase: string }) {
+  const [note, setNote] = useState("");
+  const name = /<robot\b[^>]*\bname="([^"]+)"/.exec(urdf)?.[1] ?? "robot";
+  const withMeshes = async () => {
+    setNote("Getting the meshes…");
+    try {
+      saveFile(zipFiles(await urdfWithMeshes(urdf, meshBase, name)), `${name}_urdf.zip`);
+      setNote("");
+    } catch (e) {
+      setNote(`No zip file: ${reason(e)}`);
+    }
+  };
+  return (
+    <div className="urdf-buttons" role="group" aria-label="URDF">
+      <span>URDF:</span>
+      <button
+        type="button"
+        className="button small"
+        title="The expanded URDF; its meshes are at package:// addresses"
+        onClick={() => saveFile(new Blob([urdf], { type: "application/xml" }), `${name}.urdf`)}
+      >
+        <FileCode aria-hidden /> Download URDF
+      </button>
+      <button
+        type="button"
+        className="button small"
+        onClick={() =>
+          navigator.clipboard.writeText(urdf).then(
+            () => setNote("The URDF is copied."),
+            () => setNote("The browser did not allow copying."),
+          )
+        }
+      >
+        <Copy aria-hidden /> Copy URDF
+      </button>
+      {!HOSTED && (
+        <button
+          type="button"
+          className="button small"
+          title="A zip file: the URDF and its meshes, at paths relative to it, for Isaac Sim, MuJoCo or PyBullet"
+          onClick={() => void withMeshes()}
+        >
+          <FolderDown aria-hidden /> URDF with meshes
+        </button>
+      )}
+      {note && (
+        <span className="pose-note" role="status">
+          {note}
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** A robot or an assembly in 3D, with its joints and the package to download. */
@@ -79,6 +127,9 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
   const [source, setSource] = useState<LiveSource>(DEFAULT_SOURCE);
   const [liveState, setLiveState] = useState<LiveState>(CONNECTING);
   const own = parts && joinsHere(parts) ? parts : null;
+  // The pose of the joints, which the package gets. Kept by the caller, or here.
+  const ownPose = useRef<SavedPose | null>(null);
+  const poseRef = savedPose ?? ownPose;
   // The effect below loads the model again when these change, own parts by their content too.
   const sameOwn = useSame(own);
   const sameTurns = useSame(turns ?? {});
@@ -131,14 +182,17 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
   const refused = refusal?.key === key ? refusal : null;
   const download = async (event: MouseEvent) => {
     const turned = turnsOf(ids, turns);
+    // As the user left the joints of this arm. Untouched, they start at home anyway.
+    const shown = poseRef.current;
+    const pose = shown && shown.key === model?.arm ? shown.pose : undefined;
     // A plain file, which the browser can get by itself
-    if (HOSTED && !own && !changedHere(ids, turned)) return;
+    if (HOSTED && !own && !changedHere(ids, turned) && !pose) return;
     event.preventDefault();
     setRefusal(null);
     try {
-      if (own && model) await downloadCustomPackage(own, model.urdf_xml);
-      else if (changedHere(ids, turned)) await downloadTurnedPackage(ids, turned);
-      else await downloadPackage(url);
+      if (own && model) await downloadCustomPackage(own, model.urdf_xml, pose);
+      else if (changedHere(ids, turned)) await downloadTurnedPackage(ids, turned, fetch, pose);
+      else await downloadPackage(url, fetch, pose);
     } catch (e) {
       const message = reason(e);
       setRefusal({ key, changed: e instanceof ModelChanged, message });
@@ -170,6 +224,8 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
       {error && (
         <p id="download-note">No package, because the model could not be loaded.</p>
       )}
+      {ready && <UrdfButtons urdf={model.urdf_xml} meshBase={model.mesh_base} />}
+      {ready && <ModelSources urdf={model.urdf_xml} />}
       {refused && (
         <div className="notice" role="alert">
           <p>
@@ -216,7 +272,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
       urdfXml={model.urdf_xml}
       meshBase={model.mesh_base}
       poseKey={model.arm}
-      savedPose={savedPose}
+      savedPose={poseRef}
       live={live ? liveState : null}
       source={source}
       frames={model.frames ?? (parts ? catalogFrames(parts) : undefined)}

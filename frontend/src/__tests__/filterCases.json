@@ -8,6 +8,7 @@
       "category": "acme",
       "flange": "tool0",
       "flange_rpy": "0 0 0",
+      "tcp": "",
       "specifications": {
         "degrees_of_freedom": 6,
         "payload_kg": 0.0,
@@ -25,6 +26,7 @@
       "category": "tools",
       "flange": "",
       "flange_rpy": "0 0 0",
+      "tcp": "",
       "specifications": {
         "degrees_of_freedom": 0,
         "payload_kg": 5.0,
@@ -42,6 +44,7 @@
       "category": "acme",
       "flange": "tool0",
       "flange_rpy": "0 0 0",
+      "tcp": "",
       "specifications": {
         "degrees_of_freedom": 6,
         "payload_kg": 7.0,
@@ -59,6 +62,7 @@
       "category": "bases",
       "flange": "mount_point",
       "flange_rpy": "0 0 0",
+      "tcp": "",
       "specifications": {
         "degrees_of_freedom": 0,
         "payload_kg": 0.0,

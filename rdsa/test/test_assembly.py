@@ -179,6 +179,25 @@ def test_a_macro_without_parent_and_a_flange_that_points_sideways(of, workspace)
     assert "$(arg prefix)m_10ia_mount" in alone and "_flange" not in alone
 
 
+def test_a_gripper_gets_its_tool_point(of, workspace):
+    """#215: a link <id>_tcp on the flange that holds the gripper, also when it is turned."""
+    path = workspace / "share/parts/catalog.yaml"
+    path.write_text(path.read_text().replace("name: Hand,", "name: Hand, tcp: 0 0 0.12,", 1))
+    catalog = Catalog.installed()
+    arm, hand = catalog.get("m_10ia"), catalog.get("hand")
+    assert hand.tcp == "0 0 0.12"
+    urdf = Assembly.of(arm, hand).urdf()
+    assert tree(urdf) == {"base_link": "world", "tool0": "base_link", "hand": "tool0",
+                          "hand_tcp": "tool0"}
+    joint = next(j for j in ET.fromstring(urdf).iter("joint")
+                 if j.find("child").get("link") == "hand_tcp")
+    assert (joint.get("type"), joint.find("origin").get("xyz")) == ("fixed", "0 0 0.12")
+    turned = Assembly.of(arm, hand, turns={"hand": 90}).urdf()
+    assert tree(turned)["hand_tcp"] == "hand_turn"
+    assert tree(Assembly.of(hand).urdf()) == {"hand": "world", "hand_tcp": "world"}
+    assert "_tcp" not in Assembly.of(arm).xacro()
+
+
 def test_a_wrong_flange_is_an_error_that_names_the_link(of, workspace):
     path = workspace / "share/acme_descriptions/catalog.yaml"
     path.write_text(path.read_text().replace("payload_kg: 7", "payload_kg: 7, flange: wrong_frame"))
@@ -265,6 +284,8 @@ def test_the_package_readme_says_what_to_change_before_sharing_it(of):
     readme = package_files(assembly, assembly.urdf())["README.md"]
     assert "user@example.com" in readme and "<version>" in readme
     assert "app on your computer" in readme
+    # #217: where MoveIt comes in.
+    assert "MoveIt Setup Assistant on `urdf/" in readme and "docs/next-steps.md" in readme
 
 
 def xacro_runs(monkeypatch) -> list[list[str]]:
@@ -338,3 +359,53 @@ def test_few_xacro_programs_run_at_once(of, monkeypatch):
         thread.join()
     # Each job runs xacro and xacro --deps.
     assert 0 < most[0] <= 2 * assembly_module.XACRO_JOBS
+
+
+def test_the_package_starts_the_sliders_in_its_pose(of):
+    """#219: config/pose.yaml holds the pose; the launch file gives it to joint_state_publisher."""
+    import ast
+
+    import yaml
+
+    assembly = of("m_10ia")
+    files = package_files(assembly, assembly.urdf())
+    assert yaml.safe_load(files["config/pose.yaml"]) == {}
+    assert "config launch rviz urdf" in files["CMakeLists.txt"]
+    launch = files["launch/view.launch.py"]
+    tree = ast.parse(launch)
+    found = {}
+    exec(compile(ast.Module([n for n in tree.body if getattr(n, "name", "") == "zeros"], []),
+                 "view.launch.py", "exec"), found)
+    zeros = found["zeros"]
+    assert zeros(None, "") == {}
+    assert zeros({"joint_1": 0.5, "joint_2": -1}, "left_") == {
+        "zeros.left_joint_1": 0.5, "zeros.left_joint_2": -1.0}
+    assert "OpaqueFunction(function=sliders)" in launch
+
+
+def test_the_package_has_a_starter_srdf_for_moveit(of):
+    """#217: groups, end effector, home pose and adjacent links, for the MoveIt Setup Assistant."""
+    assembly = of("m_10ia", "hand", "stand")
+    files = package_files(assembly, assembly.urdf())
+    srdf = ET.fromstring(files["config/m_10ia_hand_stand.srdf"])
+    assert srdf.tag == "robot" and srdf.get("name") == ET.fromstring(assembly.urdf()).get("name")
+    groups = {g.get("name"): g for g in srdf.iter("group")}
+    chain = groups["arm"].find("chain")
+    assert (chain.get("base_link"), chain.get("tip_link")) == ("base_link", "tool0")
+    assert [link.get("name") for link in groups["gripper"].iter("link")] == ["hand"]
+    effector = srdf.find("end_effector")
+    assert (effector.get("group"), effector.get("parent_link"), effector.get("parent_group")) == (
+        "gripper", "tool0", "arm")
+    home = srdf.find("group_state")
+    assert home.get("name") == "home" and home.get("group") == "arm"
+    assert {(j.get("name"), j.get("value")) for j in home.iter("joint")} == {("joint_1", "0")}
+    adjacent = {frozenset((d.get("link1"), d.get("link2")))
+                for d in srdf.iter("disable_collisions")}
+    assert adjacent == {frozenset(pair) for pair in [
+        ("world", "mount_point"), ("mount_point", "base_link"), ("base_link", "tool0"),
+        ("tool0", "hand")]}
+
+
+def test_a_part_without_an_arm_has_no_srdf(of):
+    assembly = of("hand")
+    assert not any(path.endswith(".srdf") for path in package_files(assembly, assembly.urdf()))

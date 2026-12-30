@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape
 
 from rdsa.assembly import Assembly, revision
 from rdsa.assembly.meshes import unchecked_meshes
+from rdsa.export.srdf import starter_srdf
 from rdsa.sources import Source, source_of
 
 PACKAGE_XML = """<?xml version="1.0"?>
@@ -25,6 +26,7 @@ PACKAGE_XML = """<?xml version="1.0"?>
 
   <exec_depend>joint_state_publisher_gui</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>rviz2</exec_depend>
   <exec_depend>xacro</exec_depend>
@@ -41,19 +43,42 @@ project({name})
 
 find_package(ament_cmake REQUIRED)
 
-install(DIRECTORY launch rviz urdf DESTINATION share/${{PROJECT_NAME}})
+install(DIRECTORY config launch rviz urdf DESTINATION share/${{PROJECT_NAME}})
 
 ament_package()
 """
 
 LAUNCH = '''"""Publish the robot, and open RViz and a window with one slider per joint."""
+import os
+
+import yaml
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+
+
+def zeros(pose, prefix):
+    """The pose of config/pose.yaml, as the parameters of joint_state_publisher."""
+    return {{f"zeros.{{prefix}}{{joint}}": float(value) for joint, value in (pose or {{}}).items()}}
+
+
+def sliders(context):
+    """The window of sliders, which starts in the pose of config/pose.yaml."""
+    path = os.path.join(get_package_share_directory("{name}"), "config", "pose.yaml")
+    with open(path, encoding="utf-8") as file:
+        pose = yaml.safe_load(file)
+    prefix = LaunchConfiguration("prefix").perform(context)
+    return [Node(
+        package="joint_state_publisher_gui",
+        executable="joint_state_publisher_gui",
+        output="screen",
+        parameters=[zeros(pose, prefix)],
+    )]
 
 
 def generate_launch_description():
@@ -78,11 +103,7 @@ def generate_launch_description():
             output="screen",
             parameters=[{{"robot_description": robot_description}}],
         ),
-        Node(
-            package="joint_state_publisher_gui",
-            executable="joint_state_publisher_gui",
-            output="screen",
-        ),
+        OpaqueFunction(function=sliders),
         Node(
             package="rviz2",
             executable="rviz2",
@@ -92,6 +113,13 @@ def generate_launch_description():
         ),
     ])
 '''
+
+# The browser writes the pose that it showed here, when the joints are not at home.
+POSE = """\
+# The pose that the window of sliders starts in: joint name: position, in rad or m.
+# Joints that are not here start at zero, or at their limit nearest to zero.
+{}
+"""
 
 # "world" is the link that every assembly stands on, and never gets the prefix.
 # Transient Local: robot_state_publisher sends the robot only once, often before RViz is ready.
@@ -198,10 +226,14 @@ the robot moves too if **Live (ROS)** is switched on there (the website has no L
 `rviz:=false`, RViz stays closed. With `prefix:=left_`, every link and joint gets this prefix, apart
 from `world`.
 
+For MoveIt 2, start the MoveIt Setup Assistant on `urdf/{robot}.urdf.xacro`. See
+[what comes next][next].
+
 Before you share or release this package, put your name and address in place of
 `user@example.com` in `package.xml`, and a version of your own in `<version>`.
 
 [rdsa]: https://github.com/sshaizkhan/robot-description-setup-assistant
+[next]: https://github.com/sshaizkhan/robot-description-setup-assistant/blob/master/docs/next-steps.md
 """
 
 # Without it, git leaves the meshes compressed. Only for this command, not in the settings of git.
@@ -310,11 +342,16 @@ def package_files(assembly: Assembly, urdf: str) -> dict[str, str]:
     }
     depends = "\n".join(f"  <exec_depend>{name}</exec_depend>" for name in sources)
     unpack = UNPACK if any(source and source.compressed for source in sources.values()) else ""
+    arm = next((part for part in assembly.parts if part.type == "arm"), None)
+    srdf = arm and starter_srdf(
+        urdf, arm.flange, any(part.type == "end_effector" for part in assembly.parts))
     return {
+        **({f"config/{assembly.id}.srdf": srdf} if srdf else {}),
         "package.xml": PACKAGE_XML.format(
             **{**values, "title": escape(assembly.title)}, depends=depends),
         "CMakeLists.txt": CMAKE.format(**values),
         "launch/view.launch.py": LAUNCH.format(**values),
+        "config/pose.yaml": POSE,
         "rviz/view.rviz": RVIZ.format(**view(assembly)),
         f"urdf/{assembly.id}.urdf.xacro": assembly.xacro(),
         f"urdf/{assembly.id}.urdf": urdf,

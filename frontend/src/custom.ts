@@ -70,6 +70,7 @@ export function customConfig(part: CustomPart): RobotConfig {
     },
     flange: flangeOf(part),
     flange_rpy: "0 0 0",
+    tcp: "", // its own tool point is its flange
     custom: true,
   };
 }

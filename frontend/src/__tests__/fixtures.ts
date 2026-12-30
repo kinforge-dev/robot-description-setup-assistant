@@ -11,6 +11,7 @@ export function part(
     description: "",
     flange: FLANGES[type],
     flange_rpy: "0 0 0",
+    tcp: "",
     ...given,
     specifications: {
       degrees_of_freedom: 0,

@@ -4,9 +4,13 @@ The models are the contract with frontend/src/api.ts, which test_answers.py keep
 """
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
+
+from rdsa.packages import in_package, package_folder
+from rdsa.sources import public, source_of
 
 from .catalog import Catalog
 from .files import Part
@@ -37,6 +41,7 @@ class PartOut(Answer):
     category: str  # the brand
     flange: str  # for the browser, which joins these parts with the user's own
     flange_rpy: str
+    tcp: str  # of a gripper: "x y z" in metres, or empty
     specifications: SpecificationsOut
 
 
@@ -45,6 +50,15 @@ class BrandOut(Answer):
     display_name: str
     website: str
     types: list[PartType]  # what the brand has in the catalog
+
+
+class SourceOut(Answer):
+    """Where the files of a package come from, and their terms. Empty where it is not known."""
+
+    package: str
+    license: str  # as its package.xml says, such as BSD-3-Clause
+    repository: str
+    commit: str
 
 
 class UrdfOut(Answer):
@@ -64,6 +78,7 @@ def part_json(part: Part) -> dict:
         category=part.brand,
         flange=part.flange,
         flange_rpy=part.flange_rpy,
+        tcp=part.tcp,
         specifications=SpecificationsOut(
             degrees_of_freedom=specs.axes,
             payload_kg=specs.payload_kg,
@@ -73,6 +88,24 @@ def part_json(part: Part) -> dict:
             collaborative=specs.collaborative,
         ),
     ).model_dump()
+
+
+def source_json(package: str) -> dict | None:
+    """None if the package is not installed."""
+    if package_folder(package) is None:
+        return None
+    description = in_package(package, "package.xml")
+    license = ""
+    if description:
+        try:
+            license = ", ".join(e.text.strip() for e in ET.parse(description).iter("license")
+                                if e.text and e.text.strip())
+        except ET.ParseError:
+            pass
+    source = source_of(package)
+    return SourceOut(package=package, license=license,
+                     repository=public(source.repository) if source else "",
+                     commit=source.commit if source else "").model_dump()
 
 
 def brands_json(catalog: Catalog) -> list[dict]:

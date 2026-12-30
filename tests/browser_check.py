@@ -173,6 +173,11 @@ def check_own_gripper(page: Page, out: Path) -> None:
     print("own gripper: shown, and in the download")
 
 
+def joint_values(page: Page) -> list[str]:
+    """What the number field of each joint shows, in degrees or mm."""
+    return page.locator(".joint-row .joint-value").evaluate_all("all => all.map((e) => e.value)")
+
+
 def check_draft(page: Page, out: Path, others: str) -> None:
     """The assembly and its pose are still there after a look at the catalog."""
     href = page.get_by_role("link", name="Download ROS 2 package").get_attribute("href")
@@ -180,7 +185,7 @@ def check_draft(page: Page, out: Path, others: str) -> None:
     page.get_by_role("button", name="Randomize pose").click()
     page.evaluate("Math.random = window.realRandom")
     picture(page, out, "assembly_moved")
-    joints = page.locator(".joint-row output").all_inner_texts()
+    joints = joint_values(page)
     page.get_by_role("button", name="Catalog").click()
     page.locator(".filter-panel input").first.fill(others)
     assert not page.locator("canvas").count(), "a hidden 3D view is still there"
@@ -188,7 +193,7 @@ def check_draft(page: Page, out: Path, others: str) -> None:
     picture(page, out, "assembly_again")
     link = page.get_by_role("link", name="Download ROS 2 package")
     assert link.get_attribute("href") == href, "the assembly has changed"
-    assert page.locator(".joint-row output").all_inner_texts() == joints, "the pose is lost"
+    assert joint_values(page) == joints, "the pose is lost"
     print("assembly: still there, in its pose, after a look at the catalog")
 
 
