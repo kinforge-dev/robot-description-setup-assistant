@@ -10,6 +10,9 @@ website, because the browser does all of it. No file goes to a server.
 | Base | One mesh: STL, DAE or OBJ | Name, unit of the file, a turn of the mesh, where the arm goes, the mass |
 | Arm | A URDF file and its meshes, picked together or as a folder | Name, the flange link (snapped, see below) |
 
+**A DAE (COLLADA) file says its unit itself** (`<unit meter="0.001"/>` for millimetres), and RViz and the 3D view use
+it, so the form takes that unit and offers no other. STL and OBJ files have none: choose it.
+
 **An arm needs its joints**, so one mesh is not enough. A xacro file is refused: run `xacro robot.urdf.xacro > robot.urdf`
 and add the result. Each mesh of the URDF is found among the files by the longest matching end of its path, so
 `package://my_arm/meshes/link_1.stl` finds `meshes/link_1.stl`. The flange is the link that the gripper goes on. The
