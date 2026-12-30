@@ -193,9 +193,13 @@ source install/setup.bash
 ros2 launch {name} view.launch.py
 ```
 
-This opens the robot in RViz, and a window with one slider per joint. The robot in the assistant
-moves too, if **Live (ROS)** is switched on there. With `rviz:=false`, RViz stays closed. With
-`prefix:=left_`, every link and joint gets this prefix, apart from `world`.
+This opens the robot in RViz, and a window with one slider per joint. In the app on your computer,
+the robot moves too if **Live (ROS)** is switched on there (the website has no Live). With
+`rviz:=false`, RViz stays closed. With `prefix:=left_`, every link and joint gets this prefix, apart
+from `world`.
+
+Before you share or release this package, put your name and address in place of
+`user@example.com` in `package.xml`, and a version of your own in `<version>`.
 
 [rdsa]: https://github.com/sshaizkhan/robot-description-setup-assistant
 """

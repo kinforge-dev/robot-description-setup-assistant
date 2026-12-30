@@ -14,12 +14,13 @@ import argparse
 import io
 import json
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
 
 from PIL import Image, ImageChops
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Page, expect, sync_playwright
 
 ROBOTS = ["irb_120_3_0_6", "crx10ia_l", "kr_10_r1420", "gp7", "ur3"]
 ASSEMBLY = {"Arm": "ur3", "End-effector": "robotiq_2f85", "Base": "pedestal_small"}
@@ -40,10 +41,27 @@ def picture(page: Page, out: Path, name: str) -> Image.Image:
     page.locator(".viewer-loading-overlay").wait_for(state="detached")
     warnings = page.locator(".viewer-mesh-warning").all_inner_texts()
     assert not warnings, f"{name}: {warnings}"
-    page.wait_for_timeout(1000)
-    image = Image.open(io.BytesIO(canvas.screenshot())).convert("RGB")
+    image = steady(canvas.screenshot)
     image.save(out / f"{name}.png")
     return image
+
+
+def steady(shoot, every_ms: int = 250, tries: int = 120) -> Image.Image:
+    """The first picture that is the same as the one before it: the view is drawn."""
+    before = None
+    for _ in range(tries):
+        data = shoot()
+        if data == before:
+            return Image.open(io.BytesIO(data)).convert("RGB")
+        before = data
+        time.sleep(every_ms / 1000)
+    raise AssertionError(f"the 3D view did not stop changing in {every_ms * tries} ms")
+
+
+def settled(page: Page) -> None:
+    """Wait until React has drawn what the last answer changed: two frames."""
+    page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
 
 
 def different(a: Image.Image, b: Image.Image) -> int:
@@ -71,21 +89,27 @@ def check_download(page: Page, slow: str, failing: str, hosted: bool) -> None:
 
     held = []
     if hosted:
-        page.route(f"**/data/models/{slow}_*.urdf", lambda route: held.append(route))
+        slow_url = f"**/data/models/{slow}_*.urdf"
+        page.route(slow_url, lambda route: held.append(route))
         page.route(f"**/data/models/{failing}_*.urdf", lambda route: route.abort())
     else:
-        page.route(f"**/api/assembly/urdf?arm={slow}*", lambda route: held.append(route))
+        slow_url = f"**/api/assembly/urdf?arm={slow}*"
+        page.route(slow_url, lambda route: held.append(route))
         page.route(f"**/api/assembly/urdf?arm={failing}*", lambda route: route.fulfill(
             json={"urdf_xml": "", "mesh_base": "/meshes", "error": "a test"}))
     back = chosen.locator("img").get_attribute("src")
-    page.locator(f'.robot-card:has(img[src*="/robots/{slow}/image"])').click()
-    page.wait_for_timeout(500)
-    assert not link.count(), "a download is offered before its model is there"
+    # The page has asked for the model, which is held back, and drawn what it has meanwhile.
+    with page.expect_request(slow_url):
+        page.locator(f'.robot-card:has(img[src*="/robots/{slow}/image"])').click()
+    settled(page)
+    expect(link, "a download is offered before its model is there").to_have_count(0)
     page.locator(f'.robot-card:has(img[src*="/robots/{failing}/image"])').click()
     page.get_by_role("alert").wait_for()
-    held.pop().continue_()  # the answer for the arm that is no longer chosen
-    page.wait_for_timeout(500)
-    assert not link.count(), "a download is offered for a broken model"
+    # The answer for the arm that is no longer chosen.
+    with page.expect_response(slow_url):
+        held.pop().continue_()
+    settled(page)
+    expect(link, "a download is offered for a broken model").to_have_count(0)
     page.unroute_all()
     page.locator(f'.robot-card:has(img[src="{back}"])').click()
     link.wait_for()

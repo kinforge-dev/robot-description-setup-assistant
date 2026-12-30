@@ -258,3 +258,11 @@ def test_another_workspace_gives_its_own_robot(of, workspace, tmp_path, monkeypa
         "urdf/cobot_macro.xacro": ARM.format(name="cobot").replace('upper="1"', 'upper="2"')})
     monkeypatch.setenv("AMENT_PREFIX_PATH", f"{overlay}:{workspace}")
     assert upper(assembly.urdf()) == "2"
+
+
+def test_the_package_readme_says_what_to_change_before_sharing_it(of):
+    """#194: package.xml names a placeholder maintainer, and the website has no Live (ROS)."""
+    assembly = of("m_10ia", "hand", "stand")
+    readme = package_files(assembly, assembly.urdf())["README.md"]
+    assert "user@example.com" in readme and "<version>" in readme
+    assert "app on your computer" in readme

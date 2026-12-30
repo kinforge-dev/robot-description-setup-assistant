@@ -45,8 +45,9 @@ export function StartScreen({
         {HOSTED && (
           <p className="start-source">
             <a href={REPOSITORY}>Source code and limits on GitHub</a>.{" "}
-            <a href={`${BASE}licenses.html`}>Licenses of the robot models</a>. Not affiliated
-            with any robot manufacturer.
+            <a href={`${BASE}licenses.html`}>Licenses of the robot models</a>. The UR20 and UR30
+            are only in the app on your computer: their license does not allow this website. Not
+            affiliated with any robot manufacturer.
           </p>
         )}
       </div>

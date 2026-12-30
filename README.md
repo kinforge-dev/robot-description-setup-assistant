@@ -14,7 +14,9 @@
 </p>
 
 **Find an industrial robot, look at it in 3D in your browser, and download a ROS 2 package that starts it.** The catalog
-holds 206 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases.
+holds 206 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases. The
+[website](https://sshaizkhan.github.io/robot-description-setup-assistant/) has 204 of the arms: the license of the UR20
+and UR30 meshes does not allow it, so they are only in the app on your computer.
 
 Normally you search for a URDF, build it and open RViz, just to see whether it is the right robot. Here you click on it.
 
@@ -122,7 +124,14 @@ Also delete `build/` and `install/` when you change from Humble to Jazzy, and th
 
 ### Run it in Docker
 
-Docker needs neither ROS 2 nor Ubuntu on your machine. Any folder will do:
+Docker needs neither ROS 2 nor Ubuntu on your machine. Start the published image:
+
+```bash
+docker run --rm --init -p 127.0.0.1:8000:8000 ghcr.io/sshaizkhan/robot-description-setup-assistant:latest
+```
+
+Open <http://127.0.0.1:8000>. Each [release](https://github.com/sshaizkhan/robot-description-setup-assistant/releases)
+has an image of its own version, such as `:1.0.0`. To build the image from a clone instead:
 
 ```bash
 git clone https://github.com/sshaizkhan/robot-description-setup-assistant.git
@@ -131,7 +140,7 @@ docker/image.sh build
 docker run --rm --init -p 127.0.0.1:8000:8000 rdsa
 ```
 
-Open <http://127.0.0.1:8000>. To show the joint states of a robot on your network, replace the `-p` option with
+To show the joint states of a robot on your network, replace the `-p` option with
 `--network host` (Linux only).
 
 ### Use a downloaded package
@@ -160,7 +169,7 @@ switched on, the robot in the browser follows the sliders too.
 | KUKA | 56 | [kuka_robot_descriptions](https://github.com/kroshu/kuka_robot_descriptions), by KUKA, and 14 robots in [kuka_extra_descriptions](https://github.com/sshaizkhan/kuka_robot_descriptions) |
 | Yaskawa Motoman | 44 | [motoman_ros2_support_packages](https://github.com/Yaskawa-Global/motoman_ros2_support_packages), by Yaskawa |
 | ABB | 26 | [abb_robot_descriptions](https://github.com/sshaizkhan/abb_robot_descriptions) |
-| Universal Robots | 9 | [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) |
+| Universal Robots | 9 (7 on the website) | [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) |
 | Robotiq grippers | 2 | [ros2_robotiq_gripper](https://github.com/PickNikRobotics/ros2_robotiq_gripper) (2F-85, 2F-140) |
 | Bases | 5 | This repository: floor plate, small and large pedestal, workbench mount, mobile base |
 
@@ -207,12 +216,12 @@ and the meshes for the browser.
 
 | Path | Contents |
 |---|---|
-| `rdsa/` | Python package: `catalog`, `assembly`, `export`, `live` and `server` |
+| `rdsa/` | Python package: `catalog`, `assembly`, `export`, `live`, `server`, `hosted` (writes the website) and `sources` (the commits of the robot packages) |
 | `frontend/` | The web page |
 | `rdsa_parts/` | Bases, and the catalog data of Universal Robots and Robotiq |
 | `vendor/` | Submodules: the robot packages |
 | `tools/` | Meshes for the browser, pictures, and the check of the robot packages |
-| `tests/` | Tests that use the running app |
+| `tests/` | Tests that use the running app, and unit tests of `tools/`, `bootstrap.sh` and the CI scripts |
 | `docker/`, `docs/` | Docker image, documentation |
 | `bootstrap.sh`, `run.sh` | Set up, and start the app |
 

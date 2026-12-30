@@ -15,8 +15,16 @@ rviz="$(cd "$(dirname "$0")/../tools/robot_check" && pwd)/rviz_screenshot.sh"
 
 work="$(mktemp -d)"
 launch=""
+# Stop the launch and wait until all its processes have ended (at most 15 s), so that the
+# next one starts alone.
 stop() {
-  [ -z "$launch" ] || kill -INT -- "-$launch" 2>/dev/null || true
+  [ -n "$launch" ] || return 0
+  kill -INT -- "-$launch" 2>/dev/null || true
+  for _ in $(seq 75); do
+    kill -0 -- "-$launch" 2>/dev/null || break
+    sleep 0.2
+  done
+  kill -KILL -- "-$launch" 2>/dev/null || true
   launch=""
 }
 trap 'stop; rm -rf "$work"' EXIT
@@ -47,7 +55,6 @@ for robot in "$@"; do
   fi
   echo "ok: ${robot}_bringup builds and publishes its transforms"
   stop
-  sleep 3
   LAUNCH_FILE=view.launch.py "$rviz" "${robot//+/_}_bringup" \
     "${SCREENSHOTS:-$work}/rviz_${robot//+/_}.png"
 done

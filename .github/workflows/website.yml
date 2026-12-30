@@ -47,6 +47,8 @@ jobs:
           node-version: 20
 
       - name: Build the app and check every catalog entry
+        env:
+          REQUIRE_BUNDLE: 1 # the website needs all small meshes
         run: |
           docker/image.sh build
           docker/image.sh test

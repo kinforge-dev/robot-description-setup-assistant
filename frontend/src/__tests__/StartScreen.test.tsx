@@ -66,3 +66,19 @@ describe("StartScreen", () => {
     expect(onBuild).toHaveBeenCalledOnce();
   });
 });
+
+describe("StartScreen on the website", () => {
+  it("says which robots are only in the app on your computer (#193)", async () => {
+    vi.resetModules();
+    vi.doMock("../site", async (actual) => ({
+      ...(await actual<typeof import("../site")>()),
+      HOSTED: true,
+    }));
+    const { StartScreen: OnWebsite } = await import("../StartScreen");
+    render(
+      <OnWebsite onBegin={vi.fn()} onBuild={vi.fn()} theme="light" onThemeToggle={vi.fn()} />,
+    );
+    vi.doUnmock("../site");
+    expect(screen.getByText(/UR20 and UR30 are only in the app/)).toBeInTheDocument();
+  });
+});

@@ -8,7 +8,8 @@
 #                                  OUT. Needs Node.js. --only takes just these models
 #
 # The test needs python3 with PyYAML. With BROWSER_PYTHON set to a python that has
-# Playwright, it also uses the app in a browser.
+# Playwright, it also uses the app in a browser. With REQUIRE_BUNDLE=1, as for a release,
+# the build fails without the whole mesh bundle, and the test checks that the image has it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 name="${2:-rdsa}"
@@ -22,13 +23,24 @@ case "${1:-}" in
   build)
     ./bootstrap.sh
     # Without the exact bundle, the viewer shows the source meshes for the rest.
-    bash tools/mesh-bundle.sh download || mkdir -p meshes-opt
+    if ! bash tools/mesh-bundle.sh download; then
+      if [ "${REQUIRE_BUNDLE:-0}" = 1 ]; then
+        echo "ERROR: the mesh bundle could not be downloaded" >&2
+        exit 1
+      fi
+      mkdir -p meshes-opt
+    fi
     PYTHONPATH=rdsa python3 -m rdsa.sources vendor rdsa_parts > docker/sources.json
     docker build -t "$name" -f docker/Dockerfile .
     ;;
   test)
     options=()
-    if complete_bundle; then options=(--bundle); fi
+    if complete_bundle; then
+      options=(--bundle)
+    elif [ "${REQUIRE_BUNDLE:-0}" = 1 ]; then
+      echo "ERROR: meshes-opt/ is not the whole mesh bundle of this checkout" >&2
+      exit 1
+    fi
     container="$(docker run --rm -d -p 127.0.0.1:8000:8000 "$name")"
     trap 'docker logs "$container" 2>&1 | tail -n 50; docker stop "$container" > /dev/null' EXIT
     python3 tests/smoke_test.py http://127.0.0.1:8000 --wait 90 "${options[@]}"
