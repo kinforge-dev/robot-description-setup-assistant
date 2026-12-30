@@ -583,6 +583,55 @@ register(Tool(
     input=InspectInput, output=InspectionReport, run=inspect_description, slow=True))
 
 
+# Calling a tool, for every adapter (the MCP server, rdsa.api, the CLI) ----------------------------
+
+def failure(status: str, diagnostics: Sequence[Diagnostic]) -> Envelope:
+    first = diagnostics[0] if diagnostics else None
+    return Envelope(status=status,  # type: ignore[arg-type]
+                    summary=short(f"{first.code}: {first.message}" if first else status),
+                    diagnostics=list(diagnostics))
+
+
+def call(context: Context, tool: Tool, arguments: dict[str, Any] | None) -> Envelope:
+    """One call, without any transport: what every adapter answers for these arguments."""
+    try:
+        args = tool.input.model_validate(arguments or {})
+    except ValidationError as error:
+        return failure("error", [Diagnostic(
+            code="ARGUMENT_INVALID", path=".".join(map(str, item["loc"])) or None,
+            message=item["msg"], observed=item.get("input") if isinstance(
+                item.get("input"), (str, int, float, bool)) else None,
+            next_action="Correct the argument; tools/list has the schema.")
+            for item in error.errors()])
+    try:
+        return tool.run(context, args)
+    except DiagnosticError as error:
+        blocked = any(d.category in ("input", "policy") for d in error.diagnostics)
+        return failure("blocked" if blocked else "error", error.diagnostics)
+    except Exception as error:
+        log.exception("the tool %s broke", tool.name)
+        return failure("error", [Diagnostic(
+            code="INTERNAL_TOOL_ERROR", category="internal", entity=tool.name,
+            message=f"{type(error).__name__}: {str(error)[:300]}",
+            next_action="Report this; the server keeps running and other calls work.")])
+
+
+def load_catalog(files: Sequence[Path]) -> Any:
+    """The catalog of these catalog.yaml files, or of the sourced ROS packages."""
+    from rdsa.catalog import Catalog, read_file
+
+    if files:
+        brands, parts = [], []
+        for path in files:
+            new_brands, new_parts = read_file(path, package=path.parent.name)
+            brands += new_brands
+            parts += new_parts
+        catalog = Catalog(brands, parts)
+        catalog.source = ", ".join(map(str, files))  # type: ignore[attr-defined]
+        return catalog
+    return Catalog.installed()
+
+
 # import_part, list_local_parts and dispose_local_part (#249) ----------------------------------
 
 class FrameOut(Model):
