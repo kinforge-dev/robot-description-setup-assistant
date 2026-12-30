@@ -1,4 +1,4 @@
-"""Forward kinematics of a URDF, in plain Python: no ROS, no numpy.
+"""Forward kinematics of a URDF, in plain Python: no ROS, no numpy, no pydantic but for checks.
 
 The checks of an exported robot compare where its frames are, not only what they are called: a
 wrong fixed transform keeps every name (#266). This module reads the joints of a URDF and gives
@@ -13,8 +13,10 @@ from __future__ import annotations
 import math
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from rdsa.contracts.diagnostics import Check, Diagnostic
+if TYPE_CHECKING:
+    from rdsa.contracts.diagnostics import Check
 
 Vector = tuple[float, float, float]
 Quaternion = tuple[float, float, float, float]  # x, y, z, w
@@ -183,9 +185,20 @@ def link_pose(urdf: str | dict[str, Joint], link: str, values: dict[str, float] 
 
 
 def angle_between(a: Quaternion, b: Quaternion) -> float:
-    """The smallest turn from a to b in rad. q and -q are the same rotation."""
-    dot = abs(sum(x * y for x, y in zip(a, b, strict=True)))
-    return 2 * math.acos(min(1.0, dot))
+    """The smallest turn from a to b in rad. q and -q are the same rotation.
+
+    From the turn between them, conj(a) b, whose vector part is sin(angle / 2): acos of a dot
+    product near 1 would make 1e-9 of rounding look like 4e-5 rad.
+    """
+    na = math.sqrt(sum(v * v for v in a))
+    nb = math.sqrt(sum(v * v for v in b))
+    ax, ay, az, aw = (v / na for v in a)
+    bx, by, bz, bw = (v / nb for v in b)
+    w = aw * bw + ax * bx + ay * by + az * bz
+    x = aw * bx - bw * ax - (ay * bz - az * by)
+    y = aw * by - bw * ay - (az * bx - ax * bz)
+    z = aw * bz - bw * az - (ax * by - ay * bx)
+    return 2 * math.atan2(math.sqrt(x * x + y * y + z * z), abs(w))
 
 
 def distance(a: Vector, b: Vector) -> float:
@@ -196,6 +209,9 @@ def compare_poses(expected: dict[str, Pose], observed: dict[str, Pose | None], *
                   check_id: str, evidence: str, position_m: float = POSITION_M,
                   angle_rad: float = ANGLE_RAD) -> Check:
     """One check over named frames: each must be there and within both tolerances."""
+    # Here, so that tests/check_package.py can use the rest with the Python of ROS alone.
+    from rdsa.contracts.diagnostics import Check, Diagnostic
+
     diagnostics = []
     worst = (0.0, 0.0)
     for frame, want in expected.items():

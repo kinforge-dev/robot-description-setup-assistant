@@ -262,6 +262,11 @@ jobs:
           url=http://127.0.0.1:8000/api/assembly/package
           curl -fsSOJ "$url?arm=irb_120_3_0_6"
           curl -fsSOJ "$url?arm=ur3&end_effector=robotiq_2f85&base=pedestal_small"
+          # The arm, the turned assembly on its pedestal, the same without a pin or with its
+          # turn reversed, and the assembly as a URDF bundle (#246, #247, #266).
+          source "$GITHUB_WORKSPACE/install/setup.bash"
+          PYTHONPATH="$GITHUB_WORKSPACE/$REPO/rdsa:$PYTHONPATH" "$GITHUB_WORKSPACE/$REPO/rdsa/.venv/bin/python" \
+            "$GITHUB_WORKSPACE/$REPO/tests/acceptance/export_packages.py" acceptance
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -408,14 +413,46 @@ jobs:
           git config --global "url.file://$GITHUB_WORKSPACE/app.insteadOf" \
             "https://github.com/$GITHUB_REPOSITORY"
           source /opt/ros/jazzy/setup.bash
-          app/tests/test_clean_workspace.sh packages/packages-app-jazzy/irb_120_3_0_6_bringup.zip \
+          REPORTS=reports app/tests/test_clean_workspace.sh \
+            packages/packages-app-jazzy/irb_120_3_0_6_bringup.zip \
             packages/packages-website/ur3_robotiq_2f85_pedestal_small_bringup.zip
+
+      # Each package alone: a missing pin fails in any order, and a reversed turn fails on its
+      # poses with every frame name there (#246, #266).
+      - name: Check pins, isolation and poses
+        run: |
+          git config --global --add safe.directory '*'
+          git config --global "url.file://$GITHUB_WORKSPACE/app.insteadOf" \
+            "https://github.com/$GITHUB_REPOSITORY"
+          source /opt/ros/jazzy/setup.bash
+          python3 app/tests/acceptance/ros_acceptance.py packages/packages-app-jazzy/acceptance \
+            reports/acceptance
+
+      # Moved away from where it was made, with no ROS and no packages: pydantic only (#247).
+      - name: Open the URDF bundle somewhere else
+        run: |
+          python3 -m venv /tmp/bundle-venv
+          /tmp/bundle-venv/bin/pip install "pydantic>=2"
+          mkdir -p "/tmp/moved here"
+          cp -r packages/packages-app-jazzy/acceptance/bundle/* "/tmp/moved here/"
+          (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
+            /tmp/bundle-venv/bin/python "$GITHUB_WORKSPACE/app/tests/acceptance/check_bundle.py" \
+            "/tmp/moved here/ur10e_robotiq_2f85_pedestal_large" \
+            --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
+            --report "$GITHUB_WORKSPACE/reports/bundle.json")
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: screenshots-clean-workspace
           path: screenshots
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-clean-workspace
+          path: reports
           if-no-files-found: ignore
 
   # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
