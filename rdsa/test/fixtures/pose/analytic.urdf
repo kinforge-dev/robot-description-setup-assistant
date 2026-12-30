@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!-- A small robot whose tool pose is worked out by hand in analytic.json (#266).
+     world -> mount: 0.1 m along x and +90 degrees about z. joint_1 turns about z 0.3 m up,
+     joint_2 about y, and the tool point is 0.2 m along x of link_2: off the joint axes. -->
+<robot name="analytic">
+  <link name="world"/>
+  <link name="mount"/>
+  <link name="link_1"/>
+  <link name="link_2"/>
+  <link name="tool"/>
+  <joint name="mount_joint" type="fixed">
+    <parent link="world"/>
+    <child link="mount"/>
+    <origin xyz="0.1 0 0" rpy="0 0 1.5707963267948966"/>
+  </joint>
+  <joint name="joint_1" type="revolute">
+    <parent link="mount"/>
+    <child link="link_1"/>
+    <origin xyz="0 0 0.3" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.14" upper="3.14" effort="1" velocity="1"/>
+  </joint>
+  <joint name="joint_2" type="revolute">
+    <parent link="link_1"/>
+    <child link="link_2"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="1" velocity="1"/>
+  </joint>
+  <joint name="tool_joint" type="fixed">
+    <parent link="link_2"/>
+    <child link="tool"/>
+    <origin xyz="0.2 0 0" rpy="0 0 0"/>
+  </joint>
+</robot>

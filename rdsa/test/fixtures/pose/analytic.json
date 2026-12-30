@@ -1,0 +1,23 @@
+{
+  "about": "Poses of analytic.urdf in world, worked out by hand, not by any program of RDSA. Quaternions are x y z w; s = sqrt(1/2).",
+  "derivation": [
+    "zero: mount at (0.1, 0, 0) turned +90 deg about z. The tool is (0, 0, 0.3) + (0.2, 0, 0) in mount, which Rz(90) makes (0, 0.2, 0.3); plus (0.1, 0, 0) gives (0.1, 0.2, 0.3). Orientation Rz(90): (0, 0, s, s).",
+    "turned: joint_1 = +90 deg, joint_2 = -90 deg. Rz(90) Rz(90) = Rz(180). Ry(-90) takes x to +z, so the 0.2 m of the tool point straight up: (0.1, 0, 0) + (0, 0, 0.3) + (0, 0, 0.2) = (0.1, 0, 0.5). Orientation qz(180) * qy(-90) = (0, 0, 1, 0) * (0, -s, 0, s) = (s, 0, s, 0)."
+  ],
+  "cases": {
+    "zero": {
+      "joints": {},
+      "frames": {
+        "mount": {"xyz": [0.1, 0.0, 0.0], "quat": [0.0, 0.0, 0.7071067811865476, 0.7071067811865476]},
+        "tool": {"xyz": [0.1, 0.2, 0.3], "quat": [0.0, 0.0, 0.7071067811865476, 0.7071067811865476]}
+      }
+    },
+    "turned": {
+      "joints": {"joint_1": 1.5707963267948966, "joint_2": -1.5707963267948966},
+      "frames": {
+        "link_1": {"xyz": [0.1, 0.0, 0.3], "quat": [0.0, 0.0, 1.0, 0.0]},
+        "tool": {"xyz": [0.1, 0.0, 0.5], "quat": [0.7071067811865476, 0.0, 0.7071067811865476, 0.0]}
+      }
+    }
+  }
+}
