@@ -61,9 +61,10 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `get_capabilities` | #240 | Reads nothing. Catalog size and revision, ROS distro, xacro and colcon on the PATH, targets and what each needs, the input and output folders. Call it first. |
 | `search_parts` | #241 | The catalog. Kind, brand, rated payload, reach, axes, collaborative and words; pages. |
 | `describe_part` | #241 | The catalog and, with ROS, the part's own xacro and meshes. |
+| `resolve_assembly` | #243 | Runs xacro on the catalog parts and reads their meshes. Writes nothing. |
 
-The other tools arrive with their issues: `resolve_assembly` (#243), `inspect_description`
-(#248), `export_model` and `verify_artifact` (#245).
+The other tools arrive with their issues: `inspect_description` (#248), `export_model` and
+`verify_artifact` (#245).
 
 ### search_parts
 
@@ -94,6 +95,28 @@ The other tools arrive with their issues: `resolve_assembly` (#243), `inspect_de
   has edits that are in no commit.
 - A part whose package is not installed is `RUNTIME_PACKAGE_UNAVAILABLE`, with what to
   install; an id that no catalog lists is `PART_NOT_FOUND`.
+
+### resolve_assembly
+
+- Input: an AssemblySpec 1.x (`spec`, see docs/assembly-spec.md), and optionally a load the
+  user named as `payload_kg` with `payload_meaning`. With the meaning `unspecified` the answer
+  is `needs_input` with the one question to ask (rated payload of the arm, or workpiece mass).
+- `ok`: a `handle` (`model_…`) for export, valid for an hour of this server process and this
+  session, with the model's revisions, the parts in order with their transforms at full
+  precision, every named frame in world (`<instance>.mount`, `.flange`, `.tcp`), counts, the
+  payload and mounting checks (docs/payload.md), unknowns and what is not checked.
+- `blocked`: the spec is refused (`SPEC_*`, `PART_NOT_FOUND`, `LOCAL_PART_NEEDS_BROWSER`,
+  `TASK_CONFLICT`) with no result, or the task fails (`GRIPPER_PAYLOAD_EXCEEDED`,
+  `ARM_PAYLOAD_EXCEEDED`, `ARM_RATED_PAYLOAD_BELOW_TASK`): then the candidate is shown, to
+  inspect, but has no handle.
+- `error` with `MESH_MISSING` (and its role, such as collision mesh of a link): the model is
+  incomplete here and gets no handle.
+- A handle is checked again whenever it is used: if a mesh's bytes or a part's source commit
+  changed, it is `HANDLE_STALE` and dropped; resolve again. `HANDLE_EXPIRED`,
+  `HANDLE_FOREIGN` (another session) and `HANDLE_UNKNOWN` (such as after a restart) also mean
+  resolve again. A model is never refreshed silently.
+- The answer stays small: no URDF text and no mesh bytes, at most 50 frames and 50 unknowns
+  (`omitted` counts the rest). The model itself is written by `export_model`.
 
 ## Cancelling and disconnecting
 

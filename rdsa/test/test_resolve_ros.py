@@ -3,6 +3,7 @@ and Robotiq descriptions, as CI's build-and-test has them."""
 from __future__ import annotations
 
 import math
+import sys
 
 import pytest
 
@@ -60,3 +61,50 @@ def test_the_model_revision_is_that_of_the_app(installed):
     # The xacro text has 1.5708 for pi / 2: 3.7e-6 rad, so about 5 um at the 1.3 m of the arm.
     assert differences(semantics(urdf), to_semantics(model), tolerance=1e-5) == []
     assert differences(semantics(urdf), to_semantics(model)) != []
+
+
+def test_an_agent_corrects_a_blocked_request_over_mcp(installed):
+    """Search, resolve a 10 kg workpiece (blocked, no handle), correct it, resolve again: the
+    handle's TCP and revision are the service's."""
+    pytest.importorskip("mcp")
+    import json
+    from pathlib import Path
+
+    import anyio
+    from conftest import with_path
+    from mcp import Client
+    from mcp.client.stdio import StdioServerParameters
+    from rdsa.service import Service
+
+    root = Path(__file__).resolve().parents[1]
+    blocked_spec = {**json.loads(json.dumps(REQUEST)), "task": {"workpiece_mass_kg": 10}}
+    fixed_spec = {**json.loads(json.dumps(REQUEST)), "task": {"workpiece_mass_kg": 4}}
+
+    async def main():
+        params = StdioServerParameters(command=sys.executable, args=["-m", "rdsa.mcp"],
+                                       cwd=str(root), env=with_path(root))
+        async with Client(params) as client:
+            found = await client.call_tool("search_parts", {
+                "type": "arm", "min_rated_payload_kg": 10, "min_reach_mm": 1300,
+                "text": "UR10e"})
+            asked = await client.call_tool("resolve_assembly", {
+                "spec": REQUEST, "payload_kg": 10})
+            blocked = await client.call_tool("resolve_assembly", {"spec": blocked_spec})
+            fixed = await client.call_tool("resolve_assembly", {"spec": fixed_spec})
+            return found, asked, blocked, fixed
+
+    found, asked, blocked, fixed = anyio.run(main)
+    assert [i["id"] for i in found.structured_content["result"]["items"]] == ["ur10e"]
+    assert asked.structured_content["status"] == "needs_input"
+    assert blocked.structured_content["status"] == "blocked"
+    assert blocked.structured_content["result"]["handle"] is None
+    assert blocked.structured_content["diagnostics"][0]["code"] == "GRIPPER_PAYLOAD_EXCEEDED"
+    result = fixed.structured_content["result"]
+    assert fixed.structured_content["status"] == "ok", fixed.structured_content["diagnostics"]
+    assert result["handle"].startswith("model_")
+
+    model, shown = Service(installed, sources=source_of).resolve(fixed_spec)
+    assert result["model_revision"] == model.identity.model_revision == revision(shown.urdf)
+    tcp = next(f for f in result["frames"] if f["name"] == "gripper.tcp")
+    assert tcp["xyz_m"] == pytest.approx(model.frame("gripper.tcp").pose_at_zero[:3], abs=1e-12)
+    assert len(json.dumps(fixed.structured_content)) < 20_000

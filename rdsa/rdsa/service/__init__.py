@@ -59,6 +59,8 @@ class Service:
     sources: Callable[[str], Any] | None = None
     licenses: Callable[[str], str | None] | None = None
     targets: Any = None  # rdsa.targets.Registry
+    # Mesh address to sha256 of a URDF's meshes, read now (default rdsa.resolve.fresh_digests)
+    digests: Callable[[str], dict[str, str | None]] | None = None
     # Whether a package is installed here; None where that cannot be told (no ROS).
     installed: Callable[[str], bool | None] = field(default=lambda package: _installed(package))
 
@@ -252,6 +254,39 @@ class Service:
         spec = self.spec(data)
         model = self.model(self.assembly_of_spec(spec))
         resolved = resolve(spec, self.catalog, urdf=model.urdf, sources=self.sources,
-                           licenses=self.licenses)
+                           licenses=self.licenses, digests=self.mesh_digests(model.urdf))
         return resolved, model
+
+    def mesh_digests(self, urdf: str) -> dict[str, str | None]:
+        if self.digests is not None:
+            return self.digests(urdf)
+        from rdsa.resolve import fresh_digests
+
+        try:
+            return fresh_digests(urdf)
+        except ImportError:  # no ROS to find package:// files: each one unread
+            import xml.etree.ElementTree as ET
+
+            return {m.get("filename") or "": None for m in ET.fromstring(urdf).iter("mesh")}
+
+    def resolution(self, data: Mapping[str, Any] | AssemblySpec) -> Any:
+        """The model of a spec and its task checks, as rdsa.service.resolved.Resolution.
+        Refusals of the spec, its parts or its model raise DiagnosticError; a task that fails
+        does not: the caller shows the candidate and makes no handle."""
+        from .resolved import Resolution
+
+        spec = self.spec(data)
+        task = self.check_task(spec)
+        model, shown = self.resolve(spec)
+        return Resolution(spec=spec, model=model, urdf=shown.urdf, task=task)
+
+    def recheck(self, resolution: Any) -> list[Diagnostic]:
+        """HANDLE_STALE for each mesh or source commit that changed since it was resolved."""
+        from .resolved import stale
+
+        def commit_of(package: str) -> str | None:
+            found = self.sources(package) if self.sources else None
+            return getattr(found, "commit", None) or None
+
+        return stale(resolution, self.mesh_digests(resolution.urdf), commit_of)
 
