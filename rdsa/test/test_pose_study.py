@@ -236,6 +236,9 @@ def test_the_example_and_schema_are_current():
             json.dumps({"task": task, "study": data}, indent=2) + "\n",
         root / "schemas" / "pose-study-1.schema.json":
             json.dumps(PoseStudy.model_json_schema(by_alias=True), indent=2) + "\n",
+        # The frontend test reads its own copy: the page's Docker build sees only frontend/.
+        root / "frontend" / "src" / "__tests__" / "poseStudyCase.json":
+            json.dumps(data, indent=2) + "\n",
     }
     for path, text in files.items():
         if os.environ.get("RDSA_WRITE_CASES"):

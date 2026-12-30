@@ -2,9 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { readStudy, witnessOf } from "../poseStudy";
 import { StudyView } from "../StudyView";
-import example from "../../../schemas/examples/pose-study/analytic-two-bases.json";
+import example from "./poseStudyCase.json";
 
-const study = readStudy(JSON.stringify(example.study));
+const study = readStudy(JSON.stringify(example));
 
 describe("the pose study view", () => {
   it("compares the bases side by side", () => {
