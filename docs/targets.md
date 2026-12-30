@@ -64,3 +64,4 @@ missing gives `not_run`, which never counts as success (docs/evidence.md).
 | Id | Writes | Holds | Not |
 | --- | --- | --- | --- |
 | `ros2_description` | the package the app downloads (`rdsa.export.package_files`), for Jazzy or Humble | every URDF feature and extension | closed loops: URDF is a tree |
+| `isaac_sim_usd` (experimental) | the articulated stage of `usd_stage` with one layer over it for Isaac Sim 6.2.0: drives from the caller's gains, PhysX mimic joints, `isaac.json`, reference poses (docs/isaac-sim.md) | joints, mimics (unverified until a runtime run), inertials, geometry | Gazebo and ros2_control extensions, floating or planar joints inside the tree, closed loops |

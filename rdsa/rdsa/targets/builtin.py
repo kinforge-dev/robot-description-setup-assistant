@@ -6,6 +6,7 @@ from typing import Literal
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 
 from . import ExportJob, ExportOutput, Options, Registry, Support, Target
+from .isaac import isaac_sim_usd
 from .portable import ros_verifier, urdf, urdf_bundle, xacro
 
 # URDF holds all of these as they are: a ROS 2 package writes the model's own URDF and xacro.
@@ -63,4 +64,5 @@ def default_registry() -> Registry:
     registry.register(urdf())
     registry.register(urdf_bundle())
     registry.register(xacro())
+    registry.register(isaac_sim_usd())
     return registry

@@ -20,6 +20,8 @@ dependencies = ["pydantic>=2.6", "pyyaml>=6.0"]
 [project.optional-dependencies]
 mcp = ["mcp>=2.3,<3"]
 web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+# The USD stage checks of the Isaac Sim target (#256); Isaac Sim itself is never a pip extra.
+isaac = ["usd-core>=25.5"]
 
 [project.scripts]
 rdsa-mcp = "rdsa.mcp.__main__:run"
