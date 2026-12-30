@@ -62,3 +62,23 @@ def test_the_image_is_made_of_pinned_parts():
 def test_the_website_uses_the_image_of_its_release():
     website = (GITHUB / "workflows/website.yml").read_text()
     assert 'docker pull "$image"' in website and 'docker tag "$image" rdsa' in website
+
+
+def test_rdsa_mcp_is_installed_and_checked_without_ros():
+    """#265: one version, the rdsa-mcp command, a ROS-free job and the image's command."""
+    root = GITHUB.parent
+    project = (root / "rdsa/pyproject.toml").read_text()
+    package = (root / "rdsa/package.xml").read_text()
+    version = re.search(r"<version>(.+)</version>", package).group(1)
+    assert f'version = "{version}"' in project
+    assert 'rdsa-mcp = "rdsa.mcp.__main__:run"' in project
+    ci = (GITHUB / "workflows/ci.yml").read_text()
+    job = ci[ci.index("  mcp-install:"):ci.index("  clean-workspace:")]
+    assert "tests/mcp_smoke.py\" --ros-free" in job and "container:" in job
+    assert "working-directory: /tmp" in job
+    dockerfile = (root / "docker/Dockerfile").read_text()
+    assert "-r rdsa/requirements-mcp.txt -c rdsa/requirements-image.txt" in dockerfile
+    assert "COPY docker/rdsa-mcp /usr/local/bin/rdsa-mcp" in dockerfile
+    assert "rdsa-mcp --input /in --output /out" in (root / "docker/image.sh").read_text()
+    pinned = (root / "rdsa/requirements-image.txt").read_text()
+    assert re.search(r"^mcp==", pinned, re.M)
