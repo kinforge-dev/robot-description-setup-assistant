@@ -71,8 +71,8 @@ def source_link(source: dict) -> str:
     repository, commit = source["repository"], source["commit"]
     if not repository:
         return "not known"
-    shown = html.escape(f"{repository.removeprefix('https://')} @ {commit[:7]}" if commit
-                        else repository)
+    plain = repository.removeprefix("https://").removesuffix(".git")
+    shown = html.escape(f"{plain} @ {commit[:7]}" if commit else plain)
     target = f"{repository.removesuffix('.git')}/tree/{commit}" if commit and \
         repository.startswith("https://github.com/") else repository
     return f'<a href="{html.escape(target)}">{shown}</a>'
