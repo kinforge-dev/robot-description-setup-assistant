@@ -217,9 +217,10 @@ class Assembly:
                 parent = turned
         return "\n".join([*lines, "</robot>", ""])
 
-    def urdf(self) -> str:
-        """The description after xacro, as robot_state_publisher gets it."""
-        return expand(self.xacro())
+    def urdf(self, fresh: bool = False) -> str:
+        """The description after xacro, as robot_state_publisher gets it. fresh: run xacro even
+        if no included file seems changed by size and time, as an export does (#245)."""
+        return expand(self.xacro(), fresh=fresh)
 
 
 def revision(urdf: str) -> str:
@@ -233,13 +234,13 @@ def revision(urdf: str) -> str:
     return digest.hexdigest()[:16]
 
 
-def expand(text: str) -> str:
+def expand(text: str, fresh: bool = False) -> str:
     """Run xacro. The result is one tree that starts at the link "world", and has all meshes.
 
     The output of xacro is kept for the same text until a file it includes changes (#199).
     The checks of the tree and the meshes run each time.
     """
-    output = _xacro(text)
+    output = _xacro(text, fresh)
     problems = tree_problems(output)
     if problems:
         raise AssemblyError(f"the parts do not form one robot: {'; '.join(problems)}")
@@ -262,13 +263,14 @@ def _stamps(paths: list[str]) -> tuple:
     return tuple(stamps)
 
 
-def _xacro(text: str) -> str:
-    """The output of xacro for this text, from memory if no file it includes has changed."""
+def _xacro(text: str, fresh: bool = False) -> str:
+    """The output of xacro for this text, from memory if no file it includes has changed by
+    size and time. fresh: run it anyway; a file can change and keep both."""
     # The same text finds other files in another workspace.
     key = (os.environ.get("AMENT_PREFIX_PATH", ""), text)
     with _kept_lock:
         kept = _kept.get(key)
-    if kept is not None and _stamps([path for path, *_ in kept[0]]) == kept[0]:
+    if not fresh and kept is not None and _stamps([path for path, *_ in kept[0]]) == kept[0]:
         with _kept_lock:
             if key in _kept:
                 _kept.move_to_end(key)

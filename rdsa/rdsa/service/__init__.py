@@ -59,6 +59,9 @@ class Service:
     sources: Callable[[str], Any] | None = None
     licenses: Callable[[str], str | None] | None = None
     targets: Any = None  # rdsa.targets.Registry
+    # xacro run again, past the cache of size and time stamps: what an export binds to
+    expand_fresh: Callable[[Assembly], str] = field(
+        default=lambda assembly: assembly.urdf(fresh=True))
     # Mesh address to sha256 of a URDF's meshes, read now (default rdsa.resolve.fresh_digests)
     digests: Callable[[str], dict[str, str | None]] | None = None
     # Whether a package is installed here; None where that cannot be told (no ROS).
@@ -289,4 +292,25 @@ class Service:
             return getattr(found, "commit", None) or None
 
         return stale(resolution, self.mesh_digests(resolution.urdf), commit_of)
+
+    def confirm(self, resolution: Any) -> list[Diagnostic]:
+        """recheck(), and xacro run again on the bytes there are now: REVISION_CONFLICT if it
+        gives another URDF than the one resolved, such as after an included macro changed
+        with the same size and time."""
+        from rdsa.resolve import sha256
+
+        changed = self.recheck(resolution)
+        try:
+            urdf = self.expand_fresh(self.assembly_of_spec(resolution.spec))
+        except (AssemblyError, FileNotFoundError) as error:
+            return [*changed, Diagnostic(code="REVISION_CONFLICT", message=f"the description "
+                                         f"no longer expands: {error}",
+                                         next_action="Resolve the assembly again.")]
+        if sha256(urdf) != resolution.model.identity.urdf_sha256:
+            changed.append(Diagnostic(
+                code="REVISION_CONFLICT", entity=resolution.model.name,
+                expected=resolution.model.identity.urdf_sha256, observed=sha256(urdf),
+                message="xacro gives another URDF now than when the model was resolved",
+                next_action="Resolve the assembly again and review the new model."))
+        return changed
 
