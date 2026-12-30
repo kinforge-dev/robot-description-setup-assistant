@@ -1,0 +1,31 @@
+# rdsa as a Python package without ROS, for rdsa-mcp (#265). colcon builds it as the ament_cmake
+# package of package.xml and does not read this file. Keep the version that of package.xml.
+#
+#   pip install './rdsa[mcp]'       the MCP server, command rdsa-mcp
+#   pip install './rdsa[mcp,web]'   and the web server
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rdsa"
+version = "1.0.0"
+description = "Robot Description Setup Assistant: industrial robot descriptions for ROS 2 and agents"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2.6", "pyyaml>=6.0"]
+
+[project.optional-dependencies]
+mcp = ["mcp>=2.3,<3"]
+web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+
+[project.scripts]
+rdsa-mcp = "rdsa.mcp.__main__:run"
+
+[project.urls]
+Source = "https://github.com/sshaizkhan/robot-description-setup-assistant"
+
+[tool.setuptools.packages.find]
+include = ["rdsa", "rdsa.*"]

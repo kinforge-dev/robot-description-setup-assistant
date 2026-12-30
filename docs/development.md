@@ -55,7 +55,8 @@ CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.d
 
 ### Acceptance checks of exported packages
 
-[`tests/acceptance/`](../tests/acceptance) has the checks of #246, #247 and #266, which CI runs on Jazzy in the job
+[docs/acceptance.md](acceptance.md) lists the whole release gate of #266. [`tests/acceptance/`](../tests/acceptance) has the
+checks of #246, #247 and #266 on exported packages, which CI runs on Jazzy in the job
 `clean-workspace`. With the description packages sourced and `rdsa/` on the Python path:
 
 ```bash

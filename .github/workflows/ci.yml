@@ -169,12 +169,23 @@ jobs:
           python3 -m venv --system-site-packages rdsa/.venv
           rdsa/.venv/bin/pip install -r rdsa/requirements.txt -r rdsa/requirements-dev.txt
           # A floor a little below what the tests reach (#204).
-          (cd rdsa && .venv/bin/python -m pytest --cov=rdsa --cov-report=term --cov-fail-under=90)
+          (cd rdsa && RDSA_ACCEPTANCE_REPORT="$RUNNER_TEMP/mcp-acceptance.json" \
+            .venv/bin/python -m pytest --cov=rdsa --cov-report=term --cov-fail-under=90)
           rdsa/.venv/bin/python -m mypy --config-file pyproject.toml rdsa/rdsa  # the types (#206)
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
           "$RUNNER_TEMP/meshes/bin/pip" install -r tools/mesh-tools.txt pytest
           "$RUNNER_TEMP/meshes/bin/python" -m pytest -p no:launch_testing -p no:launch_ros tests
+
+      # Every call and answer of the acceptance request through a real MCP client (#266).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mcp-acceptance-${{ inputs.ros || 'jazzy' }}
+          path: ${{ runner.temp }}/mcp-acceptance.json
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
 
       # The robot packages run it themselves. This shows that a change of the check works.
       - name: Try the check of the robot packages
@@ -337,10 +348,26 @@ jobs:
           "$RUNNER_TEMP/browser/bin/pip" install -r tests/requirements-browser.txt
           "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
 
-      - name: Check every catalog entry and use a browser
+      - name: Get the MCP SDK for a client
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mcp"
+          "$RUNNER_TEMP/mcp/bin/pip" install -r rdsa/requirements-mcp.txt \
+            -c rdsa/requirements-image.txt
+
+      - name: Check every catalog entry, use a browser and rdsa-mcp
         env:
           BROWSER_PYTHON: ${{ runner.temp }}/browser/bin/python
+          MCP_PYTHON: ${{ runner.temp }}/mcp/bin/python
+          MCP_TRANSCRIPT: ${{ runner.temp }}/mcp-image-transcript.jsonl
         run: docker/image.sh test
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mcp-transcript-image
+          path: ${{ runner.temp }}/mcp-image-transcript.jsonl
+          retention-days: 7
+          overwrite: true
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -365,6 +392,55 @@ jobs:
           path: |
             ${{ runner.temp }}/www/app/data/models/irb_120_3_0_6_bringup.zip
             ${{ runner.temp }}/www/app/data/models/ur3_robotiq_2f85_pedestal_small_bringup.zip
+          retention-days: 7
+          overwrite: true
+
+  # rdsa-mcp as someone without ROS installs it (#265): a clean Python, the package from
+  # pip, started from outside the checkout, through a real MCP stdio client.
+  mcp-install:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.10" # ROS 2 Humble's
+            image: python:3.10-slim@sha256:6ff506466f8b1e981719b468cc0023b8ef000b983cdec0eafe119d01f379e31d
+          - python: "3.12" # ROS 2 Jazzy's
+            image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install rdsa with the MCP SDK in a new venv
+        run: |
+          python3 -m venv /opt/rdsa
+          if [ "${{ matrix.python }}" = 3.12 ]; then
+            pins=(-c rdsa/requirements-image.txt) # the versions of the Docker image
+          else
+            pins=()
+          fi
+          /opt/rdsa/bin/pip install "./rdsa[mcp]" "${pins[@]}"
+        shell: bash
+
+      - name: Use it through a real MCP client, from outside the checkout
+        working-directory: /tmp
+        run: |
+          if /opt/rdsa/bin/python -c "import ament_index_python" 2> /dev/null; then
+            echo "::error::this environment has ROS"; exit 1
+          fi
+          /opt/rdsa/bin/rdsa-mcp --help > /dev/null
+          /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
+            --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
+            -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mcp-transcript-python${{ matrix.python }}
+          path: ${{ runner.temp }}/mcp-transcript.jsonl
           retention-days: 7
           overwrite: true
 
