@@ -466,8 +466,8 @@ def main() -> int:
     options = parser.parse_args()
     distro = os.environ.get("ROS_DISTRO") or next(
         (p.name for p in sorted(Path(ros_root()).glob("*")) if (p / "setup.bash").exists()), "")
-    if not distro:
-        sys.exit("no ROS 2 in /opt/ros")
+    if not distro or not Path(ros_root(), distro, "setup.bash").is_file():
+        sys.exit(f"no ROS 2 {distro} in {ros_root()}")
     root = options.workspace
     if root:
         root.mkdir(parents=True, exist_ok=True)
