@@ -65,6 +65,13 @@ python3 tests/acceptance/check_bundle.py /tmp/exports/bundle/ur10e_robotiq_2f85_
   --expect tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json  # anywhere, without ROS
 ```
 
+`export_packages.py` gets the arm, the assembly and the bundle from `rdsa-mcp`, through a real MCP client over stdio
+(`resolve_assembly`, `export_model`, `verify_artifact`), so every later check runs on what an agent receives. It also
+needs the `mcp` package of `rdsa/requirements-mcp.txt`. It stops if a ROS 2 package from `export_model` differs in any
+byte from the one the app downloads. `exports.json` keeps every call and answer. The bundle copies licenses only where
+it finds them beside the installed meshes. A workspace built with `--symlink-install`, as `bootstrap.sh` builds it, has
+them. A plain `colcon build` does not install them, so the bundle reports `ASSET_NOT_REDISTRIBUTABLE`.
+
 The expected poses of `ur10e_robotiq_2f85_pedestal_large.json` come from `expectations.py`, which works them out from
 the Denavit-Hartenberg table of Universal Robots and never reads a URDF. `ros_acceptance.py` checks that a package
 without the pin of a repository fails whatever was built before it, and that a reversed turn fails on its poses even
