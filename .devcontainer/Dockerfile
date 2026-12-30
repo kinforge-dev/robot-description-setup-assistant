@@ -1,7 +1,13 @@
-FROM osrf/ros:jazzy-desktop-full
+# What this project needs: ROS 2 with RViz, Python, Node.js and the test tools (#207).
+FROM osrf/ros:jazzy-desktop
 
-# Setting up packages for devops
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-unauthenticated \
+# Node.js for the web page, the same major version as CI and run.sh.
+COPY --from=node:24-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:24-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
 lsb-release \
 net-tools \
 iputils-ping \
@@ -9,9 +15,6 @@ apt-utils \
 build-essential \
 psmisc \
 vim-gtk3 \
-scons \
-bison \
-flex \
 git \
 wget \
 sudo \
@@ -52,14 +55,11 @@ RUN sudo apt-get install -y python3-pip
 RUN sudo apt install -y ros-$ROS_DISTRO-rmw-cyclonedds-cpp
 ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 
-# Install Moveit2
-RUN sudo apt install -y ros-$ROS_DISTRO-moveit
-
 # Install Bash completion
 RUN sudo apt install -y bash-completion
 
-# Gazebo Harmonic for Jazzy
-RUN sudo apt install -y ros-$ROS_DISTRO-ros-gz
+# For the tests: tests/test_packages.sh and the robot check draw RViz on a virtual display.
+RUN sudo apt install -y ros-$ROS_DISTRO-xacro python3-venv xvfb imagemagick liburdfdom-tools
 
 RUN if [ "$DISTRO" = "WSL" ]; then \
         sudo apt-get update && sudo apt-get install -y vainfo && \
