@@ -1,0 +1,8 @@
+# The simulator targets mjcf and usd_stage (docs/simulators.md, #253, #255). Optional: without
+# them those targets are listed as unavailable and their checks are not_run. Pinned, so that a
+# verification names the runtime it ran. MuJoCo 4.2 needs Python 3.11 or newer (not Humble).
+mujoco==4.2.0
+usd-core==26.11
+trimesh==5.2.6
+pycollada==0.9.3
+numpy>=1.26
