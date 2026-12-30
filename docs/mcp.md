@@ -173,11 +173,16 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
+| `render_preview` | #244 | Reads the meshes of a resolved model and draws a PNG in memory. Writes nothing, fetches nothing. |
 | `import_part` | #249 | Reads a URDF, package folder, ZIP or one mesh under `--input` and copies its meshes into a private folder of this session. Writes nothing in your folders. |
 | `list_local_parts` | #249 | The parts imported in this session. |
 | `dispose_local_part` | #249 | Removes an imported part and its copies. |
 | `plan_repair` | #250 | Reads a URDF or package folder under `--input` and proposes edits with a diff. Writes nothing. |
 | `apply_repair` | #250 | **Writes** a repaired copy under `--output`, never the original, and checks it again. |
+| `list_runners` | #269 | Reads nothing and starts nothing. Probes the local runner and those of `--runners`. |
+| `start_verification_job` | #269 | **Starts** a worker process (or a configured container or approved remote runner) that verifies an artifact; the worker writes only in a temporary folder, and reports may go to `evidence_dir`. Returns at once. [jobs.md](jobs.md) |
+| `job_status` | #269 | Reads the job's state and report. |
+| `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
 
 ### inspect_description
 
@@ -260,6 +265,36 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 - The answer stays small: no URDF text and no mesh bytes, at most 50 frames and 50 unknowns
   (`omitted` counts the rest). The model itself is written by `export_model`.
 
+### render_preview
+
+- Input: a `model` handle from `resolve_assembly`, or instead a `spec` to draw as it resolves
+  now (also a blocked or incomplete one, which has no handle). Optional: `joints` by name
+  (`angle_unit` `rad` or `deg`; the rest are neutral: 0, or the middle of their limits where 0
+  is outside them; mimic joints follow), `layers` (`visual`, `collision`, `frames`, `grid`;
+  default all but `collision`), `tcp` (a named frame; default the last `*.tcp`), a `view`
+  (`iso`, `front`, `back`, `left`, `right`, `top`) or `azimuth_deg`, `elevation_deg`,
+  `target_m` and `distance_m`, and `width` and `height` up to 1,024 pixels.
+- The answer: the PNG as image content (the agent sees it), and in `result` the model revision,
+  URDF and asset digests it shows, the joint vector drawn, the camera, the layers, the TCP and
+  every named frame at that pose (xyz, rpy and quaternion), the missing geometry and a
+  `description` for text-only clients and screen readers. `image.uri` (`rdsa://preview/…`)
+  reads the same PNG with `resources/read`.
+- Links are placed with the forward kinematics the export checks use (rdsa.export.kinematics)
+  on the model's full-precision joints. Collision geometry is drawn over the visual in orange;
+  frames as axes, x red, y green, z blue, the TCP longest.
+- `status`: `complete` when every geometry of the chosen layers is drawn; `partial` when a mesh
+  is missing, cannot be read, or has changed since the model was resolved: each is listed with
+  `MESH_MISSING` (warning), drawn as a magenta box, and the picture gets a magenta border;
+  `not_rendered` when no picture is drawn: `RUNTIME_RENDERER_UNAVAILABLE` says why (the
+  renderer needs numpy) and the numbers are still exact. The model handle stays good.
+- Only `package://` and `file://` meshes of this computer are read; anything else is missing.
+- Pictures are cached by session, workspace, model revision and digests, render version, pose,
+  camera, layers and size. A preview URI is good only in its session and workspace, and only
+  while its model handle is: a mesh that changed makes reading it `HANDLE_STALE`.
+- Joint names it does not know, mimic joints and values outside the limits are refused
+  (`ARGUMENT_JOINT_UNKNOWN`, `ARGUMENT_JOINT_MIMIC`, `ARGUMENT_JOINT_OUT_OF_LIMITS`), as is a
+  `tcp` that is not a named frame (`FRAME_UNKNOWN`).
+
 ### export_model
 
 - Input: the `model` handle, the `expected_revision` you reviewed, a `target` and its
@@ -295,6 +330,12 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 The same tools are a Python API (`rdsa.api.Client`) and a command line (`rdsa`), and a job can
 be saved as a recipe and replayed in another session with its sources checked:
 [replay.md](replay.md).
+
+## Verification jobs
+
+`list_runners`, `start_verification_job`, `job_status` and `cancel_job` run a verification in a
+worker outside the server, locally by default, or on a configured container or approved
+external GPU runner: [jobs.md](jobs.md).
 
 ## Cancelling and disconnecting
 
