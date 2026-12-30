@@ -7,8 +7,9 @@ over it, ``<name>.isaac.usda``, that never edits the files below it:
   N m s/rad, N/m, N s/m) converted to the per-degree units of USD angular drives. A joint that
   no group names, or that two groups name, stops the export: nothing takes a plausible default.
   ``passive`` is a deliberate choice, recorded as such;
-- PhysX mimic joints from the mimic of the model (``rdsa:mimic:*`` of usd_stage), marked
-  unverified until a runtime run moves the source joint and measures the follower;
+- PhysX mimic joints from the mimic of the model (``rdsa:mimic:*`` of usd_stage), written as the
+  Isaac Sim URDF importer writes them, marked unverified until a runtime run moves the source
+  joint and measures the follower;
 - ``isaac.json``: what was chosen (version pair, articulation root, world attachment, drives,
   mimics, collision approximations, the joint map) and ``reference_poses.json``: where each link
   is, relative to the root link, at a few joint vectors, worked out from the URDF of the model
@@ -330,17 +331,19 @@ def author_isaac_layer(folder: Path, names: dict, model, options: IsaacOptions,
         if not mimic or not joint.get("prim"):
             continue
         prim = stage.GetPrimAtPath(joint["prim"])
-        axis = "rotZ" if joint["type"] in ("revolute", "continuous") else "transZ"
-        axis = axis[:-1] + (joint.get("axis_token") or "Z")
-        # PhysX: q + gearing * q_ref + offset = 0. URDF: q = multiplier * q_ref + offset.
+        # As the Isaac Sim URDF importer writes it (isaac-sim/urdf-importer-extension,
+        # UrdfImporter.cpp configureMimicAPI): the instance is rotX/rotY/rotZ for revolute and
+        # prismatic joints alike, gearing = -multiplier (PhysX: q + gearing q_ref + offset = 0),
+        # offset = the URDF offset unchanged, in rad or m. naturalFrequency and dampingRatio
+        # stay unauthored: the schema's hard constraint, no made-up compliance.
+        axis = "rot" + (joint.get("axis_token") or "X")
         prim.AddAppliedSchema(f"PhysxMimicJointAPI:{axis}")
         prim.CreateRelationship(f"physxMimicJoint:{axis}:referenceJoint").SetTargets(
             [Sdf.Path(names["joints"][mimic["joint"]]["prim"])])
-        angular = joint["type"] in ("revolute", "continuous")
         prim.CreateAttribute(f"physxMimicJoint:{axis}:gearing", Sdf.ValueTypeNames.Float).Set(
             -float(mimic.get("multiplier", 1.0)))
         prim.CreateAttribute(f"physxMimicJoint:{axis}:offset", Sdf.ValueTypeNames.Float).Set(
-            -float(mimic.get("offset", 0.0)) / (DEG if angular else 1.0))
+            float(mimic.get("offset", 0.0)))
         mimics.append(name)
     layer.Save()
     attachment = _attachment(names)
@@ -383,8 +386,13 @@ def _attachment(names: dict) -> dict[str, Any]:
 
 
 def _root_link(names: dict) -> str:
-    if names.get("root_link"):
-        return str(names["root_link"])
+    given = names.get("root_link")
+    if given:  # a link name, or the prim path of the topmost body (usd_stage writes this)
+        if given in names["links"]:
+            return str(given)
+        found = [link for link, prim in names["links"].items() if prim == given]
+        if found:
+            return found[0]
     root = names["articulation_root"]
     for link, prim in names["links"].items():
         if prim == root:

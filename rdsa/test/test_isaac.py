@@ -136,13 +136,15 @@ def test_the_layer_does_not_edit_the_stage_below(registry, model, tmp_path):
     follower = stage.GetPrimAtPath("/arm/joints/finger_b_joint")
     # usd-core does not know the PhysX schemas, so read the authored list itself.
     spec = stage.GetRootLayer().GetPrimAtPath("/arm/joints/finger_b_joint")
-    assert "PhysxMimicJointAPI:transY" in spec.GetInfo("apiSchemas").prependedItems
+    # The importer's instance is rot<axis> also for a prismatic joint.
+    assert "PhysxMimicJointAPI:rotY" in spec.GetInfo("apiSchemas").prependedItems
     assert stage.GetMetadata("metersPerUnit") == 1.0 and stage.GetMetadata("upAxis") == "Z"
     assert stage.GetDefaultPrim().GetPath() == "/arm"
     # PhysX: q + gearing q_ref + offset = 0; URDF multiplier -1 -> gearing +1.
-    assert follower.GetAttribute("physxMimicJoint:transY:gearing").Get() == 1.0
+    assert follower.GetAttribute("physxMimicJoint:rotY:gearing").Get() == 1.0
+    assert follower.GetAttribute("physxMimicJoint:rotY:offset").Get() == 0.0
     assert [str(t) for t in follower.GetRelationship(
-        "physxMimicJoint:transY:referenceJoint").GetTargets()] == ["/arm/joints/finger_a_joint"]
+        "physxMimicJoint:rotY:referenceJoint").GetTargets()] == ["/arm/joints/finger_a_joint"]
 
 
 def test_reference_poses_come_from_the_urdf(registry, model, tmp_path):

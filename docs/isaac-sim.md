@@ -131,11 +131,25 @@ distinct prim paths, the joint names are the model's, both resets give the same 
 configured initial values, every state is finite, the untouched clone moves at most 1e-4, and
 the driven one moves. Another Isaac Lab version is `not_run` (`RUNTIME_ISAAC_PAIR_MISMATCH`).
 
-## Not verified yet
+## Settled from NVIDIA's source, without a GPU
+
+- Mimic joints are written as the Isaac Sim URDF importer writes them
+  ([UrdfImporter.cpp](https://github.com/isaac-sim/urdf-importer-extension/blob/main/source/extensions/isaacsim.asset.importer.urdf/plugins/import/UrdfImporter.cpp),
+  `configureMimicAPI`): instance `rotX`/`rotY`/`rotZ` also for a prismatic joint, gearing
+  `-multiplier` (PhysX: `q + gearing q_ref + offset = 0`), offset the URDF value unchanged.
+  `naturalFrequency` and `dampingRatio` are left unauthored.
+- Drive stiffness and damping of angular UsdPhysics drives are per degree; RDSA converts from SI.
+
+## Not verified yet (needs the RTX machine)
 
 - Any run in Isaac Sim: the runner has never executed.
-- The sign of the PhysX mimic gearing (`-multiplier`) and the unit of the offset (degrees for
-  revolute joints) against Isaac Sim 6.2.
+- The offset sign: the importer writes `+offset`, which by the schema formula gives
+  `q = multiplier q_ref - offset`. RDSA copies the importer; the runtime mimic check measures it.
 - Whether `update_articulations_kinematic` exists in 6.2; the runner falls back to one step.
-- Any run of Isaac Lab, and its 3.0 API names (`effort_limit_sim`, `root_physx_view`,
-  `write_joint_state_to_sim`), which come from Isaac Lab 2.x.
+- Whether Isaac Sim 6.2 with PhysX also authors `NewtonMimicAPI` (6.0's importer does), which
+  would put two constraints on a follower.
+- Any run of Isaac Lab. Its API is checked against the source of the v3.0.0 tag, whose README
+  pairs it with Isaac Sim 6.2: `ImplicitActuatorCfg` with `stiffness`, `damping`,
+  `effort_limit_sim`, `velocity_limit_sim`; `InitialStateCfg` `pos`, `rot`, `joint_pos`,
+  `joint_vel`; data as ProxyArray (`.torch`); `write_joint_*_to_sim_index`;
+  `set_joint_position_target_index` (deprecated in 3.0, still there); `root_view.prim_paths`.

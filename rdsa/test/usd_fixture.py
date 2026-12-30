@@ -118,8 +118,8 @@ def export_usd(job: ExportJob) -> ExportOutput:
     stage.GetRootLayer().Save()
     (folder / "names.json").write_text(json.dumps({
         "schema": "rdsa.usd-names/1", "stage": f"{name}.usda", "links": links,
-        "joints": joints, "articulation_root": f"/{name}", "root_link": root,
-        "root_attachment": attachment, "assets": {},
+        "joints": joints, "articulation_root": f"/{name}", "root_link": links[root],
+        "root_attachment": attachment, "assets": {}, "collision_approximations": {},
         "units": {"meters_per_unit": 1.0, "kilograms_per_unit": 1.0,
                   "angle": "deg in USD, rad in names.json"},
     }, indent=1), encoding="utf-8")
