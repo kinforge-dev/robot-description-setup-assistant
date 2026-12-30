@@ -76,7 +76,8 @@ If a package has local changes, a commit that was never pushed or no known sourc
 
 ## The website without a server
 
-`python3 -m rdsa.hosted` writes the app as files, which any static host can serve. A visitor needs no ROS.
+`python3 -m rdsa.hosted` writes the app as files, which any static host can serve. A visitor needs no ROS. It runs
+`--jobs` xacro programs at a time, 2 unless told otherwise, because each takes memory; the website workflow uses 4.
 
 - **`assembly` and `export` make every model ahead:** each part alone, and each arm with each gripper and base. These are
   about 3000 URDF files and as many ROS 2 packages. So the website gives the same results as the app on your computer.

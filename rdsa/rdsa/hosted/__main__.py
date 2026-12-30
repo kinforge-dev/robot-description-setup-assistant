@@ -7,7 +7,7 @@ from pathlib import Path
 from rdsa.assembly import AssemblyError
 from rdsa.catalog import Catalog
 
-from . import write_site
+from . import JOBS, write_site
 
 
 def main() -> None:
@@ -17,6 +17,8 @@ def main() -> None:
                         help="folder of the web page, made with: npm run build:hosted")
     parser.add_argument("--meshes", type=Path, required=True,
                         help="folder of the meshes for the browser")
+    parser.add_argument("--jobs", type=int, default=JOBS,
+                        help=f"xacro programs at the same time (default {JOBS}: little memory)")
     parser.add_argument("--only", nargs="+", metavar="ID", help="only these models, for a test")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="[%(name)s] %(message)s")
@@ -28,7 +30,7 @@ def main() -> None:
         used = {part.brand for part in parts}
         catalog = Catalog([brand for brand in catalog.brands if brand.id in used], parts)
     try:
-        count = write_site(catalog, args.out, args.page, args.meshes)
+        count = write_site(catalog, args.out, args.page, args.meshes, args.jobs)
     except (AssemblyError, ValueError) as error:
         sys.exit(f"ERROR: {error}")
     logging.info("%d models in %s", count, args.out)

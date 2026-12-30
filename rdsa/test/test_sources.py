@@ -10,7 +10,7 @@ import yaml
 from rdsa.assembly import Assembly
 from rdsa.catalog import Catalog
 from rdsa.export import package_files
-from rdsa.sources import from_git, public, source_of
+from rdsa.sources import from_git, main, public, source_of
 
 
 @pytest.fixture(autouse=True)
@@ -144,3 +144,16 @@ def test_a_package_that_only_a_comment_names_is_no_dependency(repository, worksp
 ])
 def test_addresses_without_secrets(address, expected):
     assert public(address) == expected
+
+
+def test_a_package_file_without_a_name_is_left_out(repository, monkeypatch, capsys):
+    """It is no package that anybody can name, and the others are still listed (#179)."""
+    (repository / "broken").mkdir()
+    (repository / "broken" / "package.xml").write_text("<package><version>1</version></package>")
+    (repository / "bad xml").mkdir()
+    (repository / "bad xml" / "package.xml").write_text("<package>")
+    monkeypatch.setattr("sys.argv", ["sources", str(repository)])
+    main()
+    out, err = capsys.readouterr()
+    assert sorted(json.loads(out)) == ["acme_descriptions", "parts"]
+    assert "broken/package.xml" in err and "bad xml/package.xml" in err

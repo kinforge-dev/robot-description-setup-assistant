@@ -67,6 +67,12 @@ def test_the_first_package_keeps_an_id_that_two_use(workspace, caplog):
      "axes cannot be 6.5"),
     ("catalog_version: 1\nbrands: {a: {name: A, parts: {x: {name: X, type: leg}}}}",
      "type cannot be 'leg'"),
+    ("catalog_version: 1\nbrands: {a: {name: A, parts: {x: {name: X, flange_rpy: 0 0}}}}",
+     "flange_rpy must be three numbers"),
+    ("catalog_version: 1\nbrands: {a: {name: A, parts: {x: {name: X, flange_rpy: 0 nan 0}}}}",
+     "flange_rpy must be three numbers"),
+    ("catalog_version: 1\nbrands: {a: {name: A, parts: {x: {name: X, flange_rpy: a b c}}}}",
+     "flange_rpy must be three numbers"),
 ])
 def test_mistakes_are_reported(tmp_path, text, message):
     path = tmp_path / "catalog.yaml"
@@ -135,6 +141,18 @@ def test_optional_fields_can_be_left_out(tmp_path):
     brands, (part,) = read_file(path, package="p")
     assert [b.name for b in brands] == ["3", "B", "C"]
     assert (part.name, part.args) == ("7", {"n": "2", "flag": "False", "empty": ""})
+
+
+@pytest.mark.parametrize(("text", "kept"), [
+    ("' 0 0 0.0'", "0 0 0"), ("'-0 0 0'", "0 0 0"), ("'0  -1.5708 0'", "0 -1.5708 0"),
+    ("'0 0 3.14159265'", "0 0 3.14159265")])
+def test_a_flange_turn_is_read_as_numbers(tmp_path, text, kept):
+    """The browser compares numbers, so the server must not see a turn in "0 0 0.0" (#174)."""
+    path = tmp_path / "catalog.yaml"
+    path.write_text(f"catalog_version: 1\nbrands: {{a: {{name: A, parts: {{x: {{name: X, "
+                    f"flange_rpy: {text}}}}}}}}}")
+    _, (part,) = read_file(path, package="p")
+    assert part.flange_rpy == kept
 
 
 def test_args_can_name_the_package_and_the_part(tmp_path):

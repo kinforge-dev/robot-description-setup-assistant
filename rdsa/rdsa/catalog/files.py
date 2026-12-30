@@ -131,6 +131,17 @@ def _specifications(node: dict, where: str) -> Specifications:
     return Specifications(**values)
 
 
+def _rpy(text: str, where: str) -> str:
+    """Three finite numbers, written so that no turn is always "0 0 0"."""
+    try:
+        values = [float(word) for word in text.split()]
+    except ValueError:
+        values = []
+    if len(values) != 3 or not all(map(math.isfinite, values)):
+        raise CatalogError(f"{where}: flange_rpy must be three numbers, not {text!r}")
+    return " ".join(repr(value + 0.0).removesuffix(".0") for value in values)
+
+
 def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, folder: Path) -> Part:
     where = f"{folder / FILE_NAME}: {part_id}"
     if not re.fullmatch(r"[a-z][a-z0-9_]*", str(part_id)):
@@ -166,7 +177,7 @@ def _part(part_id: str, own: dict, brand: Brand, shared: dict, package: str, fol
         flange=value("flange", FLANGES[kind]),
         child=value("child", ""),
         root=value("root", ""),
-        flange_rpy=value("flange_rpy", "0 0 0"),
+        flange_rpy=_rpy(value("flange_rpy", "0 0 0"), where),
         args={key: str(text).replace("{id}", part_id).replace("{package}", in_package)
               for key, text in args.items()},
         repository=brand.repository,

@@ -13,6 +13,7 @@ from typing import Callable, Iterator
 
 TOPIC = "/joint_states"
 MOST_TOPICS = 8  # followed at the same time, each with a node of its own
+GRAPH_SECONDS = 0.5  # how often a relay asks ROS which topics and publishers there are
 
 
 class JointStateRelay:
@@ -38,6 +39,9 @@ class JointStateRelay:
         self._executor = None
         self._thread: threading.Thread | None = None
         self._started = False
+        # Asked in the thread of the relay, so that a slow ROS graph never holds up the server.
+        self._topics: list[str] = []
+        self._described = False  # whether somebody publishes the description
 
     def start(self) -> None:
         # Double-checked locking: concurrent first WebSocket connections must not
@@ -71,6 +75,8 @@ class JointStateRelay:
         once = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._node.create_subscription(
             String, self.description_topic, self.receive_description, once)
+        self._read_graph()
+        self._node.create_timer(GRAPH_SECONDS, self._read_graph)
         self._executor = SingleThreadedExecutor()
         self._executor.add_node(self._node)
         self._thread = threading.Thread(target=self._executor.spin, daemon=True)
@@ -88,21 +94,30 @@ class JointStateRelay:
         """Take a std_msgs/String with a URDF."""
         with self._lock:
             self._description = message.data
+            self._described = True  # it came, so somebody publishes it
+
+    def _read_graph(self) -> None:
+        node = self._node
+        if node is None:
+            return
+        topics = sorted(name for name, types in node.get_topic_names_and_types()
+                        if "sensor_msgs/msg/JointState" in types)
+        described = bool(node.count_publishers(self.description_topic))
+        with self._lock:
+            self._topics = topics
+            self._described = described
+            if not described:
+                self._description = None
 
     def description(self) -> str | None:
         """The URDF next to the joints. None as soon as nobody publishes it any more."""
-        if self._node is not None and not self._node.count_publishers(self.description_topic):
-            with self._lock:
-                self._description = None
         with self._lock:
-            return self._description
+            return self._description if self._described else None
 
     def topics(self) -> list[str]:
         """All topics with joint states that ROS knows now."""
-        if self._node is None:
-            return []
-        return sorted(name for name, types in self._node.get_topic_names_and_types()
-                      if "sensor_msgs/msg/JointState" in types)
+        with self._lock:
+            return list(self._topics)
 
     def latest(self) -> dict[str, dict[str, float]]:
         """The position of each joint, and the seconds since ROS delivered it."""
@@ -121,6 +136,8 @@ class JointStateRelay:
             self._node.destroy_node()
         self._executor = self._node = None
         self._started = False
+        with self._lock:
+            self._topics, self._described = [], False
 
 
 class Relays:

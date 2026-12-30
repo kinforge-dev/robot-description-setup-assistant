@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import html
 import json
-import os
 import shutil
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -109,8 +108,13 @@ def write_picture(part: Part, folder: Path) -> None:
         copy(part.image, folder / part.id / f"image{part.image.suffix}")
 
 
-def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path) -> int:
+JOBS = 2  # xacro programs at the same time: each takes memory, and some computers have little
+
+
+def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path, jobs: int = JOBS) -> int:
     """Fill the empty folder "out". Returns the number of models."""
+    if jobs < 1:
+        raise ValueError("jobs must be at least 1")
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"{out} is not empty")
     parts = [part for part in catalog.parts if not own_terms(part, bundle / "licenses")]
@@ -129,7 +133,7 @@ def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path) -> int:
     for part in catalog.parts:
         write_picture(part, out / "data/robots")
     # Threads are enough, because xacro is a program of its own.
-    with ThreadPoolExecutor(os.cpu_count()) as pool:
+    with ThreadPoolExecutor(jobs) as pool:
         used = set().union(*pool.map(write_model, models, [folder] * len(models)))
     write_licenses(used, bundle / "licenses", out)
     write_meshes(used, out, bundle)

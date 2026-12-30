@@ -61,6 +61,20 @@ def test_the_files_are_the_answers_of_the_server(folders):
     assert (site / "data/robots/m_10ia/image.webp").read_text() == "picture"
 
 
+def test_few_xacro_programs_run_at_once(folders, monkeypatch):
+    """Each takes memory: a computer with many cores and little memory must not run out (#191)."""
+    import rdsa.hosted as hosted
+    seen = []
+    real = hosted.ThreadPoolExecutor
+    monkeypatch.setattr(hosted, "ThreadPoolExecutor",
+                        lambda workers: seen.append(workers) or real(workers))
+    site, page, bundle = folders
+    write_site(Catalog.installed(), site, page, bundle)
+    assert seen == [2]
+    with pytest.raises(ValueError, match="at least 1"):
+        write_site(Catalog.installed(), site.parent / "other", page, bundle, jobs=0)
+
+
 def test_only_the_meshes_that_the_page_loads(folders):
     write_site(Catalog.installed(), *folders)
     site = folders[0]

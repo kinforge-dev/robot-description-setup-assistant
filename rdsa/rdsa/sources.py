@@ -94,9 +94,17 @@ def main() -> None:
     found = {}
     for folder in sys.argv[1:]:
         for path in sorted(Path(folder).rglob("package.xml")):
+            try:
+                name = (ET.parse(path).getroot().findtext("name") or "").strip()
+            except ET.ParseError as error:
+                print(f"WARNING: {path} is left out: {error}", file=sys.stderr)
+                continue
+            if not name:
+                print(f"WARNING: {path} is left out: it has no <name>", file=sys.stderr)
+                continue
             source = from_git(path.parent)
             if source:
-                found[ET.parse(path).getroot().findtext("name").strip()] = asdict(source)
+                found[name] = asdict(source)
     if not found:
         sys.exit("ERROR: no package from a git repository here")
     print(json.dumps(found, indent=2))

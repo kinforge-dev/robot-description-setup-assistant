@@ -32,6 +32,11 @@ case "${1:-}" in
     container="$(docker run --rm -d -p 127.0.0.1:8000:8000 "$name")"
     trap 'docker logs "$container" 2>&1 | tail -n 50; docker stop "$container" > /dev/null' EXIT
     python3 tests/smoke_test.py http://127.0.0.1:8000 --wait 90 "${options[@]}"
+    # A start without false alarms (#182).
+    if docker logs "$container" 2>&1 | grep -E "could not check|ERROR"; then
+      echo "ERROR: the image warns on start" >&2
+      exit 1
+    fi
     if [ -n "${BROWSER_PYTHON:-}" ]; then
       "$BROWSER_PYTHON" tests/browser_check.py http://127.0.0.1:8000 "${options[@]}"
     fi

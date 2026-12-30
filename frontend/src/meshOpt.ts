@@ -1,8 +1,8 @@
 /**
  * Optimized-mesh swap-in. The backend serves pre-converted binary glTF (.glb)
  * meshes at /meshes-opt (generated offline by tools/optimize_meshes.py)
- * for the oversized visual meshes that otherwise blow the 5 MiB
- * cap and load slowly. A manifest lists which originals have a GLB; when one
+ * for the large visual meshes, which otherwise load slowly (the server sends any
+ * size). A manifest lists which originals have a GLB; when one
  * does, we load the (welded, optionally Draco-compressed) GLB instead.
  *
  * Everything degrades gracefully: no manifest, or a mesh not in it, means the
