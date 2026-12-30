@@ -1,6 +1,6 @@
 # ruff: noqa: F811  (the fixture setup comes from test_authored)
+"""A ROS 2 package of xacro source from authored components (#299). xacro from PyPI or ROS;
 the colcon build and TF check in Jazzy are described in docs/authoring.md."""
-the colcon build and TF checks are in tests/authored_package.py (Jazzy)."""
 from __future__ import annotations
 
 import sys
