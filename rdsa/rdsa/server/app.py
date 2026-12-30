@@ -144,11 +144,12 @@ def create_app(
     def categories() -> list[dict]:
         return brands_json(catalog)
 
-    @app.get("/api/robots", response_model=list[PartOut])
+    @app.get("/api/robots", response_model=list[PartOut], response_model_exclude_unset=True)
     def robots(response: Response, offset: int = 0, limit: int | None = None) -> list[dict]:
         return page_of(catalog.parts, offset, limit, response)
 
-    @app.post("/api/robots/filter", response_model=list[PartOut])
+    @app.post("/api/robots/filter", response_model=list[PartOut],
+              response_model_exclude_unset=True)
     def filter_robots(
         wanted: Filter, response: Response, offset: int = 0, limit: int | None = None
     ) -> list[dict]:
@@ -159,7 +160,7 @@ def create_app(
                                              for b in badges.get(p.id, []))]
         return page_of(found, offset, limit, response)
 
-    @app.get("/api/robots/{part_id}", response_model=PartOut)
+    @app.get("/api/robots/{part_id}", response_model=PartOut, response_model_exclude_unset=True)
     def robot(part_id: str) -> dict:
         return part_json(find(part_id), badges.get(part_id))
 

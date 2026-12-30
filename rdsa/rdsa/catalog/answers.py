@@ -87,7 +87,7 @@ class UrdfOut(Answer):
 
 def part_json(part: Part, badges: list[dict] | None = None) -> dict:
     specs = part.specifications
-    return PartOut(
+    answer = PartOut(
         id=part.id,
         type=part.type,  # type: ignore[arg-type]  # the catalog checks the kind
         display_name=part.name,
@@ -106,6 +106,9 @@ def part_json(part: Part, badges: list[dict] | None = None) -> dict:
         ),
         compatibility=[BadgeOut(**b) for b in badges or []],
     ).model_dump(exclude_none=True)
+    if not answer["compatibility"]:  # untested: the answer is as before #324
+        del answer["compatibility"]
+    return answer
 
 
 def source_json(package: str) -> dict | None:

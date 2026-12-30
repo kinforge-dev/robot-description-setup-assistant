@@ -322,7 +322,7 @@ def test_catalog_badges_and_server_filter(tmp_path, parts_catalog):
     assert [p["id"] for p in found] == ["ur5e"]
     assert found[0]["compatibility"][0]["status"] == "pass"
     every = client.post("/api/robots/filter", json={"type": "arm"}).json()
-    assert next(p for p in every if p["id"] == "ur3e")["compatibility"] == []
+    assert "compatibility" not in next(p for p in every if p["id"] == "ur3e")
     assert client.post("/api/robots/filter", json={"verified_on": "mujoco"}).json() == []
 
 
