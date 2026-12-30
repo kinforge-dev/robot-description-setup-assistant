@@ -41,10 +41,19 @@ def local_parts(service: Any, spec: AssemblySpec) -> dict[str, LocalPart]:
                 next_action="Import the part with import_part in this session first."))
             continue
         try:
-            found[instance.id] = service.local(instance.source.handle)
+            part = service.local(instance.source.handle)
         except DiagnosticError as error:
             problems += [d.model_copy(update={"path": f"instances[{index}].source.handle"})
                          for d in error.diagnostics]
+            continue
+        from rdsa.local.authored import recheck
+
+        stale = recheck(part)  # an authored component reads its sources again (#297)
+        if stale:
+            problems += [d.model_copy(update={"path": f"instances[{index}].source.handle"})
+                         for d in stale]
+            continue
+        found[instance.id] = part
     if problems:
         raise DiagnosticError(problems)
     return found
@@ -79,7 +88,9 @@ def pieces(service: Any, spec: AssemblySpec, fresh: bool = False) -> tuple[dict,
             found[instance.id] = Piece(
                 instance=instance.id, part=part.id, urdf=part.urdf,
                 frames={k: v for k, v in part.frames().items() if k != "mount"},
-                source=f"{part.input} (imported, {part.input_digest[:19]}…)")
+                source=f"{part.input} (imported, {part.input_digest[:19]}…)"
+                if part.authored is None else
+                f"RobotDefinition {part.id} {part.authored.component.identity}")
             continue
         catalog = service.catalog.get(instance.source.part)  # type: ignore[union-attr]
         catalog_parts[instance.id] = catalog
@@ -127,10 +138,14 @@ def resolve(service: Any, spec: AssemblySpec) -> tuple[ResolvedModel, str]:
                 provenance="user" if part.entry is None else "sourced",
                 confidence="unqualified", source=part.input) if part.mass_kg else Trace(
                 provenance="unknown", note="no mass of every link was given"))
+            authored = part.authored
             records.append(InstanceRecord(
                 id=instance.id, part=part.id, kind=part.kind, package=None, repository=None,
                 commit=None, license=None, pinned=instance.source.revision,
-                specifications={"mass": mass}))
+                specifications={"mass": mass},
+                component=authored.component.identity if authored else None,
+                entities={name: f"{kind}:{id_}" for name, (kind, id_) in authored.ids.items()}
+                if authored else {}))
             continue
         part = catalog[instance.id]
         source = service.sources(part.package) if service.sources else None
@@ -161,7 +176,14 @@ def resolve(service: Any, spec: AssemblySpec) -> tuple[ResolvedModel, str]:
             return "the assembly"
         return f"{r.package}@{r.commit[:12] if r.commit else 'unknown commit'}"
 
+    def authored_trace(name: str) -> Trace | None:
+        owner = joined.owners.get(name)
+        part = locals_.get(owner or "")
+        return part.authored.trace(name) if part is not None and part.authored else None
+
     def joint_trace(name: str) -> Trace:
+        if (trace := authored_trace(name)) is not None:
+            return trace
         if name in joined.placements:
             return Trace(provenance="user",
                          source=f"instances[{joined.placements[name]}].transform")
@@ -169,6 +191,8 @@ def resolve(service: Any, spec: AssemblySpec) -> tuple[ResolvedModel, str]:
                      source=where(joined.owners.get(name)))
 
     def inertial_trace(link: str) -> Trace:
+        if (trace := authored_trace(link)) is not None:
+            return trace
         owner = joined.owners.get(link)
         r = record.get(owner or "")
         if owner in locals_ and locals_[owner].entry is None:
@@ -192,10 +216,11 @@ def resolve(service: Any, spec: AssemblySpec) -> tuple[ResolvedModel, str]:
                   if d.severity != "info")
     model = model.model_copy(update={
         "links": links, "joints": joints, "instances": tuple(records),
-        "unknowns": (*model.unknowns, *notes, Diagnostic(
+        "unknowns": (*model.unknowns, *notes, *([Diagnostic(
             code="LOCAL_PART_EXPANDED_ONLY", severity="info",
             message="parts of your own are expanded URDF: no xacro macro or argument of them "
-                    "is kept", next_action="Edit their source and import them again."))})
+                    "is kept", next_action="Edit their source and import them again.")]
+            if any(p.authored is None for p in locals_.values()) else []))})
     return model.model_copy(update={"frames": place_frames(model, joined.named)}), urdf
 
 

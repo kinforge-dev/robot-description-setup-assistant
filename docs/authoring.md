@@ -168,3 +168,37 @@ whether a grasp holds. The mass of each link is in its inertial, apart from the 
 
 The browser maps commands the same way (`frontend/src/gripper.ts`, cases in `gripperCases.json`). The
 Robot Designer (#301, #302) will show and drag the fingers. Nothing is visible in the app yet.
+
+## Authored components in assemblies (#297)
+
+An approved component joins an assembly the way an imported part of your own does
+([local-parts.md](local-parts.md)): one provider, one `local` handle, one store and one join.
+Catalog, imported and authored parts can be mixed in one assembly spec.
+
+`rdsa.local.authored.add_component(workspace, component, folder, store, handle)` takes a
+component approved for `urdf`, `planning` or `dynamic` (otherwise `TARGET_PROFILE_NOT_MET`).
+`folder` is the component's folder in the input workspace, and the mesh paths of the definition
+are relative to it.
+
+- Every mesh is read through the workspace. A missing file gives `WORKSPACE_PATH_MISSING` and a
+  link out of the workspace gives `WORKSPACE_LINK_ESCAPES`. Nothing is added to the store then.
+- The meshes are copied into the store. The part's URDF comes from `rdsa.authoring.emit` with
+  the prefix `<id>_`, so two components that both call a link `base_link` do not collide. Mesh
+  addresses are `package://rdsa_custom/<id>/<path>`, as for imported parts.
+- The `mount` frame of the definition is where the part hangs from its parent. Its `flange` (and
+  `tcp`, `contact` and other frames) are frames a child can name in the spec. A frame the
+  definition lacks gives `SPEC_MISSING_FRAME` when the assembly is resolved.
+- Each use of the handle reads the sources again and compares their SHA-256 with the digests
+  taken when the part was added. A mesh changed with the same size and modification time, or an
+  edited definition file (`definition_file=`), gives `HANDLE_STALE` and names the file. A handle
+  used from another workspace gives `HANDLE_FOREIGN`.
+- In the resolved model, each instance record carries `component` (the identity of the approved
+  component) and `entities`, which maps every link and joint name back to its authoring id, such
+  as `two_link_arm_j1` to `joint:j1`. Joint and inertial traces come from the definition's
+  provenance, with `RobotDefinition <id> <identity>` as the source.
+- Authored parts are not reported as `LOCAL_PART_EXPANDED_ONLY`: their source is the definition,
+  and a xacro macro of them is written by `emit.xacro_macro`.
+
+The tests are in `rdsa/test/test_authored.py`: a fully local arm and two-finger gripper, a local
+arm on a catalog pedestal, an unknown handle, a same-size mesh edit, an edited definition, a
+missing or escaping mesh, a foreign workspace and a missing frame.
