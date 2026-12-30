@@ -162,10 +162,12 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
     if resolution.task.blocking:  # a handle is only made without them; checked anyway
         raise DiagnosticError(resolution.task.blocking)
     target = registry.get(args.target)
-    from .mixed import is_mixed, target_allowed
+    from .mixed import authored_parts, is_mixed, target_allowed
 
-    if is_mixed(resolution.spec) and target_allowed(target.id):
-        raise DiagnosticError(target_allowed(target.id))
+    if is_mixed(resolution.spec):
+        refused = target_allowed(target.id, authored_parts(service, resolution.spec) is not None)
+        if refused:
+            raise DiagnosticError(refused)
     options = registry.options(args.target, args.options)
     preflight = registry.preflight(model, args.target, strict=args.strict,
                                    allow=tuple(args.allow_approximations))
