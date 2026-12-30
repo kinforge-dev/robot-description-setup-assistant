@@ -1,6 +1,7 @@
 """Fake ROS packages, so that these tests need no robot repositories."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -113,3 +114,9 @@ def parts_catalog():
 
     root = Path(__file__).resolve().parents[2]
     return Catalog(*read_file(root / "rdsa_parts" / "catalog.yaml", "rdsa_parts"))
+
+
+def with_path(folder: Path) -> dict[str, str]:
+    """This environment, with the rdsa module of this checkout first."""
+    paths = [str(folder), *filter(None, [os.environ.get("PYTHONPATH")])]
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(paths)}

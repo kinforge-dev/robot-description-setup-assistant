@@ -12,6 +12,7 @@ import pytest
 pytest.importorskip("mcp")
 anyio = pytest.importorskip("anyio")
 
+from conftest import with_path  # noqa: E402
 from mcp import Client  # noqa: E402
 from mcp.client.stdio import StdioServerParameters  # noqa: E402
 from mcp.shared.exceptions import MCPError  # noqa: E402
@@ -25,7 +26,7 @@ FAKE = HERE / "mcp_fake_server.py"
 def server(*extra: str, module: bool = True) -> StdioServerParameters:
     args = ["-m", "rdsa.mcp"] if module else [str(FAKE)]
     return StdioServerParameters(command=sys.executable, args=[*args, *extra], cwd=str(ROOT),
-                                 env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin"})
+                                 env=with_path(ROOT))
 
 
 def run(main):
@@ -268,7 +269,7 @@ def test_web_install_needs_no_mcp_sdk():
             "try:\n    runpy.run_module('rdsa.mcp', run_name='__main__')\n"
             "except SystemExit as e:\n    sys.exit(e.code)\n")
     done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, check=False,
-                          text=True, env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin"})
+                          text=True, env=with_path(ROOT))
     assert done.returncode == 2, done.stderr
     assert "pip install -r rdsa/requirements-mcp.txt" in done.stderr
 
