@@ -169,12 +169,23 @@ jobs:
           python3 -m venv --system-site-packages rdsa/.venv
           rdsa/.venv/bin/pip install -r rdsa/requirements.txt -r rdsa/requirements-dev.txt
           # A floor a little below what the tests reach (#204).
-          (cd rdsa && .venv/bin/python -m pytest --cov=rdsa --cov-report=term --cov-fail-under=90)
+          (cd rdsa && RDSA_ACCEPTANCE_REPORT="$RUNNER_TEMP/mcp-acceptance.json" \
+            .venv/bin/python -m pytest --cov=rdsa --cov-report=term --cov-fail-under=90)
           rdsa/.venv/bin/python -m mypy --config-file pyproject.toml rdsa/rdsa  # the types (#206)
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
           "$RUNNER_TEMP/meshes/bin/pip" install -r tools/mesh-tools.txt pytest
           "$RUNNER_TEMP/meshes/bin/python" -m pytest -p no:launch_testing -p no:launch_ros tests
+
+      # Every call and answer of the acceptance request through a real MCP client (#266).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mcp-acceptance-${{ inputs.ros || 'jazzy' }}
+          path: ${{ runner.temp }}/mcp-acceptance.json
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
 
       # The robot packages run it themselves. This shows that a change of the check works.
       - name: Try the check of the robot packages
@@ -429,6 +440,29 @@ jobs:
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
+
+      - name: Use the rdsa command line from outside the checkout (#264)
+        working-directory: /tmp
+        run: |
+          catalog="$GITHUB_WORKSPACE/rdsa_parts/catalog.yaml"
+          recipe="$GITHUB_WORKSPACE/schemas/examples/recipe/ur10e-2f85-pedestal.yaml"
+          mkdir -p /tmp/rdsa-out
+          /opt/rdsa/bin/rdsa --catalog-file "$catalog" search --set type=arm \
+            --set min_rated_payload_kg=10 > search.json
+          /opt/rdsa/bin/rdsa --catalog-file "$catalog" --output /tmp/rdsa-out \
+            validate "$recipe" > validate.json
+          code=0
+          /opt/rdsa/bin/rdsa --catalog-file "$catalog" describe --set id=no_such_part \
+            > describe.json || code=$?
+          test "$code" = 2 # bad input
+          test -z "$(ls -A /tmp/rdsa-out)" # the dry run wrote nothing
+          /opt/rdsa/bin/python - <<'PY'
+          import json
+          assert json.load(open("search.json"))["outcome"] == "ok"
+          assert json.load(open("validate.json"))["outcome"] == "ok"
+          found = json.load(open("describe.json"))
+          assert found["diagnostics"][0]["code"] == "PART_NOT_FOUND", found
+          PY
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
