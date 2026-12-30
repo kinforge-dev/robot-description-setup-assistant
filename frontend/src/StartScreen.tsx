@@ -73,7 +73,7 @@ function StartRobots({ theme }: { theme: Theme }) {
       className="start-robots start-robots-video"
       src={theme === "dark" ? robotsDark : robotsLight}
       width={900}
-      height={810}
+      height={650}
       autoPlay
       muted
       playsInline
