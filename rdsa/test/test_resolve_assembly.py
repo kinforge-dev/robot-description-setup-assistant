@@ -114,7 +114,7 @@ def with_instance(index: int, **change) -> dict:
      "blocked", "SPEC_NOT_FINITE", "instances[1].transform.translation_m[0]"),
     ({**spec(), "version": "2.0"}, "blocked", "SPEC_UNSUPPORTED_VERSION", "version"),
     (with_instance(1, source={"kind": "local", "handle": "h_1"}), "blocked",
-     "LOCAL_PART_NEEDS_BROWSER", None),
+     "HANDLE_UNKNOWN", "instances[1].source.handle"),
 ])
 def test_each_refusal_has_its_own_code(context, data, status, code, path):
     answer = resolve(context, spec=data)

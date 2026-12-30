@@ -1,0 +1,238 @@
+{
+  "$defs": {
+    "ExportStep": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "description": "Target id, such as ros2_description",
+          "title": "Target",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": true,
+          "description": "The target's options",
+          "title": "Options",
+          "type": "object"
+        },
+        "output_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Folder under the output folder; it must not exist yet",
+          "title": "Output Name"
+        },
+        "strict": {
+          "default": true,
+          "title": "Strict",
+          "type": "boolean"
+        },
+        "allow_approximations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allow Approximations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "ExportStep",
+      "type": "object"
+    },
+    "Sources": {
+      "additionalProperties": false,
+      "description": "What a model was made from: the parts' packages at their commits, and its digests.",
+      "properties": {
+        "catalog_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalog Revision"
+        },
+        "model_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Revision"
+        },
+        "urdf_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Urdf Sha256"
+        },
+        "assets_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assets Sha256"
+        },
+        "packages": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Package to the commit it was read at; None: unknown",
+          "title": "Packages",
+          "type": "object"
+        }
+      },
+      "title": "Sources",
+      "type": "object"
+    },
+    "VerifyStep": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "description": "generated, static, build or runtime",
+          "title": "Level",
+          "type": "string"
+        },
+        "allow_network": {
+          "default": false,
+          "title": "Allow Network",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "level"
+      ],
+      "title": "VerifyStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "rdsa.recipe",
+      "default": "rdsa.recipe",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "pattern": "^1\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Name"
+    },
+    "spec": {
+      "additionalProperties": true,
+      "description": "AssemblySpec 1.x",
+      "title": "Spec",
+      "type": "object"
+    },
+    "payload_kg": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Payload Kg"
+    },
+    "payload_meaning": {
+      "default": "unspecified",
+      "enum": [
+        "unspecified",
+        "rated_payload",
+        "workpiece_mass"
+      ],
+      "title": "Payload Meaning",
+      "type": "string"
+    },
+    "export": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExportStep"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "verify": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VerifyStep"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "sources": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Sources"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Written by rdsa replay --save"
+    }
+  },
+  "required": [
+    "spec"
+  ],
+  "title": "Recipe",
+  "type": "object",
+  "$id": "https://github.com/sshaizkhan/robot-description-setup-assistant/schemas/recipe-1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
