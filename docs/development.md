@@ -37,7 +37,7 @@ These use a running app:
 |---|---|
 | `python3 tests/smoke_test.py http://127.0.0.1:8000` | Every catalog entry, and an arm of every brand with every gripper and base |
 | `tests/test_packages.sh http://127.0.0.1:8000 ur3+robotiq_2f85` | Downloads packages, builds them and opens them in RViz. Needs Xvfb and ImageMagick |
-| `tests/test_clean_workspace.sh PACKAGE.zip` | Follows the README of a downloaded package in an empty workspace. Needs a ROS 2 without our packages |
+| `tests/test_clean_workspace.sh PACKAGE.zip` | Builds and checks each downloaded package alone, in a workspace and a process of its own with only the ROS base sourced: pins, build, frames, poses, meshes. Writes a report per package with `REPORTS=folder`. Needs a ROS 2 without our packages |
 | `python3 tests/browser_check.py http://127.0.0.1:8000` | Uses the app in a browser. With `--hosted`, the [website without a server](architecture.md#the-website-without-a-server) |
 
 The browser check needs the same versions as CI, in an environment of its own:
@@ -52,6 +52,29 @@ python3 -m venv .cache/browser
 On Humble, whose Python 3.10 is too old for Pillow 13, install with `sed 's/^pillow==.*/pillow<13/' tests/requirements-browser.txt > /tmp/browser.txt` and `-r /tmp/browser.txt`, as CI does.
 
 CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.devcontainer) for VS Code is included.
+
+### Acceptance checks of exported packages
+
+[`tests/acceptance/`](../tests/acceptance) has the checks of #246, #247 and #266, which CI runs on Jazzy in the job
+`clean-workspace`. With the description packages sourced and `rdsa/` on the Python path:
+
+```bash
+python3 tests/acceptance/export_packages.py /tmp/exports      # the packages and the URDF bundle
+python3 tests/acceptance/ros_acceptance.py /tmp/exports /tmp/reports   # in a ROS without our packages
+python3 tests/acceptance/check_bundle.py /tmp/exports/bundle/ur10e_robotiq_2f85_pedestal_large \
+  --expect tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json  # anywhere, without ROS
+```
+
+The expected poses of `ur10e_robotiq_2f85_pedestal_large.json` come from `expectations.py`, which works them out from
+the Denavit-Hartenberg table of Universal Robots and never reads a URDF. `ros_acceptance.py` checks that a package
+without the pin of a repository fails whatever was built before it, and that a reversed turn fails on its poses even
+though every frame name is there.
+
+The runner itself is [`rdsa/rdsa/verify/clean_workspace.py`](../rdsa/rdsa/verify/clean_workspace.py), with
+`check_package.py` beside it; both need only the Python of ROS. The target `ros2_description` uses them as its
+verifier at the levels `generated` (files only, no ROS), `build` and `runtime`; without ROS 2, vcstool, colcon or rosdep
+the checks of the last two are `not_run`, never `pass`. The targets `urdf`, `urdf_bundle` and `xacro` write the URDF
+with its references, the URDF with its meshes beside it, and the editable xacro.
 
 A change of only text and pictures, such as `docs/`, `README.md` or the issue forms, skips the build: the list of such
 paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skips only when CI passed on the commit
