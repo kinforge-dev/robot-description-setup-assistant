@@ -239,6 +239,9 @@ def test_debt_that_is_gone_is_listed(repo):
 
 
 def test_local_and_ci_json_agree_and_every_form_is_written(repo, tmp_path, monkeypatch, capsys):
+    for name in ("GITHUB_ACTIONS", "GITLAB_CI", "GITHUB_STEP_SUMMARY", "GITHUB_SHA",
+                 "CI_COMMIT_SHA"):
+        monkeypatch.delenv(name, raising=False)  # the local run, also when CI runs this test
     (repo / "arm_b/meshes/collision/link_1.stl").unlink()
     commit(repo)
     assert main(["--repo", str(repo), "check", "--base-rev", "base", "--evidence",
@@ -264,6 +267,11 @@ def test_local_and_ci_json_agree_and_every_form_is_written(repo, tmp_path, monke
     failure = suites.find("testsuite[@name='arm_b']/testcase[@name='doctor']/failure")
     assert failure is not None and failure.get("type") == "MESH_MISSING"
     assert (tmp_path / "ci" / "summary.md").read_text() == summary.read_text()
+    # With --json, stdout holds the JSON only; the annotations go to stderr.
+    assert main(["--repo", str(repo), "check", "--base-rev", "base", "--json"]) == 1
+    both = capsys.readouterr()
+    assert json.loads(both.out)["outcome"] == "new_failures"
+    assert "::error file=arm_b/urdf/arm.urdf" in both.err
 
 
 def test_report_forms_of_a_passing_run(repo):

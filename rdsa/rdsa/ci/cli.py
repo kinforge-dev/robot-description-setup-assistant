@@ -126,8 +126,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             out.write(markdown(report))
     style = args.annotations if args.annotations != "auto" else (
         "github" if _provider() == "github" else "none")
-    for line in workflow_commands(report, style):
-        print(line)
+    for line in workflow_commands(report, style):  # stderr with --json: stdout stays JSON
+        print(line, file=sys.stderr if args.json else sys.stdout)
     if args.json:
         print(json.dumps(report.model_dump(mode="json"), indent=2, sort_keys=True))
     else:
