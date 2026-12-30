@@ -43,7 +43,7 @@ def poses(q, opening):
     """Positions of the flange, the tool point and both pads. ``opening`` is each jaw's travel
     from closed, in metres, so the pads are 2 * opening apart."""
     t = _t(0, 0, 0)
-    for (a, alpha, d, theta), qi in zip(DH, q):
+    for (a, alpha, d, theta), qi in zip(DH, q, strict=True):
         t = _mul(t, _dh(a, alpha, d, theta + qi))
     palm = _mul(t, _tz(ADAPTER_Z))
     out = {"flange": t, "tcp": _mul(palm, _tz(TCP_Z)),

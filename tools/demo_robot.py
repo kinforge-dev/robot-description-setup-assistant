@@ -132,8 +132,9 @@ def write(folder: Path) -> None:
     for component, link, path, unit, size, centre in PIECES:
         points = corners(size, centre)
         scale = 1000.0 if unit == "mm" else 1.0
-        data = {".stl": lambda: stl(points, scale), ".obj": lambda: obj(points, scale),
-                ".dae": lambda: dae(points)}[Path(path).suffix]()
+        suffix = Path(path).suffix
+        data = stl(points, scale) if suffix == ".stl" else obj(points, scale) \
+            if suffix == ".obj" else dae(points)
         (folder / path).write_bytes(data)
         inertial = box_inertial(size, centre)
         masses.append(f"{component}/{link}: {inertial}".replace("'", '"'))

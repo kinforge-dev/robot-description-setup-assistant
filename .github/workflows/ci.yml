@@ -278,6 +278,13 @@ jobs:
           source "$GITHUB_WORKSPACE/install/setup.bash"
           PYTHONPATH="$GITHUB_WORKSPACE/$REPO/rdsa:$PYTHONPATH" "$GITHUB_WORKSPACE/$REPO/rdsa/.venv/bin/python" \
             "$GITHUB_WORKSPACE/$REPO/tests/acceptance/export_packages.py" acceptance
+          # The #300 milestone: a robot authored from meshes and a DH table over a real MCP
+          # client, its package built in a fresh workspace, TF against the reference poses.
+          demo="$RUNNER_TEMP/authored-robot"
+          PYTHONPATH="$GITHUB_WORKSPACE/$REPO/rdsa:$PYTHONPATH" "$GITHUB_WORKSPACE/$REPO/rdsa/.venv/bin/python" \
+            "$GITHUB_WORKSPACE/$REPO/tests/acceptance/authored_robot.py" "$demo"
+          (cd "$GITHUB_WORKSPACE/$REPO/tests/acceptance" && python3 authored_robot_ros.py "$demo" \
+            "$RUNNER_TEMP/authored-robot-ws")
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
