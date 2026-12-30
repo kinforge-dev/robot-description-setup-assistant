@@ -110,6 +110,7 @@ cannot read, and a JSON or YAML key given twice. Each diagnostic has the path of
 | geometry | for each geometry: its origin; for a mesh, the file and its unit; for a primitive, its size |
 | drive | effort and velocity limits of revolute and prismatic joints, which URDF requires |
 | collision | a collision shape on every link that moves |
+| (all but geometry) | no closed chain: joints kept under `extensions["rdsa.closed_chain"]` give `DEFINITION_CLOSED_CHAIN` (see [authoring.md](authoring.md)) |
 | inertial | mass, centre of mass and inertia of every link but the root (the mount carries the root), and principal moments that are positive and satisfy the triangle inequality |
 
 | Profile | Facets | Targets |
@@ -148,5 +149,5 @@ are unchanged by this contract.
 
 - Turning a RobotDefinition into a `ResolvedModel` and an AssemblySpec source (#297), and into xacro (#299).
 - Reading mesh files, their units and their bounds (#293), and project files with revisions and undo (#294).
-- DH tables (#295) and gripper templates (#296). These write a RobotDefinition. They are not separate formats.
+- Gripper templates (#296) write a RobotDefinition, like DH tables ([authoring.md](authoring.md), #295). They are not separate formats.
 - The browser twin does not compute the identity, because JavaScript prints some floats differently from Python.

@@ -1,0 +1,8 @@
+# The same arm in modified (Craig, proximal) DH. a and alpha of row i are a_{i-1}, alpha_{i-1};
+# the last link, 0.2 m, is the tool transform given beside the table.
+# convention: modified
+# length_unit: mm
+# angle_unit: deg
+joint,type,a,alpha,d,theta,lower,upper,velocity,effort
+j1,revolute,0,0,0,0,-170,170,180,50
+j2,revolute,300,0,0,0,-170,170,180,30
