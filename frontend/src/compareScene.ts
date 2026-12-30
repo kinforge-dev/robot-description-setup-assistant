@@ -49,9 +49,9 @@ function meshFrom(bytes: Uint8Array, path: string, material: THREE.Material): TH
  */
 export function loadRevision(text: string, meshes: ReadonlyMap<string, Uint8Array>, signal?: AbortSignal): Promise<Loaded> {
   return new Promise((resolve, reject) => {
-    const doc = new DOMParser().parseFromString(text, "application/xml");
-    if (doc.getElementsByTagName("parsererror").length || doc.documentElement.nodeName !== "robot") {
-      reject(new LoadError("This file is not URDF: it has no <robot> element, or its XML does not parse."));
+    // urdf-loader reads the XML: no other parse of the user's text here.
+    if (!/<robot[\s>]/.test(text)) {
+      reject(new LoadError("This file is not URDF: it has no <robot> element."));
       return;
     }
     const missing: string[] = [];
@@ -93,9 +93,12 @@ export function loadRevision(text: string, meshes: ReadonlyMap<string, Uint8Arra
     };
     try {
       robot = loader.parse(text);
+      if (!Object.keys(robot.links).length) throw new Error("it has no link, or its XML does not parse");
     } catch (e) {
+      if (robot) disposeObject3D(robot);
+      robot = null;
       signal?.removeEventListener("abort", abort);
-      reject(new LoadError(`This URDF cannot be read: ${(e as Error).message}`));
+      reject(new LoadError(`This file is not URDF that can be read: ${(e as Error).message}.`));
       return;
     }
     parsed = true;

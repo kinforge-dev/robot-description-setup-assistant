@@ -61,6 +61,7 @@ describe("loading a revision", () => {
   it("refuses text that is not URDF", async () => {
     await expect(loadRevision("<robot", new Map())).rejects.toBeInstanceOf(LoadError);
     await expect(loadRevision("<sdf/>", new Map())).rejects.toThrow(/not URDF/);
+    await expect(loadRevision("<robot name='x'></robot>", new Map())).rejects.toThrow(/no link/);
   });
 
   it("can be cancelled, before or while meshes come", async () => {

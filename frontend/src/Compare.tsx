@@ -93,14 +93,21 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The mesh addresses a URDF names, read from its text; the 3D view parses it as XML. */
+export function meshAddresses(text: string): string[] {
+  const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+  const found = new Set<string>();
+  for (const m of text.matchAll(/<mesh\b[^>]*?\bfilename\s*=\s*(?:"([^"]*)"|'([^']*)')/g))
+    found.add((m[1] ?? m[2]).replace(/&(amp|lt|gt|quot|apos);/g, (_, e: string) => entities[e]));
+  return [...found];
+}
+
 /** The sha256 of every mesh the URDF names whose file was given, by the address it uses. */
 export async function meshDigests(text: string, meshes: ReadonlyMap<string, Uint8Array>): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  const doc = new DOMParser().parseFromString(text, "application/xml");
-  for (const m of Array.from(doc.getElementsByTagName("mesh"))) {
-    const address = m.getAttribute("filename");
-    const bytes = address ? meshes.get(address.split(/[\\/]/).pop() ?? "") : undefined;
-    if (address && bytes) out[address] = await sha256(bytes);
+  for (const address of meshAddresses(text)) {
+    const bytes = meshes.get(address.split(/[\\/]/).pop() ?? "");
+    if (bytes) out[address] = await sha256(bytes);
   }
   return out;
 }

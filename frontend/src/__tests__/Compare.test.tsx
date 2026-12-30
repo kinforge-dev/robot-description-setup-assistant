@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchCategories, filterRobotsPage } from "../api";
 import { App } from "../App";
 import { forgetCatalog } from "../catalogStore";
-import { Compare, compareOnService, meshDigests } from "../Compare";
+import { Compare, compareOnService, meshAddresses, meshDigests } from "../Compare";
 import afterText from "../compareExample/after.urdf?raw";
 import beforeText from "../compareExample/before.urdf?raw";
 import example from "../compareExample/diff.json";
@@ -165,6 +165,13 @@ describe("the comparison view", () => {
 });
 
 describe("talking to the service", () => {
+  it("reads the mesh addresses of a URDF without parsing it as a document", () => {
+    const text = `<robot><link name="a"><visual><geometry><mesh scale="1 1 1" filename="package://p/a&amp;b.stl"/></geometry></visual>
+      <collision><geometry><mesh filename='meshes/c.obj' /></geometry></collision><visual><geometry><mesh filename="package://p/a&amp;b.stl"/></geometry></visual></link></robot>`;
+    expect(meshAddresses(text)).toEqual(["package://p/a&b.stl", "meshes/c.obj"]);
+    expect(meshAddresses("<robot/>")).toEqual([]);
+  });
+
   it("sends both texts with the digests of the meshes it was given", async () => {
     const text = '<robot name="m"><link name="a"><visual><geometry><mesh filename="package://p/a.stl"/></geometry></visual></link></robot>';
     const meshes = new Map([["a.stl", new TextEncoder().encode("abc")]]);
