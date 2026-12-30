@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
 from rdsa.contracts.diagnostics import Diagnostic
 from rdsa.contracts.evidence import VerificationReport
+from rdsa.inspection.report import InspectionReport
 from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
 from rdsa.service.parts import DescribeQuery, Description, PartQuery, SearchResult
 from rdsa.service.resolved import ResolveInput, Summary
@@ -85,13 +86,21 @@ class Context:
     def workspace(self) -> str:
         return str(self.outputs) if self.outputs else "read-only"
 
-    def folders(self) -> Any:
+    def folders(self, write: bool = True) -> Any:
         """rdsa.workspace.Workspace of the input and output folders; exports need one."""
         import tempfile
 
         from rdsa.contracts.diagnostics import DiagnosticError
         from rdsa.workspace.roots import Workspace
 
+        if not write:
+            if self.inputs is None:
+                raise DiagnosticError([Diagnostic(
+                    code="WORKSPACE_NO_INPUT", message="this server was started without an "
+                    "input folder, so it reads no files of yours",
+                    next_action="Restart rdsa-mcp with --input <folder> holding the files.")])
+            return Workspace(self.inputs, self.outputs or Path(
+                tempfile.mkdtemp(prefix="rdsa-mcp-scratch-")))
         if self.outputs is None:
             raise DiagnosticError([Diagnostic(
                 code="WORKSPACE_READ_ONLY", message="this server was started without an output "
@@ -498,3 +507,44 @@ register(Tool(
     "changed bytes ARTIFACT_CHANGED.",
     input=VerifyInput, output=VerificationReport, run=verify_artifact, read_only=False,
     slow=True))
+
+
+# inspect_description (#248) --------------------------------------------------------------------
+
+class InspectInput(Model):
+    path: str = Field(description="A URDF, a package folder or a package ZIP, relative to the "
+                      "input folder")
+    entry: str | None = Field(default=None, description="Which description, when the folder "
+                              "holds several (from entry_points)")
+    target: str | None = Field(default=None, description="Also list what this target needs, "
+                               "such as mujoco")
+    ros_lookup: bool = Field(default=False, description="Look for package:// meshes in the "
+                             "installed ROS packages (existence only)")
+
+
+def inspect_description(context: Context, args: InspectInput) -> Envelope:
+    from rdsa.inspection import inspect_description as inspect
+
+    found = inspect(context.folders(write=False), args.path, entry=args.entry,
+                    target=args.target, ros_lookup=args.ros_lookup)
+    if found.needs_choice:
+        question = (f"{args.path} holds {len(found.entry_points)} descriptions; which one should "
+                    "be inspected?")
+        return Envelope[InspectionReport](
+            status="needs_input", summary=short(question), result=found,
+            needs=Needs(field="entry", question=question, options=list(found.entry_points)))
+    failed = [d for c in found.checks if c.required and c.status == "fail"
+              for d in c.diagnostics]
+    first = f"; {failed[0].code}: {failed[0].message}" if failed else ""
+    return Envelope[InspectionReport](
+        status="ok", summary=short(f"{found.entry or args.path}: {found.status}{first}"),
+        diagnostics=failed[:20], result=found)
+
+
+register(Tool(
+    name="inspect_description", title="Inspect a robot description",
+    description="Reads a URDF, a ROS 2 package folder or ZIP under the input folder without "
+    "running anything from it: XML, tree, joints, inertials, mesh references and package "
+    "metadata. Returns an InspectionReport with each check, every file read with its digest, "
+    "and what was not tested.",
+    input=InspectInput, output=InspectionReport, run=inspect_description, slow=True))

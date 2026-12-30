@@ -64,8 +64,18 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `resolve_assembly` | #243 | Runs xacro on the catalog parts and reads their meshes. Writes nothing. |
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
+| `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
 
-`inspect_description` (#248) arrives with its issue.
+### inspect_description
+
+- Input: `path` relative to the input folder, and optionally `entry`, `target` and
+  `ros_lookup`. Without `--input` it is `WORKSPACE_NO_INPUT`; a path that leaves the input
+  folder is refused with a `policy` diagnostic.
+- `ok` with the InspectionReport of #239 (docs/workspace.md): each check, every finding with
+  its category, every file read with its digest, and what was not tested. The report's own
+  `status` says whether the description passed; the failed required checks' diagnostics are
+  repeated in the envelope.
+- A folder with several descriptions is `needs_input` with `entry` and the choices.
 
 ### search_parts
 
