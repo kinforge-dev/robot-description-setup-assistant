@@ -34,9 +34,9 @@ for zip in "${zips[@]}"; do
   package="$(basename "$zip" .zip)"
   echo "== $package"
   python3 -m zipfile -e "$zip" src
-  # The first block of commands in the README. The second one launches it.
-  awk '/^```bash$/ { n++; next } /^```$/ { on = 0; if (n == 1) exit } n == 1' \
-    "src/$package/README.md" > commands.sh
+  # The first block of commands in the README. The second one launches it. Only the commands
+  # that RDSA writes are run: a README of another origin is refused (#239).
+  python3 "$here/readme_commands.py" "src/$package/README.md" "$package" > commands.sh
   if [ -n "$SKIP_ROSDEP" ]; then sed -i '/^rosdep /d' commands.sh; fi
   cat commands.sh
   bash -eo pipefail commands.sh
