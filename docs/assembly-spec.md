@@ -138,6 +138,40 @@ paths, the manifests of the four paths and the unit mappings. `rdsa/test/test_sp
 (with `RDSA_WRITE_CASES=1`), and `frontend/src/__tests__/assemblySpec.test.ts` reads it, so the
 browser converts to the last bit as Python does.
 
+## ResolvedModel, the robot at full precision (#235)
+
+`rdsa.resolve.resolve(spec, catalog)` makes the model of a catalog spec: `catalog_chain` gives
+the inputs of `Assembly.of`, xacro expands them, and `read_urdf` reads the result without
+rounding. `read_urdf` alone needs no ROS and reads any URDF. Exporters read the model, never the
+URDF text again. Its JSON Schema is [`schemas/resolved-model-1.schema.json`](../schemas/resolved-model-1.schema.json),
+written from `rdsa/rdsa/contracts/model.py`.
+
+- **Links and joints** with their instance, origins, axes, limits (a given 0 stays 0, a bound that
+  is not given stays `null`), mimic joints, inertials with their frame, and visual and collision
+  shapes with their scale, material and the sha256 of each mesh.
+- **Named frames** with their pose in `world`, every joint at zero: `world`, `<instance>.mount`,
+  `<instance>.flange` and `<instance>.tcp`.
+- **Placements at full precision.** The xacro prints six digits (`1.5708` for pi/2, about 5 um at
+  the end of a 1.3 m arm). The model takes the placement joints from the spec instead.
+- **Where each value comes from** (`provenance`: sourced, user, derived, estimated, unknown) apart
+  from **how far it can be trusted** (`confidence`: nominal, datasheet, unqualified, measured).
+  A mass in a file is sourced and unqualified: an `<inertial>` says nothing about how it was found.
+  The bases and tools of `rdsa_parts` say in their macros that their masses are placeholders;
+  `rdsa.resolve.NOMINAL` maps them, so the 120 kg of `pedestal_large` stays sourced and nominal.
+  A user's value is kept beside the sourced one (`override_inertial`), and only a user can call
+  their own value measured.
+- **Identities, kept apart:** `model_revision` is the revision of `assembly.json` (the URDF and
+  its meshes; `null` if a mesh was not read), `recipe_sha256` of the spec, `urdf_sha256` of the
+  text, `assets_sha256` of every mesh, read again for each model rather than from the cache keyed
+  by size and time, and the resolver's version.
+- **Kept, not converted:** `<gazebo>`, `<transmission>`, `<ros2_control>` and others are kept as
+  they are in `extensions`. A closed loop, a link with two parents or a joint to a missing link is
+  reported in `unsupported` (`KINEMATIC_LOOP_UNSUPPORTED`), and no joint is dropped to make a tree.
+
+`rdsa.resolve.to_semantics` gives the model in the form of `semantics()`, so the comparator of
+#233 checks a model against any URDF; `test_resolve.py` checks it against the cases of
+`semanticsCases.json` and finds a deliberate axis mismatch.
+
 ## How the tests keep the paths the same
 
 `rdsa/rdsa/assembly/semantics.py` and `frontend/src/semantics.ts` read a URDF the same way: the

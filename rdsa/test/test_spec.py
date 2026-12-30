@@ -185,10 +185,10 @@ def test_100_mm_and_90_degrees_become_metres_and_radians_once():
     assert v1_from_transform(transform) == (90.0, [100.0, 0.0, 0.0, 0.0, 0.0])
 
 
-def test_the_spec_gives_the_same_xacro_origin_as_the_app(catalog):
-    spec_, found = validate(REQUEST, catalog)
+def test_the_spec_gives_the_same_xacro_origin_as_the_app(parts_catalog):
+    spec_, found = validate(REQUEST, parts_catalog)
     assert found == [] and spec_ is not None
-    parts, turns, offsets, found = manifest_v1.catalog_chain(spec_, catalog)
+    parts, turns, offsets, found = manifest_v1.catalog_chain(spec_, parts_catalog)
     assert found == []
     assert [p.id for p in parts] == ["pedestal_large", "ur10e", "robotiq_2f85"]
     assert turns == {"ur10e": 90.0} and offsets == {"ur10e": (100.0, 0.0, 0.0, 0.0, 0.0)}
@@ -229,9 +229,9 @@ def test_a_quaternion_is_the_same_rotation_as_its_rpy():
 
 
 @pytest.mark.parametrize("name", INVALID)
-def test_invalid_specs_are_refused_with_a_field_path(name, catalog):
+def test_invalid_specs_are_refused_with_a_field_path(name, parts_catalog):
     data, expected = INVALID[name]
-    result, found = validate(data, catalog)
+    result, found = validate(data, parts_catalog)
     assert result is None
     assert codes(found) == expected
     assert all(d.next_action for d in found)
@@ -243,43 +243,43 @@ def test_non_finite_numbers_are_refused():
     assert codes(found) == [["SPEC_NOT_FINITE", "instances[1].transform.translation_m[0]"]]
 
 
-def test_unknown_parts_and_frames_need_the_catalog(catalog):
+def test_unknown_parts_and_frames_need_the_catalog(parts_catalog):
     data = with_instances((2, {"source": {"kind": "catalog", "part": "robotiq_9f"}}))
     assert validate(data)[1] == []  # without a catalog the structure is fine
-    assert codes(validate(data, catalog)[1]) == [["PART_NOT_FOUND",
+    assert codes(validate(data, parts_catalog)[1]) == [["PART_NOT_FOUND",
                                                   "instances[2].source.part"]]
     # The 2F-85 has a tool point but no flange.
     data = {**REQUEST, "instances": [*REQUEST["instances"], {
         "id": "camera", "source": {"kind": "catalog", "part": "robotiq_2f140"},
         "parent": {"instance": "gripper", "frame": "flange"}, "transform": ident()}]}
-    result, found = validate(data, catalog)
+    result, found = validate(data, parts_catalog)
     assert codes(found) == [["SPEC_MISSING_FRAME", "instances[3].parent.frame"]]
     assert found[0].expected == ["mount", "tcp"]
     # A declared frame can be used.
     data["instances"][2] = {**data["instances"][2], "frames": {"flange": {"transform": ident()}}}
-    assert validate(data, catalog)[1] == []
+    assert validate(data, parts_catalog)[1] == []
 
 
-def test_the_catalog_rules_still_hold(catalog):
+def test_the_catalog_rules_still_hold(parts_catalog):
     spec_, _ = validate(with_instances((2, {"parent": {"instance": "pedestal",
-                                                       "frame": "flange"}})), catalog)
+                                                       "frame": "flange"}})), parts_catalog)
     assert spec_ is not None
-    _, found = manifest_parts_v1(spec_, catalog)
+    _, found = manifest_parts_v1(spec_, parts_catalog)
     assert [d.code for d in found] == ["SPEC_UNSUPPORTED_COMBINATION"]
-    spec_, _ = validate(with_instances((1, {"transform": ident(x=10.5)})), catalog)
+    spec_, _ = validate(with_instances((1, {"transform": ident(x=10.5)})), parts_catalog)
     assert spec_ is not None
-    assert [d.code for d in manifest_parts_v1(spec_, catalog)[1]] == ["SPEC_OUT_OF_RANGE"]
+    assert [d.code for d in manifest_parts_v1(spec_, parts_catalog)[1]] == ["SPEC_OUT_OF_RANGE"]
     spec_, _ = validate(with_instances((2, {"parent": {"instance": "arm", "frame": "mount"}})),
-                        catalog)
+                        parts_catalog)
     assert spec_ is not None
-    assert [d.code for d in manifest_parts_v1(spec_, catalog)[1]] == [
+    assert [d.code for d in manifest_parts_v1(spec_, parts_catalog)[1]] == [
         "SPEC_UNSUPPORTED_COMBINATION"]
 
 
 # Manifests of v1 ---------------------------------------------------------------------------
 
 
-def test_a_catalog_manifest_round_trips(catalog):
+def test_a_catalog_manifest_round_trips(parts_catalog):
     result = import_manifest_v1(MANIFESTS["catalog"])
     assert result.status == "complete" and result.missing == ()
     assert result.model_revision == "06935595781fa444"
@@ -287,20 +287,20 @@ def test_a_catalog_manifest_round_trips(catalog):
     assert spec_.instances[1].source.revision == "a" * 40  # the pinned commit
     assert spec_.instances[0].source.revision is None  # rdsa_parts: source not known
     assert codes(result.notes) == [["SOURCE_UNPINNED", "parts[0]"]]
-    parts, found = manifest_parts_v1(spec_, catalog)
+    parts, found = manifest_parts_v1(spec_, parts_catalog)
     assert found == []
     keys = ("type", "id", "name", "custom", "turn_degrees", "offset")
     assert parts == [{k: p[k] for k in keys} for p in MANIFESTS["catalog"]["parts"]]
     assert result.source_record == MANIFESTS["catalog"]  # kept apart, as it was
 
 
-def test_a_turned_manifest_keeps_its_null_revision(catalog):
+def test_a_turned_manifest_keeps_its_null_revision(parts_catalog):
     result = import_manifest_v1(MANIFESTS["turned"])
     assert result.status == "complete" and result.model_revision is None
     spec_ = AssemblySpec.model_validate(result.spec)
     arm = spec_.instances[1].transform
     assert arm.translation_m == (0.1, 0.0, 0.0) and arm.rpy_rad == (0.0, 0.0, math.pi / 2)
-    parts, _ = manifest_parts_v1(spec_, catalog)
+    parts, _ = manifest_parts_v1(spec_, parts_catalog)
     assert [(p["turn_degrees"], p["offset"]) for p in parts] == [
         (0, [0, 0, 0, 0, 0]), (90.0, [100.0, 0.0, 0.0, 0.0, 0.0]),
         (-45.0, [0.0, 0.0, 5.0, -180.0, -30.0])]  # 180 is -180, as the page shows it
@@ -379,10 +379,10 @@ def _imported(manifest: dict) -> dict:
             "missing": codes(result.missing), "notes": codes(result.notes)}
 
 
-def test_the_request_gives_the_v1_parts(catalog):
-    spec_, _ = validate(REQUEST, catalog)
+def test_the_request_gives_the_v1_parts(parts_catalog):
+    spec_, _ = validate(REQUEST, parts_catalog)
     assert spec_ is not None
-    assert manifest_parts_v1(spec_, catalog) == (cases()["request_v1_parts"], [])
+    assert manifest_parts_v1(spec_, parts_catalog) == (cases()["request_v1_parts"], [])
 
 
 @pytest.mark.parametrize("path, make", [(CASES, cases), (SCHEMA_FILE, schema)])
