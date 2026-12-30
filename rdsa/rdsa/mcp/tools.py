@@ -967,10 +967,8 @@ register(Tool(
     input=_APPLY_IN, output=_RESULT, run=apply_repair, read_only=False, slow=True))
 
 
-# Verification jobs outside this process (#269) ----------------------------------------------------
+# Tools of other modules, which register themselves with the tools above: the verification jobs
+# outside this process (#269: list_runners and the job tools) and the authoring tools (#298).
 
-from . import jobs as _jobs  # noqa: E402,F401  (registers list_runners and the job tools)
-
-
-# The authoring tools (#298) register themselves with the tools above.
-from rdsa.mcp import authoring_tools as _authoring_tools  # noqa: E402,F401
+from . import authoring_tools as _authoring_tools  # noqa: E402,F401
+from . import jobs as _jobs  # noqa: E402,F401
