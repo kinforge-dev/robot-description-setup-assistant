@@ -29,7 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { DesignerInspector, type Units } from "./DesignerInspector";
+import { DesignerInspector, show, unitOf, type Units } from "./DesignerInspector";
 import {
   addFrame,
   addLink,
@@ -59,7 +59,11 @@ import {
 } from "./designerModel";
 import exampleJson from "./designerExample.json";
 import { loadDraft, saveDraft } from "./designerSession";
-import { DesignerViewport } from "./DesignerViewport";
+import { DesignerViewport, type PickHit } from "./DesignerViewport";
+import type { PickMode } from "./DesignerPlacement";
+import { axisBetween, axisFrom, PlacementError, placedField, pointInParent, poseOf, shownPose, stored, toStored, type Basis } from "./frameEdit";
+import type { Vector3 } from "./robotDefinition";
+import type * as THREE from "three";
 import { ArchiveError, openArchive } from "./projectArchive";
 import { PROFILES, SCHEMA, type RobotDefinition } from "./robotDefinition";
 
@@ -228,6 +232,12 @@ export function Designer() {
   const [units, setUnits] = useState<Units>({ length: "m", angle: "deg" });
   const [drawer, setDrawer] = useState<null | "tree" | "inspector">(null);
   const [focusField, setFocusField] = useState<string | null>(null);
+  // Placing joints and frames (#302): view and picking state, none of it in the definition.
+  const [basis, setBasis] = useState<Basis>("parent");
+  const [picking, setPicking] = useState<PickMode | null>(null);
+  const [firstPoint, setFirstPoint] = useState<Vector3 | null>(null);
+  const [shownAt, setShownAt] = useState<number | null>(null);
+  const [handles, setHandles] = useState(false);
   const narrow = useNarrow();
   const fileInput = useRef<HTMLInputElement>(null);
   const treeButton = useRef<HTMLButtonElement>(null);
@@ -237,6 +247,15 @@ export function Designer() {
 
   const d = history?.present.definition ?? null;
   const selected = history?.present.selection ?? COMPONENT;
+  // A pick, a shown pose and handles belong to the entity they were started on.
+  const [placingFor, setPlacingFor] = useState(selected);
+  if (placingFor !== selected) {
+    setPlacingFor(selected);
+    setPicking(null);
+    setFirstPoint(null);
+    setShownAt(null);
+    setHandles(false);
+  }
   const dirty = !!d && JSON.stringify(d) !== baseline;
   const findings = useMemo(() => (d ? diagnose(d, profile) : []), [d, profile]);
   const baselineDefinition = useMemo(() => (baseline ? (JSON.parse(baseline) as RobotDefinition) : null), [baseline]);
@@ -302,6 +321,80 @@ export function Designer() {
 
   const choose = useCallback((id: string) => setHistory((h) => (h ? select(h, id) : h)), []);
 
+  const applyPreview = () => {
+    if (!preview || !d) return;
+    const { field, value } = preview;
+    change(`place ${labelOf(d, selected)} ${field}`, (now) => ({ definition: setField(now, selected, field, value) }));
+    setHandles(false);
+  };
+  const cancelPreview = () => {
+    setPreview(null);
+    setFirstPoint(null);
+    setPicking(null);
+  };
+
+  const placementFailed = (e: unknown) => {
+    if (e instanceof PlacementError) setNotice(`${e.diagnostic.code}: ${e.diagnostic.message}. ${e.diagnostic.next_action ?? ""}`);
+    else throw e;
+  };
+
+  /** A click on the geometry while picking: an origin, the points of an axis, or a normal. */
+  const onPick = (hit: PickHit) => {
+    if (!d || !picking) return;
+    const field = placedField(d, selected);
+    if (!field) return;
+    try {
+      if (picking === "origin") {
+        const at = pointInParent(d, selected, hit.point);
+        setPreview({ field, value: { ...(stored(d, selected) ?? {}), translation_m: at } });
+        setPicking(null);
+      } else if (picking === "axis") {
+        if (!firstPoint) {
+          setFirstPoint(hit.point);
+          setNotice(`First point at (${hit.point.join(", ")}) m. Click the second point.`);
+          return;
+        }
+        setPreview({ field: "axis", value: axisFrom(d, selected, axisBetween(firstPoint, hit.point)) });
+        setFirstPoint(null);
+        setPicking(null);
+      } else if (hit.normal) {
+        setPreview({ field: "axis", value: axisFrom(d, selected, hit.normal) });
+        setPicking(null);
+      }
+    } catch (e) {
+      setFirstPoint(null);
+      placementFailed(e);
+    }
+  };
+
+  /** A drag of the 3D handles: the new pose in the root's frame, converted into the parent's. */
+  const onHandleMove = (rootPose: THREE.Matrix4) => {
+    if (!d) return;
+    const field = placedField(d, selected);
+    if (!field) return;
+    try {
+      setPreview({ field, value: toStored(d, selected, "world", poseOf(rootPose)) });
+    } catch (e) {
+      placementFailed(e);
+    }
+  };
+
+  /** The numbers of a previewed pose, in the basis and units the inspector shows. */
+  const previewText = (): string | null => {
+    if (!preview || !previewDefinition || !d) return null;
+    const field = placedField(d, selected);
+    if (preview.field === "axis") {
+      const a = preview.value as number[];
+      return `Preview: axis (${a.map((v) => Number(v.toPrecision(6))).join(", ")}), not applied.`;
+    }
+    if (!field || !preview.field.startsWith(field)) return null;
+    const pose = shownPose(previewDefinition, selected, basis === "local" ? "parent" : basis);
+    if (!pose) return null;
+    const len = pose.translation_m.map((v) => show(v, "length", units)).join(", ");
+    const ang = pose.rpy_rad.map((v) => show(v, "angle", units)).join(", ");
+    return `Preview in ${basis === "local" ? "parent" : basis} axes: position (${len}) ${units.length}, roll, pitch, yaw (${ang}) ${units.angle}. Not applied.`;
+  };
+
   const save = () => {
     if (!d) return;
     if (!canSave(findings)) {
@@ -319,12 +412,13 @@ export function Designer() {
 
   // Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y and Ctrl+S anywhere on the page while the Designer is open;
   // in a text field, Ctrl+Z stays the field's own undo.
-  const keys = useRef({ save, doUndo, doRedo });
-  keys.current = { save, doUndo, doRedo };
+  const keys = useRef({ save, doUndo, doRedo, cancel: () => {} });
+  keys.current = { save, doUndo, doRedo, cancel: cancelPreview };
   useEffect(() => {
     const onKeys = (e: globalThis.KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
       const typing = (e.target as HTMLElement | null)?.closest?.("input, select, textarea");
+      if (e.key === "Escape" && !typing && !e.defaultPrevented) keys.current.cancel();
+      if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key === "s") {
         e.preventDefault();
@@ -446,6 +540,10 @@ export function Designer() {
   };
 
   const selectedKind = kindOf(selected);
+  const travelQ = (() => {
+    const found = findEntity(d, selected);
+    return found?.kind === "joint" && found.item.type === "prismatic" ? "length" : "angle";
+  })();
   const undoLabel = history.past.length ? `Undo ${history.present.label}` : "Nothing to undo";
   const redoLabel = history.future.length ? `Redo ${history.future[0].label}` : "Nothing to redo";
   const blockers = findings.filter((f) => f.level === "blocker").length;
@@ -635,6 +733,20 @@ export function Designer() {
           meshes={meshes}
           onSelect={choose}
           labelOf={(id) => labelOf(d, id)}
+          values={shownAt !== null ? { [selected]: shownAt } : null}
+          picking={!!picking}
+          onPick={onPick}
+          handles={handles}
+          onHandleMove={onHandleMove}
+          onApply={applyPreview}
+          onCancel={cancelPreview}
+          previewNote={
+            preview
+              ? previewText()
+              : shownAt !== null
+                ? `Shown with ${labelOf(d, selected)} at ${show(shownAt, travelQ, units)} ${unitOf(travelQ, units)}; the definition is unchanged.`
+                : null
+          }
         />
         <Panel id="designer-inspector" title="Properties" narrow={narrow} open={drawer === "inspector"} onClose={closeDrawer} className="designer-inspector">
           <div ref={inspectorRef as RefObject<HTMLDivElement>}>
@@ -646,6 +758,19 @@ export function Designer() {
               onUnits={setUnits}
               onSelect={choose}
               onPreview={(field, value) => setPreview(value === null ? null : { field, value })}
+              placement={{
+                basis,
+                onBasis: setBasis,
+                picking,
+                onPick: (mode) => {
+                  setPicking(mode);
+                  setFirstPoint(null);
+                },
+                shownAt,
+                onShowAt: setShownAt,
+                handles,
+                onHandles: setHandles,
+              }}
               onCommit={(field, value) =>
                 change(`edit ${selectedKind === "component" ? "component" : labelOf(d, selected)} ${field.split(".").slice(0, 2).join(" ")}`, (now) => ({
                   definition: setField(now, selected, field, value),

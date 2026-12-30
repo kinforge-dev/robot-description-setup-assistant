@@ -103,7 +103,7 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
   white-space: nowrap;
 }
 .segmented button:hover { color: var(--ink); }
-.segmented [aria-selected="true"], .segmented [aria-current="page"] {
+.segmented [aria-selected="true"], .segmented [aria-current="page"], .segmented [aria-checked="true"] {
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 1px 3px rgb(20 23 28 / 16%);
@@ -544,10 +544,11 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .builder-view > .notice { border-radius: 0; }
 
 /* ---- Robot Designer (#301) ------------------------------------------------ */
+.designer > .designer-diagnostics { grid-row: 4; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .link-button { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; font: inherit; }
 .mono, .designer code { font-family: var(--mono); font-size: 0.85em; }
-.designer { flex: 1; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; height: calc(100vh - 64px); }
+.designer { flex: none; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; height: calc(100vh - 64px); }
 .designer-empty { display: grid; place-items: center; padding: 24px; }
 .designer-welcome { display: grid; gap: 16px; max-width: 560px; padding: 28px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
 .designer-welcome p { color: var(--ink-2); }
@@ -559,8 +560,15 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .designer-profile { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; color: var(--ink-2); }
 .designer select, .designer input:not([type="file"]) { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--field); color: var(--ink); font: inherit; font-size: 0.88rem; }
 .designer input[aria-invalid="true"] { border-color: var(--warn); }
-.designer-notice { margin: 0; padding: 8px 16px; background: var(--accent-soft); font-size: 0.88rem; }
-.designer-main { display: grid; grid-template-columns: 280px minmax(0, 1fr) 320px; min-height: 0; }
+.designer-notice { grid-row: 2; margin: 0; padding: 8px 16px; background: var(--accent-soft); font-size: 0.88rem; }
+.designer-main { grid-row: 3; display: grid; grid-template-columns: 280px minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.placement { display: grid; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.placement-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.segmented.small button { min-height: 28px; padding: 0 10px; font-size: 0.84rem; }
+.placement-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.placement-tools .button[aria-pressed="true"], .placement-tools .button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.designer-viewport.picking canvas { cursor: crosshair; }
+.designer-preview-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .designer-tree, .designer-inspector { overflow-y: auto; background: var(--surface); }
 .designer-tree { border-right: 1px solid var(--line); }
 .designer-inspector { border-left: 1px solid var(--line); }
@@ -623,7 +631,7 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .drawer-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 @media (max-width: 900px) {
   .designer { height: auto; min-height: calc(100vh - 64px); }
-  .designer-main { grid-template-columns: minmax(0, 1fr); }
+  .designer-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
   .designer-viewport { height: 56vh; }
   .designer-tree.drawer, .designer-inspector.drawer { position: fixed; top: 0; bottom: 0; z-index: 30; width: min(360px, 92vw); border: 0; box-shadow: var(--shadow); }
   .designer-tree.drawer { left: 0; }

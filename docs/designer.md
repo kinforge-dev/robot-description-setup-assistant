@@ -39,6 +39,34 @@ D3 of #292). Names are labels, so a rename keeps the id, every reference and the
 - Duplicate copies a link with the joint that holds it (and its traces), or a frame. Hide and isolate
   change only the view.
 
+## Placing joints and frames (#302)
+
+A joint origin and a frame transform are edited in one of three bases. Only the stored numbers, in the
+frame of the parent link (URDF convention), are ever written.
+
+| Basis | The fields show | Applying |
+|---|---|---|
+| Parent | The stored numbers | Writes the edited part (position or rotation) only, so the other keeps its trace |
+| World | The pose in the root link's frame | Converts with P⁻¹W, P the parent link's world pose |
+| Local | A move relative to the current pose, starting at zero | Composes T·D with the current pose |
+
+- World needs the parent link placed (`DESIGNER_PARENT_UNPLACED`); Local needs a known pose
+  (`DESIGNER_LOCAL_NEEDS_POSE`). A quaternion orientation is edited in Parent only. Switching the basis
+  or the display unit back and forth never changes the stored numbers (a test runs 100 toggles).
+- **Pick origin**: click on drawn geometry; the point is converted into the parent frame. The
+  orientation is kept.
+- **Axis from two points**: two clicks on geometry. Points closer than 1 µm are refused
+  (`DESIGNER_AXIS_DEGENERATE`). **Axis from a surface** takes the normal of the clicked face.
+  **Reverse axis** flips the sign. Axes are stored as unit vectors in the joint frame.
+- **Handles**: a move or turn gizmo on the selected joint or frame, in its local axes, with an optional
+  snap of 5 mm and 5°. Dragging is a preview: a see-through copy shows the pose before, the badge shows
+  the numbers, and Apply or Cancel (Escape) decides. Typing an exact value works the same way.
+- **Show at** Lower, Reference or Upper draws the joint at that limit without changing the definition;
+  a joint with a missing limit cannot be shown there.
+- A joint's parent link list leaves out its child and the links below it (`DESIGNER_SELF_PARENT`).
+- Nothing is placed without a user action: a new joint or frame still starts with no origin, axis or
+  transform, and every applied value is traced to the user.
+
 ## Keyboard
 
 | Key | Where | Does |
@@ -50,6 +78,7 @@ D3 of #292). Names are labels, so a rename keeps the id, every reference and the
 | Enter, Escape | A field | Apply, cancel |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Anywhere but a text field | Undo, redo |
 | Ctrl+S | Anywhere | Save |
+| Escape | 3D view | Cancel a handle preview or a pick |
 
 On screens up to 900 px wide, Parts and Properties are drawers that the toolbar opens. Escape closes
 one and focus goes back to its button; the selection stays.
@@ -85,12 +114,13 @@ claim that the robot loads in a simulator or matches the hardware.
   reference pose (R = Rz Ry Rx, as URDF).
 - `frontend/src/Designer.tsx`, `DesignerInspector.tsx`, `DesignerViewport.tsx`: the page.
 - `frontend/src/designerSession.ts`: the draft in sessionStorage.
+- `frontend/src/frameEdit.ts`, `DesignerPlacement.tsx`: the placement math (bases, picking, axes,
+  limits) and its inspector section.
 - `frontend/src/designerExample.json`: the two-link fixture of #292
   (`schemas/examples/robot-definition/two_link_arm.normalized.json`; a test keeps them equal).
 
 ## Not yet
 
-- Placing axes, mount frames and TCPs with 3D handles and picked geometry: #302.
 - Saving a project ZIP from the page, review of an agent's questions and handing a draft to Assembly
   Builder and MCP: #304.
 - Physical properties, contact roles and gripper behaviour: #303.

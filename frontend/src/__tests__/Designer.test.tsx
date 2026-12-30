@@ -129,15 +129,15 @@ describe("Robot Designer", () => {
     await waitFor(() => expect(document.activeElement).toHaveAttribute("data-field", "name"));
     const z = document.querySelector<HTMLInputElement>('[data-field="origin.translation_m.2"]')!;
     fireEvent.change(z, { target: { value: "0.25" } });
-    expect(screen.getByText(/Preview of an edit, not applied/)).toBeInTheDocument();
+    expect(screen.getByText(/^Preview.*not applied/i)).toHaveTextContent("Preview in parent axes: position (0, 0, 0.25) m, roll, pitch, yaw (0, 0, 0) deg. Not applied.");
     fireEvent.keyDown(z, { key: "Escape" });
-    expect(screen.queryByText(/Preview of an edit/)).toBeNull();
+    expect(screen.queryByText(/^Preview.*not applied/i)).toBeNull();
     expect(z.value).toBe("0.1");
     fireEvent.change(z, { target: { value: "abc" } });
     expect(screen.getByRole("alert")).toHaveTextContent("Enter numbers in m");
     fireEvent.change(z, { target: { value: "0.25" } });
     fireEvent.keyDown(z, { key: "Enter" });
-    expect(screen.queryByText(/Preview of an edit/)).toBeNull();
+    expect(screen.queryByText(/^Preview.*not applied/i)).toBeNull();
     expect(screen.getByText(/Opened as \(0, 0, 0.1\)/)).toBeInTheDocument();
     // In mm, the same value; switching the unit back and forth changes nothing.
     fireEvent.change(screen.getByRole("combobox", { name: /Length/ }), { target: { value: "mm" } });
@@ -284,8 +284,121 @@ describe("an orientation given as a quaternion", () => {
     (d.frames[2].transform as Record<string, unknown>) = { translation_m: [0.2, 0.03, 0.05], quaternion_xyzw: [0, 0.7071067811865476, 0, 0.7071067811865476] };
     sessionStorage.setItem("rdsa-designer", JSON.stringify({ version: 1, definition: d, baseline: JSON.stringify(d), revision: null, selection: "tool" }));
     render(<Designer />);
-    expect(screen.getByText("0, 0.7071067811865476, 0, 0.7071067811865476")).toBeInTheDocument();
+    expect(screen.getByText(/given as a quaternion; this page keeps it/)).toBeInTheDocument();
     expect(document.querySelector('[data-field^="transform.rpy_rad"]')).toBeNull();
+    // Moving it keeps the quaternion exactly.
+    const x = document.querySelector<HTMLInputElement>('[data-field="transform.translation_m.0"]')!;
+    fireEvent.change(x, { target: { value: "0.3" } });
+    fireEvent.keyDown(x, { key: "Enter" });
+    expect(loadDraft()?.definition.frames?.[2].transform).toEqual({ translation_m: [0.3, 0.03, 0.05], quaternion_xyzw: [0, 0.7071067811865476, 0, 0.7071067811865476] });
     expect(screen.queryByText(/unsaved changes in this tab were restored/)).toBeNull();
+  });
+});
+
+describe("placing joints and frames (#302)", () => {
+  /** The example with a 0.2 x 0.2 x 0.02 m plate on the base, and a camera straight above it. */
+  function plate(selection: string) {
+    const d = structuredClone(example) as unknown as import("../robotDefinition").RobotDefinition;
+    d.links![0].geometry = [{ id: "plate", role: "visual", shape: "box", size_m: [0.2, 0.2, 0.02] }];
+    sessionStorage.setItem("rdsa-designer", JSON.stringify({ version: 1, definition: d, baseline: JSON.stringify(d), revision: null, selection }));
+    render(<Designer />);
+    const { camera, canvas } = stages[0];
+    camera.position.set(0.03, 1, -0.04); // three.js y is ROS z; -z is ROS y
+    camera.up.set(0, 0, -1);
+    camera.lookAt(0.03, 0, -0.04);
+    camera.updateMatrixWorld();
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 200, right: 200, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    return () => {
+      fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100 });
+      fireEvent.pointerUp(canvas, { clientX: 100, clientY: 100 });
+    };
+  }
+  const frame = (id: string) => loadDraft()!.definition.frames!.find((f) => f.id === id)!;
+  const joint = (id: string) => loadDraft()!.definition.joints!.find((j) => j.id === id)!;
+  const round = (v: number[]) => v.map((x) => Number(x.toFixed(9)) + 0);
+
+  it("picks an origin on the geometry as a preview, which Apply commits and undo takes back", () => {
+    const click = plate("mount");
+    fireEvent.click(screen.getByRole("button", { name: "Pick origin" }));
+    expect(screen.getByText("Click the geometry where the origin goes.")).toBeInTheDocument();
+    click();
+    expect(screen.getByText(/^Preview.*not applied/i)).toBeInTheDocument();
+    expect(round(frame("mount").transform!.translation_m)).toEqual([0, 0, 0]); // not yet
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(round(frame("mount").transform!.translation_m)).toEqual([0.03, 0.04, 0.01]);
+    fireEvent.click(screen.getByRole("button", { name: /^Undo place/ }));
+    expect(round(frame("mount").transform!.translation_m)).toEqual([0, 0, 0]);
+  });
+
+  it("cancels a picked origin, and takes an axis from a surface normal after Apply", () => {
+    const click = plate("j1");
+    fireEvent.click(screen.getByRole("button", { name: "Pick origin" }));
+    click();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText(/^Preview.*not applied/i)).toBeNull();
+    expect(joint("j1").origin!.translation_m).toEqual([0, 0, 0.1]);
+    fireEvent.click(screen.getByRole("button", { name: "Axis from a surface" }));
+    click();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(round(joint("j1").axis!)).toEqual([0, 0, 1]);
+    fireEvent.click(screen.getByRole("button", { name: "Reverse axis" }));
+    expect(round(joint("j1").axis!)).toEqual([0, 0, -1]);
+  });
+
+  it("refuses an axis from two points at the same place, with what to do", () => {
+    const click = plate("j1");
+    fireEvent.click(screen.getByRole("button", { name: "Axis from two points" }));
+    click();
+    expect(screen.getByText(/Click the second point/)).toBeInTheDocument();
+    click();
+    expect(screen.getByText(/DESIGNER_AXIS_DEGENERATE.*Pick two points farther apart/)).toBeInTheDocument();
+    expect(joint("j1").axis).toEqual([0, 0, 1]);
+  });
+
+  it("saves the same transform from world and parent numbers, under a turned shoulder", () => {
+    plate("tool");
+    // Turn the shoulder 90 degrees about z first, in the joint's parent basis.
+    fireEvent.click(row("j1"));
+    const yaw = document.querySelector<HTMLInputElement>('[data-field="origin.rpy_rad.2"]')!;
+    fireEvent.change(yaw, { target: { value: "90" } });
+    fireEvent.keyDown(yaw, { key: "Enter" });
+    fireEvent.click(row("tool"));
+    const before = frame("tool").transform!;
+    // In world axes the tool (0.2, 0.03, 0.05) in link1 is at (-0.03, 0.2, 0.15).
+    fireEvent.click(screen.getByRole("radio", { name: "World" }));
+    const x = document.querySelector<HTMLInputElement>('[data-field="transform.translation_m.0"]')!;
+    const y = document.querySelector<HTMLInputElement>('[data-field="transform.translation_m.1"]')!;
+    expect([x.value, y.value]).toEqual(["-0.03", "0.2"]);
+    // Typing the same world x again changes nothing stored.
+    fireEvent.change(x, { target: { value: "-0.030" } });
+    fireEvent.keyDown(x, { key: "Enter" });
+    expect(round(frame("tool").transform!.translation_m)).toEqual(round(before.translation_m));
+    expect(round(frame("tool").transform!.rpy_rad!)).toEqual(round(before.rpy_rad!));
+    // A world move of +0.1 in x is a move of -0.1 along link1's y.
+    fireEvent.change(x, { target: { value: "0.07" } });
+    fireEvent.keyDown(x, { key: "Enter" });
+    expect(round(frame("tool").transform!.translation_m)).toEqual([0.2, -0.07, 0.05]);
+    fireEvent.click(screen.getByRole("radio", { name: "Parent" }));
+    expect(document.querySelector<HTMLInputElement>('[data-field="transform.translation_m.1"]')!.value).toBe("-0.07");
+    // Local: a move along the tool's own x (its pitch of 90 degrees points it down -z of link1).
+    fireEvent.click(screen.getByRole("radio", { name: "Local" }));
+    const lx = document.querySelector<HTMLInputElement>('[data-field="transform.translation_m.0"]')!;
+    expect(lx.value).toBe("0");
+    fireEvent.change(lx, { target: { value: "0.01" } });
+    fireEvent.keyDown(lx, { key: "Enter" });
+    expect(round(frame("tool").transform!.translation_m)).toEqual([0.2, -0.07, 0.04]);
+  });
+
+  it("shows the subtree at its limits without changing the definition, and blocks a loop", () => {
+    plate("j1");
+    const before = JSON.stringify(loadDraft()!.definition);
+    fireEvent.click(screen.getByRole("radio", { name: "Upper" }));
+    expect(screen.getByText(/Shown with Shoulder at 180 deg; the definition is unchanged/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Lower" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("radio", { name: "Reference" }));
+    expect(screen.queryByText(/Shown with Shoulder/)).toBeNull();
+    expect(JSON.stringify(loadDraft()!.definition)).toBe(before);
+    const parents = [...document.querySelector<HTMLSelectElement>('[data-field="parent"]')!.options].map((o) => o.value);
+    expect(parents).toEqual(["base_link"]); // not link1, its own child
   });
 });

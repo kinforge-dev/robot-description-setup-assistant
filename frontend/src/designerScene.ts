@@ -36,8 +36,25 @@ export interface Placement {
   unplaced: string[];
 }
 
-/** Forward kinematics at the reference pose, from the root. */
-export function place(d: RobotDefinition): Placement {
+/** The motion of a joint at a value: a turn about its axis (rad) or a slide along it (m). */
+function motion(type: string, axis: [number, number, number] | undefined, value: number): THREE.Matrix4 {
+  const m = new THREE.Matrix4();
+  if (!value || !axis || type === "fixed") return m;
+  const a = new THREE.Vector3(...axis).normalize();
+  if (type === "prismatic") return m.makeTranslation(a.multiplyScalar(value));
+  return m.makeRotationAxis(a, value);
+}
+
+/**
+ * Forward kinematics from the root, at the reference pose or at given joint values (#302). A
+ * coupled joint follows its lead: multiplier * lead + offset.
+ */
+export function place(d: RobotDefinition, values: Record<string, number> = {}): Placement {
+  const valueOf = (id: string, depth = 0): number => {
+    const j = (d.joints ?? []).find((x) => x.id === id);
+    if (j?.coupling && depth < 16) return j.coupling.multiplier * valueOf(j.coupling.joint, depth + 1) + (j.coupling.offset ?? 0);
+    return values[id] ?? 0;
+  };
   const links = new Map<string, THREE.Matrix4>();
   if (d.root && (d.links ?? []).some((l) => l.id === d.root)) links.set(d.root, new THREE.Matrix4());
   for (let grew = true; grew; ) {
@@ -46,7 +63,7 @@ export function place(d: RobotDefinition): Placement {
       const parent = links.get(j.parent);
       if (!parent || links.has(j.child) || !j.origin) continue;
       if (!(d.links ?? []).some((l) => l.id === j.child)) continue;
-      links.set(j.child, parent.clone().multiply(matrixOf(j.origin)));
+      links.set(j.child, parent.clone().multiply(matrixOf(j.origin)).multiply(motion(j.type, j.axis, valueOf(j.id))));
       grew = true;
     }
   }
@@ -65,6 +82,36 @@ export interface SceneOptions {
   isolated: string | null;
   /** The bytes of mesh files by the path the definition gives, as opened from a project. */
   meshes?: ReadonlyMap<string, Uint8Array>;
+  /** Joint values to draw at (#302); the reference pose where none is given. */
+  values?: Record<string, number>;
+  /** Drawn see-through, without pick targets: the pose before an edit (#302). */
+  ghost?: boolean;
+  /** Names beside the triads of frames and joints (#302). */
+  labels?: boolean;
+  labelOf?: (id: string) => string;
+}
+
+/** A name that always faces the camera. None where the browser draws no 2D canvas (tests). */
+function label(text: string): THREE.Sprite | null {
+  const canvas = typeof document === "undefined" ? null : document.createElement("canvas");
+  const context = canvas?.getContext?.("2d") ?? null;
+  if (!canvas || !context) return null;
+  const size = 28;
+  context.font = `600 ${size}px sans-serif`;
+  canvas.width = Math.ceil(context.measureText(text).width) + 16;
+  canvas.height = size + 12;
+  context.font = `600 ${size}px sans-serif`;
+  context.fillStyle = "rgba(255,255,255,0.85)";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#14171c";
+  context.fillText(text, 8, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }));
+  const height = 0.014;
+  sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
+  sprite.center.set(0, 0);
+  sprite.renderOrder = 12;
+  return sprite;
 }
 
 function material(color: number, selected: boolean, transparent = false) {
@@ -99,7 +146,7 @@ function triad(length: number, entity: string, selected: boolean): THREE.Group {
     group.add(arrow);
   }
   // Something the pointer can hit: arrows are lines.
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(length * 0.16 * scale, 12, 8), material(selected ? ACCENT : 0x6b7280, selected));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(length * (selected ? 0.12 : 0.16), 16, 12), material(selected ? ACCENT : 0x6b7280, selected));
   knob.userData.entity = entity;
   knob.renderOrder = 11;
   group.add(knob);
@@ -161,6 +208,7 @@ function shape(g: Geometry, link: string, selected: boolean, options: SceneOptio
   holder.applyMatrix4(matrixOf(g.origin));
   holder.add(mesh);
   mesh.userData.entity = link;
+  mesh.userData.geometry = true; // a place on the part, which picking may hit (#302)
   return holder;
 }
 
@@ -181,7 +229,7 @@ export function buildScene(d: RobotDefinition, options: SceneOptions): { root: T
   const root = new THREE.Group();
   root.rotation.x = -Math.PI / 2;
   root.name = "designer";
-  const { links, unplaced } = place(d);
+  const { links, unplaced } = place(d, options.values);
   const status: SceneStatus = { unplaced: [...unplaced], meshesShown: 0, meshesMissing: [] };
   for (const link of d.links ?? []) {
     const pose = links.get(link.id);
@@ -216,6 +264,11 @@ export function buildScene(d: RobotDefinition, options: SceneOptions): { root: T
       bone.userData.entity = joint.id;
       root.add(bone);
     }
+    const name = options.labels && !options.ghost ? label(options.labelOf?.(joint.id) ?? joint.id) : null;
+    if (name) {
+      name.position.copy(to).add(new THREE.Vector3(0.015, 0, 0.015));
+      root.add(name);
+    }
     if (joint.axis && joint.type !== "fixed" && Math.hypot(...joint.axis) > 0) {
       const direction = new THREE.Vector3(...joint.axis).normalize().transformDirection(child);
       const arrow = new THREE.ArrowHelper(direction, to, selected ? 0.16 : 0.11, selected ? ACCENT : AXIS, 0.03, 0.018);
@@ -237,7 +290,24 @@ export function buildScene(d: RobotDefinition, options: SceneOptions): { root: T
     if (!shown(d, frame.id, options)) continue;
     const group = triad(frame.role === "tcp" || frame.role === "flange" ? 0.09 : 0.07, frame.id, options.selected === frame.id);
     group.applyMatrix4(at.clone().multiply(matrixOf(frame.transform)));
+    const name = options.labels && !options.ghost ? label(options.labelOf?.(frame.id) ?? frame.id) : null;
+    if (name) {
+      name.position.set(0.012, 0.012, 0.012);
+      group.add(name);
+    }
     root.add(group);
+  }
+  if (options.ghost) {
+    root.name = "designer-ghost";
+    root.traverse((o) => {
+      delete o.userData.entity;
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m) {
+        m.transparent = true;
+        m.opacity = 0.25;
+        m.depthWrite = false;
+      }
+    });
   }
   return { root, status };
 }
