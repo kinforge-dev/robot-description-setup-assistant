@@ -1,0 +1,109 @@
+# The assembly and its package (#168)
+
+An assembly is put together on one of four paths. This page says what each path guarantees, what
+`assembly.json` holds on all of them, and how the tests keep the Python and the browser code giving
+the same robot. It is version 1 of `assembly.json`.
+
+## The four paths
+
+| Path | Who joins the parts | Where |
+| --- | --- | --- |
+| Catalog | Python, `rdsa.assembly.Assembly` and `xacro` | the app, and the website's prebuilt files |
+| Catalog, turned or moved | Python in the app; in the browser on the website (`hostedTurns.ts`) | both |
+| Mixed: a part of your own with catalog parts | the browser (`custom.ts`, `customAssembly.ts`) | both |
+| Only parts of your own | the browser | both |
+
+## What each path gives
+
+| | Catalog | Turned or moved, app | Turned or moved, website | Mixed | Own parts only |
+| --- | --- | --- | --- | --- | --- |
+| `urdf/<id>.urdf` | yes | yes | yes | yes | yes |
+| `urdf/<id>.urdf.xacro` with `prefix` | yes | yes | yes | no | no |
+| `dependencies.repos`, pinned commits | yes | yes | yes | no: `package.xml` names the packages | none needed |
+| `assembly.json` `revision` | hash of the URDF and meshes | yes | `null`: no xacro ran | `null` | `null` |
+| One tree from `world` | checked | checked | checked in Python, kept by the turn | checked (`tree.ts`) | checked |
+| Meshes exist | checked | checked | checked in Python | own meshes are in the package; catalog meshes unchecked | own meshes are in the package |
+| Meshes of your own | none | none | none | in `meshes/<part>/` | in `meshes/<part>/` |
+
+Where a path cannot check something it says so, rather than claim it: `all_meshes_exist` is `null`
+and `unchecked_meshes` lists the files. Parts of your own never leave the browser: their files go
+only into the zip the browser writes, never to the server or the website.
+
+## `assembly.json`, version 1
+
+```json
+{
+  "version": 1,
+  "id": "ur3_robotiq_2f85",
+  "title": "Robotiq 2F-85 on UR3",
+  "revision": "06935595781fa444",
+  "parts": [
+    {"type": "arm", "id": "ur3", "name": "UR3", "custom": false,
+     "turn_degrees": 0, "offset": [0, 0, 0, 0, 0],
+     "package": "ur_description", "xacro": "urdf/ur_macro.xacro", "macro": "ur_robot", "args": {}}
+  ],
+  "packages": {"ur_description": {"repository": "...", "commit": "...", "license": "..."}},
+  "checks": {"one_tree_from_world": true, "all_meshes_exist": true, "unchecked_meshes": [],
+             "links": 12, "joints": 11, "meshes": 14}
+}
+```
+
+- **`parts`** run from the floor up: base, arm, end-effector. Every path writes `type`, `id`, `name`,
+  `custom`, `turn_degrees` and `offset`. Only catalog parts have `package`, `xacro`, `macro` and
+  `args`.
+- **Units.** Lengths in the URDF are metres and angles radians, as URDF has them. In
+  `assembly.json`, in links and in the API, `turn_degrees` is in degrees, from -180 up to 180, and
+  `offset` is x, y, z in mm (each at most 10,000 mm away) and roll and pitch in degrees, from -180
+  up to 180. The turn is the yaw.
+- **Frames.** A part with a turn or an offset sits on the link `<prefix><part>_turn`, whose joint
+  from the flange below has that origin. A gripper with a tool point has `<prefix><part>_tcp`.
+- **`packages`** gives each package the model needs, with its source, or `null` if it is not known.
+- **Unknown values are `null`**, never a guess: `revision` where no xacro ran, a package source that
+  is not known, `all_meshes_exist` where some meshes were not looked at.
+- **What is refused.** A recipe that cannot be one robot gets no package: two parts of one kind, no
+  arm with other parts, a turn or offset that is not a number or too far, a tree with a loop, two
+  roots or a link that is not joined. The server answers 422; the browser shows the reason.
+
+A program that reads `assembly.json` must read `version` first. A later version may add keys; it
+changes the meaning of a key only with a new version number.
+
+## How the tests keep the paths the same
+
+`rdsa/rdsa/assembly/semantics.py` and `frontend/src/semantics.ts` read a URDF the same way: the
+links and joints, each link's place from `world` with every joint at zero, axes, limits, mimic
+joints, meshes and shapes with their scale and origin, and inertias. Order, comments and the way
+numbers are written do not count. Numbers count as the same within 1e-6; a mass or inertia of zero
+is never the same as a small one.
+
+`rdsa/test/test_hosted.py` writes `frontend/src/__tests__/semanticsCases.json` (with
+`RDSA_WRITE_CASES=1`) and both sides test against it:
+
+| Case | Python | Browser |
+| --- | --- | --- |
+| A catalog assembly | the website's URDF is the app's model | reads the website's URDF alike |
+| Turned and moved assemblies | the app's real package zip holds the model | the website's turned package holds the same robot |
+| A tool of your own: mesh, box, cylinder, mimic joint, small inertia, a lost link | read | read alike; on an arm's flange it keeps its joints and places |
+| Offsets as text, good and bad | `parse_offset` | `parseOffset` takes and refuses the same |
+| A deliberate mismatch | an axis, a place, an inertia, a link, a mimic, a scale are each found | the same |
+
+`turnCases.json` also checks the turned xacro file and `assembly.json` of the website against the
+app, and `treeCases.json` the tree check. They run in the `build-and-test` job with the other tests.
+
+### The regressions of the review
+
+| Issue | Where it is tested |
+| --- | --- |
+| #158 missing collision meshes | `tree.test.ts` ("is not the visual one for a missing collision one") |
+| #159 COLLADA units | `customParts.test.ts` (meshes in other units) |
+| #160 invalid custom trees | `treeCases.json`; joining a tool with a lost link is refused (`semantics.test.ts`) |
+| #162 mesh-only changes | `test_server.py` revision tests |
+| #163 turned catalog parts | `turnCases.json` and the turned cases of `semanticsCases.json` |
+| #164 small inertias | `custom.test.ts` ("keeps the inertia of a small, light part"); semantics never takes 1e-9 for 0 |
+| #166 unchecked assets | `checks.unchecked_meshes` in `test_server.py` and `custom.test.ts` |
+
+## Not done yet
+
+- The browser package of a mixed assembly has no xacro file and no `dependencies.repos`. It names
+  the catalog packages in `package.xml` only.
+- The comparison covers the test parts of `rdsa/test`. The whole catalog is compared by
+  `prototypes/composition/compare.py`, which needs a built website and is run by hand.

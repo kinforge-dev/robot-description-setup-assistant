@@ -51,5 +51,27 @@ export type Offsets = Readonly<Record<string, Offset>>;
 export const NO_OFFSET: Offset = [0, 0, 0, 0, 0];
 export const isMoved = (offset?: Offset) => !!offset && offset.some((v) => v !== 0);
 
+/** How far a part may sit from its flange, in mm: as REACH_MM in rdsa/rdsa/assembly. */
+export const REACH_MM = 10_000;
+const NUMBER = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
+
+/** Five finite numbers, x, y and z in mm up to REACH_MM away. */
+export const offsetFits = (v: unknown): v is Offset =>
+  Array.isArray(v) &&
+  v.length === 5 &&
+  v.every((n) => typeof n === "number" && Number.isFinite(n)) &&
+  v.slice(0, 3).every((n) => Math.abs(n) <= REACH_MM);
+
+/**
+ * "x,y,z,roll,pitch" in mm and degrees, or null if it is not one: as parse_offset in
+ * rdsa/rdsa/assembly, which __tests__/semanticsCases.json checks.
+ */
+export function parseOffset(text: string): Offset | null {
+  const words = text.split(",");
+  if (!words.every((w) => NUMBER.test(w))) return null;
+  const values = words.map(Number);
+  return offsetFits(values) ? values : null;
+}
+
 /** Degrees by part id: how far a part is turned about the flange below it. */
 export type Turns = Readonly<Record<string, number>>;

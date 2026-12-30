@@ -10,7 +10,7 @@
  * The user's own parts are only in their browser, so a link does not name them.
  */
 import type { PartIds, PartType } from "./api";
-import { ID_ORDER, isMoved, type Offset, type Offsets } from "./parts";
+import { ID_ORDER, isMoved, parseOffset, type Offset, type Offsets } from "./parts";
 import { EMPTY_FORM, type FilterForm } from "./robotFilter";
 
 export type LinkState =
@@ -97,9 +97,8 @@ export function readLink(hash: string): LinkState | null {
     }
     const offsets: Record<string, Offset> = {};
     for (const id of Object.values(assembly)) {
-      const values = (query.get(`at.${id}`) ?? "").split(",").map(Number);
-      const finite = values.length === 5 && values.every(Number.isFinite);
-      if (finite && isMoved(values as unknown as Offset)) offsets[id] = values as unknown as Offset;
+      const offset = parseOffset(query.get(`at.${id}`) ?? "");
+      if (offset && isMoved(offset)) offsets[id] = offset;
     }
     return { view: "builder", assembly, turns, ...(Object.keys(offsets).length && { offsets }) };
   }

@@ -217,7 +217,7 @@ export function ModelView({ ids, savedPose, children, parts, turns, offsets }: M
     event.preventDefault();
     setRefusal(null);
     try {
-      if (own && model) await downloadCustomPackage(own, model.urdf_xml, pose);
+      if (own && model) await downloadCustomPackage(own, model.urdf_xml, pose, { turns: turned, offsets: moved });
       else if (changedHere(ids, turned, moved)) {
         await downloadTurnedPackage(ids, turned, fetch, pose, moved);
       }

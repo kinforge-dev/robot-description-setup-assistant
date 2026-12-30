@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { partLinks, pythonG, turnPackage, turnUrdf, turnXacro } from "../hostedTurns";
 import { unzipFiles, zipFiles } from "../zip";
 import cases from "./turnCases.json";
+import semanticsCases from "./semanticsCases.json";
+import { differences, semantics, type Semantics } from "../semantics";
 
 /** Written by rdsa/test/test_hosted.py from the app's own code. */
 const { package: website, xacro: shapes } = cases;
@@ -109,6 +111,10 @@ describe("parts turned on the website", () => {
     };
     expect(text("urdf/m_10ia_hand_stand.urdf.xacro")).toBe(xacro);
     expect(shape(text("urdf/m_10ia_hand_stand.urdf"))).toEqual(shape(urdf));
+    // #168: the website's package holds the robot of the app's package, as Python reads it.
+    const index = website.cases.findIndex((c) => c.urdf === urdf);
+    const wanted = (semanticsCases.turned as unknown as Semantics[])[index];
+    expect(differences(semantics(text("urdf/m_10ia_hand_stand.urdf")), wanted)).toEqual([]);
     const recipe = JSON.parse(text("assembly.json"));
     expect(recipe.revision).toBeNull();
     for (const part of recipe.parts) {

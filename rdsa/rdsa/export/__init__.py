@@ -312,7 +312,8 @@ def recipe(assembly: Assembly, urdf: str, sources: dict[str, Source | None]) -> 
         "id": assembly.id,
         "title": assembly.title,
         "revision": revision(urdf),
-        "parts": [{"type": part.type, "id": part.id, "name": part.name, "package": part.package,
+        "parts": [{"type": part.type, "id": part.id, "name": part.name, "custom": False,
+                   "package": part.package,
                    "xacro": part.xacro, "macro": part.macro, "args": part.args,
                    "turn_degrees": dict(assembly.turns).get(part.id, 0),
                    "offset": list(dict(assembly.offsets).get(part.id, (0, 0, 0, 0, 0)))}

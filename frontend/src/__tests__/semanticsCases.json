@@ -1,0 +1,1156 @@
+{
+ "tool": {
+  "urdf": "<robot name=\"tool\">\n  <link name=\"world\"/>\n  <joint name=\"tool_mount\" type=\"fixed\"><parent link=\"world\"/><child link=\"tool_base\"/>\n    <origin xyz=\"0 0 0.01\" rpy=\"0 0 1.5708\"/></joint>\n  <link name=\"tool_base\">\n    <inertial><mass value=\"0.2\"/><origin xyz=\"0 0 0.02\"/>\n      <inertia ixx=\"1e-9\" ixy=\"0\" ixz=\"0\" iyy=\"2e-5\" iyz=\"0\" izz=\"3e-5\"/></inertial>\n    <visual><origin xyz=\"0 0 0.01\"/><geometry><mesh filename=\"package://rdsa_custom/t/base.stl\"\n      scale=\"0.001 0.001 0.001\"/></geometry></visual>\n    <collision><geometry><box size=\"0.05 0.05 0.02\"/></geometry></collision>\n  </link>\n  <joint name=\"finger_a\" type=\"prismatic\"><parent link=\"tool_base\"/><child link=\"tool_a\"/>\n    <origin xyz=\"0.01 0 0.03\"/><axis xyz=\"1 0 0\"/>\n    <limit lower=\"0\" upper=\"0.02\" effort=\"20\" velocity=\"0.1\"/></joint>\n  <link name=\"tool_a\"><collision><geometry><cylinder radius=\"0.005\" length=\"0.03\"/></geometry>\n    </collision></link>\n  <joint name=\"finger_b\" type=\"prismatic\"><parent link=\"tool_base\"/><child link=\"tool_b\"/>\n    <origin xyz=\"-0.01 0 0.03\" rpy=\"0 0 3.14159265\"/><axis xyz=\"1 0 0\"/>\n    <limit lower=\"0\" upper=\"0.02\" effort=\"20\" velocity=\"0.1\"/>\n    <mimic joint=\"finger_a\" multiplier=\"1\" offset=\"0\"/></joint>\n  <link name=\"tool_b\"/>\n  <link name=\"lost\"/>\n</robot>",
+  "semantics": {
+   "links": {
+    "lost": {
+     "frame": null,
+     "inertial": null,
+     "geometry": []
+    },
+    "tool_a": {
+     "frame": [
+      -3.7e-08,
+      0.01,
+      0.04,
+      -3.673e-06,
+      -1.0,
+      0.0,
+      1.0,
+      -3.673e-06,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": [
+      {
+       "use": "collision",
+       "shape": "cylinder",
+       "size": {
+        "length": [
+         0.03
+        ],
+        "radius": [
+         0.005
+        ]
+       },
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ]
+      }
+     ]
+    },
+    "tool_b": {
+     "frame": [
+      3.7e-08,
+      -0.01,
+      0.04,
+      3.67e-06,
+      1.0,
+      0.0,
+      -1.0,
+      3.67e-06,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "tool_base": {
+     "frame": [
+      0.0,
+      0.0,
+      0.01,
+      -3.673e-06,
+      -1.0,
+      0.0,
+      1.0,
+      -3.673e-06,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": {
+      "mass": 0.2,
+      "origin": [
+       0.0,
+       0.0,
+       0.02,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "inertia": [
+       1e-09,
+       0.0,
+       0.0,
+       2e-05,
+       0.0,
+       3e-05
+      ]
+     },
+     "geometry": [
+      {
+       "use": "collision",
+       "shape": "box",
+       "size": {
+        "size": [
+         0.05,
+         0.05,
+         0.02
+        ]
+       },
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      {
+       "use": "visual",
+       "shape": "mesh",
+       "file": "package://rdsa_custom/t/base.stl",
+       "scale": [
+        0.001,
+        0.001,
+        0.001
+       ],
+       "origin": [
+        0.0,
+        0.0,
+        0.01,
+        0.0,
+        0.0,
+        0.0
+       ]
+      }
+     ]
+    },
+    "world": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    }
+   },
+   "joints": {
+    "finger_a": {
+     "type": "prismatic",
+     "parent": "tool_base",
+     "child": "tool_a",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.02,
+      "effort": 20.0,
+      "velocity": 0.1
+     },
+     "mimic": null
+    },
+    "finger_b": {
+     "type": "prismatic",
+     "parent": "tool_base",
+     "child": "tool_b",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.02,
+      "effort": 20.0,
+      "velocity": 0.1
+     },
+     "mimic": {
+      "joint": "finger_a",
+      "multiplier": 1.0,
+      "offset": 0.0
+     }
+    },
+    "tool_mount": {
+     "type": "fixed",
+     "parent": "world",
+     "child": "tool_base",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    }
+   }
+  }
+ },
+ "catalog": {
+  "links": {
+   "base_link": {
+    "frame": [
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "inertial": null,
+    "geometry": []
+   },
+   "hand": {
+    "frame": [
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "inertial": null,
+    "geometry": []
+   },
+   "mount_point": {
+    "frame": [
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "inertial": null,
+    "geometry": []
+   },
+   "tool0": {
+    "frame": [
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "inertial": null,
+    "geometry": []
+   },
+   "world": {
+    "frame": [
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "inertial": null,
+    "geometry": []
+   }
+  },
+  "joints": {
+   "hand_2": {
+    "type": "fixed",
+    "parent": "tool0",
+    "child": "hand",
+    "axis": null,
+    "limit": null,
+    "mimic": null
+   },
+   "joint_1": {
+    "type": "revolute",
+    "parent": "base_link",
+    "child": "tool0",
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "limit": {
+     "lower": -1.0,
+     "upper": 1.0,
+     "effort": 1.0,
+     "velocity": 1.0
+    },
+    "mimic": null
+   },
+   "mount": {
+    "type": "fixed",
+    "parent": "mount_point",
+    "child": "base_link",
+    "axis": null,
+    "limit": null,
+    "mimic": null
+   },
+   "stand_joint": {
+    "type": "fixed",
+    "parent": "world",
+    "child": "mount_point",
+    "axis": null,
+    "limit": null,
+    "mimic": null
+   }
+  }
+ },
+ "turned": [
+  {
+   "links": {
+    "base_link": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "hand": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      -3.673e-06,
+      -1.0,
+      0.0,
+      1.0,
+      -3.673e-06,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "hand_turn": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      -3.673e-06,
+      -1.0,
+      0.0,
+      1.0,
+      -3.673e-06,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "mount_point": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "tool0": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "world": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    }
+   },
+   "joints": {
+    "hand_2": {
+     "type": "fixed",
+     "parent": "hand_turn",
+     "child": "hand",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "hand_turn_joint": {
+     "type": "fixed",
+     "parent": "tool0",
+     "child": "hand_turn",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "joint_1": {
+     "type": "revolute",
+     "parent": "base_link",
+     "child": "tool0",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "limit": {
+      "lower": -1.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null
+    },
+    "mount": {
+     "type": "fixed",
+     "parent": "mount_point",
+     "child": "base_link",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "stand_joint": {
+     "type": "fixed",
+     "parent": "world",
+     "child": "mount_point",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    }
+   }
+  },
+  {
+   "links": {
+    "base_link": {
+     "frame": [
+      7.96e-07,
+      -0.3,
+      0.0,
+      2.597e-06,
+      -0.707104789,
+      0.707108773,
+      -2.597e-06,
+      -0.707108773,
+      -0.707104789,
+      1.0,
+      0.0,
+      -3.673e-06
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "hand": {
+     "frame": [
+      7.96e-07,
+      -0.3,
+      0.0,
+      -0.353550283,
+      -0.61237193,
+      0.707108773,
+      -0.353556773,
+      -0.612372783,
+      -0.707104789,
+      0.866025292,
+      -0.500000194,
+      -3.673e-06
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "hand_turn": {
+     "frame": [
+      7.96e-07,
+      -0.3,
+      0.0,
+      -0.353550283,
+      -0.61237193,
+      0.707108773,
+      -0.353556773,
+      -0.612372783,
+      -0.707104789,
+      0.866025292,
+      -0.500000194,
+      -3.673e-06
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "m_10ia_turn": {
+     "frame": [
+      7.96e-07,
+      -0.3,
+      0.0,
+      2.597e-06,
+      -0.707104789,
+      0.707108773,
+      -2.597e-06,
+      -0.707108773,
+      -0.707104789,
+      1.0,
+      0.0,
+      -3.673e-06
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "mount_point": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      -1.0,
+      2.654e-06,
+      0.0,
+      -2.654e-06,
+      -1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "stand_turn": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      -1.0,
+      2.654e-06,
+      0.0,
+      -2.654e-06,
+      -1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "tool0": {
+     "frame": [
+      7.96e-07,
+      -0.3,
+      0.0,
+      2.597e-06,
+      -0.707104789,
+      0.707108773,
+      -2.597e-06,
+      -0.707108773,
+      -0.707104789,
+      1.0,
+      0.0,
+      -3.673e-06
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "world": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    }
+   },
+   "joints": {
+    "hand_2": {
+     "type": "fixed",
+     "parent": "hand_turn",
+     "child": "hand",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "hand_turn_joint": {
+     "type": "fixed",
+     "parent": "tool0",
+     "child": "hand_turn",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "joint_1": {
+     "type": "revolute",
+     "parent": "base_link",
+     "child": "tool0",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "limit": {
+      "lower": -1.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null
+    },
+    "m_10ia_turn_joint": {
+     "type": "fixed",
+     "parent": "mount_point",
+     "child": "m_10ia_turn",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "mount": {
+     "type": "fixed",
+     "parent": "m_10ia_turn",
+     "child": "base_link",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "stand_joint": {
+     "type": "fixed",
+     "parent": "stand_turn",
+     "child": "mount_point",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "stand_turn_joint": {
+     "type": "fixed",
+     "parent": "world",
+     "child": "stand_turn",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    }
+   }
+  },
+  {
+   "links": {
+    "base_link": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      -1.7453e-05,
+      0.0,
+      1.7453e-05,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "hand": {
+     "frame": [
+      0.01,
+      1.75e-07,
+      -0.0255,
+      1.0,
+      1.7188e-05,
+      -3.031e-06,
+      1.7453e-05,
+      -0.9848078,
+      0.17364791,
+      0.0,
+      -0.17364791,
+      -0.9848078
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "hand_turn": {
+     "frame": [
+      0.01,
+      1.75e-07,
+      -0.0255,
+      1.0,
+      1.7188e-05,
+      -3.031e-06,
+      1.7453e-05,
+      -0.9848078,
+      0.17364791,
+      0.0,
+      -0.17364791,
+      -0.9848078
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "m_10ia_turn": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      -1.7453e-05,
+      0.0,
+      1.7453e-05,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "mount_point": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "tool0": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      -1.7453e-05,
+      0.0,
+      1.7453e-05,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "world": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    }
+   },
+   "joints": {
+    "hand_2": {
+     "type": "fixed",
+     "parent": "hand_turn",
+     "child": "hand",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "hand_turn_joint": {
+     "type": "fixed",
+     "parent": "tool0",
+     "child": "hand_turn",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "joint_1": {
+     "type": "revolute",
+     "parent": "base_link",
+     "child": "tool0",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "limit": {
+      "lower": -1.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null
+    },
+    "m_10ia_turn_joint": {
+     "type": "fixed",
+     "parent": "mount_point",
+     "child": "m_10ia_turn",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "mount": {
+     "type": "fixed",
+     "parent": "m_10ia_turn",
+     "child": "base_link",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "stand_joint": {
+     "type": "fixed",
+     "parent": "world",
+     "child": "mount_point",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    }
+   }
+  },
+  {
+   "links": {
+    "base_link": {
+     "frame": [
+      0.005,
+      0.005,
+      0.005,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "hand": {
+     "frame": [
+      0.005,
+      0.005,
+      0.005,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "mount_point": {
+     "frame": [
+      0.005,
+      0.005,
+      0.005,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "stand_turn": {
+     "frame": [
+      0.005,
+      0.005,
+      0.005,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "tool0": {
+     "frame": [
+      0.005,
+      0.005,
+      0.005,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    },
+    "world": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "inertial": null,
+     "geometry": []
+    }
+   },
+   "joints": {
+    "hand_2": {
+     "type": "fixed",
+     "parent": "tool0",
+     "child": "hand",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "joint_1": {
+     "type": "revolute",
+     "parent": "base_link",
+     "child": "tool0",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "limit": {
+      "lower": -1.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null
+    },
+    "mount": {
+     "type": "fixed",
+     "parent": "mount_point",
+     "child": "base_link",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "stand_joint": {
+     "type": "fixed",
+     "parent": "stand_turn",
+     "child": "mount_point",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    },
+    "stand_turn_joint": {
+     "type": "fixed",
+     "parent": "world",
+     "child": "stand_turn",
+     "axis": null,
+     "limit": null,
+     "mimic": null
+    }
+   }
+  }
+ ],
+ "offsets": [
+  {
+   "text": "1,2,3,4,5",
+   "offset": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0
+   ]
+  },
+  {
+   "text": " -1.5 , +2e2,.5,0,0",
+   "offset": [
+    -1.5,
+    200.0,
+    0.5,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "text": "0,0,10000,180,-180",
+   "offset": [
+    0.0,
+    0.0,
+    10000.0,
+    180.0,
+    -180.0
+   ]
+  },
+  {
+   "text": "1,2,3",
+   "offset": null
+  },
+  {
+   "text": "1,2,3,4,x",
+   "offset": null
+  },
+  {
+   "text": "1,2,3,4,nan",
+   "offset": null
+  },
+  {
+   "text": "1,2,3,4,inf",
+   "offset": null
+  },
+  {
+   "text": "1,2,3,4,5,6",
+   "offset": null
+  },
+  {
+   "text": "1,2,1e9,4,5",
+   "offset": null
+  },
+  {
+   "text": "1,,3,4,5",
+   "offset": null
+  },
+  {
+   "text": "1_0,2,3,4,5",
+   "offset": null
+  },
+  {
+   "text": "",
+   "offset": null
+  },
+  {
+   "text": "0x1,2,3,4,5",
+   "offset": null
+  },
+  {
+   "text": "0,0,10000.5,0,0",
+   "offset": null
+  }
+ ]
+}

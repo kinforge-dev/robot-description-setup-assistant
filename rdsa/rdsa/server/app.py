@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.websockets import WebSocketState
 
-from rdsa.assembly import Assembly, AssemblyError, revision
+from rdsa.assembly import REACH_MM, Assembly, AssemblyError, parse_offset, revision
 from rdsa.catalog import Catalog, Filter, Part
 from rdsa.catalog.answers import (
     BrandOut,
@@ -93,11 +93,11 @@ def create_app(
         for part in parts:
             text = (offsets or {}).get(part.type)
             if text:
-                try:
-                    moved[part.id] = tuple(float(v) for v in text.split(","))
-                except ValueError:
-                    raise HTTPException(
-                        422, f"the offset of {part.id} is not five numbers") from None
+                offset = parse_offset(text)
+                if offset is None:
+                    raise HTTPException(422, f"the offset of {part.id} must be x,y,z,roll,pitch: "
+                                             f"mm up to {REACH_MM} and degrees")
+                moved[part.id] = offset
         try:
             return Assembly.of(*parts, turns={k: v for k, v in by_id.items() if v}, offsets=moved)
         except AssemblyError as error:

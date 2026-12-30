@@ -5,7 +5,7 @@
  */
 import type { PartType, RobotConfig } from "./api";
 import type { SavedPose } from "./pose";
-import { ID_ORDER, isMoved, type Offset, type Offsets } from "./parts";
+import { ID_ORDER, isMoved, offsetFits, type Offset, type Offsets } from "./parts";
 import { EMPTY_FORM, type FilterForm } from "./robotFilter";
 
 export type View = "start" | "catalog" | "builder";
@@ -43,8 +43,7 @@ const isPart = (v: unknown): v is RobotConfig =>
   isObject(v) && typeof v.id === "string" && typeof v.display_name === "string";
 
 /** Five finite numbers: x, y, z in mm, roll and pitch in degrees. */
-export const isOffset = (v: unknown): v is Offset =>
-  Array.isArray(v) && v.length === 5 && v.every((n) => typeof n === "number" && Number.isFinite(n));
+export const isOffset = offsetFits;
 
 /** Whatever of it is sound. Anything else is as on a first visit. */
 export function parseSession(text: string | null): Session {

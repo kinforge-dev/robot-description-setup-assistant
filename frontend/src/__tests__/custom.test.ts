@@ -206,12 +206,15 @@ describe("the package of a custom assembly", () => {
       },
       new Map([[part.id, part]]),
       urdf,
+      {},
+      { turns: { [part.id]: 270 }, offsets: { [part.id]: [0, 0, 10, 0, 0] } },
     );
     const name = "ur3_hand_0001_bringup";
     expect(Object.keys(files).sort()).toEqual(
       [
         "CMakeLists.txt",
         "README.md",
+        "assembly.json",
         "config/pose.yaml",
         "launch/view.launch.py",
         "meshes/custom_hand_0001/hand.stl",
@@ -225,6 +228,16 @@ describe("the package of a custom assembly", () => {
     expect(meshPackages(own)).toEqual([name, "ur_description"]);
     expect(files[`${name}/package.xml`]).toContain("<exec_depend>ur_description</exec_depend>");
     expect(files[`${name}/launch/view.launch.py`]).toContain('"urdf", "ur3_hand_0001.urdf"');
+    // #168: assembly.json as the app writes it, with what this page could not check.
+    const recipe = JSON.parse(files[`${name}/assembly.json`] as string);
+    expect(recipe).toMatchObject({ version: 1, id: "ur3_hand_0001", revision: null });
+    expect(recipe.parts).toEqual([
+      { type: "arm", id: "ur3", name: "UR3", custom: false, turn_degrees: 0, offset: [0, 0, 0, 0, 0] },
+      { type: "end_effector", id: part.id, name: "Hand", custom: true, turn_degrees: -90, offset: [0, 0, 10, 0, 0] },
+    ]);
+    expect(recipe.packages).toEqual({ ur_description: null });
+    expect(recipe.checks.all_meshes_exist).toBeNull();
+    expect(recipe.checks.unchecked_meshes.every((m: string) => m.startsWith("package://ur_description/"))).toBe(true);
     // #217: where MoveIt comes in.
     expect(files[`${name}/README.md`]).toContain("MoveIt Setup Assistant on `urdf/ur3_hand_0001.urdf`");
   });
