@@ -32,6 +32,8 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     make.add_argument("--wheels", type=Path, help="a folder of pip wheels to carry")
     make.add_argument("--image", action="append", default=[],
                       help="a container image to save by its id (container profile)")
+    make.add_argument("--tool", action="append", default=None,
+                      help="a program the disconnected side must have (default colcon, rosdep)")
     make.add_argument("--exclude", action="append", default=[],
                       help="leave out files matching this pattern, such as sources/*/meshes/x/*")
     check = sub.add_parser("preflight", help="read a bundle and say what is missing")
@@ -58,7 +60,11 @@ def _show(report) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     options = arguments(argv)
-    repos = [p.read_text(encoding="utf-8") for p in getattr(options, "repos", [])]
+    try:
+        repos = [p.read_text(encoding="utf-8") for p in getattr(options, "repos", [])]
+    except OSError as error:
+        print(f"rdsa-offline: {error}", file=sys.stderr)
+        return 2
     try:
         if options.command == "prepare":
             from rdsa.offline.bundle import docker_cli
@@ -67,6 +73,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                                profile=options.profile, ros_distro=options.ros_distro,
                                wheels=options.wheels, images=options.image,
                                exclude=options.exclude,
+                               tools=options.tool or ("colcon", "rosdep"),
                                docker=docker_cli if options.image else None)
             print(f"{manifest.id}: {len(manifest.sources)} sources, {len(manifest.files)} files "
                   f"in {options.out}")

@@ -176,6 +176,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
 | `get_disclosure_policy` | #319 | Reads nothing. What replies may hold, grants, network and runners, data boundaries. |
+| `preflight_offline` | #322 | Reads the offline bundle and says what build and runtime would miss. Runs and fetches nothing. |
 | `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
 
 ## Privacy
@@ -277,8 +278,10 @@ what was sent.
   `ARTIFACT_CHANGED`, and no earlier report applies to them. Each call makes a new
   VerificationReport (docs/evidence.md) bound to the digest, the producer and the runtimes.
 - `build` and `runtime` need `allow_network: true` (`NETWORK_NOT_ALLOWED` otherwise): ask the
-  user. The server must also have been started with `--allow-network` (`NETWORK_DISABLED`
-  otherwise): the agent's flag alone does not open the network (#319). A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
+  user. The server must also have been started with `--allow-build` (`OPERATION_NOT_ALLOWED`
+  otherwise) and `--allow-network` (`NETWORK_DISABLED` otherwise): the agent's flag alone opens
+  nothing (#319, #322). With `--offline-bundle`, they build from the bundle with no network and
+  no `allow_network` (docs/offline.md). A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
   only a report whose required checks all pass is `pass`. Messages are cut at 1,000 characters
   and secrets and the home folder are redacted.
 - A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.

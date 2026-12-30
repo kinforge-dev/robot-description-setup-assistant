@@ -175,7 +175,7 @@ def _fetch_source(name: str, url: str, commit: str, into: Path, git: Runner) -> 
 def prepare(out: Path, repos: Iterable[Path], *, allow_acquisition: bool,
             profile: str = "native", ros_distro: str | None = "jazzy",
             wheels: Path | None = None, images: Sequence[str] = (),
-            exclude: Sequence[str] = (), tools: Sequence[str] = ("colcon", "xacro"),
+            exclude: Sequence[str] = (), tools: Sequence[str] = ("colcon", "rosdep"),
             git: Runner = _git, docker: Callable[[Sequence[str]], str] | None = None) -> Manifest:
     """Write a new bundle folder out from the pins of these dependencies.repos files."""
     if not allow_acquisition:
@@ -327,8 +327,8 @@ def preflight(root: Path, *, repos: Iterable[str] = (), which: Callable[[str], A
     report.items.append(Item("host", "architecture", "PASS" if host == manifest.host.get(
         "machine") else "FAIL", expected=manifest.host.get("machine"), observed=host,
         reason=None if host == manifest.host.get("machine") else "the wheels and images are "
-        "built for another architecture", supply="Prepare a bundle on a machine of this "
-        "architecture."))
+        "built for another architecture", supply=None if host == manifest.host.get("machine")
+        else "Prepare a bundle on a machine of this architecture."))
     if check_files:
         report.items += _files(root, manifest)
     held = {plain(s["url"]): s for s in manifest.sources}
@@ -352,20 +352,21 @@ def preflight(root: Path, *, repos: Iterable[str] = (), which: Callable[[str], A
         report.items.append(Item(
             "ros", f"ros2 {manifest.ros_distro}", "PASS" if there else "FAIL",
             expected=str(manifest.ros_distro), reason=None if there else "build and runtime "
-            "verification source it", supply=f"Install ros-{manifest.ros_distro}-ros-base from a "
-            "local mirror, or use the container profile with a pinned image."))
+            "verification source it", supply=None if there else f"Install ros-"
+            f"{manifest.ros_distro}-ros-base from a local mirror, or use the container profile "
+            "with a pinned image."))
     for tool in manifest.tools:
         found = which(tool)
         report.items.append(Item(
             "tool", tool, "PASS" if found else "FAIL", reason=None if found else
             "build verification runs it", supply=None if found else
             f"Install {tool} from a local package mirror or the pinned image."))
+    python_ok = _same_minor(manifest.python) or not manifest.wheels
     report.items.append(Item(
-        "python", "python", "PASS" if _same_minor(manifest.python) or not manifest.wheels
-        else "FAIL", expected=manifest.python, observed=platform.python_version(),
-        reason=None if _same_minor(manifest.python) or not manifest.wheels else
-        "the wheels were downloaded for another Python", supply="Prepare the wheels with this "
-        "Python version."))
+        "python", "python", "PASS" if python_ok else "FAIL", expected=manifest.python,
+        observed=platform.python_version(), reason=None if python_ok else
+        "the wheels were downloaded for another Python", supply=None if python_ok else
+        "Prepare the wheels with this Python version."))
     for image in manifest.images:
         report.items.append(_image(image, docker))
     report.items.append(_permissions(root))
