@@ -8,7 +8,9 @@
 #                                  OUT. Needs Node.js. --only takes just these models
 #
 # The test needs python3 with PyYAML. With BROWSER_PYTHON set to a python that has
-# Playwright, it also uses the app in a browser. With REQUIRE_BUNDLE=1, as for a release,
+# Playwright, it also uses the app in a browser. With MCP_PYTHON set to a python that has the
+# MCP SDK, it also uses rdsa-mcp in the image as a user, writing to a mounted folder
+# (MCP_TRANSCRIPT: where to keep the calls). With REQUIRE_BUNDLE=1, as for a release,
 # the build fails without the whole mesh bundle, and the test checks that the image has it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -51,6 +53,13 @@ case "${1:-}" in
     fi
     if [ -n "${BROWSER_PYTHON:-}" ]; then
       "$BROWSER_PYTHON" tests/browser_check.py http://127.0.0.1:8000 "${options[@]}"
+    fi
+    if [ -n "${MCP_PYTHON:-}" ]; then
+      transcript=()
+      [ -n "${MCP_TRANSCRIPT:-}" ] && transcript=(--transcript "$MCP_TRANSCRIPT")
+      "$MCP_PYTHON" tests/mcp_smoke.py --catalog "${transcript[@]}" -- \
+        docker run -i --rm --network none --user "$(id -u):$(id -g)" \
+        -v "{input}:/in:ro" -v "{output}:/out" "$name" rdsa-mcp --input /in --output /out
     fi
     ;;
   site)
