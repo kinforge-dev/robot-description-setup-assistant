@@ -290,6 +290,12 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   and secrets and the home folder are redacted.
 - A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.
 
+## Without a chat
+
+The same tools are a Python API (`rdsa.api.Client`) and a command line (`rdsa`), and a job can
+be saved as a recipe and replayed in another session with its sources checked:
+[replay.md](replay.md).
+
 ## Cancelling and disconnecting
 
 Slow tools run in a worker thread. When the client cancels a call (`notifications/cancelled`) or
