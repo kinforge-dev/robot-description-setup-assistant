@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import example from "../designerExample.json";
-import shared from "../../../schemas/examples/robot-definition/two_link_arm.normalized.json";
+// A glob, not an import: the Docker build type-checks frontend/ alone, without schemas/ next to it.
+const shared = Object.values(
+  import.meta.glob("../../../schemas/examples/robot-definition/two_link_arm.normalized.json", { eager: true, import: "default" }),
+);
 import {
   addFrame,
   addLink,
@@ -30,7 +33,8 @@ const arm = () => structuredClone(example) as unknown as RobotDefinition;
 
 describe("the two-link fixture", () => {
   it("is the file of schemas/examples, so the page and the Python tests use one fixture", () => {
-    expect(example).toEqual(shared);
+    expect(shared).toHaveLength(1);
+    expect(example).toEqual(shared[0]);
   });
 });
 
