@@ -22,6 +22,8 @@ import mcp_types as types
 from mcp.server.lowlevel import Server
 from mcp.shared.exceptions import MCPError
 
+from rdsa.contracts.diagnostics import DiagnosticError
+
 from .tools import (  # noqa: F401  (call and _failure: for the tests and older callers)
     SERVER,
     TOOLS,
@@ -31,6 +33,7 @@ from .tools import (  # noqa: F401  (call and _failure: for the tests and older 
     Tool,
     call,
     load_catalog,
+    read_preview,
     run_with_stop,
     short,
 )
@@ -70,9 +73,15 @@ def _listing(tool: Tool) -> types.Tool:
 
 def _result(envelope: Envelope) -> types.CallToolResult:
     data = envelope.model_dump(mode="json", by_alias=True)  # as _schema writes the fields
+    content: list[Any] = [types.TextContent(type="text", text=envelope.summary)]
+    if envelope._png is not None:  # render_preview: the picture itself, for the model to see
+        import base64
+
+        content.append(types.ImageContent(type="image", mime_type="image/png",
+                                          data=base64.b64encode(envelope._png).decode()))
     return types.CallToolResult(
-        content=[types.TextContent(type="text", text=envelope.summary)],
-        structured_content=data, is_error=envelope.status in ("blocked", "error"))
+        content=content, structured_content=data,
+        is_error=envelope.status in ("blocked", "error"))
 
 
 _busy: set[threading.Event] = set()  # slow calls whose worker thread has not returned
@@ -113,8 +122,36 @@ def build(context: Context, running: set[threading.Event] | None = None) -> Serv
             envelope = call(context, tool, params.arguments)
         return _result(envelope)
 
+    async def list_resources(_ctx: Any, _params: Any) -> types.ListResourcesResult:
+        return types.ListResourcesResult(resources=[])  # previews are named by render_preview
+
+    async def list_templates(_ctx: Any, _params: Any) -> types.ListResourceTemplatesResult:
+        from rdsa.service.preview import URI
+
+        return types.ListResourceTemplatesResult(resource_templates=[types.ResourceTemplate(
+            name="preview", title="Preview of a resolved model", uri_template=URI + "{id}",
+            mime_type="image/png",
+            description="A PNG that render_preview made, while its model handle is good")])
+
+    async def read_resource(_ctx: Any, params: types.ReadResourceRequestParams
+                            ) -> types.ReadResourceResult:
+        import base64
+
+        uri = str(params.uri)
+        try:
+            png = read_preview(context, uri)
+        except DiagnosticError as error:
+            first = error.diagnostics[0]
+            raise MCPError(types.INVALID_PARAMS, f"{first.code}: {first.message}",
+                           {"diagnostics": [d.model_dump(mode="json")
+                                            for d in error.diagnostics]}) from error
+        return types.ReadResourceResult(ttl_ms=0, contents=[types.BlobResourceContents(
+            uri=uri, mime_type="image/png", blob=base64.b64encode(png).decode())])
+
     return Server(SERVER, version=VERSION, title="Robot Description Setup Assistant",
-                  instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool)
+                  instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool,
+                  on_list_resources=list_resources, on_list_resource_templates=list_templates,
+                  on_read_resource=read_resource)
 
 
 async def serve(context: Context) -> None:
