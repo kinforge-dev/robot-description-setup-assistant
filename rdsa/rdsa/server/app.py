@@ -27,8 +27,15 @@ MEDIA_TYPES = {".glb": "model/gltf-binary", ".dae": "model/vnd.collada+xml", ".s
 # /meshes gives only the files that a URDF and its meshes point to, not launch or config files.
 MESH_FILES = {".dae", ".stl", ".obj", ".mtl", ".glb", ".gltf", ".bin", ".ply",
               ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff", ".webp"}
-# A ROS 2 topic name, such as /cell_a/joint_states.
-TOPIC_NAME = re.compile(r"(/[A-Za-z_][A-Za-z0-9_]*)+")
+# A part of a ROS 2 topic name, such as cell_a in /cell_a/joint_states.
+TOPIC_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def is_topic(name: str) -> bool:
+    """A whole topic name: "/" and the parts between. Checked part by part, as no regex can
+    take long on it."""
+    first, *parts = name.split("/") if len(name) <= 200 else ["-"]
+    return first == "" and bool(parts) and all(TOPIC_PART.fullmatch(p) for p in parts)
 
 
 def same_origin(socket: WebSocket) -> bool:
@@ -176,7 +183,7 @@ def create_app(
             await socket.close(code=1008)  # policy violation, before anything is sent
             return
         await socket.accept()
-        if not TOPIC_NAME.fullmatch(topic) or len(topic) > 200:
+        if not is_topic(topic):
             await socket.send_json({"error": f"not a ROS topic name: {topic[:200]}"})
             await socket.close()
             return
