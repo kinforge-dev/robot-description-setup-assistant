@@ -1,4 +1,4 @@
-"""The bases of rdsa_parts, as Gazebo and KDL read them (#175)."""
+"""The bases and simple tools of rdsa_parts, as Gazebo and KDL read them (#175, #222)."""
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -7,8 +7,8 @@ import pytest
 MACROS = sorted((Path(__file__).resolve().parents[1] / "rdsa_parts/urdf").glob("*_macro.xacro"))
 
 
-def test_there_are_bases():
-    assert len(MACROS) == 5
+def test_there_are_bases_and_tools():
+    assert len(MACROS) == 7  # five bases, a vacuum cup and an adapter plate
 
 
 @pytest.mark.parametrize("path", MACROS, ids=lambda p: p.stem)
