@@ -73,6 +73,7 @@ class Context:
     expand: Callable[[Any], str] | None = None
     handles: Any = None  # rdsa.workspace.handles.HandleRegistry of resolutions and artifacts
     exported: dict[str, str] = field(default_factory=dict)  # export request -> artifact handle
+    jobs: Any = None  # rdsa.jobs.JobManager; a local runner only, made when first needed
     _service: Any = None
     _catalog_error: Diagnostic | None = None
 
@@ -437,8 +438,22 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
 
 
 def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.service.artifacts import verify
+
+    artifact = artifact_of(context, args)
+    found = verify(context.service().targets, artifact, args.level, args.allow_network,
+                   stop_requested())
+    blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
+    summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
+    return Envelope[VerificationReport](
+        status="ok", summary=short(summary), result=found,
+        diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+
+
+def artifact_of(context: Context, args: VerifyInput) -> Any:
+    """The artifact a verification names: by its handle, or by path and digest after a
+    restart."""
+    from rdsa.contracts.diagnostics import DiagnosticError
 
     if args.artifact:
         artifact = context.handles.resolve(args.artifact, "artifact", session=context.session,
@@ -451,13 +466,7 @@ def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
             message="give an artifact handle, or path, expected_digest and target",
             next_action="Use the handle export_model gave; after a restart, the path and digest "
                         "it reported.")])
-    found = verify(context.service().targets, artifact, args.level, args.allow_network,
-                   stop_requested())
-    blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
-    summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
-    return Envelope[VerificationReport](
-        status="ok", summary=short(summary), result=found,
-        diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+    return artifact
 
 
 def _retained(context: Context, args: VerifyInput) -> Any:
@@ -548,3 +557,8 @@ register(Tool(
     "metadata. Returns an InspectionReport with each check, every file read with its digest, "
     "and what was not tested.",
     input=InspectInput, output=InspectionReport, run=inspect_description, slow=True))
+
+
+# Verification jobs outside this process (#269) ----------------------------------------------------
+
+from . import jobs as _jobs  # noqa: E402,F401  (registers list_runners and the job tools)

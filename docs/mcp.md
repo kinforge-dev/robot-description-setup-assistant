@@ -159,6 +159,12 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   and secrets and the home folder are redacted.
 - A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.
 
+## Verification jobs
+
+`list_runners`, `start_verification_job`, `job_status` and `cancel_job` run a verification in a
+worker outside the server, locally by default, or on a configured container or approved
+external GPU runner: [jobs.md](jobs.md).
+
 ## Cancelling and disconnecting
 
 Slow tools run in a worker thread. When the client cancels a call (`notifications/cancelled`) or
