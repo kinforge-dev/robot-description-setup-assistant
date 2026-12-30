@@ -27,7 +27,7 @@ done
 FRONTEND="$HERE/frontend"
 VENV="$HERE/rdsa/.venv"
 # Local Node toolchain (auto-bootstrapped if npm is absent).
-NODE_VERSION="${NODE_VERSION:-20.18.1}"
+NODE_VERSION="${NODE_VERSION:-24.24.0}"
 NODE_DIR="$HERE/.cache/node-v${NODE_VERSION}"
 
 # --- 1. ROS environment ----------------------------------------------------
@@ -63,7 +63,7 @@ fi
 # Ensure an `npm` is on PATH for the frontend build. Uses a system npm if
 # present and its Node is new enough; otherwise downloads a local Node into .cache/
 # (no sudo, no system changes) and adds it to PATH. Reused on subsequent runs.
-NODE_MIN=18 # of vite and esbuild. Ubuntu 22.04 has Node 12
+NODE_MIN=22 # older ones have reached end of life. Ubuntu 22.04 has Node 12
 node_ok() {
   command -v npm >/dev/null 2>&1 \
     && [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge "$NODE_MIN" ]
@@ -80,12 +80,12 @@ ensure_node() {
   case "$(uname -s)" in
     Linux) os=linux ;;
     Darwin) os=darwin ;;
-    *) echo "[run] ERROR: npm not found; auto-install unsupported on $(uname -s). Install Node >=18."; return 1 ;;
+    *) echo "[run] ERROR: npm not found; auto-install unsupported on $(uname -s). Install Node >=22."; return 1 ;;
   esac
   case "$(uname -m)" in
     x86_64|amd64) arch=x64 ;;
     aarch64|arm64) arch=arm64 ;;
-    *) echo "[run] ERROR: npm not found; auto-install unsupported on $(uname -m). Install Node >=18."; return 1 ;;
+    *) echo "[run] ERROR: npm not found; auto-install unsupported on $(uname -m). Install Node >=22."; return 1 ;;
   esac
   local url="https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-${os}-${arch}.tar.gz"
   echo "[run] npm not found — installing local Node ${NODE_VERSION} (${os}-${arch}, no sudo)…"

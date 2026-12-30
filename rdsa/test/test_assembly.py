@@ -266,3 +266,76 @@ def test_the_package_readme_says_what_to_change_before_sharing_it(of):
     readme = package_files(assembly, assembly.urdf())["README.md"]
     assert "user@example.com" in readme and "<version>" in readme
     assert "app on your computer" in readme
+
+
+def xacro_runs(monkeypatch) -> list[list[str]]:
+    """The xacro programs that are started from now on."""
+    import subprocess
+    runs, real = [], subprocess.Popen
+
+    def popen(args, *rest, **options):
+        runs.append(list(args))
+        return real(args, *rest, **options)
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    return runs
+
+
+def test_the_same_model_runs_xacro_once(of, monkeypatch):
+    """#199: viewing and then downloading a model runs xacro once."""
+    runs = xacro_runs(monkeypatch)
+    assembly = of("m_10ia", "hand", "stand")
+    first = assembly.urdf()
+    assert of("m_10ia", "hand", "stand").urdf() == first
+    assert len([run for run in runs if "--deps" not in run]) == 1
+
+
+def test_a_changed_file_is_read_again(of, workspace, monkeypatch):
+    """An included file that changes gives a new result, without a restart."""
+    macro = workspace / "share/acme_descriptions/urdf/m_10ia_macro.xacro"
+    before = of("m_10ia").urdf()
+    text = macro.read_text().replace("</xacro:macro>", '<link name="${prefix}extra"/>'
+                                     '<joint name="${prefix}extra_joint" type="fixed">'
+                                     '<parent link="${prefix}base_link"/>'
+                                     '<child link="${prefix}extra"/></joint></xacro:macro>')
+    assert text != macro.read_text()
+    macro.write_text(text)
+    after = of("m_10ia").urdf()
+    assert after != before and '<link name="extra"/>' in after
+
+
+def test_few_xacro_programs_run_at_once(of, monkeypatch):
+    """#199: more requests than XACRO_JOBS wait for each other."""
+    import subprocess
+    import threading
+    import time
+
+    import rdsa.assembly as assembly_module
+    running, most, lock, real = [0], [0], threading.Lock(), subprocess.Popen
+
+    class Slow:
+        def __init__(self, *args, **options):
+            self.inner = real(*args, **options)
+            with lock:
+                running[0] += 1
+                most[0] = max(most[0], running[0])
+
+        def communicate(self, timeout=None):
+            time.sleep(0.2)
+            try:
+                return self.inner.communicate(timeout=timeout)
+            finally:
+                with lock:
+                    running[0] -= 1
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+    monkeypatch.setattr(subprocess, "Popen", Slow)
+    texts = [of("m_10ia").xacro().replace("</robot>", f"<!-- {n} --></robot>")
+             for n in range(3 * assembly_module.XACRO_JOBS)]
+    threads = [threading.Thread(target=expand, args=(text,)) for text in texts]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    # Each job runs xacro and xacro --deps.
+    assert 0 < most[0] <= 2 * assembly_module.XACRO_JOBS

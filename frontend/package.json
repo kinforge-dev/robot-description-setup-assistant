@@ -4,12 +4,16 @@
   "license": "BSD-3-Clause",
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:hosted": "tsc -b && vite build --mode hosted",
     "lint": "eslint --max-warnings 0 .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^5.3.1",
@@ -29,6 +33,7 @@
     "@types/react-dom": "^18.3.0",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^4.7.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.1",

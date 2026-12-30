@@ -3,18 +3,11 @@ import * as THREE from "three";
 import { ColladaLoader } from "three/examples/jsm/loaders/ColladaLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import { CUSTOM_PACKAGE, jointAxis, linkMeshes, type CustomPart, type Vec3 } from "./custom";
+import { CUSTOM_PACKAGE, jointAxis, linkMeshes, type Vec3 } from "./custom";
 
-/** "<part id>/<path>" -> the file. */
-const files = new Map<string, Blob>();
+import { files } from "./meshFiles";
 
-export function registerMeshes(part: CustomPart): void {
-  for (const file of part.files) files.set(`${part.id}/${file.path}`, file.data);
-}
-
-export function forgetMeshes(part: CustomPart): void {
-  for (const file of part.files) files.delete(`${part.id}/${file.path}`);
-}
+export { forgetMeshes, registerMeshes } from "./meshFiles";
 
 /** "<part id>/<path>" if a resolved mesh address is that of a custom part. */
 export function customKey(path: string, meshBase: string): string | null {

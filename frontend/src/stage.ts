@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { frameLoop } from "./frameLoop";
 
 /** The floor: a grid with lines every meter and finer ones between, which fades out. */
 function createGrid(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
@@ -83,11 +84,22 @@ export function createStage(mount: HTMLElement): Stage {
   controls.enableDamping = true;
   controls.dampingFactor = 0.1;
 
+  // Frames are drawn only while something changes or the camera still glides (#200).
   let dirty = true;
+  const loop = frameLoop(() => {
+    const gliding = controls.update();
+    if (dirty) {
+      dirty = false;
+      renderer.render(scene, camera);
+    }
+    return gliding;
+  });
   const redraw = () => {
     dirty = true;
+    loop.wake();
   };
   controls.addEventListener("change", redraw);
+  controls.addEventListener("start", redraw);
 
   const resize = () => {
     const width = mount.clientWidth || 600;
@@ -141,15 +153,7 @@ export function createStage(mount: HTMLElement): Stage {
     redraw();
   };
 
-  let frame = 0;
-  const loop = () => {
-    frame = requestAnimationFrame(loop);
-    controls.update();
-    if (!dirty) return;
-    dirty = false;
-    renderer.render(scene, camera);
-  };
-  loop();
+  loop.wake();
 
   const showGrid = (on: boolean) => {
     grid.visible = on;
@@ -157,7 +161,7 @@ export function createStage(mount: HTMLElement): Stage {
   };
 
   const dispose = () => {
-    cancelAnimationFrame(frame);
+    loop.stop();
     observer.disconnect();
     controls.dispose();
     for (const plane of [grid, shadow]) {

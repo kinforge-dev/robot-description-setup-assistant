@@ -55,10 +55,14 @@ flowchart LR
    ```
 
 4. The program `xacro` turns it into a URDF. `assembly` checks that all links form one tree that starts at `world`, and
-   names the joints and links that do not fit. It also checks that every visual and collision mesh exists. This runs again for every request, so a changed xacro or YAML file shows
-   without a restart. It takes about 0.15 s for a UR3 with a gripper and a base on a PC.
+   names the joints and links that do not fit. It also checks that every visual and collision mesh exists. The output of
+   `xacro` is kept for the last 64 models, together with the files that `xacro --deps` names: a changed xacro or YAML
+   file shows without a restart, and viewing and then downloading a model runs `xacro` once. At most 4 run at a time;
+   more requests wait. It takes about 0.15 s for a UR3 with a gripper and a base on a PC.
 5. `urdf-loader` parses the URDF in the browser and asks for the meshes. For `package://<package>/<path>.dae` the viewer
    first looks for a small copy in `/meshes-opt`, then takes the original from `/meshes`.
+   The page keeps the last 300 small meshes it parsed, and one 3D stage while the viewer is open, so a model that comes
+   again or gets its collision shapes loads at once. three.js comes with the 3D view, not with the start screen.
 6. The download names the `revision` that came with the URDF. It is a hash of the URDF, in which comments, white space and
    the order of attributes do not count, and of the content of each mesh file it names: a mesh changed under the same
    name is another model. `server` expands the model again, and refuses if the hash is another one.

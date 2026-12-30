@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build the dev container
         run: docker build -t dev .devcontainer
@@ -61,9 +61,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
-
-      # The robot packages are repositories of their own.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get the READMEs of the submodules
         run: |
           mkdir submodules
@@ -80,7 +78,7 @@ jobs:
       # Some sites answer 403 or 429 to every program that is not a browser.
       # The robot packages link to files here. Look at this version, and not at the one on master.
       - name: Check the links
-        uses: lycheeverse/lychee-action@v2.9.0
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
             --no-progress --max-retries 4 --retry-wait-time 10 --accept 200..=299,403,429

@@ -9,6 +9,7 @@ The variable RDSA_SOURCES holds the path of that file.
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -80,11 +81,17 @@ def from_git(folder: Path) -> Source | None:
         return None
 
 
+@functools.lru_cache(maxsize=4)
+def _listed(path: str, changed: int) -> dict:
+    """The file of RDSA_SOURCES, read once while it stays the same (#199)."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
 def source_of(package: str) -> Source | None:
     """The source of an installed package, or None if nothing says it."""
     listed = os.environ.get("RDSA_SOURCES")
     if listed:
-        found = json.loads(Path(listed).read_text(encoding="utf-8")).get(package)
+        found = _listed(listed, os.stat(listed).st_mtime_ns).get(package)
         return Source(**found) if found else None
     description = in_package(package, "package.xml")
     return from_git(description.resolve().parent) if description else None

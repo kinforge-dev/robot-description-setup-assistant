@@ -33,7 +33,7 @@ jobs:
       sha: ${{ steps.version.outputs.sha }}
       new: ${{ steps.version.outputs.new }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The commit that CI tested, not a newer one on master.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -72,11 +72,23 @@ jobs:
       actions: read
     uses: ./.github/workflows/ci.yml
 
+  # Humble is supported too, so no release breaks it (#201).
+  humble:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    permissions:
+      contents: write # as above
+      actions: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      ros: humble
+
   publish:
-    needs: [version, ci]
+    needs: [version, ci, humble]
     if: >-
       ${{ !cancelled() && needs.version.outputs.new == 'true'
-      && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
+      && (needs.ci.result == 'success' || needs.ci.result == 'skipped')
+      && needs.humble.result == 'success' }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -87,7 +99,7 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       SHA: ${{ needs.version.outputs.sha }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.sha }}
 

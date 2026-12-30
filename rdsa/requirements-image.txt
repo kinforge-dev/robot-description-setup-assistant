@@ -1,0 +1,23 @@
+# The exact versions in the Docker image, so that the image and the website of one release
+# have the same server (#198). Docker/Dockerfile uses it as constraints for requirements.txt,
+# which keeps lower limits for ROS 2 Humble and your own computer. Dependabot keeps it up to
+# date. Made with "pip freeze --local" in a venv of ros:jazzy-ros-core.
+annotated-doc==0.0.7
+annotated-types==0.9.0
+anyio==4.17.0
+click==8.5.1
+fastapi==0.170.4
+h11==0.16.0
+httptools==0.9.0
+idna==3.22
+opentelemetry-api==1.46.2
+pydantic==2.14.4
+pydantic_core==2.50.5
+python-dotenv==1.2.5
+starlette==1.11.2
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+uvicorn==0.58.0
+uvloop==0.24.0
+watchfiles==1.3.0
+websockets==17.4

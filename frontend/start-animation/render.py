@@ -84,8 +84,6 @@ def fetch(folder: Path) -> None:
         return target.read_bytes()
 
     optimized = json.loads(get("meshes-opt/manifest.json"))["meshes"]
-    for name in ("draco_decoder.js", "draco_decoder.wasm", "draco_wasm_wrapper.js"):
-        get(f"draco/{name}")
     for model in re.findall(r'model: "([^"]+)"', (HERE / "timeline.ts").read_text()):
         urdf = get(f"data/models/{model}.urdf").decode()
         visuals = "".join(re.findall(r"<visual.*?</visual>", urdf, re.DOTALL))

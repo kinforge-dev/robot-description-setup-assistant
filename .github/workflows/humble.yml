@@ -1,0 +1,40 @@
+name: Humble
+
+# ROS 2 Humble is supported until May 2027. Changes that can break it are tested with it before
+# they are merged (#201). weekly.yml tests it once a week, and release.yml before each release.
+on:
+  pull_request:
+    paths:
+      - "rdsa/**"
+      - "rdsa_parts/**"
+      - "vendor/**"
+      - "tests/**"
+      - "tools/**"
+      - bootstrap.sh
+      - run.sh
+      - .github/workflows/ci.yml
+      - .github/workflows/humble.yml
+  push:
+    branches: [master]
+    paths:
+      - "rdsa/**"
+      - "rdsa_parts/**"
+      - "vendor/**"
+      - "tests/**"
+      - "tools/**"
+      - bootstrap.sh
+      - run.sh
+      - .github/workflows/ci.yml
+      - .github/workflows/humble.yml
+
+permissions:
+  contents: read
+
+jobs:
+  humble:
+    permissions:
+      contents: write # ci.yml can publish meshes, but only for Jazzy
+      actions: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      ros: humble

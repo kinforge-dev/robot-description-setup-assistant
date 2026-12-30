@@ -1,0 +1,29 @@
+/**
+ * The parts of the page that need three.js, loaded when they are first shown (#195). The
+ * start screen, the catalog and the lists of parts come without it.
+ */
+import { lazy, Suspense, type ComponentProps } from "react";
+import { LoadingModel, ViewerFrame } from "./ViewerFrame";
+
+const LazyModelView = lazy(() =>
+  import("./ModelView").then((module) => ({ default: module.ModelView })),
+);
+const LazyCustomPartForm = lazy(() =>
+  import("./CustomPartForm").then((module) => ({ default: module.CustomPartForm })),
+);
+
+export function ModelView(props: ComponentProps<typeof LazyModelView>) {
+  return (
+    <Suspense fallback={<ViewerFrame stage={<LoadingModel />} />}>
+      <LazyModelView {...props} />
+    </Suspense>
+  );
+}
+
+export function CustomPartForm(props: ComponentProps<typeof LazyCustomPartForm>) {
+  return (
+    <Suspense fallback={<LoadingModel />}>
+      <LazyCustomPartForm {...props} />
+    </Suspense>
+  );
+}

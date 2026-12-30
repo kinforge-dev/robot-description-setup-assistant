@@ -28,7 +28,7 @@ vi.mock("../meshOpt", () => ({
   loadManifest: () => Promise.resolve(new Map()),
   optGlbUrl: (path: string) => `${path}.glb`,
   getGltfLoader: () => ({
-    load: (_url: string, ok: (gltf: { scene: THREE.Object3D }) => void) => meshes.push({ ok }),
+    loadAsync: () => new Promise((ok) => meshes.push({ ok })),
   }),
 }));
 
@@ -57,10 +57,11 @@ describe("a new scene", () => {
     fireEvent.click(button("Grid"));
     expect(stages[stages.length - 1].grid).toBe(false);
 
-    // The collision shapes load the scene again.
+    // The collision shapes load the model again, on the same stage (#196).
     fireEvent.click(button("Collision shapes"));
-    expect(stages).toHaveLength(2);
-    expect(stages[1].grid).toBe(false);
+    expect(stages).toHaveLength(1);
+    expect(stages[0].scene.children).toHaveLength(1);
+    expect(stages[0].grid).toBe(false);
     expect(button("Grid")).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -74,12 +75,23 @@ describe("a new scene", () => {
       const stage = stages[stages.length - 1];
       expect(stage.fit).toHaveBeenCalledTimes(1);
 
-      act(() => meshes[0].ok({ scene: new THREE.Group() }));
+      await act(async () => meshes[0].ok({ scene: new THREE.Group() }));
       expect(stage.fit).toHaveBeenCalledTimes(1);
       expect(stage.redraw).toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("one stage (#196)", () => {
+  it("stays when the model changes, and goes with the viewer", () => {
+    const { rerender, unmount } = render(<Viewer3D urdfXml={robot(box)} meshBase="/meshes" />);
+    rerender(<Viewer3D urdfXml={robot(box, 2)} meshBase="/meshes" />);
+    expect(stages).toHaveLength(1);
+    expect(stages[0].scene.children).toHaveLength(1); // only the new model
+    unmount();
+    expect(stages[0].dispose).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -96,7 +108,7 @@ describe("moving another robot anyway", () => {
     expect(screen.getByText(/Live from/)).toBeInTheDocument();
 
     fireEvent.click(button("Collision shapes"));
-    expect(stages).toHaveLength(2);
+    expect(stages).toHaveLength(1);
     expect(screen.queryByText(/is of another robot/)).toBeNull();
     expect(screen.getByText(/Live from/)).toBeInTheDocument();
   });
