@@ -1,0 +1,52 @@
+{
+  "assets": [
+    {
+      "path": "LICENSE",
+      "role": "license",
+      "sha256": "668d1836f88e8903f0799106e97131046a8922992f8a475a11d34ff935c9b8d3",
+      "size": 64
+    },
+    {
+      "path": "meshes/gripper.stl",
+      "role": "mesh",
+      "sha256": "2103f4e7aecb8fee1fe417598eeb3c8260a474d6a35fe8b479ba73eabd37b77b",
+      "size": 140
+    }
+  ],
+  "dependencies": {
+    "acme/adapter": "^1.0"
+  },
+  "description": "Sample end effector gripper 1.0.0",
+  "frames": {
+    "mount": "gripper_base",
+    "tcp": "gripper_tcp"
+  },
+  "interfaces": [
+    "iso9409-50"
+  ],
+  "name": "gripper",
+  "namespace": "acme",
+  "origins": [
+    {
+      "kind": "directory",
+      "note": "sample release for the RDSA tests"
+    }
+  ],
+  "redistribution": {
+    "license": "BSD-3-Clause",
+    "policy": "allowed"
+  },
+  "release": "1.0.0",
+  "requires_schema": {
+    "rdsa.robot-definition": "^1.0"
+  },
+  "revision": "sha256:fa66dc7b70db84fa2f4afeb4fafb726b5d78e157c29d550733afd9e42b6c852d",
+  "schema": "rdsa.component",
+  "type": "end_effector",
+  "units": {
+    "angle": "rad",
+    "length": "m",
+    "mass": "kg"
+  },
+  "version": "1.0"
+}

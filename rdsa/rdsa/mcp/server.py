@@ -181,6 +181,9 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--input", type=Path, help="folder the tools may read from")
     parser.add_argument("--output", type=Path,
                         help="folder exports may be published in; without it, read-only")
+    parser.add_argument("--component-registry", action="append", default=[],
+                        metavar="NAME=FOLDER", help="a directory registry of components; NAME "
+                        "is what locks record (#320); may be given more than once")
     parser.add_argument("--log-level", default="WARNING")
     return parser.parse_args(argv)
 
@@ -191,7 +194,19 @@ def context_of(options: argparse.Namespace) -> Context:
     return Context(load_catalog=partial(load_catalog, options.catalog_file),
                    registry=default_registry(),
                    inputs=options.input.resolve() if options.input else None,
-                   outputs=options.output.resolve() if options.output else None)
+                   outputs=options.output.resolve() if options.output else None,
+                   components=_registries(options.component_registry))
+
+
+def _registries(entries: Sequence[str]) -> dict[str, Path]:
+    found = {}
+    for entry in entries:
+        name, _, folder = entry.partition("=")
+        if not name or not folder or name in found:
+            raise SystemExit(f"--component-registry takes NAME=FOLDER with distinct names, "
+                             f"not {entry!r}")
+        found[name] = Path(folder).resolve()
+    return found
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -1,0 +1,48 @@
+{
+  "assets": [
+    {
+      "path": "LICENSE",
+      "role": "license",
+      "sha256": "f371851f5697cce64203ca5909d67beb091d548dbbe1fa65ee6557b98e3a462f",
+      "size": 77
+    },
+    {
+      "path": "meshes/screwdriver.stl",
+      "role": "mesh",
+      "sha256": "c55408f63d8b4ce3b913216d691f748f8fc32f614748b56c9ffc690742f77022",
+      "size": 148
+    }
+  ],
+  "dependencies": {},
+  "description": "Sample tool screwdriver 2.0.0",
+  "frames": {
+    "mount": "tool_base",
+    "tcp": "bit"
+  },
+  "interfaces": [],
+  "name": "screwdriver",
+  "namespace": "acme",
+  "origins": [
+    {
+      "kind": "directory",
+      "note": "sample release for the RDSA tests"
+    }
+  ],
+  "redistribution": {
+    "license": "Proprietary, sample terms",
+    "policy": "blocked"
+  },
+  "release": "2.0.0",
+  "requires_schema": {
+    "rdsa.robot-definition": "^1.0"
+  },
+  "revision": "sha256:51dcf6637474ebb7159db9c6ed7385794ee7c23760cee5fe3d66d6130d486992",
+  "schema": "rdsa.component",
+  "type": "tool",
+  "units": {
+    "angle": "rad",
+    "length": "m",
+    "mass": "kg"
+  },
+  "version": "1.0"
+}
