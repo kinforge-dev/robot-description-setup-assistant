@@ -313,7 +313,8 @@ if sys.argv[1:2] == ["-c"]:
     print("6.2.0"); sys.exit(0)
 request = json.load(open(sys.argv[2]))
 open(os.environ["FAKE_SEEN"], "w").write(os.getcwd())
-answer = json.load(open(os.environ["FAKE_ANSWER"]))
+lab = "lab" in os.path.basename(sys.argv[1])
+answer = json.load(open(os.environ["FAKE_ANSWER_LAB" if lab else "FAKE_ANSWER"]))
 if answer.get("same_identity"):
     answer["job_id"], answer["digest"] = request["job_id"], request["digest"]
 if answer.get("sleep"):
@@ -358,8 +359,10 @@ def fake(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_ANSWER", str(tmp_path / "answer.json"))
     monkeypatch.setenv("RDSA_ISAAC_EVIDENCE", str(tmp_path / "evidence"))
 
-    def answer(value: dict) -> None:
-        (tmp_path / "answer.json").write_text(json.dumps(value))
+    monkeypatch.setenv("FAKE_ANSWER_LAB", str(tmp_path / "answer_lab.json"))
+
+    def answer(value: dict, lab: bool = False) -> None:
+        (tmp_path / ("answer_lab.json" if lab else "answer.json")).write_text(json.dumps(value))
     return answer
 
 
