@@ -174,6 +174,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
 | `diagnose_description` | #311 | Robot Doctor: the same reads, grouped findings with stable ids and repair kinds. Starts a runtime only for a named `profiles` entry, on a staged copy. See [doctor.md](doctor.md). |
+| `readiness_matrix` | #331 | Reads report JSON files under `--input` and digests `artifact` under `--output`. Runs nothing. See [readiness.md](readiness.md). |
 | `import_part` | #249 | Reads a URDF, package folder, ZIP or one mesh under `--input` and copies its meshes into a private folder of this session. Writes nothing in your folders. |
 | `list_local_parts` | #249 | The parts imported in this session. |
 | `dispose_local_part` | #249 | Removes an imported part and its copies. |
@@ -200,6 +201,15 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   every required check passed. A selected profile is required, so a runtime that is not
   installed leaves it `not_run`. The probable primary faults are repeated as diagnostics.
 - A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### readiness_matrix
+
+- Input: `target` (such as `ros2_description`, `mjcf`, `usd_stage`, `isaac_sim`), `reports`
+  (paths of stored reports under the input folder), `features` (such as `["gripper"]`), and what
+  is current: `artifact` (a path under the output folder), `subjects`, `options`, `runtimes`.
+- `ok` with the matrix (`rdsa.readiness`): per capability its state, scope, what it does not
+  claim, the evidence links of the checks that passed, and their freshness. Stale evidence is
+  shown and not counted. The same matrix as `rdsa-readiness --format json`.
 
 ### import_part, list_local_parts, dispose_local_part
 

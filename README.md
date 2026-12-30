@@ -43,6 +43,10 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
 - **Diagnose a description someone gave you.** Robot Doctor (`rdsa-doctor`, the MCP tool `diagnose_description` and
   the Robot Doctor page of the local app) reads a URDF or package without running it and says what fails, where, what
   probably causes what and what to do next. See [docs/doctor.md](docs/doctor.md).
+- **See what your reports support.** `rdsa-readiness` (and the MCP tool `readiness_matrix`) projects stored
+  verification, Doctor, physics and runtime reports into a matrix per target: geometry, kinematics, dynamics, runtime,
+  paired runtimes and gripper motion, each with its evidence and whether it is still current. See
+  [docs/readiness.md](docs/readiness.md).
 
 ![A KUKA arm in the 3D viewer, with one slider per joint and a button for a random pose](docs/images/05-viewer-3d.png)
 
