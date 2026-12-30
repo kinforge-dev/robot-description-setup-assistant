@@ -28,10 +28,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
 from rdsa.contracts.diagnostics import Diagnostic
+from rdsa.service.parts import DescribeQuery, Description, PartQuery, SearchResult
+from rdsa.service.resolved import ResolveInput, Summary
+from rdsa.service.resolved import summary as summarize
 
 SERVER = "rdsa"
 VERSION = "0.1.0"  # of the tools: a tool whose answer changes meaning gets a new version
 SUMMARY = 300  # characters of a summary at most
+HANDLE_TTL_S = 3600.0  # a resolved model's handle is good for an hour of this process
 Status = Literal["ok", "needs_input", "blocked", "error"]
 T = TypeVar("T")
 
@@ -64,8 +68,32 @@ class Context:
     outputs: Path | None = None  # where exports may be published, or none: read-only
     session: str = field(default_factory=lambda: uuid.uuid4().hex)
     expand: Callable[[Any], str] | None = None
+    handles: Any = None  # rdsa.workspace.handles.HandleRegistry of resolutions
     _service: Any = None
     _catalog_error: Diagnostic | None = None
+
+    def __post_init__(self) -> None:
+        if self.handles is None:
+            from rdsa.workspace.handles import HandleRegistry
+
+            self.handles = HandleRegistry(ttl_s=HANDLE_TTL_S)
+
+    @property
+    def workspace(self) -> str:
+        return str(self.outputs) if self.outputs else "read-only"
+
+    def resolution(self, handle: str) -> Any:
+        """The resolution behind a handle of this session, checked again: a mesh or source
+        commit that changed since gives HANDLE_STALE, and the handle is dropped."""
+        from rdsa.contracts.diagnostics import DiagnosticError
+
+        found = self.handles.resolve(handle, "model", session=self.session,
+                                     workspace=self.workspace)
+        changed = self.service().recheck(found)
+        if changed:
+            self.handles.revoke(handle)
+            raise DiagnosticError(changed)
+        return found
 
     def service(self) -> Any:
         """rdsa.service.Service, or a DiagnosticError that says why there is no catalog."""
@@ -227,12 +255,6 @@ register(Tool(
 
 # search_parts and describe_part (#241) ---------------------------------------------------------
 
-from rdsa.service.parts import (  # noqa: E402
-    DescribeQuery,
-    Description,
-    PartQuery,
-    SearchResult,
-)
 
 
 def search_parts(context: Context, query: PartQuery) -> Envelope:
@@ -273,3 +295,74 @@ register(Tool(
     "and rated payload apart, mount, flange and nominal TCP frames, joints with limits and "
     "mimics, mesh files, source commit and license, and what is unknown.",
     input=DescribeQuery, output=Description, run=describe_part, slow=True))
+
+
+# resolve_assembly (#243) -----------------------------------------------------------------------
+
+
+
+def resolve_assembly(context: Context, args: ResolveInput) -> Envelope:
+    from rdsa.contracts.diagnostics import Check, DiagnosticError
+    from rdsa.rules.payload import Question, meaning_of
+
+    spec = dict(args.spec)
+    if args.payload_kg is not None:
+        meant = meaning_of(args.payload_kg, args.payload_meaning)
+        if isinstance(meant, Question):
+            return Envelope[Summary](
+                status="needs_input", summary=short(meant.question),
+                needs=Needs(field=meant.field, question=meant.question,
+                            options=list(meant.options)))
+        task = dict(spec.get("task") or {})
+        for key, value in meant.items():
+            if task.get(key) not in (None, value):
+                raise DiagnosticError([Diagnostic(
+                    code="TASK_CONFLICT", path=f"task.{key}", observed=value,
+                    expected=task[key], message=f"payload_kg says {key} {value:g}, the spec's "
+                    f"task says {task[key]}", next_action="Keep one of them.")])
+            task[key] = value
+        spec["task"] = task
+    service = context.service()
+    resolution = service.resolution(spec)
+    blocking = resolution.task.blocking
+    incomplete = [] if blocking else _incomplete(resolution)
+    handle = None
+    if not blocking and not incomplete:
+        handle = context.handles.issue("model", resolution, session=context.session,
+                                       workspace=context.workspace)
+    extra = [Check(id="model_complete", status="fail", diagnostics=tuple(incomplete))] \
+        if incomplete else []
+    result = summarize(resolution, handle, HANDLE_TTL_S if handle else None, extra)
+    names = ", ".join(f"{p.part or p.instance}" for p in result.parts)
+    if blocking:
+        first = blocking[0]
+        return Envelope[Summary](
+            status="blocked", summary=short(f"{first.code}: {first.message}. The candidate "
+                                            "is shown; no handle was made."),
+            diagnostics=list(blocking), result=result)
+    if incomplete:
+        return Envelope[Summary](
+            status="error", summary=short(f"{names} resolved, but {len(incomplete)} mesh files "
+                                          "cannot be read; no handle was made"),
+            diagnostics=incomplete, result=result)
+    tcp = next((f for f in result.frames if f.name.endswith(".tcp")), None)
+    where = f"; TCP at {', '.join(f'{v:.4f}' for v in tcp.xyz_m)} m" if tcp else ""
+    return Envelope[Summary](
+        status="ok", summary=short(f"{names}: revision {result.model_revision}{where}; "
+                                   f"handle {handle}"), result=result)
+
+
+def _incomplete(resolution: Any) -> list[Diagnostic]:
+    from rdsa.service.resolved import unreadable_meshes
+
+    return unreadable_meshes(resolution.model)
+
+
+register(Tool(
+    name="resolve_assembly", title="Resolve an assembly",
+    description="Resolve an AssemblySpec into one model: parts in order, transforms, named "
+    "frames (mount, flange, TCP) in world, payload and mounting checks, and unknowns. A model "
+    "that resolves completely gets a handle for export_model; a blocked task is shown but gets "
+    "no handle. Give a load the user named as payload_kg with payload_meaning, or leave the "
+    "meaning unspecified to get the question to ask.",
+    input=ResolveInput, output=Summary, run=resolve_assembly, slow=True))
