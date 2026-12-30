@@ -60,7 +60,7 @@ def _listing(tool: Tool) -> types.Tool:
 
 
 def _result(envelope: Envelope) -> types.CallToolResult:
-    data = envelope.model_dump(mode="json")
+    data = envelope.model_dump(mode="json", by_alias=True)  # as _schema writes the fields
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=envelope.summary)],
         structured_content=data, is_error=envelope.status in ("blocked", "error"))
