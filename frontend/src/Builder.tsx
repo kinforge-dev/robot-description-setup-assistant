@@ -1,23 +1,53 @@
 import { Plus, RotateCcw, RotateCw, Search, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { reason, type CategoryInfo, type PartType, type RobotConfig } from "./api";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
+import {
+  reason,
+  type CategoryInfo,
+  type PartType,
+  type RobotConfig,
+} from "./api";
 import { partsOfType } from "./catalogStore";
 import { customConfig, type CustomPart } from "./custom";
 import { matches, sortParts } from "./hosted";
 import { sortsFor, type FilterForm } from "./robotFilter";
-import { addPart, customParts, deletePart, storageProblem } from "./customStore";
+import {
+  addPart,
+  customParts,
+  deletePart,
+  storageProblem,
+} from "./customStore";
 import { CustomPartForm, ModelView } from "./lazy";
 import { payloadAdvice } from "./payload";
 import type { SavedPose } from "./pose";
 import { RobotCard } from "./RobotCard";
-import { FLOOR_UP, type AssemblyParts, type Turns } from "./parts";
+import {
+  FLOOR_UP,
+  isMoved,
+  NO_OFFSET,
+  type AssemblyParts,
+  type Offset,
+  type Offsets,
+  type Turns,
+} from "./parts";
 import { ViewerFrame } from "./ViewerFrame";
 
-const PARTS: { value: PartType; label: string; empty: string; own: string }[] = [
-  { value: "arm", label: "Arm", empty: "Required", own: "arm" },
-  { value: "end_effector", label: "End-effector", empty: "Optional", own: "gripper or tool" },
-  { value: "base", label: "Base", empty: "Optional", own: "base" },
-];
+const PARTS: { value: PartType; label: string; empty: string; own: string }[] =
+  [
+    { value: "arm", label: "Arm", empty: "Required", own: "arm" },
+    {
+      value: "end_effector",
+      label: "End-effector",
+      empty: "Optional",
+      own: "gripper or tool",
+    },
+    { value: "base", label: "Base", empty: "Optional", own: "base" },
+  ];
 
 /** Only letters and digits count in a search, so "m10ia" finds "M-10iA". */
 
@@ -32,7 +62,57 @@ interface BuilderProps {
   // Kept by the builder itself if left out.
   turns?: Turns;
   onTurnsChange?: (turns: Turns) => void;
+  offsets?: Offsets;
+  onOffsetsChange?: (offsets: Offsets) => void;
   brands?: CategoryInfo[]; // for the names of the brands
+}
+
+const OFFSET_FIELDS = [
+  { name: "x", unit: "mm" },
+  { name: "y", unit: "mm" },
+  { name: "z", unit: "mm" },
+  { name: "Roll", unit: "degrees" },
+  { name: "Pitch", unit: "degrees" },
+] as const;
+
+/** x, y and z in mm, roll and pitch in degrees, off the flange below (#218). */
+function OffsetFields({
+  name,
+  offset,
+  onChange,
+}: {
+  name: string;
+  offset: Offset;
+  onChange: (offset: Offset) => void;
+}) {
+  return (
+    <div className="offset-fields">
+      {OFFSET_FIELDS.map(({ name: field, unit }, i) => (
+        <label key={field}>
+          <span>
+            {field} {unit === "mm" ? "(mm)" : "(°)"}
+          </span>
+          <input
+            type="number"
+            step="any"
+            aria-label={`${field} of ${name} in ${unit}`}
+            value={offset[i]}
+            onChange={(e) => {
+              const next = [...offset] as [
+                number,
+                number,
+                number,
+                number,
+                number,
+              ];
+              next[i] = Number(e.target.value) || 0;
+              onChange(next);
+            }}
+          />
+        </label>
+      ))}
+    </div>
+  );
 }
 
 /** Turns each part about the flange below it: the arm on its base, the gripper on the arm. */
@@ -40,23 +120,34 @@ function Mounting({
   parts,
   turns,
   onTurn,
+  offsets,
+  onOffset,
 }: {
   parts: AssemblyParts;
   turns: Record<string, number>;
   onTurn: (id: string, degrees: number) => void;
+  offsets: Offsets;
+  onOffset: (id: string, offset: Offset) => void;
 }) {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const stack = FLOOR_UP.filter((t) => parts[t]);
-  const rows = stack.slice(1).map((type, i) => ({ part: parts[type]!, below: parts[stack[i]]! }));
+  const rows = stack
+    .slice(1)
+    .map((type, i) => ({ part: parts[type]!, below: parts[stack[i]]! }));
   if (!rows.length) return null;
   return (
     <div className="mounting">
       <h3>Mounting</h3>
       <p className="mounting-hint">
-        The arrows show the frames: red, green and blue are x, y and z. Turn a part about the z
-        axis of the flange below it until they line up.
+        The arrows show the frames: red, green and blue are x, y and z. Turn a
+        part about the z axis of the flange below it until they line up. Offset
+        moves it off the flange, such as an arm off the middle of a table or on
+        a wall.
       </p>
       {rows.map(({ part, below }) => {
         const value = turns[part.id] ?? 0;
+        // Open while the part is moved, unless closed.
+        const shown = open[part.id] ?? isMoved(offsets[part.id]);
         return (
           <div className="mounting-row" key={part.id}>
             <span>
@@ -90,6 +181,22 @@ function Mounting({
                 <RotateCw aria-hidden />
               </button>
             </div>
+            <button
+              type="button"
+              className="offset-toggle"
+              aria-expanded={shown}
+              aria-label={`Offset of ${part.display_name}`}
+              onClick={() => setOpen((o) => ({ ...o, [part.id]: !shown }))}
+            >
+              Offset{isMoved(offsets[part.id]) ? ": moved" : ""}
+            </button>
+            {shown && (
+              <OffsetFields
+                name={part.display_name}
+                offset={offsets[part.id] ?? NO_OFFSET}
+                onChange={(offset) => onOffset(part.id, offset)}
+              />
+            )}
           </div>
         );
       })}
@@ -107,10 +214,16 @@ export function Builder({
   savedPose,
   turns: givenTurns,
   onTurnsChange,
+  offsets: givenOffsets,
+  onOffsetsChange,
   brands = [],
 }: BuilderProps) {
-  const [lists, setLists] = useState<Partial<Record<PartType, RobotConfig[]>>>({});
-  const [part, setPart] = useState<PartType>(picked.arm ? "end_effector" : "arm");
+  const [lists, setLists] = useState<Partial<Record<PartType, RobotConfig[]>>>(
+    {},
+  );
+  const [part, setPart] = useState<PartType>(
+    picked.arm ? "end_effector" : "arm",
+  );
   const [search, setSearch] = useState("");
   const [brand, setBrand] = useState(""); // of this kind of part
   const [sort, setSort] = useState<FilterForm["sort"]>("");
@@ -120,9 +233,20 @@ export function Builder({
   const [ownTurns, setOwnTurns] = useState<Turns>({});
   const turns = givenTurns ?? ownTurns;
   const turn = (id: string, degrees: number) => {
-    const next = { ...turns, [id]: ((((degrees + 180) % 360) + 360) % 360) - 180 };
+    const next = {
+      ...turns,
+      [id]: ((((degrees + 180) % 360) + 360) % 360) - 180,
+    };
     if (onTurnsChange) onTurnsChange(next);
     else setOwnTurns(next);
+  };
+  const [ownOffsets, setOwnOffsets] = useState<Offsets>({});
+  const offsets = givenOffsets ?? ownOffsets;
+  const move = (id: string, offset: Offset) => {
+    const next = { ...offsets, [id]: offset };
+    if (!isMoved(offset)) delete next[id];
+    if (onOffsetsChange) onOffsetsChange(next);
+    else setOwnOffsets(next);
   };
 
   const [stored, setStored] = useState<string | null>(null); // a problem of the browser storage
@@ -149,14 +273,22 @@ export function Builder({
       matches(robot, { search_text: search, category: brand || undefined }),
     );
     // As the Catalog sorts, also with the server (#222).
-    return sortParts(found, sortsFor(part).some((s) => s.value === sort) ? sort : "");
+    return sortParts(
+      found,
+      sortsFor(part).some((s) => s.value === sort) ? sort : "",
+    );
   }, [lists, part, search, brand, sort, own]);
 
   // The brands that this kind of part has, by name.
   const brandChoices = useMemo(() => {
-    const ids = [...new Set((lists[part] ?? []).map((robot) => robot.category))];
-    const name = (id: string) => brands.find((b) => b.id === id)?.display_name ?? id;
-    return ids.map((id) => ({ id, name: name(id) })).sort((a, b) => a.name.localeCompare(b.name));
+    const ids = [
+      ...new Set((lists[part] ?? []).map((robot) => robot.category)),
+    ];
+    const name = (id: string) =>
+      brands.find((b) => b.id === id)?.display_name ?? id;
+    return ids
+      .map((id) => ({ id, name: name(id) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [lists, part, brands]);
 
   // Below the list on a narrow screen, where a pick would show nothing (#192).
@@ -193,12 +325,16 @@ export function Builder({
       await deletePart(id);
     } catch (e) {
       const name = own.find((p) => p.id === id)?.name ?? id;
-      setStored(`${name} could not be removed from this browser, so it would come back: ${reason(e)}`);
+      setStored(
+        `${name} could not be removed from this browser, so it would come back: ${reason(e)}`,
+      );
       return;
     }
     setStored(null);
     setOwn((old) => old.filter((p) => p.id !== id));
-    const type = (Object.keys(picked) as PartType[]).find((t) => picked[t]?.id === id);
+    const type = (Object.keys(picked) as PartType[]).find(
+      (t) => picked[t]?.id === id,
+    );
     if (type) onChange({ ...picked, [type]: undefined });
   };
 
@@ -295,8 +431,13 @@ export function Builder({
           />
         ) : (
           <div className="builder-cards">
-            <button type="button" className="button custom-add" onClick={() => setAdding(true)}>
-              <Plus aria-hidden /> Add your own {PARTS.find((p) => p.value === part)!.own}
+            <button
+              type="button"
+              className="button custom-add"
+              onClick={() => setAdding(true)}
+            >
+              <Plus aria-hidden /> Add your own{" "}
+              {PARTS.find((p) => p.value === part)!.own}
             </button>
             {cards.map((robot) =>
               robot.custom ? (
@@ -354,8 +495,15 @@ export function Builder({
             savedPose={savedPose}
             parts={picked}
             turns={turns}
+            offsets={offsets}
           >
-            <Mounting parts={picked} turns={turns} onTurn={turn} />
+            <Mounting
+              parts={picked}
+              turns={turns}
+              onTurn={turn}
+              offsets={offsets}
+              onOffset={move}
+            />
             {advice && (
               <p
                 className={`payload-advice${advice.kind === "exceeded" ? " notice" : ""}`}

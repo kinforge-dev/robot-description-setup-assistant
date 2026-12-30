@@ -41,5 +41,15 @@ export function catalogFrames(parts: AssemblyParts): { link: string; kind: "flan
   return gripper?.tcp ? [...flanges, { link: `${gripper.id}_tcp`, kind: "mount" as const }] : flanges;
 }
 
+/**
+ * Where a part sits on the flange below it (#218): x, y, z in mm, then roll and pitch in
+ * degrees. Its yaw is its turn. rdsa/rdsa/assembly Assembly.offsets is the same.
+ */
+export type Offset = readonly [number, number, number, number, number];
+/** By part id. */
+export type Offsets = Readonly<Record<string, Offset>>;
+export const NO_OFFSET: Offset = [0, 0, 0, 0, 0];
+export const isMoved = (offset?: Offset) => !!offset && offset.some((v) => v !== 0);
+
 /** Degrees by part id: how far a part is turned about the flange below it. */
 export type Turns = Readonly<Record<string, number>>;

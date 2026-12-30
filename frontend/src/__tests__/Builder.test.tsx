@@ -184,6 +184,27 @@ describe("Builder", () => {
     expect(names[0]).toMatch(/^UR10/);
   });
 
+  it("moves a part off the flange, and the model and the package get it (#218)", async () => {
+    render(<Page start={{ arm: arms[0] }} />);
+    fireEvent.click(await screen.findByText("Robotiq 2F-85"));
+    fireEvent.click(screen.getByRole("button", { name: /Offset of Robotiq 2F-85/ }));
+    fireEvent.change(screen.getByLabelText("z of Robotiq 2F-85 in mm"), { target: { value: "25" } });
+    fireEvent.change(screen.getByLabelText("Roll of Robotiq 2F-85 in degrees"), {
+      target: { value: "90" },
+    });
+    await waitFor(() =>
+      expect(fetchUrdf).toHaveBeenLastCalledWith(
+        { arm: "ur3", end_effector: "robotiq_2f85", base: undefined },
+        expect.anything(),
+        {},
+        { end_effector: [0, 0, 25, 90, 0] },
+      ),
+    );
+    expect(screen.getByRole("link", { name: /download ros 2 package/i }).getAttribute("href")).toContain(
+      "end_effector_offset=0%2C0%2C25%2C90%2C0",
+    );
+  });
+
   it("finds a part by its name or brand", async () => {
     render(<Page />);
     await screen.findByText("UR3");

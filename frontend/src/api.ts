@@ -1,6 +1,6 @@
 import * as hosted from "./hosted";
 import { withPose } from "./packagePose";
-import { ID_ORDER } from "./parts";
+import { ID_ORDER, isMoved, type Offset } from "./parts";
 import type { Pose } from "./pose";
 import { HOSTED } from "./site";
 
@@ -48,6 +48,9 @@ export type PartIds = Partial<Record<PartType, string>>;
 
 /** Degrees by kind of part: how far each is turned about the flange below it. */
 export type PartTurns = Partial<Record<PartType, number>>;
+
+/** By kind of part: where it sits on the flange below it (#218). See Offset in parts.ts. */
+export type PartOffsets = Partial<Record<PartType, Offset>>;
 
 export interface RobotFilter {
   type?: PartType;
@@ -166,7 +169,12 @@ export async function filterRobotsPage(
 }
 
 /** Always in the same order, so that the same assembly has the same address. */
-function assemblyUrl(what: "urdf" | "package", ids: PartIds, turns: PartTurns = {}): string {
+function assemblyUrl(
+  what: "urdf" | "package",
+  ids: PartIds,
+  turns: PartTurns = {},
+  offsets: PartOffsets = {},
+): string {
   const query = new URLSearchParams();
   for (const type of ID_ORDER) {
     const id = ids[type];
@@ -176,6 +184,10 @@ function assemblyUrl(what: "urdf" | "package", ids: PartIds, turns: PartTurns = 
     const degrees = turns[type];
     if (ids[type] && degrees) query.set(`${type}_turn`, String(degrees));
   }
+  for (const type of ID_ORDER) {
+    const offset = offsets[type];
+    if (ids[type] && isMoved(offset)) query.set(`${type}_offset`, offset!.join(","));
+  }
   return `/api/assembly/${what}?${query}`;
 }
 
@@ -184,9 +196,10 @@ export function fetchUrdf(
   ids: PartIds,
   fetchImpl: typeof fetch = fetch,
   turns: PartTurns = {},
+  offsets: PartOffsets = {},
 ): Promise<UrdfResponse> {
-  if (HOSTED) return hosted.fetchUrdf(ids, fetchImpl, turns);
-  return getJson<UrdfResponse>(assemblyUrl("urdf", ids, turns), fetchImpl);
+  if (HOSTED) return hosted.fetchUrdf(ids, fetchImpl, turns, offsets);
+  return getJson<UrdfResponse>(assemblyUrl("urdf", ids, turns, offsets), fetchImpl);
 }
 
 export function imageUrl(robotId: string): string {
@@ -194,9 +207,14 @@ export function imageUrl(robotId: string): string {
 }
 
 /** With a revision, the app gives the package only of exactly that model. */
-export function packageUrl(ids: PartIds, revision?: string, turns: PartTurns = {}): string {
+export function packageUrl(
+  ids: PartIds,
+  revision?: string,
+  turns: PartTurns = {},
+  offsets: PartOffsets = {},
+): string {
   if (HOSTED) return hosted.packageUrl(ids);
-  const url = assemblyUrl("package", ids, turns);
+  const url = assemblyUrl("package", ids, turns, offsets);
   return revision ? `${url}&revision=${revision}` : url;
 }
 
@@ -231,8 +249,8 @@ export function saveFile(blob: Blob, name: string): void {
 }
 
 /** Whether the website changes its package in the page, because a part is turned. */
-export const changedHere = (ids: PartIds, turns: PartTurns) =>
-  HOSTED && hosted.turnsAny(ids, turns);
+export const changedHere = (ids: PartIds, turns: PartTurns, offsets: PartOffsets = {}) =>
+  HOSTED && hosted.turnsAny(ids, turns, offsets);
 
 /** The package of the website with the parts turned, as the app would give it. */
 export async function downloadTurnedPackage(
@@ -240,7 +258,8 @@ export async function downloadTurnedPackage(
   turns: PartTurns,
   fetchImpl: typeof fetch = fetch,
   pose?: Pose,
+  offsets: PartOffsets = {},
 ): Promise<void> {
-  const { name, zip } = await hosted.turnedPackage(ids, turns, fetchImpl);
+  const { name, zip } = await hosted.turnedPackage(ids, turns, fetchImpl, offsets);
   saveFile(pose ? await withPose(zip, pose) : zip, name);
 }

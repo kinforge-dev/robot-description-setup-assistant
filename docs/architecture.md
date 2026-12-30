@@ -140,7 +140,7 @@ downloaded package: its launch file starts `robot_state_publisher`, `joint_state
 | `GET /api/robots/{id}/image` | The picture of an entry |
 | `GET /api/sources/{package}` | The license of a package, from its `package.xml`, and its repository and commit. The website has them in `data/sources.json` |
 | `GET /api/robots/{id}/urdf`, `GET /api/robots/{id}/package` | The same as below, for one part. Kept for programs; the page uses `/api/assembly` |
-| `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro`, and its `revision`. `arm_turn`, `end_effector_turn` and `base_turn` turn a part about the flange below it, in degrees: a link `<id>_turn` |
+| `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro`, and its `revision`. `arm_turn`, `end_effector_turn` and `base_turn` turn a part about the flange below it, in degrees: a link `<id>_turn`. `arm_offset` and the others move it off that flange: `x,y,z,roll,pitch` in mm and degrees |
 | `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken or a mesh is missing. With `&revision=…`, 409 if the model is another one by now |
 | `GET /api/health` | `{"status": "ok"}` |
 | `GET /meshes/{package}/{path}` | A mesh or a picture of a ROS package (STL, DAE, OBJ, glTF, PLY and their textures), no other file |

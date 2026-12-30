@@ -330,6 +330,7 @@ export interface Piece {
   flange: string;
   flangeRpy?: string; // turns the next part, as flange_rpy in the catalog
   yaw?: number; // radians: turns this part about the z axis of the flange it is on
+  offset?: readonly number[]; // x, y, z in mm, roll and pitch in degrees, off that flange (#218)
 }
 
 /** Frames to show in the 3D view: where each part is mounted, and where the next one goes. */
@@ -384,7 +385,7 @@ export function joinWithFrames(pieces: Piece[], name: string): { urdf: string; f
   world.setAttribute("name", "world");
   add(world);
 
-  const fixed = (child: string, from: string, rpy: string) => {
+  const fixed = (child: string, from: string, rpy: string, xyz = "0 0 0") => {
     const link = out.createElement("link");
     link.setAttribute("name", child);
     add(link);
@@ -395,7 +396,7 @@ export function joinWithFrames(pieces: Piece[], name: string): { urdf: string; f
     for (const [tag, attributes] of [
       ["parent", { link: from }],
       ["child", { link: child }],
-      ["origin", { xyz: "0 0 0", rpy }],
+      ["origin", { xyz, rpy }],
     ] as const) {
       const element = out.createElement(tag);
       for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
@@ -406,10 +407,13 @@ export function joinWithFrames(pieces: Piece[], name: string): { urdf: string; f
 
   let parent = "world";
   for (const piece of pieces) {
-    if (piece.yaw) {
+    const [x = 0, y = 0, z = 0, roll = 0, pitch = 0] = piece.offset ?? [];
+    if (piece.yaw || [x, y, z, roll, pitch].some((v) => v !== 0)) {
       // A link of its own, so that the turn is about the flange whatever the part's own origin.
       const turned = `${piece.id}_turn`;
-      fixed(turned, parent, `0 0 ${num(piece.yaw)}`);
+      const radians = (degrees: number) => num(degrees * (Math.PI / 180));
+      const rpy = `${radians(roll)} ${radians(pitch)} ${num(piece.yaw ?? 0)}`;
+      fixed(turned, parent, rpy, [x, y, z].map((v) => num(v / 1000)).join(" "));
       parent = turned;
     }
     const part = parseXml(piece.urdf).documentElement;

@@ -314,7 +314,8 @@ def recipe(assembly: Assembly, urdf: str, sources: dict[str, Source | None]) -> 
         "revision": revision(urdf),
         "parts": [{"type": part.type, "id": part.id, "name": part.name, "package": part.package,
                    "xacro": part.xacro, "macro": part.macro, "args": part.args,
-                   "turn_degrees": dict(assembly.turns).get(part.id, 0)}
+                   "turn_degrees": dict(assembly.turns).get(part.id, 0),
+                   "offset": list(dict(assembly.offsets).get(part.id, (0, 0, 0, 0, 0)))}
                   for part in assembly.parts],
         "packages": {name: asdict(source) if source else None
                      for name, source in sources.items()},

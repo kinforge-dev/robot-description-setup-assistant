@@ -157,6 +157,8 @@ def test_a_folder_with_files_is_left_alone(folders):
 # ---- parts turned on the website, as the app turns them (frontend/src/hostedTurns.ts) ---------
 CASES = Path(__file__).resolve().parents[2] / "frontend/src/__tests__/turnCases.json"
 TURNS = [{"end_effector": 90}, {"arm": -45, "end_effector": 30, "base": 180}, {"arm": 0.001}]
+# Offsets as well (#218): x, y, z in mm, roll and pitch in degrees, by kind of part.
+OFFSETS = [{}, {"arm": [0, 300, 0, 0, -90]}, {"end_effector": [10, 0, -25.5, 190, 0]}]
 
 
 def parents_of(xacro: str, ids) -> list[str]:
@@ -176,9 +178,11 @@ def turn_cases(catalog: Catalog, site: Path) -> dict:
     alone = {kind: (site / f"data/models/{part.id}.urdf").read_text()
              for kind, part in parts.items()}
     packages = []
-    for turns in TURNS:
-        turned = Assembly.of(*parts.values(), turns={parts[k].id: d for k, d in turns.items()})
-        packages.append({"turns": turns, "xacro": turned.xacro(), "urdf": turned.urdf()})
+    for turns, offsets in [*zip(TURNS, OFFSETS, strict=True), ({}, {"base": [5, 5, 5, 0, 0]})]:
+        turned = Assembly.of(*parts.values(), turns={parts[k].id: d for k, d in turns.items()},
+                             offsets={parts[k].id: v for k, v in offsets.items()})
+        packages.append({"turns": turns, "offsets": offsets, "xacro": turned.xacro(),
+                         "urdf": turned.urdf()})
     # Parts of other shapes: with a first link of their own, a link at their end, a flange that
     # is turned. Only their xacro, which needs no files.
     arm, hand, stand = parts["arm"], parts["end_effector"], parts["base"]
@@ -188,9 +192,12 @@ def turn_cases(catalog: Catalog, site: Path) -> dict:
     xacros = []
     for ids in (["stand"], ["m_10ia"], ["hand"], ["stand", "m_10ia", "hand"]):
         plain = Assembly.of(*shapes)
-        turned = Assembly.of(*shapes, turns={i: 60 for i in ids})
+        moved = {ids[-1]: (1.5, -2, 300, 45, -30)}
+        turned = Assembly.of(*shapes, turns={i: 60 for i in ids}, offsets=moved)
         xacro = turned.xacro()
-        xacros.append({"turns": [{"id": i, "degrees": 60} for i in ids], "plain": plain.xacro(),
+        xacros.append({"turns": [{"id": i, "degrees": 60, **({"offset": list(moved[i])}
+                                                            if i in moved else {})} for i in ids],
+                       "plain": plain.xacro(),
                        "parents": parents_of(xacro, sorted(ids, key=lambda i: [
                            p.id for p in turned.parts].index(i))), "xacro": xacro})
     return {"package": {"files": files, "alone": alone, "cases": packages}, "xacro": xacros}

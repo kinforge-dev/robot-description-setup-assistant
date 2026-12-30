@@ -149,6 +149,19 @@ describe("custom parts", () => {
     ]);
   });
 
+  it("moves a part off the flange below it, also without a turn (#218)", () => {
+    const catalogGripper = `<robot name="g"><link name="world"/><joint name="g_mount" type="fixed"><parent link="world"/><child link="g_base"/></joint><link name="g_base"/></robot>`;
+    const urdf = joinPieces(
+      [
+        { id: "custom_hand_0001", urdf: meshPartUrdf(gripper), flange: "custom_hand_0001_flange" },
+        { id: "g", urdf: catalogGripper, flange: "", offset: [10, 0, 25, 90, 0] },
+      ],
+      "x",
+    );
+    expect(parentOf(urdf, "g_mount")).toBe("g_turn");
+    expect(urdf).toMatch(/<joint name="g_turn_joint"[^]*?xyz="0.01 0 0.025" rpy="1.570796 0 0"/);
+  });
+
   it("refuses two parts with the same names", () => {
     const one = meshPartUrdf(gripper);
     expect(() =>

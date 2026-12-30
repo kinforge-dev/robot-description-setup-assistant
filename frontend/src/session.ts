@@ -5,7 +5,7 @@
  */
 import type { PartType, RobotConfig } from "./api";
 import type { SavedPose } from "./pose";
-import { ID_ORDER } from "./parts";
+import { ID_ORDER, isMoved, type Offset, type Offsets } from "./parts";
 import { EMPTY_FORM, type FilterForm } from "./robotFilter";
 
 export type View = "start" | "catalog" | "builder";
@@ -18,6 +18,7 @@ export interface Session {
   typeFilter: PartType | "";
   assembly: AssemblyParts;
   turns: Record<string, number>;
+  offsets?: Offsets; // by part id (#218)
   pose: SavedPose | null;
 }
 
@@ -40,6 +41,10 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 const isPart = (v: unknown): v is RobotConfig =>
   isObject(v) && typeof v.id === "string" && typeof v.display_name === "string";
+
+/** Five finite numbers: x, y, z in mm, roll and pitch in degrees. */
+export const isOffset = (v: unknown): v is Offset =>
+  Array.isArray(v) && v.length === 5 && v.every((n) => typeof n === "number" && Number.isFinite(n));
 
 /** Whatever of it is sound. Anything else is as on a first visit. */
 export function parseSession(text: string | null): Session {
@@ -80,6 +85,13 @@ export function parseSession(text: string | null): Session {
     }
   }
 
+  const offsets: Record<string, Offset> = {};
+  if (isObject(raw.offsets)) {
+    for (const [id, offset] of Object.entries(raw.offsets)) {
+      if (isOffset(offset) && isMoved(offset)) offsets[id] = offset;
+    }
+  }
+
   let pose: SavedPose | null = null;
   if (isObject(raw.pose) && isObject(raw.pose.pose)) {
     const values = Object.entries(raw.pose.pose).filter(
@@ -92,7 +104,15 @@ export function parseSession(text: string | null): Session {
     };
   }
 
-  return { view, filter, typeFilter, assembly, turns, pose };
+  return {
+    view,
+    filter,
+    typeFilter,
+    assembly,
+    turns,
+    ...(Object.keys(offsets).length && { offsets }),
+    pose,
+  };
 }
 
 export function loadSession(storage: Storage | null = tabStorage()): Session {

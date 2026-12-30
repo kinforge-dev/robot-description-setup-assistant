@@ -84,12 +84,22 @@ def create_app(
             raise HTTPException(404, f"unknown {kind or 'robot'}: {part_id}")
         return part
 
-    def assemble(turns: dict[str, float | None] | None = None, **ids: str | None) -> Assembly:
-        """turns: degrees, by kind of part."""
+    def assemble(turns: dict[str, float | None] | None = None,
+                 offsets: dict[str, str | None] | None = None, **ids: str | None) -> Assembly:
+        """turns: degrees, by kind of part. offsets: "x,y,z,roll,pitch", by kind of part."""
         parts = [find(part_id, kind) for kind, part_id in ids.items() if part_id]
         by_id = {part.id: (turns or {}).get(part.type) for part in parts}
+        moved = {}
+        for part in parts:
+            text = (offsets or {}).get(part.type)
+            if text:
+                try:
+                    moved[part.id] = tuple(float(v) for v in text.split(","))
+                except ValueError:
+                    raise HTTPException(
+                        422, f"the offset of {part.id} is not five numbers") from None
         try:
-            return Assembly.of(*parts, turns={k: v for k, v in by_id.items() if v})
+            return Assembly.of(*parts, turns={k: v for k, v in by_id.items() if v}, offsets=moved)
         except AssemblyError as error:
             raise HTTPException(422, str(error)) from error
 
@@ -160,25 +170,31 @@ def create_app(
     def package(part_id: str, revision: str | None = None) -> Response:
         return zip_response(Assembly.of(find(part_id)), revision)
 
-    # Each part can be turned about the flange below it: degrees, as the page sends them.
+    # Each part can be turned about the flange below it: degrees, as the page sends them. And
+    # moved off it: "x,y,z,roll,pitch" in mm and degrees (#218).
     @app.get("/api/assembly/urdf")
     def assembly_urdf(
         arm: str | None = None, end_effector: str | None = None, base: str | None = None,
         arm_turn: float | None = None, end_effector_turn: float | None = None,
-        base_turn: float | None = None,
+        base_turn: float | None = None, arm_offset: str | None = None,
+        end_effector_offset: str | None = None, base_offset: str | None = None,
     ) -> UrdfOut:
         turns = {"arm": arm_turn, "end_effector": end_effector_turn, "base": base_turn}
-        return urdf_json(assemble(turns, arm=arm, end_effector=end_effector, base=base))
+        offsets = {"arm": arm_offset, "end_effector": end_effector_offset, "base": base_offset}
+        return urdf_json(assemble(turns, offsets, arm=arm, end_effector=end_effector, base=base))
 
     @app.get("/api/assembly/package")
     def assembly_package(
         arm: str | None = None, end_effector: str | None = None, base: str | None = None,
         arm_turn: float | None = None, end_effector_turn: float | None = None,
         base_turn: float | None = None, revision: str | None = None,
+        arm_offset: str | None = None, end_effector_offset: str | None = None,
+        base_offset: str | None = None,
     ) -> Response:
         turns = {"arm": arm_turn, "end_effector": end_effector_turn, "base": base_turn}
-        return zip_response(assemble(turns, arm=arm, end_effector=end_effector, base=base),
-                            revision)
+        offsets = {"arm": arm_offset, "end_effector": end_effector_offset, "base": base_offset}
+        return zip_response(
+            assemble(turns, offsets, arm=arm, end_effector=end_effector, base=base), revision)
 
     @app.get("/meshes/{name}/{relative:path}")
     def mesh(name: str, relative: str, request: Request) -> Response:

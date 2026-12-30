@@ -10,13 +10,18 @@
  * The user's own parts are only in their browser, so a link does not name them.
  */
 import type { PartIds, PartType } from "./api";
-import { ID_ORDER } from "./parts";
+import { ID_ORDER, isMoved, type Offset, type Offsets } from "./parts";
 import { EMPTY_FORM, type FilterForm } from "./robotFilter";
 
 export type LinkState =
   | { view: "start" }
   | { view: "catalog"; typeFilter: PartType | ""; filter: FilterForm; robot?: string }
-  | { view: "builder"; assembly: PartIds; turns: Record<string, number> };
+  | {
+      view: "builder";
+      assembly: PartIds;
+      turns: Record<string, number>;
+      offsets?: Offsets; // by part id (#218)
+    };
 
 // The text fields of the form, by their name in the address.
 const TEXT: [string, keyof FilterForm][] = [
@@ -64,6 +69,11 @@ export function linkOf(state: LinkState): string {
     const degrees = id ? state.turns[id] : undefined;
     if (id && degrees) query.set(`turn.${id}`, String(degrees));
   }
+  for (const type of ID_ORDER) {
+    const id = state.assembly[type];
+    const offset = id ? state.offsets?.[id] : undefined;
+    if (id && isMoved(offset)) query.set(`at.${id}`, offset!.join(","));
+  }
   return withQuery("build", query);
 }
 
@@ -85,7 +95,13 @@ export function readLink(hash: string): LinkState | null {
       const degrees = Number(query.get(`turn.${id}`));
       if (query.has(`turn.${id}`) && Number.isFinite(degrees) && degrees) turns[id] = degrees;
     }
-    return { view: "builder", assembly, turns };
+    const offsets: Record<string, Offset> = {};
+    for (const id of Object.values(assembly)) {
+      const values = (query.get(`at.${id}`) ?? "").split(",").map(Number);
+      const finite = values.length === 5 && values.every(Number.isFinite);
+      if (finite && isMoved(values as unknown as Offset)) offsets[id] = values as unknown as Offset;
+    }
+    return { view: "builder", assembly, turns, ...(Object.keys(offsets).length && { offsets }) };
   }
   const robot = /^robot\/([a-z][a-z0-9_]*)$/.exec(path)?.[1];
   if (path !== "catalog" && !robot) return null;

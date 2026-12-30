@@ -15,6 +15,7 @@ import {
   ModelChanged,
   packageUrl,
   type PartIds,
+  type PartOffsets,
   type PartTurns,
   type UrdfResponse,
   reason,
@@ -24,7 +25,14 @@ import { ModelSources } from "./ModelSources";
 import { urdfWithMeshes } from "./urdfFiles";
 import { zipFiles } from "./zip";
 import { composeModel, downloadCustomPackage, joinsHere } from "./customAssembly";
-import { catalogFrames, ID_ORDER, type AssemblyParts, type Turns } from "./parts";
+import {
+  catalogFrames,
+  ID_ORDER,
+  isMoved,
+  type AssemblyParts,
+  type Offsets,
+  type Turns,
+} from "./parts";
 import { connectJointStates } from "./jointSocket";
 import { CONNECTING, DEFAULT_SOURCE, type LiveSource, type LiveState } from "./liveJoints";
 import { LiveSwitch } from "./LiveSwitch";
@@ -41,6 +49,7 @@ interface ModelViewProps {
   /** With a part of the user's own among them, the browser joins the parts and writes the package. */
   parts?: AssemblyParts;
   turns?: Turns; // degrees by part id, about the flange below
+  offsets?: Offsets; // by part id, off the flange below (#218)
 }
 
 /** The turns of these parts by kind, as the app wants them. Degrees by part id come in. */
@@ -49,6 +58,16 @@ function turnsOf(ids: PartIds, turns: Turns = {}): PartTurns {
   for (const type of ID_ORDER) {
     const id = ids[type];
     if (id && turns[id]) out[type] = turns[id];
+  }
+  return out;
+}
+
+/** The offsets of these parts by kind, as the app wants them. By part id they come in. */
+function offsetsOf(ids: PartIds, offsets: Offsets = {}): PartOffsets {
+  const out: PartOffsets = {};
+  for (const type of ID_ORDER) {
+    const id = ids[type];
+    if (id && isMoved(offsets[id])) out[type] = offsets[id];
   }
   return out;
 }
@@ -109,10 +128,10 @@ function UrdfButtons({ urdf, meshBase }: { urdf: string; meshBase: string }) {
 }
 
 /** A robot or an assembly in 3D, with its joints and the package to download. */
-export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewProps) {
+export function ModelView({ ids, savedPose, children, parts, turns, offsets }: ModelViewProps) {
   const { arm, end_effector, base } = ids;
   const [round, setRound] = useState(0); // goes up to load the same model again
-  const key = `${round} ${packageUrl(ids)} ${JSON.stringify(turns ?? {})}`;
+  const key = `${round} ${packageUrl(ids)} ${JSON.stringify([turns ?? {}, offsets ?? {}])}`;
   // The last model stays until the next one is here, so both know what they belong to.
   const [model, setModel] = useState<(UrdfResponse & { arm?: string; key: string }) | null>(
     null,
@@ -133,20 +152,22 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
   // The effect below loads the model again when these change, own parts by their content too.
   const sameOwn = useSame(own);
   const sameTurns = useSame(turns ?? {});
+  const sameOffsets = useSame(offsets ?? {});
 
   useEffect(() => {
     let current = true;
     const ids = { arm, end_effector, base };
-    const key = `${round} ${packageUrl(ids)} ${JSON.stringify(sameTurns)}`;
+    const key = `${round} ${packageUrl(ids)} ${JSON.stringify([sameTurns, sameOffsets])}`;
     const fail = (message: string) => {
       setModel(null);
       setFailure({ key, message });
     };
     const turned = turnsOf(ids, sameTurns);
+    const moved = offsetsOf(ids, sameOffsets);
     (sameOwn
-      ? composeModel(sameOwn, sameTurns)
-      : Object.keys(turned).length
-        ? fetchUrdf(ids, fetch, turned)
+      ? composeModel(sameOwn, sameTurns, fetch, null, sameOffsets)
+      : Object.keys(turned).length || Object.keys(moved).length
+        ? fetchUrdf(ids, fetch, turned, moved)
         : fetchUrdf(ids)
     )
       .then((answer) => {
@@ -161,7 +182,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
     return () => {
       current = false;
     };
-  }, [arm, end_effector, base, round, sameTurns, sameOwn]);
+  }, [arm, end_effector, base, round, sameTurns, sameOffsets, sameOwn]);
 
   useEffect(() => {
     if (!live) return;
@@ -178,20 +199,28 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
 
   const error = failure?.key === key ? failure.message : null;
   const ready = model?.key === key;
-  const url = packageUrl(ids, ready ? model.revision : undefined, turnsOf(ids, turns));
+  const url = packageUrl(
+    ids,
+    ready ? model.revision : undefined,
+    turnsOf(ids, turns),
+    offsetsOf(ids, offsets),
+  );
   const refused = refusal?.key === key ? refusal : null;
   const download = async (event: MouseEvent) => {
     const turned = turnsOf(ids, turns);
+    const moved = offsetsOf(ids, offsets);
     // As the user left the joints of this arm. Untouched, they start at home anyway.
     const shown = poseRef.current;
     const pose = shown && shown.key === model?.arm ? shown.pose : undefined;
     // A plain file, which the browser can get by itself
-    if (HOSTED && !own && !changedHere(ids, turned) && !pose) return;
+    if (HOSTED && !own && !changedHere(ids, turned, moved) && !pose) return;
     event.preventDefault();
     setRefusal(null);
     try {
       if (own && model) await downloadCustomPackage(own, model.urdf_xml, pose);
-      else if (changedHere(ids, turned)) await downloadTurnedPackage(ids, turned, fetch, pose);
+      else if (changedHere(ids, turned, moved)) {
+        await downloadTurnedPackage(ids, turned, fetch, pose, moved);
+      }
       else await downloadPackage(url, fetch, pose);
     } catch (e) {
       const message = reason(e);

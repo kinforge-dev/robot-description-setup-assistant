@@ -476,6 +476,37 @@ def test_a_turn_that_is_no_number_is_refused(client):
     assert answer.status_code == 422
 
 
+# ---- parts moved off the flange below them (#218) --------------------------------------------
+def test_an_offset_moves_and_tilts_a_part_on_the_flange(client):
+    """x, y, z in mm, then roll and pitch in degrees; the yaw stays the turn."""
+    query = {"arm": "cobot", "end_effector": "hand", "end_effector_offset": "10,0,-25.5,90,0",
+             "end_effector_turn": 45}
+    shown = client.get("/api/assembly/urdf", params=query).json()
+    joint = next(j for j in ET.fromstring(shown["urdf_xml"]).iter("joint")
+                 if j.get("name") == "hand_turn_joint")
+    assert joint.find("origin").attrib == {"xyz": "0.01 0 -0.0255", "rpy": "1.5708 0 0.785398"}
+    package = client.get("/api/assembly/package", params=query)
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        recipe = json.loads(archive.read("cobot_hand_bringup/assembly.json"))
+    offsets = {p["id"]: p["offset"] for p in recipe["parts"]}
+    assert offsets == {"cobot": [0, 0, 0, 0, 0], "hand": [10, 0, -25.5, 90, 0]}
+
+
+def test_an_offset_alone_also_gets_its_link(client):
+    query = {"arm": "cobot", "arm_offset": "0,300,0,0,0"}
+    urdf = client.get("/api/assembly/urdf", params=query).json()["urdf_xml"]
+    joint = next(j for j in ET.fromstring(urdf).iter("joint")
+                 if j.get("name") == "cobot_turn_joint")
+    assert joint.find("origin").attrib == {"xyz": "0 0.3 0", "rpy": "0 0 0"}
+
+
+@pytest.mark.parametrize(
+    "text", ["1,2,3", "1,2,3,4,x", "1,2,3,4,nan", "1,2,3,4,5,6", "1,2,1e9,4,5"])
+def test_a_wrong_offset_is_refused(client, text):
+    answer = client.get("/api/assembly/urdf", params={"arm": "cobot", "arm_offset": text})
+    assert answer.status_code == 422
+
+
 @pytest.mark.parametrize("kind", ["visual", "collision"])
 def test_meshes_that_were_not_looked_for_are_not_called_there(client, workspace, kind):
     give_mesh(workspace, kind, "https://example.invalid/absent.stl")

@@ -242,8 +242,8 @@ and the meshes for the browser.
   seem to overlap the least, estimated from boxes around the links. *Collision shapes* only shows what the URDF contains.
 - **The assembly builder compares only the mass of the gripper with the payload of the arm**, and warns if it is more. No
   warning does not mean that they go together: the adapter, the workpiece, the mounting and the speed count too.
-- **An assembly has one arm, one gripper and one base**, joined at their flanges without an offset. Only your own
-  gripper or base can have one: the frame where the next part goes.
+- **An assembly has one arm, one gripper and one base.** Each sits on the flange below it, turned and moved by an
+  offset if you like, such as an arm off the middle of a table or on a wall. A cell with two arms is not possible yet.
 - **Your own arm must be a URDF.** The browser cannot run `xacro`, so expand a xacro file first.
 - **Delta robots are left out.** Their arms form closed loops, which a URDF cannot describe.
 - **Some models have known inaccuracies**, for example where a balancer moves beside the arm. Read the README of the robot

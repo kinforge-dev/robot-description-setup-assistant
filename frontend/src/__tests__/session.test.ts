@@ -12,6 +12,7 @@ const full: Session = {
     base: part({ id: "table", display_name: "Table", category: "bases", type: "base" }),
   },
   turns: { grip: 90 },
+  offsets: { grip: [0, 0, 25, 90, 0] },
   pose: { key: "ur3", pose: { joint_1: 0.5 } },
 };
 
@@ -40,6 +41,7 @@ describe("the session of a tab", () => {
         tool: full.assembly.arm,
       },
       turns: { a: "90", b: 45, c: null },
+      offsets: { a: [1, 2, 3, 4, 5], b: [1, 2, 3], c: [1, 2, 3, 4, "x"] },
       pose: { key: 3, pose: { j1: 1, j2: "x" } },
     });
     expect(parseSession(text)).toEqual({
@@ -48,6 +50,7 @@ describe("the session of a tab", () => {
       typeFilter: "",
       assembly: { end_effector: { ...full.assembly.arm, type: "end_effector" } },
       turns: { b: 45 },
+      offsets: { a: [1, 2, 3, 4, 5] },
       pose: { pose: { j1: 1 } },
     });
   });

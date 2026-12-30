@@ -25,6 +25,10 @@ describe("the address of what the page shows (#214)", () => {
     expect(linkOf({ view: "builder", assembly: build, turns: { robotiq_2f85: 90 } })).toBe(
       "#/build?arm=ur5e&end_effector=robotiq_2f85&turn.robotiq_2f85=90",
     );
+    const moved = { robotiq_2f85: [0, 0, 25, 90, 0] as const };
+    expect(linkOf({ view: "builder", assembly: build, turns: {}, offsets: moved })).toBe(
+      "#/build?arm=ur5e&end_effector=robotiq_2f85&at.robotiq_2f85=0%2C0%2C25%2C90%2C0",
+    );
   });
 
   it("reads back what it wrote", () => {
@@ -34,6 +38,12 @@ describe("the address of what the page shows (#214)", () => {
       { ...catalog, typeFilter: "base", filter: { ...EMPTY_FORM, category: "bases" } },
       { ...catalog, robot: "ur3", filter: { ...EMPTY_FORM, dof: "6", maxReach: "900" } },
       { view: "builder", assembly: { arm: "ur3", base: "floor_plate" }, turns: { ur3: -45 } },
+      {
+        view: "builder",
+        assembly: { arm: "ur3", base: "floor_plate" },
+        turns: {},
+        offsets: { ur3: [100, 0, 0, 0, -90] },
+      },
     ] as LinkState[]) {
       expect(readLink(linkOf(state))).toEqual(state);
     }
@@ -42,6 +52,11 @@ describe("the address of what the page shows (#214)", () => {
   it("is no address of the page without a hash, and ignores what it does not know", () => {
     expect(readLink("")).toBeNull();
     expect(readLink("#top")).toBeNull();
+    expect(readLink("#/build?arm=ur3&at.ur3=1,2&at.x=1,2,3,4,5")).toEqual({
+      view: "builder",
+      assembly: { arm: "ur3" },
+      turns: {},
+    });
     expect(readLink("#/build?arm=ur3&wing=x&turn.ur3=abc&turn.other=30")).toEqual({
       view: "builder",
       assembly: { arm: "ur3" },

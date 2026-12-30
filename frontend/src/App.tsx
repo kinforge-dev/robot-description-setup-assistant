@@ -10,6 +10,7 @@ import {
   reason,
 } from "./api";
 import { Builder, type AssemblyParts, type Turns } from "./Builder";
+import type { Offsets } from "./parts";
 import { partsOfType } from "./catalogStore";
 import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
@@ -52,29 +53,48 @@ function startOf(): { session: Session; robot: string | null } {
   const session = loadSession();
   const link = readLink(window.location.hash);
   if (!link) return { session, robot: null };
-  if (link.view === "start") return { session: { ...session, view: "start" }, robot: null };
+  if (link.view === "start")
+    return { session: { ...session, view: "start" }, robot: null };
   if (link.view === "catalog") {
     const { filter, typeFilter } = link;
-    return { session: { ...session, view: "catalog", filter, typeFilter }, robot: link.robot ?? null };
+    return {
+      session: { ...session, view: "catalog", filter, typeFilter },
+      robot: link.robot ?? null,
+    };
   }
   const assembly: AssemblyParts = {};
-  for (const [type, id] of Object.entries(link.assembly) as [PartType, string][]) {
+  for (const [type, id] of Object.entries(link.assembly) as [
+    PartType,
+    string,
+  ][]) {
     const saved = session.assembly[type];
     assembly[type] = saved?.id === id ? saved : named(id, type);
   }
   const sameArm = session.assembly.arm?.id === assembly.arm?.id;
   return {
-    session: { ...session, view: "builder", assembly, turns: link.turns, pose: sameArm ? session.pose : null },
+    session: {
+      ...session,
+      view: "builder",
+      assembly,
+      turns: link.turns,
+      offsets: link.offsets ?? {},
+      pose: sameArm ? session.pose : null,
+    },
     robot: null,
   };
 }
 
 /** A part of the catalog by its id, of any kind. */
-async function findPart(id: string, shown: RobotConfig[]): Promise<RobotConfig | null> {
+async function findPart(
+  id: string,
+  shown: RobotConfig[],
+): Promise<RobotConfig | null> {
   const here = shown.find((robot) => robot.id === id);
   if (here) return here;
   for (const type of ["arm", "end_effector", "base"] as PartType[]) {
-    const found = (await partsOfType(type).catch(() => [])).find((robot) => robot.id === id);
+    const found = (await partsOfType(type).catch(() => [])).find(
+      (robot) => robot.id === id,
+    );
     if (found) return found;
   }
   return null;
@@ -99,7 +119,9 @@ export function App() {
   // Of the whole catalog, for the start screen.
   const [catalogSize, setCatalogSize] = useState(0);
   const [filter, setFilter] = useState<FilterForm>(restored.filter);
-  const [typeFilter, setTypeFilter] = useState<PartType | "">(restored.typeFilter);
+  const [typeFilter, setTypeFilter] = useState<PartType | "">(
+    restored.typeFilter,
+  );
   const listReq = useRef(0);
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
   const brandsReq = useRef(0);
@@ -112,8 +134,11 @@ export function App() {
   // Here, and not in the builder, so that a look at the catalog does not lose them.
   const [assembly, setAssembly] = useState<AssemblyParts>({});
   // Whether the saved assembly has been read again; until then, it is what is kept.
-  const [settled, setSettled] = useState(() => !Object.keys(restored.assembly).length);
+  const [settled, setSettled] = useState(
+    () => !Object.keys(restored.assembly).length,
+  );
   const [turns, setTurns] = useState<Turns>(restored.turns);
+  const [offsets, setOffsets] = useState<Offsets>(restored.offsets ?? {});
   const assemblyPose = useRef<SavedPose | null>(restored.pose);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [view, setView] = useState<View>(restored.view);
@@ -127,7 +152,9 @@ export function App() {
     if (!types.length) return;
     let current = true;
     void (async () => {
-      const own = types.some((t) => saved[t]?.custom) ? await customParts() : null;
+      const own = types.some((t) => saved[t]?.custom)
+        ? await customParts()
+        : null;
       const fresh: AssemblyParts = {};
       for (const type of types) {
         const part = saved[type]!;
@@ -139,7 +166,8 @@ export function App() {
           continue;
         }
         const now = await partsOfType(type).catch(() => null);
-        if (now === null) fresh[type] = part; // the catalog cannot be read: as saved
+        if (now === null)
+          fresh[type] = part; // the catalog cannot be read: as saved
         else {
           const found = now.find((robot) => robot.id === part.id);
           if (found) fresh[type] = found;
@@ -164,12 +192,13 @@ export function App() {
         typeFilter,
         assembly: settled ? assembly : restored.assembly,
         turns,
+        offsets,
         pose: assemblyPose.current,
       });
     save();
     window.addEventListener("pagehide", save);
     return () => window.removeEventListener("pagehide", save);
-  }, [view, filter, typeFilter, assembly, turns, settled, restored]);
+  }, [view, filter, typeFilter, assembly, turns, offsets, settled, restored]);
 
   // The robot of a link, once the catalog has it. A robot that is not there is left out.
   useEffect(() => {
@@ -197,6 +226,7 @@ export function App() {
               .map(([type, p]) => [type, p!.id]),
           ),
           turns,
+          offsets,
         }
       : view === "catalog"
         ? { view, typeFilter, filter, ...(selected && { robot: selected.id }) }
@@ -206,9 +236,12 @@ export function App() {
   useEffect(() => {
     if (!linkReady || window.location.hash === link) return;
     const step = (hash: string) =>
-      hash.startsWith("#/build") ? hash.replace(/&?turn\.[^&]*/g, "") : hash.split("?")[0];
+      hash.startsWith("#/build")
+        ? hash.replace(/&?(turn|at)\.[^&]*/g, "")
+        : hash.split("?")[0];
     const now = window.location.hash;
-    if (now && step(now) !== step(link)) window.history.pushState(null, "", link);
+    if (now && step(now) !== step(link))
+      window.history.pushState(null, "", link);
     else window.history.replaceState(null, "", link);
   }, [link, linkReady]);
 
@@ -229,13 +262,21 @@ export function App() {
       }
       if (to.view === "builder") {
         setTurns(to.turns);
+        setOffsets(to.offsets ?? {});
         const now = shown.current.assembly;
-        const types = new Set([...Object.keys(now), ...Object.keys(to.assembly)]) as Set<PartType>;
+        const types = new Set([
+          ...Object.keys(now),
+          ...Object.keys(to.assembly),
+        ]) as Set<PartType>;
         if ([...types].some((t) => now[t]?.id !== to.assembly[t])) {
           void Promise.all(
-            Object.entries(to.assembly).map(async ([type, id]) => [type, await findPart(id, [])] as const),
+            Object.entries(to.assembly).map(
+              async ([type, id]) => [type, await findPart(id, [])] as const,
+            ),
           ).then((found) => {
-            setAssembly(Object.fromEntries(found.filter(([, p]) => p)) as AssemblyParts);
+            setAssembly(
+              Object.fromEntries(found.filter(([, p]) => p)) as AssemblyParts,
+            );
           });
         }
       }
@@ -281,13 +322,17 @@ export function App() {
   });
   // What the list is loaded for: a changed search text only after a pause, the rest at once.
   const [asked, setAsked] = useState(wanted);
-  if (wanted !== asked && withoutSearch(wanted) !== withoutSearch(asked)) setAsked(wanted);
+  if (wanted !== asked && withoutSearch(wanted) !== withoutSearch(asked))
+    setAsked(wanted);
   useEffect(() => {
     if (wanted === asked) return;
     const timer = setTimeout(() => setAsked(wanted), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [wanted, asked]);
-  const effectiveFilter = useMemo<RobotFilter>(() => JSON.parse(asked), [asked]);
+  const effectiveFilter = useMemo<RobotFilter>(
+    () => JSON.parse(asked),
+    [asked],
+  );
 
   const loadPage = useCallback(
     (offset: number) => {
@@ -382,7 +427,12 @@ export function App() {
           </button>
         </nav>
         <div className="header-tools">
-          <button type="button" className="button small" onClick={copyLink} title="Copy the address of this page">
+          <button
+            type="button"
+            className="button small"
+            onClick={copyLink}
+            title="Copy the address of this page"
+          >
             <Link aria-hidden /> Copy link
           </button>
           <span className="copied" role="status">
@@ -399,6 +449,8 @@ export function App() {
           savedPose={assemblyPose}
           turns={turns}
           onTurnsChange={setTurns}
+          offsets={offsets}
+          onOffsetsChange={setOffsets}
           brands={categories}
         />
       ) : (
@@ -411,7 +463,11 @@ export function App() {
             onChange={setFilter}
           />
           <main>
-            <div className="segmented" role="tablist" aria-label="Component type">
+            <div
+              className="segmented"
+              role="tablist"
+              aria-label="Component type"
+            >
               {TYPE_TABS.map((t) => (
                 <button
                   key={t.value}
