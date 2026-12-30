@@ -249,6 +249,7 @@ and the meshes for the browser.
 [CI](.github/workflows/ci.yml) builds the workspace, runs the tests, starts the app, checks every catalog entry and uses
 the app in a browser. **[docs/development.md](docs/development.md)** explains how to work on the web page with hot reload,
 how to run the tests, what the tools do, and how to publish a release.
+**[CONTRIBUTING.md](CONTRIBUTING.md)** says how a change gets in: an issue first, then a pull request with the template.
 
 ## License
 

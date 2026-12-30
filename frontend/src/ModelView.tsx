@@ -19,8 +19,8 @@ import {
   type UrdfResponse,
   reason,
 } from "./api";
-import { composeModel, downloadCustomPackage, joinsHere, type Turns } from "./customAssembly";
-import type { AssemblyParts } from "./Builder";
+import { composeModel, downloadCustomPackage, joinsHere } from "./customAssembly";
+import { FLOOR_UP, ID_ORDER, type AssemblyParts, type Turns } from "./parts";
 import type { Frame } from "./custom";
 import { connectJointStates } from "./jointSocket";
 import { CONNECTING, DEFAULT_SOURCE, type LiveSource, type LiveState } from "./liveJoints";
@@ -41,7 +41,7 @@ interface ModelViewProps {
 
 /** The flanges of an assembly of catalog parts, where each next part goes. */
 function catalogFrames(parts: AssemblyParts): Frame[] {
-  const order = (["base", "arm", "end_effector"] as const).filter((t) => parts[t]);
+  const order = FLOOR_UP.filter((t) => parts[t]);
   return order.slice(0, -1).flatMap((type) => {
     const part = parts[type]!;
     const turned = (part.flange_rpy ?? "0 0 0").split(/\s+/).some((v) => Number(v) !== 0);
@@ -53,7 +53,7 @@ function catalogFrames(parts: AssemblyParts): Frame[] {
 /** The turns of these parts by kind, as the app wants them. Degrees by part id come in. */
 function turnsOf(ids: PartIds, turns: Turns = {}): PartTurns {
   const out: PartTurns = {};
-  for (const type of ["arm", "end_effector", "base"] as const) {
+  for (const type of ID_ORDER) {
     const id = ids[type];
     if (id && turns[id]) out[type] = turns[id];
   }

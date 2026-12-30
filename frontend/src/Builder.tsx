@@ -8,7 +8,7 @@ import { CustomPartForm, ModelView } from "./lazy";
 import { payloadAdvice } from "./payload";
 import type { SavedPose } from "./pose";
 import { RobotCard } from "./RobotCard";
-import type { AssemblyParts } from "./session";
+import { FLOOR_UP, type AssemblyParts, type Turns } from "./parts";
 import { ViewerFrame } from "./ViewerFrame";
 
 const PARTS: { value: PartType; label: string; empty: string; own: string }[] = [
@@ -21,8 +21,7 @@ const PARTS: { value: PartType; label: string; empty: string; own: string }[] = 
 
 export type { AssemblyParts };
 
-/** Degrees by part id: how far a part is turned about the flange below it. */
-export type Turns = Record<string, number>;
+export type { Turns } from "./parts";
 
 interface BuilderProps {
   parts: AssemblyParts;
@@ -43,7 +42,7 @@ function Mounting({
   turns: Record<string, number>;
   onTurn: (id: string, degrees: number) => void;
 }) {
-  const stack = (["base", "arm", "end_effector"] as const).filter((t) => parts[t]);
+  const stack = FLOOR_UP.filter((t) => parts[t]);
   const rows = stack.slice(1).map((type, i) => ({ part: parts[type]!, below: parts[stack[i]]! }));
   if (!rows.length) return null;
   return (

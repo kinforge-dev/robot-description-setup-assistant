@@ -4,6 +4,7 @@
  */
 import type { PartIds, PartTurns, RobotConfig, RobotFilter, UrdfResponse } from "./api";
 import { partLinks, turnPackage, turnUrdf, type Turn } from "./hostedTurns";
+import { assemblyName, FLOOR_UP } from "./parts";
 import { BASE } from "./site";
 import { zipFiles } from "./zip";
 
@@ -31,8 +32,7 @@ export async function findRobots(
 }
 
 /** The id of an assembly, as in rdsa/rdsa/assembly. */
-const assemblyId = ({ arm, end_effector, base }: PartIds) =>
-  [arm, end_effector, base].filter(Boolean).join("_");
+const assemblyId = (ids: PartIds) => assemblyName(ids);
 
 async function file(url: string, fetchImpl: typeof fetch): Promise<Response> {
   const resp = await fetchImpl(url);
@@ -44,7 +44,7 @@ const urdfUrl = (ids: PartIds) => `${BASE}data/models/${assemblyId(ids)}.urdf`;
 
 /** The parts turned, each with its links, from the file of the part alone. */
 async function turnsOf(ids: PartIds, turns: PartTurns, fetchImpl: typeof fetch): Promise<Turn[]> {
-  const kinds = (["base", "arm", "end_effector"] as const).filter((t) => ids[t] && turns[t]);
+  const kinds = FLOOR_UP.filter((t) => ids[t] && turns[t]);
   return Promise.all(
     kinds.map(async (type) => {
       const alone = await (await file(urdfUrl({ [type]: ids[type] }), fetchImpl)).text();
@@ -72,7 +72,7 @@ export const packageUrl = (ids: PartIds) =>
 
 /** Whether the package is a file of the website as it is, or one this page changes. */
 export const turnsAny = (ids: PartIds, turns: PartTurns) =>
-  (["base", "arm", "end_effector"] as const).some((t) => ids[t] && turns[t]);
+  FLOOR_UP.some((t) => ids[t] && turns[t]);
 
 /** The package of the website, with the parts turned in its xacro file and URDF. */
 export async function turnedPackage(

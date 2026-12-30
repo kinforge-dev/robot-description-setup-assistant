@@ -444,13 +444,6 @@ export function joinWithFrames(pieces: Piece[], name: string): { urdf: string; f
   return { urdf, frames };
 }
 
-/** The order of rdsa/rdsa/assembly: from the floor up. */
-export const FLOOR_UP: PartType[] = ["base", "arm", "end_effector"];
-
-/** The order of names: the arm first, such as ur3_robotiq_2f85_pedestal_small. */
-export function assemblyName(ids: Partial<Record<PartType, string>>): string {
-  return [ids.arm, ids.end_effector, ids.base].filter(Boolean).join("_");
-}
 
 // ---------------------------------------------------------------- snapping
 

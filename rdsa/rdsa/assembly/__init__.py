@@ -24,7 +24,10 @@ from rdsa.catalog import Part
 from .meshes import mesh_contents, mesh_problems, package_paths
 from .tree import tree_problems
 
+# From the floor up. frontend/src/parts.ts has the same (FLOOR_UP).
 ORDER = ("base", "arm", "end_effector")
+# The order of the ids in the id of an assembly: the arm first. parts.ts has it too (ID_ORDER).
+ID_ORDER = ("arm", "end_effector", "base")
 # At most this many xacro programs run at once; more requests wait (#199). Each takes memory.
 XACRO_JOBS = 4
 XACRO_SECONDS = 30
@@ -71,7 +74,7 @@ class Assembly:
     @property
     def id(self) -> str:
         """The arm comes first, such as ur3_robotiq_2f85_pedestal_small."""
-        first = sorted(self.parts, key=lambda p: ("arm", "end_effector", "base").index(p.type))
+        first = sorted(self.parts, key=lambda p: ID_ORDER.index(p.type))
         return "_".join(part.id for part in first)
 
     @property

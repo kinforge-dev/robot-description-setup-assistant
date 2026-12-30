@@ -14,7 +14,7 @@ import yaml
 
 FILE_NAME = "catalog.yaml"
 VERSION = 1
-# The link of each kind of part that the next part goes on.
+# The link of each kind of part that the next part goes on. frontend/src/parts.ts has the same.
 FLANGES = {"arm": "tool0", "end_effector": "", "base": "mount_point"}
 KINDS = {"arm": "robot", "end_effector": "end-effector", "base": "base"}
 

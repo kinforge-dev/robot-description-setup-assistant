@@ -1,4 +1,5 @@
 import * as hosted from "./hosted";
+import { ID_ORDER } from "./parts";
 import { HOSTED } from "./site";
 
 export type PartType = "arm" | "end_effector" | "base";
@@ -82,12 +83,6 @@ async function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {
   return (await resp.json()) as T;
 }
 
-export function fetchRobots(
-  fetchImpl: typeof fetch = fetch,
-): Promise<RobotConfig[]> {
-  return getJson<RobotConfig[]>("/api/robots", fetchImpl);
-}
-
 export function fetchCategories(
   fetchImpl: typeof fetch = fetch,
 ): Promise<CategoryInfo[]> {
@@ -100,13 +95,22 @@ export async function filterRobots(
   fetchImpl: typeof fetch = fetch,
 ): Promise<RobotConfig[]> {
   if (HOSTED) return hosted.findRobots(filter, fetchImpl);
-  const resp = await fetchImpl("/api/robots/filter", {
+  return (await postFilter(filter, "", fetchImpl)).json() as Promise<RobotConfig[]>;
+}
+
+/** The answer of the app to a filter, or the reason it refused. */
+async function postFilter(
+  filter: RobotFilter,
+  query: string,
+  fetchImpl: typeof fetch,
+): Promise<Response> {
+  const resp = await fetchImpl(`/api/robots/filter${query}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(filter),
   });
-  if (!resp.ok) throw new Error(`fetch /api/robots/filter failed: ${resp.status}`);
-  return (await resp.json()) as RobotConfig[];
+  if (!resp.ok) throw new Error(await refusal(resp));
+  return resp;
 }
 
 export interface RobotPage {
@@ -128,15 +132,7 @@ export async function filterRobotsPage(
     const found = await hosted.findRobots(filter, fetchImpl);
     return { items: found.slice(offset, offset + limit), total: found.length };
   }
-  const resp = await fetchImpl(
-    `/api/robots/filter?offset=${offset}&limit=${limit}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(filter),
-    },
-  );
-  if (!resp.ok) throw new Error(`fetch /api/robots/filter failed: ${resp.status}`);
+  const resp = await postFilter(filter, `?offset=${offset}&limit=${limit}`, fetchImpl);
   const items = (await resp.json()) as RobotConfig[];
   const total = Number(resp.headers.get("X-Total-Count") ?? items.length);
   return { items, total };
@@ -145,11 +141,11 @@ export async function filterRobotsPage(
 /** Always in the same order, so that the same assembly has the same address. */
 function assemblyUrl(what: "urdf" | "package", ids: PartIds, turns: PartTurns = {}): string {
   const query = new URLSearchParams();
-  for (const type of ["arm", "end_effector", "base"] as const) {
+  for (const type of ID_ORDER) {
     const id = ids[type];
     if (id) query.set(type, id);
   }
-  for (const type of ["arm", "end_effector", "base"] as const) {
+  for (const type of ID_ORDER) {
     const degrees = turns[type];
     if (ids[type] && degrees) query.set(`${type}_turn`, String(degrees));
   }
