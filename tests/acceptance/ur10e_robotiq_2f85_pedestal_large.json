@@ -1,0 +1,233 @@
+{
+  "about": "Where the frames of the acceptance assembly must be, worked out without its URDF (#266).",
+  "package": "ur10e_robotiq_2f85_pedestal_large_bringup",
+  "assembly": {
+    "arm": "ur10e",
+    "end_effector": "robotiq_2f85",
+    "base": "pedestal_large",
+    "offsets": {
+      "ur10e": [
+        100,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "turns": {
+      "ur10e": 90
+    }
+  },
+  "tolerance": {
+    "position_m": 0.008,
+    "angle_rad": 0.008
+  },
+  "cases": {
+    "zero": {
+      "joints": {
+        "shoulder_pan_joint": 0.0,
+        "shoulder_lift_joint": 0.0,
+        "elbow_joint": 0.0,
+        "wrist_1_joint": 0.0,
+        "wrist_2_joint": 0.0,
+        "wrist_3_joint": 0.0
+      },
+      "frames": {
+        "pedestal_large": {
+          "xyz": [
+            0,
+            0,
+            0
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "mount_point": {
+          "xyz": [
+            0,
+            0,
+            0.6
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "ur10e_turn": {
+          "xyz": [
+            0.1,
+            0.0,
+            0.6
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            0.707106781,
+            0.707106781
+          ]
+        },
+        "base_link": {
+          "xyz": [
+            0.1,
+            0.0,
+            0.6
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            0.707106781,
+            0.707106781
+          ]
+        },
+        "base": {
+          "xyz": [
+            0.1,
+            0.0,
+            0.6
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            -0.707106781,
+            0.707106781
+          ]
+        },
+        "tool0": {
+          "xyz": [
+            -0.1907,
+            1.18425,
+            0.66085
+          ],
+          "quat": [
+            0.5,
+            -0.5,
+            -0.5,
+            0.5
+          ]
+        },
+        "robotiq_2f85_tcp": {
+          "xyz": [
+            -0.3397,
+            1.18425,
+            0.66085
+          ],
+          "quat": [
+            0.5,
+            -0.5,
+            -0.5,
+            0.5
+          ]
+        }
+      }
+    },
+    "moved": {
+      "joints": {
+        "shoulder_pan_joint": 0.3,
+        "shoulder_lift_joint": -1.2,
+        "elbow_joint": 1.0,
+        "wrist_1_joint": -0.6,
+        "wrist_2_joint": 0.8,
+        "wrist_3_joint": 0.5
+      },
+      "frames": {
+        "pedestal_large": {
+          "xyz": [
+            0,
+            0,
+            0
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "mount_point": {
+          "xyz": [
+            0,
+            0,
+            0.6
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "ur10e_turn": {
+          "xyz": [
+            0.1,
+            0.0,
+            0.6
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            0.707106781,
+            0.707106781
+          ]
+        },
+        "base_link": {
+          "xyz": [
+            0.1,
+            0.0,
+            0.6
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            0.707106781,
+            0.707106781
+          ]
+        },
+        "base": {
+          "xyz": [
+            0.1,
+            0.0,
+            0.6
+          ],
+          "quat": [
+            0.0,
+            0.0,
+            -0.707106781,
+            0.707106781
+          ]
+        },
+        "tool0": {
+          "xyz": [
+            -0.41771589,
+            0.80956127,
+            1.441786107
+          ],
+          "quat": [
+            0.311835733,
+            -0.381390344,
+            -0.735861493,
+            0.464551121
+          ]
+        },
+        "robotiq_2f85_tcp": {
+          "xyz": [
+            -0.53889557,
+            0.850025745,
+            1.518461471
+          ],
+          "quat": [
+            0.311835733,
+            -0.381390344,
+            -0.735861493,
+            0.464551121
+          ]
+        }
+      }
+    }
+  }
+}
