@@ -572,7 +572,7 @@ class _Inspection:
                                     next_action="Run verify_artifact with a runtime level."),)))
         everything = [d for check in checks for d in check.diagnostics]
         limit = self.workspace.limits.max_findings
-        entries = [Entry(f.path, f.size, f.sha256) for f in self.inputs.values()]
+        entries = [Entry(path=f.path, size=f.size, sha256=f.sha256) for f in self.inputs.values()]
         status = overall(checks)
         scope = ""
         if entry is not None and not xacro_entry:

@@ -24,19 +24,14 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from rdsa.contracts.evidence import InventoryEntry as Entry
+from rdsa.contracts.evidence import inventory_digest
 from rdsa.workspace.errors import WorkspaceError
 from rdsa.workspace.limits import Limits
 from rdsa.workspace.roots import STAGING, Workspace
 
 OWNER = ".owner.json"
 PAYLOAD = "payload"
-
-
-@dataclass(frozen=True)
-class Entry:
-    path: str  # relative, with /
-    size: int
-    sha256: str
 
 
 @dataclass(frozen=True)
@@ -59,7 +54,7 @@ def inventory(top: Path, limits: Limits | None = None) -> tuple[Entry, ...]:
     """Every regular file under top, sorted by path. Links and special files are refused."""
     limits = limits or Limits()
     if top.is_file() and not top.is_symlink():
-        return (Entry(top.name, top.stat().st_size, _sha256(top)),)
+        return (Entry(path=top.name, size=top.stat().st_size, sha256=_sha256(top)),)
     entries: list[Entry] = []
     total = 0
     for folder, folders, names in os.walk(top):
@@ -74,18 +69,11 @@ def inventory(top: Path, limits: Limits | None = None) -> tuple[Entry, ...]:
             if stat.S_ISREG(mode):
                 size = path.stat().st_size
                 total += size
-                entries.append(Entry(shown, size, _sha256(path)))
+                entries.append(Entry(path=shown, size=size, sha256=_sha256(path)))
         if len(entries) > limits.max_files or total > limits.max_total_bytes:
             raise WorkspaceError("OUTPUT_TOO_LARGE", "the artifact is larger than allowed",
                                  next_action="Export fewer parts or raise the limits.")
     return tuple(sorted(entries, key=lambda entry: entry.path))
-
-
-def inventory_digest(entries: Iterable[Entry]) -> str:
-    """SHA-256 of lines "<sha256> <size> <path>\\n", in the order of the paths."""
-    ordered = sorted(entries, key=lambda e: e.path)
-    lines = "".join(f"{e.sha256} {e.size} {e.path}\n" for e in ordered)
-    return "sha256:" + hashlib.sha256(lines.encode()).hexdigest()
 
 
 _RENAME_NOREPLACE = 1
@@ -171,7 +159,7 @@ def _publish(workspace: Workspace, name: str, build: Callable[[Path], None],
             raise WorkspaceError("OUTPUT_EXISTS", "another export took this name first",
                                  entity=name, next_action="Choose a new output name.") from None
         if target.is_file():
-            entries = (Entry(target.name, entries[0].size, entries[0].sha256),)
+            entries = (Entry(path=target.name, size=entries[0].size, sha256=entries[0].sha256),)
         return Published(target, name, entries, inventory_digest(entries))
     finally:
         shutil.rmtree(work, ignore_errors=True)
