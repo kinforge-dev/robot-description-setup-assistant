@@ -15,7 +15,7 @@ from pathlib import Path
 
 from rdsa.assembly import Assembly
 from rdsa.catalog import Catalog, Part
-from rdsa.catalog.answers import brands_json, part_json
+from rdsa.catalog.answers import brands_json, part_json, source_json
 from rdsa.export import package_name, package_zip
 from rdsa.packages import in_package
 
@@ -57,11 +57,49 @@ def own_terms(part: Part, licenses: Path) -> bool:
     return False
 
 
-def write_licenses(used: set[str], licenses: Path, out: Path) -> None:
-    """One page with the license texts of all packages whose meshes are used."""
-    text = ["<!doctype html><html lang=en><meta charset=utf-8><title>Licenses</title>",
-            "<style>body { font: 15px sans-serif; margin: 2em } pre { white-space: pre-wrap }",
-            "</style><h1>Licenses of the robot models and of this page</h1>"]
+STYLE = """body { max-width: 60rem; margin: 2em auto; padding: 0 1em; color: #1d2326;
+  font: 15px/1.5 system-ui, sans-serif }
+a { color: #127a4a } table { border-collapse: collapse; margin: 1em 0 2em }
+th, td { padding: 4px 12px 4px 0; border-bottom: 1px solid #dfe3e4; text-align: left }
+pre { padding: 1em; overflow-x: auto; background: #f4f6f6; white-space: pre-wrap }
+@media (prefers-color-scheme: dark) { body { background: #15191b; color: #e6eaeb }
+  a { color: #4cc38a } pre { background: #1f2528 } th, td { border-color: #2f363b } }"""
+
+
+def source_link(source: dict) -> str:
+    """The repository at its commit, as a link, or what is known of it."""
+    repository, commit = source["repository"], source["commit"]
+    if not repository:
+        return "not known"
+    shown = html.escape(f"{repository.removeprefix('https://')} @ {commit[:7]}" if commit
+                        else repository)
+    target = f"{repository.removesuffix('.git')}/tree/{commit}" if commit and \
+        repository.startswith("https://github.com/") else repository
+    return f'<a href="{html.escape(target)}">{shown}</a>'
+
+
+def write_sources(used: set[str], out: Path) -> dict[str, dict]:
+    """data/sources.json: where each package of a mesh comes from, as /api/sources says."""
+    sources = {package: source_json(package) for package in sorted({m.split("/")[0] for m in used})}
+    found = {package: source for package, source in sources.items() if source}
+    (out / "data/sources.json").write_text(json.dumps(found), encoding="utf-8")
+    return found
+
+
+def write_licenses(used: set[str], licenses: Path, out: Path,
+                   sources: dict[str, dict] | None = None) -> None:
+    """One page with the license texts of all packages whose meshes are used, and a table first."""
+    text = ["<!doctype html><html lang=en><meta charset=utf-8>",
+            '<meta name="viewport" content="width=device-width, initial-scale=1">',
+            f"<title>Licenses</title><style>{STYLE}</style>",
+            '<p><a href="./">Back to the Robot Description Setup Assistant</a></p>',
+            "<h1>Licenses of the robot models and of this page</h1>",
+            "<table><tr><th>Package</th><th>License</th><th>Source</th></tr>"]
+    for package, source in (sources or {}).items():
+        text.append(f'<tr><td><a href="#{html.escape(package)}">{html.escape(package)}</a></td>'
+                    f"<td>{html.escape(source['license'] or 'see below')}</td>"
+                    f"<td>{source_link(source)}</td></tr>")
+    text.append("</table><h2>The texts</h2>")
     packages_with: dict[tuple[str, str], list[str]] = {}  # (file name, text) -> packages
     for package in ["rdsa", *sorted({mesh.split("/")[0] for mesh in used})]:
         # A deeper LICENSE is about robots that are left out.
@@ -72,7 +110,8 @@ def write_licenses(used: set[str], licenses: Path, out: Path) -> None:
         for path in files:
             key = path.name, path.read_text(encoding="utf-8")
             packages_with.setdefault(key, []).append(package)
-    text += [f"<h2>{html.escape(', '.join(packages))}: {html.escape(name)}</h2>"
+    text += ["".join(f'<a id="{html.escape(package)}"></a>' for package in packages)
+             + f"<h3>{html.escape(', '.join(packages))}: {html.escape(name)}</h3>"
              f"<pre>{html.escape(content)}</pre>"
              for (name, content), packages in packages_with.items()]
     (out / "licenses.html").write_text("\n".join(text), encoding="utf-8")
@@ -135,6 +174,6 @@ def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path, jobs: int 
     # Threads are enough, because xacro is a program of its own.
     with ThreadPoolExecutor(jobs) as pool:
         used = set().union(*pool.map(write_model, models, [folder] * len(models)))
-    write_licenses(used, bundle / "licenses", out)
+    write_licenses(used, bundle / "licenses", out, write_sources(used, out))
     write_meshes(used, out, bundle)
     return len(models)

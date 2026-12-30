@@ -16,7 +16,15 @@ from starlette.websockets import WebSocketState
 
 from rdsa.assembly import Assembly, AssemblyError, revision
 from rdsa.catalog import Catalog, Filter, Part
-from rdsa.catalog.answers import BrandOut, PartOut, UrdfOut, brands_json, part_json
+from rdsa.catalog.answers import (
+    BrandOut,
+    PartOut,
+    SourceOut,
+    UrdfOut,
+    brands_json,
+    part_json,
+    source_json,
+)
 from rdsa.export import package_name, package_zip
 from rdsa.live import TOPIC, Relays
 from rdsa.packages import in_package, inside
@@ -131,6 +139,13 @@ def create_app(
     @app.get("/api/robots/{part_id}", response_model=PartOut)
     def robot(part_id: str) -> dict:
         return part_json(find(part_id))
+
+    @app.get("/api/sources/{package}", response_model=SourceOut)
+    def source(package: str) -> dict:
+        found = source_json(package)
+        if found is None:
+            raise HTTPException(404, f"no package {package}")
+        return found
 
     @app.get("/api/robots/{part_id}/image")
     def image(part_id: str, request: Request) -> Response:

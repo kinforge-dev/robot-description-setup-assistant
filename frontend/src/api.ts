@@ -34,6 +34,14 @@ export interface CategoryInfo {
   types: PartType[]; // what the brand has in the catalog
 }
 
+/** Where the files of a package come from, and their terms. Empty where it is not known. */
+export interface PackageSource {
+  package: string;
+  license: string; // as its package.xml says, such as BSD-3-Clause
+  repository: string;
+  commit: string;
+}
+
 /** The ids of the parts of an assembly. One part alone works too. */
 export type PartIds = Partial<Record<PartType, string>>;
 
@@ -82,6 +90,19 @@ async function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {
   const resp = await fetchImpl(url);
   if (!resp.ok) throw new Error(await refusal(resp));
   return (await resp.json()) as T;
+}
+
+/** Where the files of a package come from. */
+export async function fetchSource(
+  name: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PackageSource> {
+  if (HOSTED) {
+    const found = (await hosted.sources(fetchImpl))[name];
+    if (!found) throw new Error(`nothing is known of ${name}`);
+    return found;
+  }
+  return getJson<PackageSource>(`/api/sources/${encodeURIComponent(name)}`, fetchImpl);
 }
 
 export function fetchCategories(

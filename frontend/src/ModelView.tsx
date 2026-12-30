@@ -20,6 +20,7 @@ import {
   reason,
   saveFile,
 } from "./api";
+import { ModelSources } from "./ModelSources";
 import { urdfWithMeshes } from "./urdfFiles";
 import { zipFiles } from "./zip";
 import { composeModel, downloadCustomPackage, joinsHere } from "./customAssembly";
@@ -236,6 +237,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
         <p id="download-note">No package, because the model could not be loaded.</p>
       )}
       {ready && <UrdfButtons urdf={model.urdf_xml} meshBase={model.mesh_base} />}
+      {ready && <ModelSources urdf={model.urdf_xml} />}
       {refused && (
         <div className="notice" role="alert">
           <p>

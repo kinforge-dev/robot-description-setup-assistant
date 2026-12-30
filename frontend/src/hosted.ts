@@ -2,7 +2,14 @@
  * The answers of the server, for the website that has none. rdsa/rdsa/hosted writes these files.
  * Only the search runs here.
  */
-import type { PartIds, PartTurns, RobotConfig, RobotFilter, UrdfResponse } from "./api";
+import type {
+  PackageSource,
+  PartIds,
+  PartTurns,
+  RobotConfig,
+  RobotFilter,
+  UrdfResponse,
+} from "./api";
 import { partLinks, turnPackage, turnUrdf, type Turn } from "./hostedTurns";
 import { assemblyName, FLOOR_UP } from "./parts";
 import { BASE } from "./site";
@@ -38,6 +45,17 @@ async function file(url: string, fetchImpl: typeof fetch): Promise<Response> {
   const resp = await fetchImpl(url);
   if (!resp.ok) throw new Error(`fetch ${url} failed: ${resp.status}`);
   return resp;
+}
+
+let known: Promise<Record<string, PackageSource>> | null = null;
+
+/** data/sources.json, read once. */
+export function sources(fetchImpl: typeof fetch): Promise<Record<string, PackageSource>> {
+  known ??= file(`${BASE}data/sources.json`, fetchImpl).then(
+    (resp) => resp.json() as Promise<Record<string, PackageSource>>,
+  );
+  known.catch(() => (known = null)); // to try again
+  return known;
 }
 
 const urdfUrl = (ids: PartIds) => `${BASE}data/models/${assemblyId(ids)}.urdf`;

@@ -495,3 +495,11 @@ def test_api_says_what_it_sends(client):
     answer = schema["paths"]["/api/robots/{part_id}"]["get"]["responses"]["200"]
     assert answer["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/PartOut"}
+
+
+def test_where_a_package_comes_from(client):
+    """#221: its license and source, for the line under the 3D view."""
+    answer = client.get("/api/sources/acme_descriptions").json()
+    assert set(answer) == {"package", "license", "repository", "commit"}
+    assert answer["package"] == "acme_descriptions"
+    assert client.get("/api/sources/nothing_here").status_code == 404

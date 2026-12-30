@@ -95,7 +95,7 @@ def test_a_license_that_packages_share_is_written_once(folders):
         (folders[2] / "licenses" / package / "LICENSE").write_text("the same")
     write_site(Catalog.installed(), *folders)
     page = (folders[0] / "licenses.html").read_text()
-    assert page.count("the same") == 1 and "<h2>rdsa, acme_descriptions: LICENSE</h2>" in page
+    assert page.count("the same") == 1 and "<h3>rdsa, acme_descriptions: LICENSE</h3>" in page
 
 
 def test_a_robot_with_terms_of_its_own_is_left_out(folders):
@@ -206,3 +206,20 @@ def test_the_website_turns_parts_as_the_app_does(folders):
     if os.environ.get("RDSA_WRITE_CASES"):
         CASES.write_text(text)
     assert json.loads(CASES.read_text()) == cases, "run with RDSA_WRITE_CASES=1 to write them"
+
+
+def test_the_website_says_where_each_package_comes_from(folders, workspace):
+    """#221: data/sources.json and a table above the license texts, as /api/sources says."""
+    (workspace / "share/acme_descriptions/package.xml").write_text(
+        "<package><name>acme_descriptions</name><license>Apache-2.0</license></package>")
+    write_site(Catalog.installed(), *folders)
+    site = folders[0]
+    sources = json.loads((site / "data/sources.json").read_text())
+    server = TestClient(create_app(Catalog.installed()))
+    assert sources["acme_descriptions"] == server.get("/api/sources/acme_descriptions").json()
+    assert sources["acme_descriptions"]["license"] == "Apache-2.0"
+    page = (site / "licenses.html").read_text()
+    table = page[page.index("<table"):page.index("</table>")]
+    assert "acme_descriptions" in table and "Apache-2.0" in table
+    assert page.index("</table>") < page.index("&lt;terms&gt;")  # the summary first
+    assert 'href="./"' in page  # back to the website
