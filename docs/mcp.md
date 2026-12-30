@@ -123,10 +123,10 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 | --- | --- | --- |
 | `workspace.inputs` and `outputs` were absolute folders | `<input>` and `<output>`. Any other absolute path is `<local>` or `<home>` | `--release path=release` |
 | A diagnostic's `observed` held text read from your files | `<withheld:source_text>` (numbers stay) | `--release source_text=release` |
-| `verify_artifact` `build`/`runtime` ran when the call had `allow_network: true` | The server must also be started with `--allow-network` (`NETWORK_DISABLED`) | Add `--allow-network` to the server's command |
+| `verify_artifact` `build`/`runtime` ran when the call had `allow_network: true` | The server must also be started with `--allow-build` (`OPERATION_NOT_ALLOWED`) and `--allow-network` (`NETWORK_DISABLED`), or with `--allow-build --offline-bundle` for no network at all (#322) | Add `--allow-build --allow-network` to the server's command |
 | No connection checks in the process | Connections to other computers are refused unless `--allow-network` | Add `--allow-network` |
 
-New tools: `get_disclosure_policy` and `revoke_disclosure`. New optional fields in `get_capabilities`: `execution` and
+New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
 
 ## When it does not work
