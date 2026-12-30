@@ -32,7 +32,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-SECONDS = 30  # per vector, until TF has every frame at the new stamp
+SECONDS = 20  # per vector, until TF has every frame at the new stamp
 RESTAMP_S = 0.25
 DOMAIN = os.environ.get("RDSA_GATE_ROS_DOMAIN_ID")
 
@@ -95,6 +95,7 @@ def capture(urdf: str, oracle: dict, env: dict) -> dict:
     rclpy.init()
     cases = {}
     missing = {}
+    absent: set = set()
     try:
         node = Node("rdsa_runtime_gate")
         publisher = node.create_publisher(JointState, "joint_states", 10)
@@ -105,7 +106,10 @@ def capture(urdf: str, oracle: dict, env: dict) -> dict:
             message.name = list(case["joints"])
             message.position = [float(v) for v in case["joints"].values()]
             found, end, restamp = {}, time.monotonic() + SECONDS, 0.0
-            while time.monotonic() < end and len(found) < len(frames):
+            # A frame that TF never had in an earlier vector, such as the link of a joint
+            # without a state, is not waited for again.
+            wanted = set(frames) - absent
+            while time.monotonic() < end and not wanted <= set(found):
                 # robot_state_publisher drops joint states stamped within its publish interval
                 # of the last one it used, so a vector that is not in TF yet is stamped anew;
                 # every frame of a vector is looked up at that one stamp.
@@ -130,6 +134,7 @@ def capture(urdf: str, oracle: dict, env: dict) -> dict:
             cases[case["label"]] = found
             if len(found) < len(frames):
                 missing[case["label"]] = sorted(set(frames) - set(found))
+                absent |= set(frames) - set(found)
         node.destroy_node()
     finally:
         rclpy.shutdown()
