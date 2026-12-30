@@ -131,6 +131,8 @@ async def serve(context: Context) -> None:
     finally:  # the client went away: stop what still runs
         for stop in list(running):
             stop.set()
+        if context.local is not None:  # and the parts of this session go with it
+            context.local.close()
 
 
 def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
