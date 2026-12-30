@@ -14,6 +14,7 @@ import type { Offsets } from "./parts";
 import { partsOfType } from "./catalogStore";
 import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
+import { DoctorView } from "./DoctorView";
 import { FilterPanel } from "./FilterPanel";
 import { Logo } from "./Logo";
 import type { SavedPose } from "./pose";
@@ -53,8 +54,8 @@ function startOf(): { session: Session; robot: string | null } {
   const session = loadSession();
   const link = readLink(window.location.hash);
   if (!link) return { session, robot: null };
-  if (link.view === "start")
-    return { session: { ...session, view: "start" }, robot: null };
+  if (link.view === "start" || link.view === "doctor")
+    return { session: { ...session, view: link.view }, robot: null };
   if (link.view === "catalog") {
     const { filter, typeFilter } = link;
     return {
@@ -425,6 +426,13 @@ export function App() {
           >
             Assembly Builder
           </button>
+          <button
+            type="button"
+            aria-current={view === "doctor" ? "page" : undefined}
+            onClick={() => setView("doctor")}
+          >
+            Robot Doctor
+          </button>
         </nav>
         <div className="header-tools">
           <button
@@ -442,7 +450,9 @@ export function App() {
         </div>
       </header>
 
-      {view === "builder" ? (
+      {view === "doctor" ? (
+        <DoctorView />
+      ) : view === "builder" ? (
         <Builder
           parts={assembly}
           onChange={changeAssembly}

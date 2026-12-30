@@ -173,6 +173,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
+| `diagnose_description` | #311 | Robot Doctor: the same reads, grouped findings with stable ids and repair kinds. Starts a runtime only for a named `profiles` entry, on a staged copy. See [doctor.md](doctor.md). |
 
 ### inspect_description
 
@@ -183,6 +184,16 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   its category, every file read with its digest, and what was not tested. The report's own
   `status` says whether the description passed; the failed required checks' diagnostics are
   repeated in the envelope.
+- A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### diagnose_description
+
+- Input: `path`, `entry`, `target`, `ros_lookup` as for `inspect_description`, and `profiles`
+  (such as `["mujoco"]`; none by default), `compare_with` (a baseline path, such as the
+  original of a staged repair) and `filter` (`groups`, `min_severity`, `codes`).
+- `ok` with the DoctorReport (`rdsa.doctor/1`). Its `status` is the answer: `pass` only if
+  every required check passed. A selected profile is required, so a runtime that is not
+  installed leaves it `not_run`. The probable primary faults are repeated as diagnostics.
 - A folder with several descriptions is `needs_input` with `entry` and the choices.
 
 ### search_parts

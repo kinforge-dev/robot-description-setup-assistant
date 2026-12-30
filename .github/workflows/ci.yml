@@ -421,6 +421,11 @@ jobs:
             echo "::error::this environment has ROS"; exit 1
           fi
           /opt/rdsa/bin/rdsa-mcp --help > /dev/null
+          # Robot Doctor (#311): the clean fixture passes (0), the broken one fails (1).
+          fixtures="$GITHUB_WORKSPACE/rdsa/test/fixtures/doctor"
+          /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_clean_arm"
+          status=0; /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" || status=$?
+          if [ "$status" != 1 ]; then echo "::error::rdsa-doctor exited $status, not 1"; exit 1; fi
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
