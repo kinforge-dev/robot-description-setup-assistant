@@ -97,6 +97,17 @@ def call(context: Context, tool: Tool, arguments: dict[str, Any] | None) -> Enve
             next_action="Report this; the server keeps running and other calls work.")])
 
 
+_busy: set[threading.Event] = set()  # slow calls whose worker thread has not returned
+
+
+def _in_worker(stop: threading.Event, work: Any) -> Envelope:
+    _busy.add(stop)
+    try:
+        return run_with_stop(stop, work)
+    finally:
+        _busy.discard(stop)
+
+
 def build(context: Context, running: set[threading.Event] | None = None) -> Server:
     running = set() if running is None else running
 
@@ -115,7 +126,7 @@ def build(context: Context, running: set[threading.Event] | None = None) -> Serv
             running.add(stop)
             try:
                 envelope = await anyio.to_thread.run_sync(
-                    partial(run_with_stop, stop, partial(call, context, tool, params.arguments)),
+                    partial(_in_worker, stop, partial(call, context, tool, params.arguments)),
                     abandon_on_cancel=True)
             finally:
                 stop.set()
@@ -196,12 +207,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     # A tool told to stop gets a moment to clean up; one that ignores it must not keep the
     # process alive after its client has gone.
     end = time.monotonic() + STOP_GRACE
-    for thread in threading.enumerate():
-        if thread is not threading.main_thread() and not thread.daemon:
-            thread.join(max(0.0, end - time.monotonic()))
-    if any(t.is_alive() and not t.daemon for t in threading.enumerate()
-           if t is not threading.main_thread()):
-        log.warning("a tool did not stop within %s s; exiting without it", STOP_GRACE)
+    while _busy and time.monotonic() < end:
+        time.sleep(0.05)
+    if _busy:
+        log.warning("%d tool call(s) did not stop within %s s; exiting without them",
+                    len(_busy), STOP_GRACE)
         logging.shutdown()
         os._exit(0)
     return 0

@@ -152,8 +152,8 @@ def test_end_of_input_during_a_slow_call_stops_the_server(tmp_path):
 def test_a_tool_that_ignores_stop_does_not_keep_the_server_alive(tmp_path):
     process = start_raw(tmp_path)
     raw(process, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
-        "name": "test_stubborn", "arguments": {}}})
-    time.sleep(0.5)
+        "name": "test_stubborn", "arguments": {"marker": str(tmp_path / "started")}}})
+    wait_for(tmp_path / "started", True)
     process.stdin.close()  # type: ignore[union-attr]
     assert process.wait(timeout=15) == 0
     assert "did not stop" in (tmp_path / "stderr.log").read_text()

@@ -27,9 +27,11 @@ def slow(_context, args: SlowInput) -> Envelope:
     return Envelope(status="ok", summary="stopped" if stopped else "slept")
 
 
-def stubborn(_context, _args: Model) -> Envelope:
+def stubborn(_context, args: SlowInput) -> Envelope:
     import time
 
+    if args.marker:
+        Path(args.marker).write_text("started")
     time.sleep(60)  # ignores stop_requested()
     return Envelope(status="ok", summary="late")
 
@@ -40,7 +42,7 @@ def broken(_context, _args: Model) -> Envelope:
 
 register(Tool(name="test_slow", title="slow", description="sleeps", input=SlowInput,
               output=Capabilities, run=slow, slow=True))
-register(Tool(name="test_stubborn", title="stubborn", description="ignores stop", input=Model,
+register(Tool(name="test_stubborn", title="stubborn", description="ignores stop", input=SlowInput,
               output=Capabilities, run=stubborn, slow=True))
 register(Tool(name="test_broken", title="broken", description="raises", input=Model,
               output=Capabilities, run=broken))
