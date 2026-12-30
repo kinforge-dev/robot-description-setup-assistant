@@ -27,7 +27,7 @@ Exit status: `0` equivalent, `1` changed, `2` unknown, `3` bad input. Meshes are
 | `<gazebo>`, `<transmission>` and other kept elements | canonical XML | runtime |
 | Every value's trace | provenance, confidence, source, formula | provenance |
 
-`affects` says which evidence a change can make stale; #314 plans reruns from it.
+`affects` says which evidence a change can make stale; #314 plans reruns from it ([rerun-plan.md](rerun-plan.md)).
 
 ## Categories
 
