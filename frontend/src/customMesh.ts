@@ -71,14 +71,22 @@ export function meshBox(
   scale: number,
   rpy: [number, number, number],
 ): THREE.Box3 {
-  const holder = new THREE.Group();
-  holder.add(object);
-  object.scale.setScalar(scale);
-  // URDF turns about fixed axes: roll about x, then pitch about y, then yaw about z.
-  object.rotation.set(rpy[0], rpy[1], rpy[2], "ZYX");
-  holder.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(object, true);
-  holder.remove(object);
+  // As urdf-loader shows it: the turn and the URDF scale on groups around the mesh, and the mesh
+  // with its own scale (that of a COLLADA <unit>), without its own turn. The mesh is not changed,
+  // so the same one can be measured again with another scale.
+  const placed = new THREE.Group();
+  placed.rotation.set(rpy[0], rpy[1], rpy[2], "ZYX"); // URDF: roll about x, pitch about y, yaw about z
+  placed.scale.setScalar(scale);
+  const saved = { parent: object.parent, position: object.position.clone(), quaternion: object.quaternion.clone() };
+  object.position.set(0, 0, 0);
+  object.quaternion.identity();
+  placed.add(object);
+  placed.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(placed, true);
+  placed.remove(object);
+  object.position.copy(saved.position);
+  object.quaternion.copy(saved.quaternion);
+  saved.parent?.add(object);
   return box;
 }
 
@@ -96,13 +104,17 @@ export async function linkBox(
     const data = files.get(path);
     if (!data) continue;
     const object = await readMesh(path, data);
-    const holder = new THREE.Group();
-    holder.add(object);
-    object.scale.set(...mesh.scale);
-    object.rotation.set(mesh.rpy[0], mesh.rpy[1], mesh.rpy[2], "ZYX");
-    object.position.set(...mesh.xyz);
-    holder.updateMatrixWorld(true);
-    box.union(new THREE.Box3().setFromObject(object, true));
+    // As urdf-loader shows it: the visual origin and the URDF scale on a group, and the mesh
+    // with its own scale (that of a COLLADA <unit>) and no turn of its own.
+    const visual = new THREE.Group();
+    visual.scale.set(...mesh.scale);
+    visual.rotation.set(mesh.rpy[0], mesh.rpy[1], mesh.rpy[2], "ZYX");
+    visual.position.set(...mesh.xyz);
+    object.position.set(0, 0, 0);
+    object.quaternion.identity();
+    visual.add(object);
+    visual.updateMatrixWorld(true);
+    box.union(new THREE.Box3().setFromObject(visual, true));
   }
   return box.isEmpty() ? null : box;
 }

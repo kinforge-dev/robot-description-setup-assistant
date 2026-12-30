@@ -1,5 +1,7 @@
 import io
+import json
 import time
+import xml.etree.ElementTree as ET
 import zipfile
 
 import pytest
@@ -108,6 +110,13 @@ def test_a_broken_model_is_an_answer_not_a_crash(client, workspace):
     assert "xacro failed" in answer.json()["error"]
 
 
+def test_meshes_gives_meshes_and_pictures_only(client, workspace):
+    (workspace / "share/acme_descriptions/meshes/skin.PNG").write_text("picture")
+    assert client.get("/meshes/acme_descriptions/meshes/skin.PNG").content == b"picture"
+    for path in ("catalog.yaml", "urdf/cobot_macro.xacro", "images/m_10ia.webp.txt"):
+        assert client.get(f"/meshes/acme_descriptions/{path}").status_code == 404, path
+
+
 def test_files_only_from_inside_the_folders(client):
     assert client.get("/meshes/acme_descriptions/meshes/base.stl").content == b"solid base"
     assert client.get("/meshes-opt/manifest.json").json() == {}
@@ -147,6 +156,25 @@ def test_joint_states(client):
                 "joints": {"joint_1": 0.5}, "ages": {"joint_1": 0.1},
                 "topics": ["/cell_a/joint_states", "/joint_states"]}
     until(lambda: not FakeRelay.running)
+
+
+def test_other_web_pages_cannot_follow_the_robot(client):
+    with pytest.raises(WebSocketDisconnect) as refused:
+        with client.websocket_connect("/ws/joint_states",
+                                      headers={"origin": "https://elsewhere.example"}):
+            pass
+    assert refused.value.code == 1008
+    assert not FakeRelay.running
+    # The page of the app itself, and programs that send no Origin, can.
+    with client.websocket_connect("/ws/joint_states", headers={"origin": "http://testserver"}) as s:
+        assert s.receive_json()["joints"]
+
+
+@pytest.mark.parametrize("topic", ["joint_states", "/a//b", "/a b", "/1a", "/a/" + "b" * 300])
+def test_only_names_of_topics_are_followed(client, topic):
+    with client.websocket_connect("/ws/joint_states", params={"topic": topic}) as socket:
+        assert "not a ROS topic name" in socket.receive_json()["error"]
+    assert not FakeRelay.running
 
 
 def test_two_viewers_follow_two_topics(client):
@@ -301,14 +329,31 @@ def test_addresses_that_ros_cannot_load(client, workspace, address, problem):
     assert problem in client.get("/api/robots/cobot/package").json()["detail"]
 
 
-def test_shapes_without_a_file_and_file_addresses_are_fine(client, workspace, tmp_path):
-    (tmp_path / "a b.stl").write_text("solid")
-    give_mesh(workspace, "visual", f"file://{tmp_path}/a%20b.stl")
-    assert client.get("/api/robots/cobot/package").status_code == 200
+def test_shapes_without_a_file_are_fine(client, workspace):
+    give_mesh(workspace, "visual", "package://acme_descriptions/meshes/base.stl")
     path = workspace / "share/acme_descriptions/urdf/cobot_macro.xacro"
     path.write_text(path.read_text().replace(
-        f'<mesh filename="file://{tmp_path}/a%20b.stl"/>', '<sphere radius="1"/>'))
+        '<mesh filename="package://acme_descriptions/meshes/base.stl"/>', '<sphere radius="1"/>'))
     assert client.get("/api/robots/cobot/package").status_code == 200
+
+
+def test_file_addresses_of_a_package_become_package_addresses(client, workspace):
+    """As xacro writes file://$(find pkg)/...: the downloaded URDF must work on other computers."""
+    give_mesh(workspace, "visual", "file://$(find acme_descriptions)/meshes/base.stl")
+    urdf = client.get("/api/robots/cobot/urdf").json()["urdf_xml"]
+    assert 'filename="package://acme_descriptions/meshes/base.stl"' in urdf
+    package = client.get("/api/robots/cobot/package")
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        text = archive.read("cobot_bringup/urdf/cobot.urdf").decode()
+    assert "file://" not in text and str(workspace) not in text
+
+
+def test_file_addresses_outside_of_packages_give_no_package(client, workspace, tmp_path):
+    (tmp_path / "a b.stl").write_text("solid")
+    give_mesh(workspace, "visual", f"file://{tmp_path}/a%20b.stl")
+    refused = client.get("/api/robots/cobot/package")
+    assert refused.status_code == 422
+    assert "not of a ROS package" in refused.json()["detail"]
 
 
 # ---- a model that changes between the preview and the download -------------------------------
@@ -346,3 +391,41 @@ def test_the_package_is_of_the_model_that_was_shown(client, workspace, part):
     macro.unlink()  # broken is not the same as changed
     assert ask("package", revision=again["revision"]).status_code == 422
     assert ask("urdf").json()["revision"] == ""
+
+
+# ---- parts turned about the flange below them ------------------------------------------------
+def test_a_turned_part_is_in_the_model_and_in_the_package(client):
+    query = {"arm": "cobot", "end_effector": "hand", "end_effector_turn": 90}
+    shown = client.get("/api/assembly/urdf", params=query).json()
+    joint = next(j for j in ET.fromstring(shown["urdf_xml"]).iter("joint")
+                 if j.get("name") == "hand_turn_joint")
+    assert joint.find("parent").get("link") == "tool0"
+    assert joint.find("origin").get("rpy") == "0 0 1.5708"
+    plain = client.get("/api/assembly/urdf", params={"arm": "cobot", "end_effector": "hand"})
+    assert plain.json()["revision"] != shown["revision"]
+
+    package = client.get("/api/assembly/package",
+                         params={**query, "revision": shown["revision"]})
+    assert package.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        names = archive.namelist()
+        xacro = archive.read("cobot_hand_bringup/urdf/cobot_hand.urdf.xacro").decode()
+        recipe = json.loads(archive.read("cobot_hand_bringup/assembly.json"))
+    assert "cobot_hand_bringup/dependencies.repos" in names
+    assert expand(xacro) == shown["urdf_xml"]
+    assert {p["id"]: p["turn_degrees"] for p in recipe["parts"]} == {"cobot": 0, "hand": 90}
+
+
+@pytest.mark.parametrize("turn, rpy", [(360, None), (-270, "0 0 1.5708"), (180, "0 0 -3.14159")])
+def test_turns_are_counted_as_the_page_shows_them(client, turn, rpy):
+    urdf = client.get("/api/assembly/urdf", params={"arm": "cobot", "arm_turn": turn}).json()
+    joints = {j.get("name"): j for j in ET.fromstring(urdf["urdf_xml"]).iter("joint")}
+    if rpy is None:
+        assert "cobot_turn_joint" not in joints
+    else:
+        assert joints["cobot_turn_joint"].find("origin").get("rpy") == rpy
+
+
+def test_a_turn_that_is_no_number_is_refused(client):
+    answer = client.get("/api/assembly/urdf", params={"arm": "cobot", "arm_turn": "nan"})
+    assert answer.status_code == 422

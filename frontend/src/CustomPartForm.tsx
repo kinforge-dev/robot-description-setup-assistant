@@ -111,6 +111,11 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
     setTurn(SIDE_DOWN[down].map((r) => String(round(r / DEG))));
   }, [down, mesh]);
 
+  // A COLLADA file says its unit itself (<unit>), and RViz and the 3D view use it.
+  const dae = !!file && file.name.toLowerCase().endsWith(".dae");
+  useEffect(() => {
+    if (dae) setScale(1);
+  }, [dae]);
   useEffect(() => {
     if (!file) return;
     let current = true;
@@ -204,13 +209,19 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
       </label>
       <label>
         <span>Unit of the file</span>
-        <select value={scale} onChange={(e) => setScale(Number(e.target.value))}>
-          {UNITS.map((u) => (
-            <option key={u.label} value={u.scale}>
-              {u.label}
-            </option>
-          ))}
-        </select>
+        {dae ? (
+          <select value={1} disabled>
+            <option value={1}>As the COLLADA file says</option>
+          </select>
+        ) : (
+          <select value={scale} onChange={(e) => setScale(Number(e.target.value))}>
+            {UNITS.map((u) => (
+              <option key={u.label} value={u.scale}>
+                {u.label}
+              </option>
+            ))}
+          </select>
+        )}
       </label>
       <label>
         <span>{type === "base" ? "Side that stands on the floor" : "Side that goes on the flange"}</span>

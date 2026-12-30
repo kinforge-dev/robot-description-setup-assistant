@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from typing import Callable, Iterator
 
 TOPIC = "/joint_states"
+MOST_TOPICS = 8  # followed at the same time, each with a node of its own
 
 
 class JointStateRelay:
@@ -62,7 +63,9 @@ class JointStateRelay:
 
         if not rclpy.ok():
             rclpy.init()
-        self._node = rclpy.create_node("rdsa_joint_relay")
+        # One name per topic: two nodes of one name confuse ros2 node info and ros2 param.
+        suffix = "".join(c if c.isalnum() else "_" for c in self.topic.strip("/")) or "root"
+        self._node = rclpy.create_node(f"rdsa_joint_relay_{suffix}"[:200])
         self._node.create_subscription(JointState, self.topic, self.receive, 10)
         # robot_state_publisher sends it only once, also to those who come later.
         once = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -134,6 +137,8 @@ class Relays:
     @contextmanager
     def follow(self, topic: str) -> Iterator[JointStateRelay]:
         with self._lock:
+            if topic not in self._open and len(self._open) >= MOST_TOPICS:
+                raise RuntimeError(f"already following {MOST_TOPICS} topics; close a view first")
             relay, viewers = self._open.get(topic) or (self._make(topic), 0)
             relay.start()
             self._open[topic] = relay, viewers + 1

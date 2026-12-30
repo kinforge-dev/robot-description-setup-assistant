@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.gzip import GZipMiddleware
@@ -22,6 +24,27 @@ from rdsa.packages import in_package, inside
 # keeps them, but asks each time whether they have changed (ETag and Last-Modified).
 ASK_FIRST = {"Cache-Control": "no-cache"}
 MEDIA_TYPES = {".glb": "model/gltf-binary", ".dae": "model/vnd.collada+xml", ".stl": "model/stl"}
+# /meshes gives only the files that a URDF and its meshes point to, not launch or config files.
+MESH_FILES = {".dae", ".stl", ".obj", ".mtl", ".glb", ".gltf", ".bin", ".ply",
+              ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff", ".webp"}
+# A part of a ROS 2 topic name, such as cell_a in /cell_a/joint_states.
+TOPIC_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def is_topic(name: str) -> bool:
+    """A whole topic name: "/" and the parts between. Checked part by part, as no regex can
+    take long on it."""
+    first, *parts = name.split("/") if len(name) <= 200 else ["-"]
+    return first == "" and bool(parts) and all(TOPIC_PART.fullmatch(p) for p in parts)
+
+
+def same_origin(socket: WebSocket) -> bool:
+    """A page of this app, or a program that is not a browser. Browsers always send Origin.
+
+    Without this, any web page that the user opens could read the robot from 127.0.0.1.
+    """
+    origin = socket.headers.get("origin")
+    return origin is None or urlsplit(origin).netloc == socket.headers.get("host")
 
 
 def file_response(path: Path | None, request: Request) -> Response:
@@ -52,10 +75,12 @@ def create_app(
             raise HTTPException(404, f"unknown {kind or 'robot'}: {part_id}")
         return part
 
-    def assemble(**ids: str | None) -> Assembly:
+    def assemble(turns: dict[str, float | None] | None = None, **ids: str | None) -> Assembly:
+        """turns: degrees, by kind of part."""
         parts = [find(part_id, kind) for kind, part_id in ids.items() if part_id]
+        by_id = {part.id: (turns or {}).get(part.type) for part in parts}
         try:
-            return Assembly.of(*parts)
+            return Assembly.of(*parts, turns={k: v for k, v in by_id.items() if v})
         except AssemblyError as error:
             raise HTTPException(422, str(error)) from error
 
@@ -120,21 +145,30 @@ def create_app(
     def package(part_id: str, revision: str | None = None) -> Response:
         return zip_response(Assembly.of(find(part_id)), revision)
 
+    # Each part can be turned about the flange below it: degrees, as the page sends them.
     @app.get("/api/assembly/urdf")
     def assembly_urdf(
-        arm: str | None = None, end_effector: str | None = None, base: str | None = None
+        arm: str | None = None, end_effector: str | None = None, base: str | None = None,
+        arm_turn: float | None = None, end_effector_turn: float | None = None,
+        base_turn: float | None = None,
     ) -> dict:
-        return urdf_json(assemble(arm=arm, end_effector=end_effector, base=base))
+        turns = {"arm": arm_turn, "end_effector": end_effector_turn, "base": base_turn}
+        return urdf_json(assemble(turns, arm=arm, end_effector=end_effector, base=base))
 
     @app.get("/api/assembly/package")
     def assembly_package(
         arm: str | None = None, end_effector: str | None = None, base: str | None = None,
-        revision: str | None = None,
+        arm_turn: float | None = None, end_effector_turn: float | None = None,
+        base_turn: float | None = None, revision: str | None = None,
     ) -> Response:
-        return zip_response(assemble(arm=arm, end_effector=end_effector, base=base), revision)
+        turns = {"arm": arm_turn, "end_effector": end_effector_turn, "base": base_turn}
+        return zip_response(assemble(turns, arm=arm, end_effector=end_effector, base=base),
+                            revision)
 
     @app.get("/meshes/{name}/{relative:path}")
     def mesh(name: str, relative: str, request: Request) -> Response:
+        if Path(relative).suffix.lower() not in MESH_FILES:
+            raise HTTPException(404, "file not found")
         return file_response(in_package(name, relative), request)
 
     @app.get("/meshes-opt/{relative:path}")
@@ -145,7 +179,14 @@ def create_app(
     @app.websocket("/ws/joint_states")
     async def joint_states(socket: WebSocket, topic: str = TOPIC) -> None:
         """Ten times a second. The robot description comes only when it changes."""
+        if not same_origin(socket):
+            await socket.close(code=1008)  # policy violation, before anything is sent
+            return
         await socket.accept()
+        if not is_topic(topic):
+            await socket.send_json({"error": f"not a ROS topic name: {topic[:200]}"})
+            await socket.close()
+            return
         try:
             with relays.follow(topic) as relay:
                 known = None

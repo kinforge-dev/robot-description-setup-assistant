@@ -79,6 +79,22 @@ describe("the download of a model", () => {
     expect(link()).toHaveAttribute("href", "/api/assembly/package?arm=b");
   });
 
+  it("of a turned catalog part is the package of the app, turned there", async () => {
+    const parts = {
+      arm: { id: "a", display_name: "A" },
+      end_effector: { id: "t", display_name: "T" },
+    } as unknown as Parameters<typeof ModelView>[0]["parts"];
+    render(<ModelView ids={{ arm: "a", end_effector: "t" }} parts={parts} turns={{ t: 90 }} />);
+    expect(fetchUrdf).toHaveBeenLastCalledWith({ arm: "a", end_effector: "t" }, fetch, {
+      end_effector: 90,
+    });
+    await good("a+t");
+    expect(link()).toHaveAttribute(
+      "href",
+      "/api/assembly/package?arm=a&end_effector=t&end_effector_turn=90",
+    );
+  });
+
   it("looks at the tool and the base too", async () => {
     const { rerender } = render(<ModelView ids={{ arm: "a" }} />);
     await good("a");

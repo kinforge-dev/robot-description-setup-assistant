@@ -132,11 +132,12 @@ downloaded package: its launch file starts `robot_state_publisher`, `joint_state
 | `GET /api/categories` | The brands |
 | `GET /api/robots/{id}/image` | The picture of an entry |
 | `GET /api/robots/{id}/urdf`, `GET /api/robots/{id}/package` | The same as below, for one part |
-| `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro`, and its `revision` |
+| `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro`, and its `revision`. `arm_turn`, `end_effector_turn` and `base_turn` turn a part about the flange below it, in degrees: a link `<id>_turn` |
 | `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken or a mesh is missing. With `&revision=…`, 409 if the model is another one by now |
-| `GET /meshes/{package}/{path}` | A file of a ROS package |
+| `GET /api/health` | `{"status": "ok"}` |
+| `GET /meshes/{package}/{path}` | A mesh or a picture of a ROS package (STL, DAE, OBJ, glTF, PLY and their textures), no other file |
 | `GET /meshes-opt/{path}` | A small mesh for the browser |
-| `WS /ws/joint_states?topic=…` | The latest joint states, and the robot description next to them |
+| `WS /ws/joint_states?topic=…` | The latest joint states, and the robot description next to them. Only for the page of the app or a program without `Origin`, at most 8 topics at a time |
 
 `http://127.0.0.1:8000/docs` lists them too, with a form to try each one.
 

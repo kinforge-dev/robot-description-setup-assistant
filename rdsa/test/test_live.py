@@ -2,11 +2,12 @@
 import json
 import threading
 import time
+from contextlib import ExitStack
 from types import SimpleNamespace
 
 import pytest
 
-from rdsa.live import JointStateRelay, Relays
+from rdsa.live import MOST_TOPICS, JointStateRelay, Relays
 
 
 class Clock:
@@ -157,3 +158,27 @@ def test_two_robots_in_ros_stay_apart():
         node.destroy_publisher(robot)
         wait_for(lambda: a.description() is None)
         node.destroy_node()
+
+
+def test_only_so_many_topics_are_followed_at_once():
+    class Relay:
+        def __init__(self, topic):
+            self.topic = topic
+
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+
+    relays = Relays(Relay)
+    with ExitStack() as stack:
+        for n in range(MOST_TOPICS):
+            stack.enter_context(relays.follow(f"/t{n}/joint_states"))
+        with relays.follow("/t0/joint_states"):  # one more viewer of a topic is fine
+            pass
+        with pytest.raises(RuntimeError, match="already following"):
+            with relays.follow("/another/joint_states"):
+                pass
+    with relays.follow("/another/joint_states"):
+        pass

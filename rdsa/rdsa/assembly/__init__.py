@@ -6,6 +6,7 @@ downloaded package contains it, so both are the same robot.
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import subprocess
 import tempfile
@@ -16,7 +17,7 @@ from xml.sax.saxutils import quoteattr
 
 from rdsa.catalog import Part
 
-from .meshes import mesh_problems
+from .meshes import mesh_problems, package_paths
 from .tree import tree_problems
 
 ORDER = ("base", "arm", "end_effector")
@@ -29,9 +30,11 @@ class AssemblyError(ValueError):
 @dataclass(frozen=True)
 class Assembly:
     parts: tuple[Part, ...]  # from the floor up
+    # Degrees by part id: how far a part is turned about the z axis of the flange below it.
+    turns: tuple[tuple[str, float], ...] = ()
 
     @classmethod
-    def of(cls, *parts: Part) -> "Assembly":
+    def of(cls, *parts: Part, turns: dict[str, float] | None = None) -> "Assembly":
         kinds = [part.type for part in parts]
         if not parts:
             raise AssemblyError("choose at least one part")
@@ -39,7 +42,18 @@ class Assembly:
             raise AssemblyError("an assembly has one part of each kind")
         if len(parts) > 1 and "arm" not in kinds:
             raise AssemblyError("an assembly needs an arm")
-        return cls(tuple(sorted(parts, key=lambda part: ORDER.index(part.type))))
+        ids = {part.id for part in parts}
+        kept = []
+        for part_id, degrees in (turns or {}).items():
+            if part_id not in ids:
+                raise AssemblyError(f"{part_id} is not a part of the assembly")
+            if not math.isfinite(degrees):
+                raise AssemblyError(f"the turn of {part_id} is not a number")
+            degrees = (degrees + 180) % 360 - 180  # as the page shows it
+            if degrees:
+                kept.append((part_id, degrees))
+        return cls(tuple(sorted(parts, key=lambda part: ORDER.index(part.type))),
+                   tuple(sorted(kept)))
 
     @property
     def id(self) -> str:
@@ -77,7 +91,23 @@ class Assembly:
             '  <link name="world"/>',
         ]
         parent = "world"
+        turns = dict(self.turns)
         for part in self.parts:
+            if part.id in turns:
+                # A link of its own, so that the turn is about the flange whatever the part's
+                # own origin. As frontend/src/custom.ts joinWithFrames does.
+                turned = f"$(arg prefix){part.id}_turn"
+                yaw = f"0 0 {math.radians(turns[part.id]):.6g}"
+                lines += [
+                    "",
+                    f"  <link name={quoteattr(turned)}/>",
+                    f"  <joint name={quoteattr(f'{turned}_joint')} type=\"fixed\">",
+                    f"    <parent link={quoteattr(parent)}/>",
+                    f"    <child link={quoteattr(turned)}/>",
+                    f"    <origin xyz=\"0 0 0\" rpy={quoteattr(yaw)}/>",
+                    "  </joint>",
+                ]
+                parent = turned
             values = {**part.args, part.prefix: "$(arg prefix)"}
             origin = '<origin xyz="0 0 0" rpy="0 0 0"/>'
             if not part.root:
@@ -149,7 +179,8 @@ def expand(text: str) -> str:
     problems = tree_problems(result.stdout)
     if problems:
         raise AssemblyError(f"the parts do not form one robot: {'; '.join(problems)}")
-    problems = mesh_problems(result.stdout)
+    urdf = package_paths(result.stdout)
+    problems = mesh_problems(urdf)
     if problems:
         raise AssemblyError(f"meshes are missing: {'; '.join(problems)}")
-    return result.stdout
+    return urdf
