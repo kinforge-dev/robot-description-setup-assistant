@@ -28,6 +28,9 @@ import {
   Trash2,
   Undo2,
   X,
+  Bug,
+  Download,
+  Home,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Dialog } from "./DesignerDialog";
@@ -79,6 +82,7 @@ import {
 } from "./designerModel";
 import exampleJson from "./designerExample.json";
 import { loadDraft, saveDraft } from "./designerSession";
+import { ReportDialog, SampleList } from "./DesignerStart";
 import { DesignerViewport, type PickHit } from "./DesignerViewport";
 import type { PickMode } from "./DesignerPlacement";
 import { axisBetween, axisFrom, PlacementError, placedField, pointInParent, poseOf, shownPose, stored, toStored, type Basis } from "./frameEdit";
@@ -225,6 +229,9 @@ export function Designer() {
   const [deleting, setDeleting] = useState<DeletePlan | null>(null);
   const [adding, setAdding] = useState<null | { what: "link" | "frame"; on: string }>(null);
   const [choosing, setChoosing] = useState<Opened[] | null>(null);
+  // Opening something else, or starting over, while there are unsaved changes (#332): asked first.
+  const [replacing, setReplacing] = useState<{ next: Opened | null } | null>(null);
+  const [reporting, setReporting] = useState(false);
   const [preview, setPreview] = useState<{ field: string; value: unknown } | null>(null);
   const [units, setUnits] = useState<Units>({ length: "m", angle: "deg" });
   const [drawer, setDrawer] = useState<null | "tree" | "inspector">(null);
@@ -294,6 +301,10 @@ export function Designer() {
           setNotice(e instanceof ExchangeError ? `${e.diagnostic.code}: ${e.diagnostic.message}. ${e.diagnostic.next_action ?? ""}` : (e as Error).message);
         }
       } else setIncoming({ kind: "older", origin: o.origin, theirs: o.definition, opened: o });
+      return;
+    }
+    if (!force && d && JSON.stringify(d) !== baseline) {
+      setReplacing({ next: o });
       return;
     }
     const json = JSON.stringify(o.definition);
@@ -425,6 +436,27 @@ export function Designer() {
     setNotice(`Saved ${d.id}.json to your downloads. Nothing was sent anywhere.`);
   };
 
+  /** Back to the samples. Unsaved changes are never dropped without a choice (#332). */
+  const startOver = (force = false) => {
+    if (!force && dirty) {
+      setReplacing({ next: null });
+      return;
+    }
+    setHistory(null);
+    setBaseline(null);
+    setRevision(null);
+    setOrigin(null);
+    setRelinked({});
+    setMeshes(new Map());
+    setNotice("");
+  };
+  /** The draft as it is, even with problems that block saving: so nothing is lost. */
+  const keepCopy = () => {
+    if (!d) return;
+    download(`${d.id}-unsaved.json`, `${JSON.stringify(d, null, 2)}\n`);
+    setNotice(`Saved ${d.id}-unsaved.json to your downloads, as it is. Nothing was sent anywhere.`);
+  };
+
   // Handing the draft back to the agent (#304) ------------------------------------------------
   const exportChange = async () => {
     if (!d || !origin) return;
@@ -549,6 +581,7 @@ export function Designer() {
               <FolderOpen aria-hidden /> Open a definition or project
             </button>
           </div>
+          <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
           {notice && (
             <p className="notice" role="status">
               {notice}
@@ -772,6 +805,9 @@ export function Designer() {
               ))}
             </select>
           </label>
+          <button type="button" className="button small" onClick={() => startOver()} title="Back to the samples; unsaved changes are asked about first">
+            <Home aria-hidden /> Start over
+          </button>
           <button type="button" className="button small" onClick={() => fileInput.current?.click()}>
             <FolderOpen aria-hidden /> Open
           </button>
@@ -923,6 +959,9 @@ export function Designer() {
               <span className="diagnostic-code">NOT_RUN</span> Building, simulating and runtime checks need the local RDSA service or an MCP client. A clean check here
               is no claim that the robot loads or moves correctly.
             </p>
+            <button type="button" className="button small" onClick={() => setReporting(true)}>
+              <Bug aria-hidden /> Report a problem
+            </button>
           </div>
         </div>
         <details className="designer-runs-where">
@@ -1010,6 +1049,51 @@ export function Designer() {
         <RelinkDialog asset={relinking.asset} result={relinking.result} onUse={() => takeRelinked(relinking.asset, relinking.bytes, relinking.result)} onClose={() => setRelinking(null)} />
       )}
 
+      {replacing && (
+        <Dialog
+          title={replacing.next ? `Open ${replacing.next.definition.name || replacing.next.definition.id}?` : "Start over?"}
+          onClose={() => setReplacing(null)}
+          actions={
+            <>
+              <button type="button" className="button" onClick={keepCopy}>
+                <Download aria-hidden /> Download {d.id} as it is
+              </button>
+              <button
+                type="button"
+                className="button danger"
+                onClick={() => {
+                  const next = replacing.next;
+                  setReplacing(null);
+                  if (next) open(next, true);
+                  else startOver(true);
+                }}
+              >
+                {replacing.next ? "Open without my changes" : "Start over without my changes"}
+              </button>
+              <button type="button" className="button primary" onClick={() => setReplacing(null)}>
+                Keep editing
+              </button>
+            </>
+          }
+        >
+          <p>
+            {d.name || d.id} has unsaved changes. They are not kept {replacing.next ? "when another component opens" : "when you go back to the samples"}. Download them first to
+            keep a copy, even with problems that block saving.
+          </p>
+        </Dialog>
+      )}
+      {reporting && (
+        <ReportDialog
+          definition={d}
+          findings={findings}
+          onClose={() => setReporting(false)}
+          onSave={(text) => {
+            download("rdsa-problem-report.json", text);
+            setReporting(false);
+            setNotice("Saved rdsa-problem-report.json to your downloads. Nothing was sent anywhere.");
+          }}
+        />
+      )}
       {choosing && (
         <Dialog title="Which component?" onClose={() => setChoosing(null)} actions={<button type="button" className="button" onClick={() => setChoosing(null)}>Cancel</button>}>
           <ul className="delete-list">

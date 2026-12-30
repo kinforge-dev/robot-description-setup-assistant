@@ -210,6 +210,13 @@ claim that the robot loads in a simulator or matches the hardware.
 - `frontend/src/designerExample.json`: the two-link fixture of #292
   (`schemas/examples/robot-definition/two_link_arm.normalized.json`; a test keeps them equal).
 
+## Samples, starting over and problem reports (#332)
+
+The empty Designer lists three samples (synthetic, CC0-1.0), each with a problem it has on
+purpose. **Start over** goes back to them. When there are unsaved changes, it and **Open** ask
+first and offer to download the draft as it is. **Report a problem** shows a report without ids,
+names or files before saving it. `docs/getting-started.md` walks through all three ways in.
+
 ## Not yet
 
 - Writing a whole project ZIP from the page, and approving a draft from the page without an MCP

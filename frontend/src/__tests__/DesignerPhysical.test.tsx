@@ -1,12 +1,12 @@
 // Physical properties and gripper behaviour in the Robot Designer page (#303). The gripper is
-// physicalDemo.json: the jaws_85 case of gripperCases.json with geometry, mass and inertia.
+// samples/jaws_85.json: the jaws_85 case of gripperCases.json with geometry, mass and inertia.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Designer } from "../Designer";
 import { loadDraft, saveDraft } from "../designerSession";
 import type { RobotDefinition } from "../robotDefinition";
-import demo from "./physicalDemo.json";
+import demo from "../samples/jaws_85.json";
 
 const stages: { scene: THREE.Scene }[] = [];
 vi.mock("../stage", () => ({
