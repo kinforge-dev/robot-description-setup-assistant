@@ -1,0 +1,1066 @@
+{
+ "arm": {
+  "flange": "my_tool0",
+  "id": "custom_my_arm",
+  "paths": [
+   "my_arm/meshes/collision/base.stl",
+   "my_arm/meshes/collision/link_1.stl",
+   "my_arm/meshes/collision/link_2.stl",
+   "my_arm/meshes/visual/base.stl",
+   "my_arm/meshes/visual/link_1.dae",
+   "my_arm/meshes/visual/link_2.stl"
+  ],
+  "semantics": {
+   "joints": {
+    "custom_my_arm_mount": {
+     "axis": null,
+     "child": "my_base",
+     "limit": null,
+     "mimic": null,
+     "parent": "world",
+     "type": "fixed"
+    },
+    "my_joint_1": {
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "child": "my_link_1",
+     "limit": {
+      "effort": 50.0,
+      "lower": -3.14,
+      "upper": 3.14,
+      "velocity": 2.0
+     },
+     "mimic": null,
+     "parent": "my_base",
+     "type": "revolute"
+    },
+    "my_joint_2": {
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "child": "my_link_2",
+     "limit": {
+      "effort": 50.0,
+      "lower": -3.14,
+      "upper": 3.14,
+      "velocity": 2.0
+     },
+     "mimic": null,
+     "parent": "my_link_1",
+     "type": "revolute"
+    },
+    "my_tool0_joint": {
+     "axis": null,
+     "child": "my_tool0",
+     "limit": null,
+     "mimic": null,
+     "parent": "my_link_2",
+     "type": "fixed"
+    }
+   },
+   "links": {
+    "my_base": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "geometry": [
+      {
+       "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/collision/base.stl",
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "scale": [
+        1.0,
+        1.0,
+        1.0
+       ],
+       "shape": "mesh",
+       "use": "collision"
+      },
+      {
+       "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/visual/base.stl",
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "scale": [
+        1.0,
+        1.0,
+        1.0
+       ],
+       "shape": "mesh",
+       "use": "visual"
+      }
+     ],
+     "inertial": {
+      "inertia": [
+       0.01,
+       0.0,
+       0.0,
+       0.01,
+       0.0,
+       0.005
+      ],
+      "mass": 4.0,
+      "origin": [
+       0.0,
+       0.0,
+       0.05,
+       0.0,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    "my_link_1": {
+     "frame": [
+      0.0,
+      0.0,
+      0.2,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "geometry": [
+      {
+       "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/collision/link_1.stl",
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "scale": [
+        1.0,
+        1.0,
+        1.0
+       ],
+       "shape": "mesh",
+       "use": "collision"
+      },
+      {
+       "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/visual/link_1.dae",
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "scale": [
+        1.0,
+        1.0,
+        1.0
+       ],
+       "shape": "mesh",
+       "use": "visual"
+      }
+     ],
+     "inertial": {
+      "inertia": [
+       0.01,
+       0.0,
+       0.0,
+       0.01,
+       0.0,
+       0.005
+      ],
+      "mass": 2.5,
+      "origin": [
+       0.0,
+       0.0,
+       0.05,
+       0.0,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    "my_link_2": {
+     "frame": [
+      0.0,
+      0.0,
+      0.6,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "geometry": [
+      {
+       "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/collision/link_2.stl",
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "scale": [
+        1.0,
+        1.0,
+        1.0
+       ],
+       "shape": "mesh",
+       "use": "collision"
+      },
+      {
+       "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/visual/link_2.stl",
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "scale": [
+        1.0,
+        1.0,
+        1.0
+       ],
+       "shape": "mesh",
+       "use": "visual"
+      }
+     ],
+     "inertial": {
+      "inertia": [
+       0.01,
+       0.0,
+       0.0,
+       0.01,
+       0.0,
+       0.005
+      ],
+      "mass": 1.5,
+      "origin": [
+       0.0,
+       0.0,
+       0.05,
+       0.0,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    "my_tool0": {
+     "frame": [
+      0.0,
+      0.0,
+      0.9,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "geometry": [],
+     "inertial": null
+    },
+    "world": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "geometry": [],
+     "inertial": null
+    }
+   }
+  },
+  "urdf": "<?xml version=\"1.0\"?>\n<robot name=\"my_arm\"><link name=\"my_base\"><visual><geometry><mesh filename=\"package://my_arm/meshes/visual/base.stl\"/></geometry></visual><collision><geometry><mesh filename=\"package://my_arm/meshes/collision/base.stl\"/></geometry></collision><inertial><origin xyz=\"0 0 0.05\" rpy=\"0 0 0\"/><mass value=\"4.0\"/><inertia ixx=\"0.01\" ixy=\"0\" ixz=\"0\" iyy=\"0.01\" iyz=\"0\" izz=\"0.005\"/></inertial></link><link name=\"my_link_1\"><visual><geometry><mesh filename=\"package://my_arm/meshes/visual/link_1.dae\"/></geometry></visual><collision><geometry><mesh filename=\"package://my_arm/meshes/collision/link_1.stl\"/></geometry></collision><inertial><origin xyz=\"0 0 0.05\" rpy=\"0 0 0\"/><mass value=\"2.5\"/><inertia ixx=\"0.01\" ixy=\"0\" ixz=\"0\" iyy=\"0.01\" iyz=\"0\" izz=\"0.005\"/></inertial></link><link name=\"my_link_2\"><visual><geometry><mesh filename=\"package://my_arm/meshes/visual/link_2.stl\"/></geometry></visual><collision><geometry><mesh filename=\"package://my_arm/meshes/collision/link_2.stl\"/></geometry></collision><inertial><origin xyz=\"0 0 0.05\" rpy=\"0 0 0\"/><mass value=\"1.5\"/><inertia ixx=\"0.01\" ixy=\"0\" ixz=\"0\" iyy=\"0.01\" iyz=\"0\" izz=\"0.005\"/></inertial></link><link name=\"my_tool0\"/><joint name=\"my_joint_1\" type=\"revolute\"><parent link=\"my_base\"/><child link=\"my_link_1\"/><origin xyz=\"0 0 0.2\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/><limit lower=\"-3.14\" upper=\"3.14\" effort=\"50\" velocity=\"2\"/></joint><joint name=\"my_joint_2\" type=\"revolute\"><parent link=\"my_link_1\"/><child link=\"my_link_2\"/><origin xyz=\"0 0 0.4\" rpy=\"0 0 0\"/><axis xyz=\"0 1 0\"/><limit lower=\"-3.14\" upper=\"3.14\" effort=\"50\" velocity=\"2\"/></joint><joint name=\"my_tool0_joint\" type=\"fixed\"><parent link=\"my_link_2\"/><child link=\"my_tool0\"/><origin xyz=\"0 0 0.3\" rpy=\"0 0 0\"/></joint><gazebo reference=\"my_link_1\"><material>Gazebo/Grey</material></gazebo></robot>\n"
+ },
+ "base": {
+  "flange": "mount_point",
+  "id": "pedestal_large",
+  "urdf": "<?xml version=\"1.0\"?>\n<robot name=\"pedestal_large\">\n  <link name=\"world\"/>\n  <material name=\"pedestal_large_steel\"><color rgba=\"0.55 0.57 0.6 1\"/></material>\n  <joint name=\"pedestal_large_joint\" type=\"fixed\">\n    <origin xyz=\"0 0 0\" rpy=\"0 0 0\"/><parent link=\"world\"/><child link=\"pedestal_large\"/>\n  </joint>\n  <link name=\"pedestal_large\">\n    <inertial><origin xyz=\"0 0 0.3\" rpy=\"0 0 0\"/><mass value=\"120\"/>\n      <inertia ixx=\"4.8\" ixy=\"0\" ixz=\"0\" iyy=\"4.8\" iyz=\"0\" izz=\"2.4\"/></inertial>\n    <visual><origin xyz=\"0 0 0.30\" rpy=\"0 0 0\"/>\n      <geometry><cylinder radius=\"0.20\" length=\"0.60\"/></geometry>\n      <material name=\"pedestal_large_steel\"/></visual>\n    <collision><origin xyz=\"0 0 0.30\" rpy=\"0 0 0\"/>\n      <geometry><cylinder radius=\"0.20\" length=\"0.60\"/></geometry></collision>\n  </link>\n  <link name=\"mount_point\"/>\n  <joint name=\"mount_point_joint\" type=\"fixed\">\n    <origin xyz=\"0 0 0.60\" rpy=\"0 0 0\"/><parent link=\"pedestal_large\"/>\n    <child link=\"mount_point\"/>\n  </joint>\n</robot>\n"
+ },
+ "name": "my_cell",
+ "placement": {
+  "arm": {
+   "offset": [
+    100,
+    0,
+    0,
+    0,
+    0
+   ],
+   "yaw": 1.5707963267948966
+  }
+ },
+ "semantics": {
+  "joints": {
+   "custom_my_arm_mount": {
+    "axis": null,
+    "child": "my_base",
+    "limit": null,
+    "mimic": null,
+    "parent": "custom_my_arm_turn",
+    "type": "fixed"
+   },
+   "custom_my_arm_turn_joint": {
+    "axis": null,
+    "child": "custom_my_arm_turn",
+    "limit": null,
+    "mimic": null,
+    "parent": "mount_point",
+    "type": "fixed"
+   },
+   "custom_suction_flange_joint": {
+    "axis": null,
+    "child": "custom_suction_flange",
+    "limit": null,
+    "mimic": null,
+    "parent": "custom_suction_link",
+    "type": "fixed"
+   },
+   "custom_suction_mount": {
+    "axis": null,
+    "child": "custom_suction_link",
+    "limit": null,
+    "mimic": null,
+    "parent": "my_tool0",
+    "type": "fixed"
+   },
+   "mount_point_joint": {
+    "axis": null,
+    "child": "mount_point",
+    "limit": null,
+    "mimic": null,
+    "parent": "pedestal_large",
+    "type": "fixed"
+   },
+   "my_joint_1": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "child": "my_link_1",
+    "limit": {
+     "effort": 50.0,
+     "lower": -3.14,
+     "upper": 3.14,
+     "velocity": 2.0
+    },
+    "mimic": null,
+    "parent": "my_base",
+    "type": "revolute"
+   },
+   "my_joint_2": {
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "child": "my_link_2",
+    "limit": {
+     "effort": 50.0,
+     "lower": -3.14,
+     "upper": 3.14,
+     "velocity": 2.0
+    },
+    "mimic": null,
+    "parent": "my_link_1",
+    "type": "revolute"
+   },
+   "my_tool0_joint": {
+    "axis": null,
+    "child": "my_tool0",
+    "limit": null,
+    "mimic": null,
+    "parent": "my_link_2",
+    "type": "fixed"
+   },
+   "pedestal_large_joint": {
+    "axis": null,
+    "child": "pedestal_large",
+    "limit": null,
+    "mimic": null,
+    "parent": "world",
+    "type": "fixed"
+   }
+  },
+  "links": {
+   "custom_my_arm_turn": {
+    "frame": [
+     0.1,
+     0.0,
+     0.6,
+     0.0,
+     -1.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [],
+    "inertial": null
+   },
+   "custom_suction_flange": {
+    "frame": [
+     0.08,
+     0.03,
+     1.62,
+     0.0,
+     -1.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [],
+    "inertial": null
+   },
+   "custom_suction_link": {
+    "frame": [
+     0.1,
+     0.0,
+     1.5,
+     0.0,
+     -1.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [
+     {
+      "file": "package://rdsa_custom/custom_suction/suction.stl",
+      "origin": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": [
+       0.001,
+       0.001,
+       0.001
+      ],
+      "shape": "mesh",
+      "use": "collision"
+     },
+     {
+      "file": "package://rdsa_custom/custom_suction/suction.stl",
+      "origin": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": [
+       0.001,
+       0.001,
+       0.001
+      ],
+      "shape": "mesh",
+      "use": "visual"
+     }
+    ],
+    "inertial": {
+     "inertia": [
+      0.000533333,
+      0.0,
+      0.0,
+      0.0006,
+      0.0,
+      0.000173333
+     ],
+     "mass": 0.4,
+     "origin": [
+      0.03,
+      0.02,
+      0.06,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "mount_point": {
+    "frame": [
+     0.0,
+     0.0,
+     0.6,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [],
+    "inertial": null
+   },
+   "my_base": {
+    "frame": [
+     0.1,
+     0.0,
+     0.6,
+     0.0,
+     -1.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [
+     {
+      "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/collision/base.stl",
+      "origin": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "shape": "mesh",
+      "use": "collision"
+     },
+     {
+      "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/visual/base.stl",
+      "origin": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "shape": "mesh",
+      "use": "visual"
+     }
+    ],
+    "inertial": {
+     "inertia": [
+      0.01,
+      0.0,
+      0.0,
+      0.01,
+      0.0,
+      0.005
+     ],
+     "mass": 4.0,
+     "origin": [
+      0.0,
+      0.0,
+      0.05,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "my_link_1": {
+    "frame": [
+     0.1,
+     0.0,
+     0.8,
+     0.0,
+     -1.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [
+     {
+      "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/collision/link_1.stl",
+      "origin": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "shape": "mesh",
+      "use": "collision"
+     },
+     {
+      "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/visual/link_1.dae",
+      "origin": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "shape": "mesh",
+      "use": "visual"
+     }
+    ],
+    "inertial": {
+     "inertia": [
+      0.01,
+      0.0,
+      0.0,
+      0.01,
+      0.0,
+      0.005
+     ],
+     "mass": 2.5,
+     "origin": [
+      0.0,
+      0.0,
+      0.05,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "my_link_2": {
+    "frame": [
+     0.1,
+     0.0,
+     1.2,
+     0.0,
+     -1.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [
+     {
+      "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/collision/link_2.stl",
+      "origin": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "shape": "mesh",
+      "use": "collision"
+     },
+     {
+      "file": "package://rdsa_custom/custom_my_arm/my_arm/meshes/visual/link_2.stl",
+      "origin": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "shape": "mesh",
+      "use": "visual"
+     }
+    ],
+    "inertial": {
+     "inertia": [
+      0.01,
+      0.0,
+      0.0,
+      0.01,
+      0.0,
+      0.005
+     ],
+     "mass": 1.5,
+     "origin": [
+      0.0,
+      0.0,
+      0.05,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "my_tool0": {
+    "frame": [
+     0.1,
+     0.0,
+     1.5,
+     0.0,
+     -1.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [],
+    "inertial": null
+   },
+   "pedestal_large": {
+    "frame": [
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [
+     {
+      "origin": [
+       0.0,
+       0.0,
+       0.3,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "shape": "cylinder",
+      "size": {
+       "length": [
+        0.6
+       ],
+       "radius": [
+        0.2
+       ]
+      },
+      "use": "collision"
+     },
+     {
+      "origin": [
+       0.0,
+       0.0,
+       0.3,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "shape": "cylinder",
+      "size": {
+       "length": [
+        0.6
+       ],
+       "radius": [
+        0.2
+       ]
+      },
+      "use": "visual"
+     }
+    ],
+    "inertial": {
+     "inertia": [
+      4.8,
+      0.0,
+      0.0,
+      4.8,
+      0.0,
+      2.4
+     ],
+     "mass": 120.0,
+     "origin": [
+      0.0,
+      0.0,
+      0.3,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "world": {
+    "frame": [
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "geometry": [],
+    "inertial": null
+   }
+  }
+ },
+ "tool": {
+  "center": [
+   0.03,
+   0.02,
+   0.06
+  ],
+  "id": "custom_suction",
+  "mass": 0.4,
+  "mesh": "suction.stl",
+  "meshRpy": [
+   0,
+   0,
+   0
+  ],
+  "meshXyz": [
+   0,
+   0,
+   0
+  ],
+  "mountRpy": [
+   0,
+   0,
+   0
+  ],
+  "mountXyz": [
+   0.03,
+   0.02,
+   0.12
+  ],
+  "scale": 0.001,
+  "semantics": {
+   "joints": {
+    "custom_suction_flange_joint": {
+     "axis": null,
+     "child": "custom_suction_flange",
+     "limit": null,
+     "mimic": null,
+     "parent": "custom_suction_link",
+     "type": "fixed"
+    },
+    "custom_suction_mount": {
+     "axis": null,
+     "child": "custom_suction_link",
+     "limit": null,
+     "mimic": null,
+     "parent": "world",
+     "type": "fixed"
+    }
+   },
+   "links": {
+    "custom_suction_flange": {
+     "frame": [
+      0.03,
+      0.02,
+      0.12,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "geometry": [],
+     "inertial": null
+    },
+    "custom_suction_link": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "geometry": [
+      {
+       "file": "package://rdsa_custom/custom_suction/suction.stl",
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "scale": [
+        0.001,
+        0.001,
+        0.001
+       ],
+       "shape": "mesh",
+       "use": "collision"
+      },
+      {
+       "file": "package://rdsa_custom/custom_suction/suction.stl",
+       "origin": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "scale": [
+        0.001,
+        0.001,
+        0.001
+       ],
+       "shape": "mesh",
+       "use": "visual"
+      }
+     ],
+     "inertial": {
+      "inertia": [
+       0.000533333,
+       0.0,
+       0.0,
+       0.0006,
+       0.0,
+       0.000173333
+      ],
+      "mass": 0.4,
+      "origin": [
+       0.03,
+       0.02,
+       0.06,
+       0.0,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    "world": {
+     "frame": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "geometry": [],
+     "inertial": null
+    }
+   }
+  },
+  "size": [
+   0.06,
+   0.04,
+   0.12
+  ]
+ }
+}
