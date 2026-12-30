@@ -1,0 +1,195 @@
+{
+  "schema": "rdsa.verification-report",
+  "version": "1.0",
+  "level": "build",
+  "subject": {
+    "artifact": {
+      "kind": "directory",
+      "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "files": 3,
+      "bytes": 120
+    },
+    "model_revision": null,
+    "recipe_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "assets_sha256": null
+  },
+  "producer": {
+    "target": "ros2_description",
+    "target_version": "jazzy",
+    "exporter": "rdsa.export/1",
+    "options": {
+      "prefix": ""
+    },
+    "options_sha256": "sha256:07a8c76bdd9a11603b5535d4af9ef1b69a7258e238b8b61416a94cbf1a7f14a8"
+  },
+  "runtimes": [
+    {
+      "name": "ros2",
+      "version": "jazzy",
+      "detail": null
+    },
+    {
+      "name": "colcon",
+      "version": "0.18.4",
+      "detail": null
+    }
+  ],
+  "required": [
+    "identity",
+    "inventory",
+    "urdf_parses",
+    "one_tree",
+    "meshes_present",
+    "colcon_build"
+  ],
+  "checks": [
+    {
+      "id": "identity",
+      "status": "fail",
+      "required": true,
+      "summary": "",
+      "diagnostics": [
+        {
+          "code": "REPORT_STALE_BYTES",
+          "severity": "error",
+          "message": "the bytes changed since the report",
+          "path": null,
+          "entity": "artifact",
+          "role": null,
+          "category": "input",
+          "expected": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "observed": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "unit": null,
+          "evidence": null,
+          "next_action": "Verify the artifact again."
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "status": "not_run",
+      "required": true,
+      "summary": "not run",
+      "diagnostics": [
+        {
+          "code": "CHECK_NOT_RUN",
+          "severity": "info",
+          "message": "the check inventory did not run",
+          "path": null,
+          "entity": "inventory",
+          "role": null,
+          "category": null,
+          "expected": null,
+          "observed": null,
+          "unit": null,
+          "evidence": null,
+          "next_action": "Run it at this level, or ask for a lower level."
+        }
+      ]
+    },
+    {
+      "id": "urdf_parses",
+      "status": "not_run",
+      "required": true,
+      "summary": "not run",
+      "diagnostics": [
+        {
+          "code": "CHECK_NOT_RUN",
+          "severity": "info",
+          "message": "the check urdf_parses did not run",
+          "path": null,
+          "entity": "urdf_parses",
+          "role": null,
+          "category": null,
+          "expected": null,
+          "observed": null,
+          "unit": null,
+          "evidence": null,
+          "next_action": "Run it at this level, or ask for a lower level."
+        }
+      ]
+    },
+    {
+      "id": "one_tree",
+      "status": "not_run",
+      "required": true,
+      "summary": "not run",
+      "diagnostics": [
+        {
+          "code": "CHECK_NOT_RUN",
+          "severity": "info",
+          "message": "the check one_tree did not run",
+          "path": null,
+          "entity": "one_tree",
+          "role": null,
+          "category": null,
+          "expected": null,
+          "observed": null,
+          "unit": null,
+          "evidence": null,
+          "next_action": "Run it at this level, or ask for a lower level."
+        }
+      ]
+    },
+    {
+      "id": "meshes_present",
+      "status": "not_run",
+      "required": true,
+      "summary": "not run",
+      "diagnostics": [
+        {
+          "code": "CHECK_NOT_RUN",
+          "severity": "info",
+          "message": "the check meshes_present did not run",
+          "path": null,
+          "entity": "meshes_present",
+          "role": null,
+          "category": null,
+          "expected": null,
+          "observed": null,
+          "unit": null,
+          "evidence": null,
+          "next_action": "Run it at this level, or ask for a lower level."
+        }
+      ]
+    },
+    {
+      "id": "colcon_build",
+      "status": "not_run",
+      "required": true,
+      "summary": "not run",
+      "diagnostics": [
+        {
+          "code": "CHECK_NOT_RUN",
+          "severity": "info",
+          "message": "the check colcon_build did not run",
+          "path": null,
+          "entity": "colcon_build",
+          "role": null,
+          "category": null,
+          "expected": null,
+          "observed": null,
+          "unit": null,
+          "evidence": null,
+          "next_action": "Run it at this level, or ask for a lower level."
+        }
+      ]
+    }
+  ],
+  "status": "fail",
+  "blocking": {
+    "code": "REPORT_STALE_BYTES",
+    "severity": "error",
+    "message": "the bytes changed since the report",
+    "path": null,
+    "entity": "artifact",
+    "role": null,
+    "category": "input",
+    "expected": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "observed": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "unit": null,
+    "evidence": null,
+    "next_action": "Verify the artifact again."
+  },
+  "binding": "sha256:f0e0852918a3825269f28bd93f8ce088beefe2cc685d9e28063d8ee9c2324afb"
+}
