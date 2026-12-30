@@ -1,0 +1,8 @@
+#!/bin/sh
+# rdsa-mcp in the image: the MCP server over stdio, with the robot packages of the image.
+#   docker run -i --rm --user "$(id -u):$(id -g)" -v "$PWD/out:/out" rdsa rdsa-mcp --output /out
+# stdout carries only MCP messages, so anything the setup files print goes to stderr.
+set -e
+. /opt/ros/jazzy/setup.sh >&2
+. /ws/install/setup.sh >&2
+exec /ws/src/robot-description-setup-assistant/rdsa/.venv/bin/python -m rdsa.mcp "$@"

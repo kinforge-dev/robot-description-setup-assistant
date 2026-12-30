@@ -1,4 +1,4 @@
-# Settings of the tools for the whole repository. The Python package itself is rdsa/setup.py.
+# Settings of the tools for the whole repository. The Python package is rdsa/pyproject.toml.
 
 [tool.ruff]
 line-length = 100

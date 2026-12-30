@@ -43,16 +43,18 @@ RUN apt-get update \
 
 # run.sh expects the repository in the src folder of the workspace.
 WORKDIR /ws/src/robot-description-setup-assistant
-COPY rdsa/requirements.txt rdsa/requirements-image.txt rdsa/
+COPY rdsa/requirements.txt rdsa/requirements-mcp.txt rdsa/requirements-image.txt rdsa/
 RUN python3 -m venv --system-site-packages rdsa/.venv \
   && rdsa/.venv/bin/pip install --no-cache-dir -r rdsa/requirements.txt \
-    -c rdsa/requirements-image.txt \
+    -r rdsa/requirements-mcp.txt -c rdsa/requirements-image.txt \
   && touch rdsa/.venv/.ready
 COPY --from=workspace /ws/install /ws/install
 COPY --from=page /page/dist frontend/dist
 # Some of these files only their owner can read.
 COPY --chown=rdsa meshes-opt meshes-opt
 COPY LICENSE run.sh ./
+# The MCP server for agents, opt-in: docker run -i --rm rdsa rdsa-mcp (docs/mcp.md, #265).
+COPY docker/rdsa-mcp /usr/local/bin/rdsa-mcp
 # The commits of the robot packages, for dependencies.repos in every download.
 COPY docker/sources.json docker/
 ENV RDSA_SOURCES=/ws/src/robot-description-setup-assistant/docker/sources.json
