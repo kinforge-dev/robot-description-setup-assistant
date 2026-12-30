@@ -141,7 +141,13 @@ jobs:
           (
             set -e
             python3 -m venv "$RUNNER_TEMP/browser"
-            "$RUNNER_TEMP/browser/bin/pip" install -r "$REPO/tests/requirements-browser.txt"
+            requirements="$REPO/tests/requirements-browser.txt"
+            if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+              # Humble has Python 3.10, and Pillow 13 needs 3.11. It only opens our own screenshots.
+              sed 's/^pillow==.*/pillow<13/' "$requirements" > "$RUNNER_TEMP/requirements-browser.txt"
+              requirements="$RUNNER_TEMP/requirements-browser.txt"
+            fi
+            "$RUNNER_TEMP/browser/bin/pip" install -r "$requirements"
             "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium
           ) > "$RUNNER_TEMP/browser.log" 2>&1 &
           browser=$!
