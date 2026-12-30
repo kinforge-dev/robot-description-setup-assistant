@@ -125,6 +125,8 @@ python3 tests/mcp_smoke.py --ros-free --transcript calls.jsonl -- \
 | `RUNTIME_XACRO_UNAVAILABLE` | xacro is not installed: `sudo apt install ros-jazzy-xacro`. |
 | `WORKSPACE_READ_ONLY` | The server has no `--output`: add one to export. |
 | `WORKSPACE_NO_INPUT` | `inspect_description` needs `--input`. |
+| `NETWORK_DISABLED` | `verify_artifact` `build` or `runtime` on a server started without `--allow-network`. Run `generated` or `static`, or restart with the flag. |
+| Paths show as `<input>`, `observed` as `<withheld:source_text>` | The disclosure policy (privacy.md). Restart with `--release path=release` or `--release source_text=release` if the client may see them. |
 | Permission denied writing exports in Docker | The mounted folder is not writable by `--user`: run with your own id as above. |
 | A path with spaces is cut | Give it as one argument: quoted in a shell, one list item in JSON or TOML. |
 | `isaac_usd` and other targets missing | They are optional and arrive with their own issues; `get_capabilities` lists what this server has. |
@@ -173,6 +175,19 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
+| `get_disclosure_policy` | #319 | Reads nothing. What replies may hold, grants, network and runners, data boundaries. |
+| `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
+
+## Privacy
+
+Replies leave your computer through the client, so RDSA filters them: paths are relative to the
+input or output folder, file text, logs, pictures and artifact bodies are withheld, and private
+terms, secrets and the folders of this computer are redacted in every reply and log line.
+Without `--allow-network` the process refuses every connection to another computer, and
+`get_capabilities` reports `execution.egress`. Flags `--release`, `--private-term`,
+`--grant`, `--allow-network`, `--runner` and `--record-replies` set it; nothing is kept between
+starts. See [privacy.md](privacy.md) for the data boundaries, the categories and how to review
+what was sent.
 
 ### inspect_description
 
@@ -262,7 +277,8 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   `ARTIFACT_CHANGED`, and no earlier report applies to them. Each call makes a new
   VerificationReport (docs/evidence.md) bound to the digest, the producer and the runtimes.
 - `build` and `runtime` need `allow_network: true` (`NETWORK_NOT_ALLOWED` otherwise): ask the
-  user. A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
+  user. The server must also have been started with `--allow-network` (`NETWORK_DISABLED`
+  otherwise): the agent's flag alone does not open the network (#319). A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
   only a report whose required checks all pass is `pass`. Messages are cut at 1,000 characters
   and secrets and the home folder are redacted.
 - A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.

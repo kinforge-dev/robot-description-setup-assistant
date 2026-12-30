@@ -38,8 +38,16 @@ INSTRUCTIONS = (
 
 
 class _Bounded(logging.Formatter):
+    """One line per record, cut to LOG_LINE, and redacted like a reply (#319)."""
+
+    def __init__(self, fmt: str, policy: Any = None) -> None:
+        super().__init__(fmt)
+        self.policy = policy
+
     def format(self, record: logging.LogRecord) -> str:
         text = super().format(record).replace("\n", " | ")
+        if self.policy is not None:
+            text = self.policy.text(text)
         return text if len(text) <= LOG_LINE else text[:LOG_LINE] + " …"
 
 
@@ -59,10 +67,16 @@ def _listing(tool: Tool) -> types.Tool:
                                           open_world_hint=False))
 
 
-def _result(envelope: Envelope) -> types.CallToolResult:
+def _result(envelope: Envelope, policy: Any = None,
+            record: Any = None) -> types.CallToolResult:
+    """The reply as it goes to the client: after the disclosure policy, if there is one."""
     data = envelope.model_dump(mode="json", by_alias=True)  # as _schema writes the fields
+    if policy is not None:
+        data = policy.disclose(data)
+    if record is not None:  # what left, for the user to review (--record-replies)
+        record(data)
     return types.CallToolResult(
-        content=[types.TextContent(type="text", text=envelope.summary)],
+        content=[types.TextContent(type="text", text=data["summary"])],
         structured_content=data, is_error=envelope.status in ("blocked", "error"))
 
 
@@ -108,7 +122,8 @@ def _in_worker(stop: threading.Event, work: Any) -> Envelope:
         _busy.discard(stop)
 
 
-def build(context: Context, running: set[threading.Event] | None = None) -> Server:
+def build(context: Context, running: set[threading.Event] | None = None,
+          record: Any = None) -> Server:
     running = set() if running is None else running
 
     async def list_tools(_ctx: Any, _params: Any) -> types.ListToolsResult:
@@ -133,17 +148,32 @@ def build(context: Context, running: set[threading.Event] | None = None) -> Serv
                 running.discard(stop)
         else:
             envelope = call(context, tool, params.arguments)
-        return _result(envelope)
+        return _result(envelope, context.privacy, record and partial(record, params.name))
 
     return Server(SERVER, version=VERSION, title="Robot Description Setup Assistant",
                   instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool)
 
 
-async def serve(context: Context) -> None:
+def recorder(path: Path) -> Any:
+    """Append each reply, as sent, to a JSON-lines file only the user reads."""
+    import json
+
+    lock = threading.Lock()
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    def record(tool: str, data: Any) -> None:
+        line = json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "tool": tool,
+                           "reply": data}, sort_keys=True)
+        with lock, open(path, "a", encoding="utf-8") as out:
+            out.write(line + "\n")
+    return record
+
+
+async def serve(context: Context, record: Any = None) -> None:
     from mcp.server.stdio import stdio_server
 
     running: set[threading.Event] = set()
-    server = build(context, running)
+    server = build(context, running, record)
     try:
         async with stdio_server() as (read, write):
             try:
@@ -180,25 +210,72 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output", type=Path,
                         help="folder exports may be published in; without it, read-only")
     parser.add_argument("--log-level", default="WARNING")
+    privacy = parser.add_argument_group(
+        "privacy (docs/privacy.md)", "Nothing here is stored: each start uses only the flags "
+        "given then.")
+    privacy.add_argument("--release", action="append", default=[], metavar="CATEGORY=LEVEL",
+                         help="let replies hold more or less of a category than the default, "
+                              "such as path=release or label=opaque")
+    privacy.add_argument("--private-term", action="append", default=[], metavar="TEXT",
+                         help="replace this text, such as a part or customer name, with "
+                              "<private> in every reply and log line")
+    privacy.add_argument("--private-terms-file", type=Path, action="append", default=[],
+                         help="one private term per line")
+    privacy.add_argument("--grant", action="append", default=[],
+                         metavar="OPERATION:CATEGORY:DESTINATION",
+                         help="allow one operation to send one category to one destination "
+                              "outside, such as render_preview:render:agent_provider")
+    privacy.add_argument("--allow-network", action="store_true",
+                         help="let RDSA reach other computers, for verification levels that "
+                              "fetch sources; off by default, and enforced in this process")
+    privacy.add_argument("--runner", action="append", default=[],
+                         help="approve a runner besides local")
+    privacy.add_argument("--record-replies", type=Path,
+                         help="append every reply, as sent to the client, to this JSON-lines "
+                              "file for review")
     return parser.parse_args(argv)
 
 
+def _terms(options: argparse.Namespace) -> list[str]:
+    terms = list(options.private_term)
+    for path in options.private_terms_file:
+        terms += [line.strip() for line in path.read_text(encoding="utf-8").splitlines()
+                  if line.strip() and not line.lstrip().startswith("#")]
+    return terms
+
+
 def context_of(options: argparse.Namespace) -> Context:
+    from rdsa.privacy import DisclosurePolicy, local_roots
     from rdsa.targets.builtin import default_registry
 
-    return Context(load_catalog=partial(load_catalog, options.catalog_file),
-                   registry=default_registry(),
-                   inputs=options.input.resolve() if options.input else None,
-                   outputs=options.output.resolve() if options.output else None)
+    inputs = options.input.resolve() if options.input else None
+    outputs = options.output.resolve() if options.output else None
+    context = Context(load_catalog=partial(load_catalog, options.catalog_file),
+                      registry=default_registry(), inputs=inputs, outputs=outputs)
+    context.privacy = DisclosurePolicy.configured(
+        release=options.release, private_terms=_terms(options), grants=options.grant,
+        network=options.allow_network, runners=options.runner, salt=context.session,
+        roots=local_roots(inputs, outputs,
+                          [p.resolve().parent for p in options.catalog_file] + [Path.cwd()]))
+    return context
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from rdsa.privacy import egress
+
     options = arguments(argv)
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(_Bounded("rdsa-mcp %(levelname)s %(message)s"))
-    logging.basicConfig(level=options.log_level.upper(), handlers=[handler], force=True)
     try:
-        anyio.run(serve, context_of(options))
+        context = context_of(options)
+    except (ValueError, OSError) as error:
+        print(f"rdsa-mcp: {error}", file=sys.stderr)
+        return 2
+    egress.install(block=not options.allow_network)
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(_Bounded("rdsa-mcp %(levelname)s %(message)s", context.privacy))
+    logging.basicConfig(level=options.log_level.upper(), handlers=[handler], force=True)
+    record = recorder(options.record_replies.resolve()) if options.record_replies else None
+    try:
+        anyio.run(serve, context, record)
     except KeyboardInterrupt:
         pass
     # The wire is closed; whatever a tool still prints goes to stderr.
