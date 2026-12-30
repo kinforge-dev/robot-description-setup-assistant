@@ -27,6 +27,9 @@ class Filter:
     search_text: str = ""
     # "payload" or "reach": the largest first, the unknown last. Else the order of the catalog.
     sort_by: Literal["payload", "reach"] | None = None
+    # A profile, such as ros2-jazzy, that the part passed on (#324). The catalog knows no
+    # results: the server and the website apply it with the compatibility badges.
+    verified_on: str | None = None
 
     def matches(self, part: Part) -> bool:
         specs = part.specifications

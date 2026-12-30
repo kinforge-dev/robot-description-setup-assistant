@@ -26,6 +26,21 @@ export interface RobotConfig {
   flange_rpy: string; // turns the next part, if the z axis of the flange does not point out
   tcp: string; // of a gripper: its tool point "x y z" in metres from where it is mounted, or ""
   custom?: boolean; // the user's own part, which only this browser has
+  compatibility?: CompatibilityBadge[]; // results per profile, only for tested parts (#324)
+}
+
+/** One result of a part on one profile (#324). Not vendor approval or certification. */
+export interface CompatibilityBadge {
+  profile: string; // such as ros2-jazzy
+  label: string; // such as ROS 2 Jazzy
+  status: "pass" | "fail" | "unknown" | "not_run" | "stale" | "claimed";
+  version: string; // the target version the result is for
+  date?: string;
+  scenario?: string;
+  verifier?: string;
+  evidence?: string;
+  revision?: string; // the component revision the result is for
+  reason?: string; // why it is stale, unknown, claimed or not run
 }
 
 export interface CategoryInfo {
@@ -63,6 +78,7 @@ export interface RobotFilter {
   collaborative_only?: boolean;
   search_text?: string;
   sort_by?: SortBy; // else the order of the catalog: by kind, brand and model
+  verified_on?: string; // a profile, such as ros2-jazzy, that the part passed on (#324)
 }
 
 /** The largest first, the unknown last. */

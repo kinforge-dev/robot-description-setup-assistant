@@ -130,7 +130,20 @@ def solve(registry: Registry, requires: Mapping[str, str],
         if component in prefer and prefer[component][0] in allowed:
             allowed.remove(prefer[component][0])
             allowed.insert(0, prefer[component][0])
+        provider = registry.provider(component)
         for candidate in allowed:
+            gone = getattr(provider, "withdrawn", lambda *_: None)(component, candidate)
+            locked = prefer.get(component, ("", ""))[0] == candidate
+            if gone is not None:
+                note = problem("COMPONENT_RELEASE_WITHDRAWN", f"{component} {candidate} was "
+                               f"withdrawn: {gone.get('reason', '')}", "input",
+                               severity="warning", entity=component, observed=candidate,
+                               next_action="Kept, because the lock pins it; update when you "
+                                           "can." if locked else "Not chosen for a new lock.")
+                if note not in notes:
+                    notes.append(note)
+                if not locked:
+                    continue
             item = registry.get(component, candidate)
             if item is None:
                 continue

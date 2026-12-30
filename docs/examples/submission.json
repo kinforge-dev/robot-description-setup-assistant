@@ -1,0 +1,14 @@
+{
+  "schema": "rdsa.component-submission",
+  "version": "1.0",
+  "component": "acme/arm",
+  "release": "1.0.0",
+  "origin": {"url": "https://example.com/acme/arm.git"},
+  "terms": {"license": "BSD-3-Clause"},
+  "required_files": ["arm.urdf", "meshes/collision.stl"],
+  "frames": {"mount": "base", "flange": "tool0"},
+  "neutral_pose": {"joint_1": 0.0, "joint_2": -1.57},
+  "source_pins": [{"repository": "https://example.com/acme/arm.git",
+                   "commit": "0123456789abcdef0123456789abcdef01234567"}],
+  "redistribution": "bundle"
+}

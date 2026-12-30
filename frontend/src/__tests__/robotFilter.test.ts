@@ -18,6 +18,7 @@ describe("buildRobotFilter", () => {
       maxReach: "",
       dof: "6",
       collaborativeOnly: true,
+      verifiedOn: "ros2-jazzy",
       sort: "payload",
     };
     expect(buildRobotFilter(form)).toEqual({
@@ -26,6 +27,7 @@ describe("buildRobotFilter", () => {
       min_payload: 5,
       degrees_of_freedom: 6,
       collaborative_only: true,
+      verified_on: "ros2-jazzy",
       sort_by: "payload",
     });
   });
@@ -51,6 +53,7 @@ describe("formFor", () => {
     maxReach: "900",
     dof: "6",
     collaborativeOnly: true,
+    verifiedOn: "",
     sort: "reach",
   };
 
@@ -67,6 +70,12 @@ describe("formFor", () => {
       maxPayload: "9",
     });
     expect(formFor(full, "base", brands)).toEqual({ ...EMPTY_FORM, searchText: "x" });
+  });
+
+  it("keeps the verified-on filter for every kind (#324)", () => {
+    const tested = { ...full, verifiedOn: "mujoco" };
+    expect(formFor(tested, "end_effector", brands).verifiedOn).toBe("mujoco");
+    expect(formFor(tested, "base", brands).verifiedOn).toBe("mujoco");
   });
 
   it("keeps a sort by payload for grippers, but not one by reach (#222)", () => {

@@ -150,7 +150,8 @@ def write_picture(part: Part, folder: Path) -> None:
 JOBS = 2  # xacro programs at the same time: each takes memory, and some computers have little
 
 
-def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path, jobs: int = JOBS) -> int:
+def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path, jobs: int = JOBS,
+               compatibility: dict[str, list[dict]] | None = None) -> int:
     """Fill the empty folder "out". Returns the number of models."""
     if jobs < 1:
         raise ValueError("jobs must be at least 1")
@@ -166,7 +167,9 @@ def write_site(catalog: Catalog, out: Path, page: Path, bundle: Path, jobs: int 
     shutil.copytree(page, out, dirs_exist_ok=True, copy_function=shutil.copyfile)
     folder = out / "data/models"
     folder.mkdir(parents=True)
-    for name, content in (("robots", [part_json(part) for part in catalog.parts]),
+    badges = compatibility or {}
+    for name, content in (("robots", [part_json(part, badges.get(part.id))
+                                      for part in catalog.parts]),
                           ("categories", brands_json(catalog))):
         (out / f"data/{name}.json").write_text(json.dumps(content), encoding="utf-8")
     for part in catalog.parts:

@@ -1,0 +1,38 @@
+name: Submit a component
+description: Offer a release of an arm, gripper, tool, adapter or base, with its terms, for review and compatibility testing
+title: "Submit "
+labels: [enhancement]
+body:
+  - type: input
+    id: component
+    attributes:
+      label: Component and release
+      description: namespace/name and release, such as acme/gripper 1.2.0. The release folder has component.json (sealed with rdsa-components seal) and submission.json, as in docs/compatibility.md.
+    validations:
+      required: true
+  - type: input
+    id: origin
+    attributes:
+      label: Origin
+      description: The https address of the source, and the full commit it is pinned to.
+    validations:
+      required: true
+  - type: textarea
+    id: terms
+    attributes:
+      label: Terms
+      description: The license of every file, and whether the geometry may be copied (bundle) or only described by hashes (metadata-only). No RoboDK-derived or otherwise restricted meshes in a bundle.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What it is for, and which profiles (ROS 2 Jazzy, Humble, MuJoCo, Isaac Sim) you tested it on yourself. Your results are shown as author claims until they are tested independently.
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: A picture of it in its neutral pose.

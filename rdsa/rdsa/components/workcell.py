@@ -282,9 +282,12 @@ class Workcell:
                 except ComponentError as error:
                     found += error.diagnostics
                     continue
-            inventory.append({"id": component, "release": item.release,
-                              "revision": item.revision, "provider": item.provider,
-                              "files": len(item.assets)})
+            row = {"id": component, "release": item.release, "revision": item.revision,
+                   "provider": item.provider, "files": len(item.assets)}
+            gone = getattr(provider, "withdrawn", lambda *_: None)(component, item.release)
+            if gone is not None:  # restored as pinned, with a warning; never changed
+                row["withdrawn"] = gone
+            inventory.append(row)
         if found:
             raise ComponentError(found)
         return inventory
