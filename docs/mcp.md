@@ -173,6 +173,10 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
+| `list_runners` | #269 | Reads nothing and starts nothing. Probes the local runner and those of `--runners`. |
+| `start_verification_job` | #269 | **Starts** a worker process (or a configured container or approved remote runner) that verifies an artifact; the worker writes only in a temporary folder, and reports may go to `evidence_dir`. Returns at once. [jobs.md](jobs.md) |
+| `job_status` | #269 | Reads the job's state and report. |
+| `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
 
 ### inspect_description
 

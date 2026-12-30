@@ -106,10 +106,12 @@ register(Tool(
     input=RunnersInput, output=Runners, run=list_runners))
 register(Tool(
     name="start_verification_job", title="Start a verification job",
-    description="Starts verify_artifact's checks for one level in a worker outside this "
-    "server and returns a job id at once; poll job_status. The job is bound to the artifact's "
-    "digest; an answer for other bytes or another job is refused. Hardware a runner lacks "
-    "gives not_run, never pass. Remote runners need the user's approval of the artifact.",
+    description="STARTS a worker process outside this server (or a configured container or "
+    "approved remote runner) that runs verify_artifact's checks for one level; it writes only "
+    "in a temporary folder. Returns a job id at once; poll job_status. The job is bound to "
+    "the artifact's digest; an answer for other bytes or another job is refused. Hardware a "
+    "runner lacks gives not_run, never pass. Remote runners need the user's approval of the "
+    "artifact.",
     input=JobInput, output=JobState, run=start_verification_job, read_only=False))
 register(Tool(
     name="job_status", title="Status of a verification job",
@@ -118,5 +120,6 @@ register(Tool(
     input=JobIdInput, output=JobState, run=job_status))
 register(Tool(
     name="cancel_job", title="Cancel a verification job",
-    description="Stops the job's worker and removes what it made. A later answer is dropped.",
+    description="STOPS the job's worker process or container and removes what it made. A "
+    "later answer is dropped.",
     input=JobIdInput, output=JobState, run=cancel_job, read_only=False))
