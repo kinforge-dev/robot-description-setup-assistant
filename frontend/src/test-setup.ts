@@ -11,3 +11,7 @@ if (!("ResizeObserver" in globalThis)) {
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
     ResizeObserverStub;
 }
+
+// The page is kept in sessionStorage for a reload; each test starts as a new tab.
+import { afterEach } from "vitest";
+afterEach(() => sessionStorage.clear());
