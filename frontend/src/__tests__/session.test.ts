@@ -32,7 +32,12 @@ describe("the session of a tab", () => {
       view: "elsewhere",
       filter: { searchText: 5, category: "fanuc", extra: "x" },
       typeFilter: "wheel",
-      assembly: { arm: { id: "ur3" }, end_effector: full.assembly.arm, tool: full.assembly.arm },
+      assembly: {
+        arm: { id: "ur3" },
+        end_effector: { ...full.assembly.arm, type: "end_effector" },
+        base: full.assembly.arm, // an arm is no base (#190)
+        tool: full.assembly.arm,
+      },
       turns: { a: "90", b: 45, c: null },
       pose: { key: 3, pose: { j1: 1, j2: "x" } },
     });
@@ -40,7 +45,7 @@ describe("the session of a tab", () => {
       view: "start",
       filter: { ...EMPTY_FORM, category: "fanuc" },
       typeFilter: "",
-      assembly: { end_effector: full.assembly.arm },
+      assembly: { end_effector: { ...full.assembly.arm, type: "end_effector" } },
       turns: { b: 45 },
       pose: { pose: { j1: 1 } },
     });

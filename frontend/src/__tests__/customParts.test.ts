@@ -55,3 +55,12 @@ describe("who joins a turned assembly", () => {
     expect(joinsHere(own)).toBe(true);
   });
 });
+
+describe("the key of a mesh of your own", () => {
+  it("is the file name, also with a lone % in it (#176)", async () => {
+    const { customKey } = await import("../customMesh");
+    expect(customKey("/meshes/rdsa_custom/p1/a%20b.stl", "/meshes")).toBe("p1/a b.stl");
+    expect(customKey("/meshes/rdsa_custom/p1/50%.stl", "/meshes/")).toBe("p1/50%.stl");
+    expect(customKey("/meshes/other/x.stl", "/meshes")).toBeNull();
+  });
+});

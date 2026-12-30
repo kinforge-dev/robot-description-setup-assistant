@@ -17,6 +17,7 @@ import {
   type PartIds,
   type PartTurns,
   type UrdfResponse,
+  reason,
 } from "./api";
 import { composeModel, downloadCustomPackage, joinsHere, type Turns } from "./customAssembly";
 import type { AssemblyParts } from "./Builder";
@@ -107,7 +108,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
         }
         else fail(answer.error || "no model");
       })
-      .catch((e) => current && fail(String(e)));
+      .catch((e) => current && fail(reason(e)));
     return () => {
       current = false;
     };
@@ -141,7 +142,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
       else if (changedHere(ids, turned)) await downloadTurnedPackage(ids, turned);
       else await downloadPackage(url);
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
+      const message = reason(e);
       setRefusal({ key, changed: e instanceof ModelChanged, message });
     }
   };

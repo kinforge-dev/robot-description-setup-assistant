@@ -50,6 +50,13 @@ vi.mock("../Viewer3D", () => ({
 const arms: RobotConfig[] = [
   { id: "ur3", display_name: "UR3", category: "universal_robots", type: "arm" },
   { id: "ur5", display_name: "UR5", category: "universal_robots", type: "arm" },
+  {
+    id: "crx10ia",
+    display_name: "CRX-10iA",
+    category: "fanuc",
+    type: "arm",
+    description: "FANUC collaborative arm, für Werkbänke",
+  },
 ];
 const ees: RobotConfig[] = [
   {
@@ -102,6 +109,33 @@ describe("Builder", () => {
     fireEvent.click(await screen.findByText("UR3"));
     expect(await screen.findByTestId("viewer")).toBeInTheDocument();
     expect(fetchUrdf).toHaveBeenCalledWith({ arm: "ur3" });
+  });
+
+  it("finds a part as the Catalog does: by its id, its description, any letter (#184)", async () => {
+    render(<Page />);
+    await screen.findByText("UR3");
+    const search = screen.getByRole("searchbox", { name: /search parts/i });
+    for (const words of ["crx10ia", "collaborative", "für"]) {
+      fireEvent.change(search, { target: { value: words } });
+      expect(screen.getByText("CRX-10iA")).toBeInTheDocument();
+      expect(screen.queryByText("UR3")).not.toBeInTheDocument();
+    }
+  });
+
+  it("brings the model into sight after a pick on a phone (#192)", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const narrow = (matches: boolean) =>
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches, media: query }));
+    narrow(false);
+    render(<Page />);
+    fireEvent.click(await screen.findByText("UR3"));
+    expect(scroll).not.toHaveBeenCalled(); // beside the list, in sight already
+    narrow(true);
+    fireEvent.click(screen.getByText("UR5"));
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(scroll.mock.contexts[0]).toHaveClass("builder-view");
+    vi.unstubAllGlobals();
   });
 
   it("finds a part by its name or brand", async () => {

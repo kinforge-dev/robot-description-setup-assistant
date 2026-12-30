@@ -65,7 +65,9 @@ export function parseSession(text: string | null): Session {
   if (isObject(raw.assembly)) {
     for (const type of TYPES) {
       const part = raw.assembly[type];
-      if (isPart(part)) assembly[type] = part;
+      // A part in the wrong place is no assembly (#190). Its record is read from the catalog
+      // again on load: this one only says which it was.
+      if (isPart(part) && (part.type === undefined || part.type === type)) assembly[type] = part;
     }
   }
 

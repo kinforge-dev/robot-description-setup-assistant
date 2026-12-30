@@ -7,6 +7,7 @@ import {
   assemblyName,
   CUSTOM_PACKAGE,
   customUrdf,
+  escapeXml,
   flangeOf,
   FLOOR_UP,
   joinWithFrames,
@@ -171,9 +172,6 @@ Window Geometry:
   Width: 1200
 `;
 
-const escape = (text: string) =>
-  text.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
-
 /** The packages whose meshes the URDF names. */
 export function meshPackages(urdf: string): string[] {
   const found = [...urdf.matchAll(/filename="package:\/\/([^/"]+)\//g)].map((m) => m[1]);
@@ -203,7 +201,7 @@ export async function packageFiles(
 <package format="3">
   <name>${name}</name>
   <version>0.1.0</version>
-  <description>${escape(title)}, put together with the Robot Description Setup Assistant.</description>
+  <description>${escapeXml(title)}, put together with the Robot Description Setup Assistant.</description>
   <maintainer email="user@example.com">user</maintainer>
   <license>BSD-3-Clause</license>
 

@@ -58,9 +58,27 @@ export interface UrdfResponse {
   frames?: { link: string; kind: "flange" | "mount" }[]; // of an assembly that the browser joined
 }
 
+/** What went wrong, for the page: the message of an error, without "Error: ". */
+export const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The reason the app gives for a refusal: FastAPI's detail, a text or a list of problems. */
+async function refusal(resp: Response): Promise<string> {
+  let detail: unknown;
+  try {
+    detail = (await resp.json())?.detail;
+  } catch {
+    detail = null; // no JSON, such as the page of a proxy
+  }
+  if (typeof detail === "string" && detail) return detail;
+  if (Array.isArray(detail) && detail.length) {
+    return detail.map((d: { msg?: unknown }) => String(d?.msg ?? d)).join("; ");
+  }
+  return `the app answered ${resp.status}`;
+}
+
 async function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {
   const resp = await fetchImpl(url);
-  if (!resp.ok) throw new Error(`fetch ${url} failed: ${resp.status}`);
+  if (!resp.ok) throw new Error(await refusal(resp));
   return (await resp.json()) as T;
 }
 
@@ -169,9 +187,8 @@ export async function downloadPackage(
 ): Promise<void> {
   const resp = await fetchImpl(url);
   if (!resp.ok) {
-    const answer = await resp.json().catch(() => null);
-    const reason = String(answer?.detail ?? `the app answered ${resp.status}`);
-    throw resp.status === 409 ? new ModelChanged(reason) : new Error(reason);
+    const why = await refusal(resp);
+    throw resp.status === 409 ? new ModelChanged(why) : new Error(why);
   }
   const name = /filename="([^"]+)"/.exec(resp.headers.get("Content-Disposition") ?? "")?.[1];
   saveFile(await resp.blob(), name ?? "package.zip");

@@ -85,7 +85,7 @@ export function newId(name: string, random: () => number = Math.random): string 
 const num = (n: number) => String(Number(n.toFixed(6)));
 export const vec = (v: Vec3) => v.map(num).join(" ");
 
-function escapeXml(text: string): string {
+export function escapeXml(text: string): string {
   return text.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
@@ -349,18 +349,33 @@ export function joinWithFrames(pieces: Piece[], name: string): { urdf: string; f
   const out = document.implementation.createDocument(null, "robot", null);
   const robot = out.documentElement;
   robot.setAttribute("name", name);
-  const seen = { link: new Set<string>(), joint: new Set<string>(), material: new Set<string>() };
+  const seen = { link: new Set<string>(), joint: new Set<string>() };
+  const colours = new Map<string, string>(); // material name -> what it is
   const add = (element: Element) => {
-    const tag = element.nodeName as keyof typeof seen;
+    const tag = element.nodeName;
     const key = element.getAttribute("name") ?? "";
-    if (tag in seen) {
-      if (seen[tag].has(key)) {
-        if (tag === "material") return; // the same color twice
-        throw new CustomPartError(`two parts have a ${tag} named "${key}"`);
-      }
+    if (tag === "material") {
+      if (colours.has(key)) return; // the same color twice: renamed before, if it differs
+      colours.set(key, element.innerHTML.trim());
+    } else if (tag === "link" || tag === "joint") {
+      if (seen[tag].has(key)) throw new CustomPartError(`two parts have a ${tag} named "${key}"`);
       seen[tag].add(key);
     }
     robot.appendChild(out.importNode(element, true));
+  };
+  /** A material of this part with the name of another colour gets a name of its own (#178). */
+  const ownColours = (part: Element, id: string) => {
+    for (const material of Array.from(part.children).filter((e) => e.nodeName === "material")) {
+      const name = material.getAttribute("name") ?? "";
+      const known = colours.get(name);
+      if (known === undefined || known === material.innerHTML.trim()) continue;
+      let renamed = `${id}_${name}`;
+      for (let n = 2; colours.has(renamed); n++) renamed = `${id}_${name}_${n}`;
+      material.setAttribute("name", renamed);
+      for (const use of Array.from(part.getElementsByTagName("material"))) {
+        if (use !== material && use.getAttribute("name") === name) use.setAttribute("name", renamed);
+      }
+    }
   };
   const world = out.createElement("link");
   world.setAttribute("name", "world");
@@ -370,11 +385,20 @@ export function joinWithFrames(pieces: Piece[], name: string): { urdf: string; f
     const link = out.createElement("link");
     link.setAttribute("name", child);
     add(link);
-    add(
-      parseXml(
-        `<robot><joint name="${child}_joint" type="fixed"><parent link="${from}"/><child link="${child}"/><origin xyz="0 0 0" rpy="${rpy}"/></joint></robot>`,
-      ).documentElement.firstElementChild!,
-    );
+    // Elements, not text: a link name can hold & or < (#177).
+    const joint = out.createElement("joint");
+    joint.setAttribute("name", `${child}_joint`);
+    joint.setAttribute("type", "fixed");
+    for (const [tag, attributes] of [
+      ["parent", { link: from }],
+      ["child", { link: child }],
+      ["origin", { xyz: "0 0 0", rpy }],
+    ] as const) {
+      const element = out.createElement(tag);
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+      joint.appendChild(element);
+    }
+    add(joint);
   };
 
   let parent = "world";
@@ -386,6 +410,7 @@ export function joinWithFrames(pieces: Piece[], name: string): { urdf: string; f
       parent = turned;
     }
     const part = parseXml(piece.urdf).documentElement;
+    ownColours(part, piece.id);
     for (const element of Array.from(part.children)) {
       if (element.nodeName === "link" && element.getAttribute("name") === "world") continue;
       if (element.nodeName === "joint") {

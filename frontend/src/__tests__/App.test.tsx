@@ -298,6 +298,23 @@ describe("the assembly draft", () => {
     await expectDraft("ur3", '{"joint_1":0.5}');
   });
 
+  it("takes the parts from the catalog of now after a reload, not as they were saved (#190)", async () => {
+    await build();
+    const old = lists.end_effector;
+    lists.end_effector = [
+      { id: "grip", display_name: "Grip Mk2", category: "grippers", type: "end_effector" },
+    ];
+    lists.base = [];
+    try {
+      reload();
+      expect(await screen.findByRole("tab", { name: "End-effector Grip Mk2" })).toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: "Base Table" })).toBeNull(); // no longer there
+    } finally {
+      lists.end_effector = old;
+      lists.base = [{ id: "table", display_name: "Table", category: "bases", type: "base" }];
+    }
+  });
+
   it("keeps the turns of the parts over a reload", async () => {
     await build();
     page("Turn Grip by +90°");
