@@ -160,6 +160,9 @@ def test_the_environment_of_a_package_has_nothing_of_the_caller(tmp_path, monkey
 
 
 def test_two_zips_of_one_name_are_refused(tmp_path):
+    ros = tmp_path / "ros"
+    (ros / "jazzy").mkdir(parents=True)
+    (ros / "jazzy/setup.bash").write_text("")
     archive = make_zip(tmp_path)
     (tmp_path / "other").mkdir()
     copy = tmp_path / "other" / archive.name
@@ -167,7 +170,8 @@ def test_two_zips_of_one_name_are_refused(tmp_path):
     done = subprocess.run([sys.executable, str(HERE / "clean_workspace.py"), "--workspace",
                            str(tmp_path / "ws"), str(archive), str(copy)],
                           capture_output=True, text=True, check=False,
-                          env={"PATH": "/usr/bin:/bin", "ROS_DISTRO": "jazzy"})
+                          env={"PATH": "/usr/bin:/bin", "ROS_DISTRO": "jazzy",
+                               "RDSA_ROS_ROOT": str(ros)})
     assert done.returncode != 0 and "two ZIPs of the same name" in done.stderr
 
 

@@ -175,7 +175,7 @@ def _package(path: Path) -> Path:
 
 def _stop():
     try:
-        from rdsa.mcp.tools import stop_requested  # type: ignore[import-not-found]
+        from rdsa.cancel import stop_requested  # type: ignore[import-not-found]
     except ImportError:
         return None
     return stop_requested()

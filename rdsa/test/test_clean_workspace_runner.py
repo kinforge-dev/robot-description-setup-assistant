@@ -71,6 +71,7 @@ def ros(tmp_path, monkeypatch) -> Path:
                     ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "t"]):
         subprocess.run(["git", "-C", str(template), *command], check=True)
     monkeypatch.setenv("RDSA_ROS_ROOT", str(root))
+    monkeypatch.setenv("ROS_DISTRO", "jazzy")  # also where CI runs this on Humble
     monkeypatch.setenv("TEMPLATE", str(template))
     monkeypatch.setattr("rdsa.verify.clean_workspace.KEPT",
                         ("HOME", "TEMPLATE", "IN_BASE", "BUILD_FAILS", "CHECK_STATUS"))
