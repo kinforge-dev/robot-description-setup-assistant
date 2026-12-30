@@ -295,3 +295,26 @@ describe("a model with a part of your own", () => {
     expect(vi.mocked(composeModel).mock.lastCall?.[0].end_effector?.specifications.weight_kg).toBe(2);
   });
 });
+
+describe("the URDF alone (#216)", () => {
+  it("can be downloaded and copied as the 3D view shows it", async () => {
+    const saved: string[] = [];
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<ModelView ids={{ arm: "a" }} />);
+    const urdf = '<robot name="ur3_robotiq"><link name="world"/></robot>';
+    await act(async () => answers.a.ok({ urdf_xml: urdf, mesh_base: "/meshes" }));
+    fireEvent.click(screen.getByRole("button", { name: /download urdf/i }));
+    expect(saved).toEqual(["ur3_robotiq.urdf"]);
+    fireEvent.click(screen.getByRole("button", { name: /copy urdf/i }));
+    expect(writeText).toHaveBeenCalledWith(urdf);
+    expect(screen.getByRole("button", { name: /urdf with meshes/i })).toBeInTheDocument();
+    click.mockRestore();
+  });
+});

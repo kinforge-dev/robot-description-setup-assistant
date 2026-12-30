@@ -34,7 +34,8 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
   combine them with the catalog. The files stay in your browser. See [docs/custom-parts.md](docs/custom-parts.md).
 - **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`, or the topic and joint prefix you choose.
 - **Export.** Download the robot or the whole assembly as a ROS 2 package. Its launch file opens the robot in RViz, with
-  one slider per joint. It holds the same model that the 3D view shows.
+  one slider per joint, which start in the pose you left the joints in. It holds the same model that the 3D view shows.
+  For tools without ROS, download or copy the URDF alone, or, in the app on your computer, the URDF with its meshes.
 
 ![A KUKA arm in the 3D viewer, with one slider per joint and a button for a random pose](docs/images/05-viewer-3d.png)
 

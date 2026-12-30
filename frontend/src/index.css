@@ -184,6 +184,8 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .start-steps { display: grid; gap: 6px; margin: 0; padding-left: 1.4em; color: var(--ink-2); font-size: 0.95rem; }
 .start-steps code { font-size: 0.9em; }
 .robot-report { font-size: 0.85rem; }
+.urdf-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.86rem; }
+.urdf-buttons > span:first-child { color: var(--ink-2); }
 .robot-report a { color: var(--ink-2); }
 /* In the bottom left corner, in the padding of .start-screen. */
 .start-version { position: absolute; bottom: 8px; left: max(24px, calc(50vw - 640px)); color: var(--ink-2); font-size: 0.85rem; }

@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Copy, Download, FileCode, FolderDown } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -18,7 +18,10 @@ import {
   type PartTurns,
   type UrdfResponse,
   reason,
+  saveFile,
 } from "./api";
+import { urdfWithMeshes } from "./urdfFiles";
+import { zipFiles } from "./zip";
 import { composeModel, downloadCustomPackage, joinsHere } from "./customAssembly";
 import { FLOOR_UP, ID_ORDER, type AssemblyParts, type Turns } from "./parts";
 import type { Frame } from "./custom";
@@ -59,6 +62,61 @@ function turnsOf(ids: PartIds, turns: Turns = {}): PartTurns {
     if (id && turns[id]) out[type] = turns[id];
   }
   return out;
+}
+
+/** The URDF as the 3D view shows it, for tools without ROS: as a file, copied, or with meshes. */
+function UrdfButtons({ urdf, meshBase }: { urdf: string; meshBase: string }) {
+  const [note, setNote] = useState("");
+  const name = /<robot\b[^>]*\bname="([^"]+)"/.exec(urdf)?.[1] ?? "robot";
+  const withMeshes = async () => {
+    setNote("Getting the meshes…");
+    try {
+      saveFile(zipFiles(await urdfWithMeshes(urdf, meshBase, name)), `${name}_urdf.zip`);
+      setNote("");
+    } catch (e) {
+      setNote(`No zip file: ${reason(e)}`);
+    }
+  };
+  return (
+    <div className="urdf-buttons" role="group" aria-label="URDF">
+      <span>URDF:</span>
+      <button
+        type="button"
+        className="button small"
+        title="The expanded URDF; its meshes are at package:// addresses"
+        onClick={() => saveFile(new Blob([urdf], { type: "application/xml" }), `${name}.urdf`)}
+      >
+        <FileCode aria-hidden /> Download URDF
+      </button>
+      <button
+        type="button"
+        className="button small"
+        onClick={() =>
+          navigator.clipboard.writeText(urdf).then(
+            () => setNote("The URDF is copied."),
+            () => setNote("The browser did not allow copying."),
+          )
+        }
+      >
+        <Copy aria-hidden /> Copy URDF
+      </button>
+      {!HOSTED && (
+        <button
+          type="button"
+          className="button small"
+          title="A zip file: the URDF and its meshes, at paths relative to it, for Isaac Sim, MuJoCo or PyBullet"
+          onClick={() => void withMeshes()}
+        >
+          <FolderDown aria-hidden /> URDF with meshes
+        </button>
+      )}
+      {note && (
+        <span className="pose-note" role="status">
+          {note}
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** A robot or an assembly in 3D, with its joints and the package to download. */
@@ -177,6 +235,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
       {error && (
         <p id="download-note">No package, because the model could not be loaded.</p>
       )}
+      {ready && <UrdfButtons urdf={model.urdf_xml} meshBase={model.mesh_base} />}
       {refused && (
         <div className="notice" role="alert">
           <p>
