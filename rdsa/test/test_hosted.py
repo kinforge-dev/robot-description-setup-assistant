@@ -1,5 +1,9 @@
 import json
+import os
+import re
 import zipfile
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -7,7 +11,7 @@ pytest.importorskip("httpx")
 from conftest import ARM, add_package  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from rdsa.assembly import AssemblyError  # noqa: E402
+from rdsa.assembly import Assembly, AssemblyError  # noqa: E402
 from rdsa.catalog import Catalog  # noqa: E402
 from rdsa.hosted import write_site  # noqa: E402
 from rdsa.server import create_app  # noqa: E402
@@ -135,3 +139,57 @@ def test_a_folder_with_files_is_left_alone(folders):
     with pytest.raises(ValueError, match="not empty"):
         write_site(Catalog.installed(), *folders)
     assert [path.name for path in folders[0].iterdir()] == ["mine.txt"]
+
+
+# ---- parts turned on the website, as the app turns them (frontend/src/hostedTurns.ts) ---------
+CASES = Path(__file__).resolve().parents[2] / "frontend/src/__tests__/turnCases.json"
+TURNS = [{"end_effector": 90}, {"arm": -45, "end_effector": 30, "base": 180}, {"arm": 0.001}]
+
+
+def parents_of(xacro: str, ids) -> list[str]:
+    """The flange below each turned part, as the URDF names it."""
+    return [re.search(rf'name="\$\(arg prefix\){i}_turn_joint" type="fixed">\n'
+                      rf'    <parent link="(?:\$\(arg prefix\))?([^"]+)"/>', xacro)[1]
+            for i in ids]
+
+
+def turn_cases(catalog: Catalog, site: Path) -> dict:
+    parts = {part.type: part for part in catalog.parts if part.id in ("m_10ia", "hand", "stand")}
+    assembly = Assembly.of(*parts.values())
+    name = f"{assembly.id}_bringup"
+    with zipfile.ZipFile(site / f"data/models/{name}.zip") as archive:
+        files = {path: archive.read(f"{name}/{path}").decode() for path in (
+            f"urdf/{assembly.id}.urdf.xacro", f"urdf/{assembly.id}.urdf", "assembly.json")}
+    alone = {kind: (site / f"data/models/{part.id}.urdf").read_text()
+             for kind, part in parts.items()}
+    packages = []
+    for turns in TURNS:
+        turned = Assembly.of(*parts.values(), turns={parts[k].id: d for k, d in turns.items()})
+        packages.append({"turns": turns, "xacro": turned.xacro(), "urdf": turned.urdf()})
+    # Parts of other shapes: with a first link of their own, a link at their end, a flange that
+    # is turned. Only their xacro, which needs no files.
+    arm, hand, stand = parts["arm"], parts["end_effector"], parts["base"]
+    shapes = [replace(stand, root="mount_point"),
+              replace(arm, child="tip", flange_rpy="0 0 1.5708"), replace(hand, child="tcp")]
+    xacros = []
+    for ids in (["stand"], ["m_10ia"], ["hand"], ["stand", "m_10ia", "hand"]):
+        plain = Assembly.of(*shapes)
+        turned = Assembly.of(*shapes, turns={i: 60 for i in ids})
+        xacro = turned.xacro()
+        xacros.append({"turns": [{"id": i, "degrees": 60} for i in ids], "plain": plain.xacro(),
+                       "parents": parents_of(xacro, sorted(ids, key=lambda i: [
+                           p.id for p in turned.parts].index(i))), "xacro": xacro})
+    return {"package": {"files": files, "alone": alone, "cases": packages}, "xacro": xacros}
+
+
+def test_the_website_turns_parts_as_the_app_does(folders):
+    """The cases are those of the page. RDSA_WRITE_CASES=1 writes them anew."""
+    site, page, bundle = folders
+    catalog = Catalog.installed()
+    write_site(catalog, site, page, bundle)
+    cases = turn_cases(catalog, site)
+    text = json.dumps(cases, indent=1) + "\n"
+    assert str(site.parent) not in text
+    if os.environ.get("RDSA_WRITE_CASES"):
+        CASES.write_text(text)
+    assert json.loads(CASES.read_text()) == cases, "run with RDSA_WRITE_CASES=1 to write them"

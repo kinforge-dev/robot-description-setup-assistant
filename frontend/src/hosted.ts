@@ -2,8 +2,10 @@
  * The answers of the server, for the website that has none. rdsa/rdsa/hosted writes these files.
  * Only the search runs here.
  */
-import type { PartIds, RobotConfig, RobotFilter, UrdfResponse } from "./api";
+import type { PartIds, PartTurns, RobotConfig, RobotFilter, UrdfResponse } from "./api";
+import { partLinks, turnPackage, turnUrdf, type Turn } from "./hostedTurns";
 import { BASE } from "./site";
+import { zipFiles } from "./zip";
 
 export const CATEGORIES_URL = `${BASE}data/categories.json`;
 
@@ -32,18 +34,57 @@ export async function findRobots(
 const assemblyId = ({ arm, end_effector, base }: PartIds) =>
   [arm, end_effector, base].filter(Boolean).join("_");
 
+async function file(url: string, fetchImpl: typeof fetch): Promise<Response> {
+  const resp = await fetchImpl(url);
+  if (!resp.ok) throw new Error(`fetch ${url} failed: ${resp.status}`);
+  return resp;
+}
+
+const urdfUrl = (ids: PartIds) => `${BASE}data/models/${assemblyId(ids)}.urdf`;
+
+/** The parts turned, each with its links, from the file of the part alone. */
+async function turnsOf(ids: PartIds, turns: PartTurns, fetchImpl: typeof fetch): Promise<Turn[]> {
+  const kinds = (["base", "arm", "end_effector"] as const).filter((t) => ids[t] && turns[t]);
+  return Promise.all(
+    kinds.map(async (type) => {
+      const alone = await (await file(urdfUrl({ [type]: ids[type] }), fetchImpl)).text();
+      return { id: ids[type]!, degrees: turns[type]!, links: partLinks(alone) };
+    }),
+  );
+}
+
+/** The website turns parts itself, as the app would: see hostedTurns.ts. */
 export async function fetchUrdf(
   ids: PartIds,
   fetchImpl: typeof fetch = fetch,
+  turns: PartTurns = {},
 ): Promise<UrdfResponse> {
-  const url = `${BASE}data/models/${assemblyId(ids)}.urdf`;
-  const resp = await fetchImpl(url);
-  if (!resp.ok) throw new Error(`fetch ${url} failed: ${resp.status}`);
-  return { urdf_xml: await resp.text(), mesh_base: `${BASE}meshes` };
+  const urdf = await (await file(urdfUrl(ids), fetchImpl)).text();
+  const turned = await turnsOf(ids, turns, fetchImpl);
+  return {
+    urdf_xml: turned.length ? turnUrdf(urdf, turned).urdf : urdf,
+    mesh_base: `${BASE}meshes`,
+  };
 }
 
 export const packageUrl = (ids: PartIds) =>
   `${BASE}data/models/${assemblyId(ids)}_bringup.zip`;
+
+/** Whether the package is a file of the website as it is, or one this page changes. */
+export const turnsAny = (ids: PartIds, turns: PartTurns) =>
+  (["base", "arm", "end_effector"] as const).some((t) => ids[t] && turns[t]);
+
+/** The package of the website, with the parts turned in its xacro file and URDF. */
+export async function turnedPackage(
+  ids: PartIds,
+  turns: PartTurns,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ name: string; zip: Blob }> {
+  const url = packageUrl(ids);
+  const zip = new Uint8Array(await (await file(url, fetchImpl)).arrayBuffer());
+  const name = url.slice(url.lastIndexOf("/") + 1);
+  return { name, zip: zipFiles(await turnPackage(zip, await turnsOf(ids, turns, fetchImpl))) };
+}
 
 export const imageUrl = (id: string) => `${BASE}data/robots/${id}/image.webp`;
 

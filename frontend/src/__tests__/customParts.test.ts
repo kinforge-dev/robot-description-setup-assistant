@@ -46,14 +46,12 @@ describe("who joins a turned assembly", () => {
     end_effector: { id: "g", display_name: "G" },
   } as unknown as Parameters<typeof joinsHere>[0];
 
-  it("is the app for catalog parts, so that the package keeps its xacro and pinned sources", () => {
-    expect(joinsHere(parts, { g: 90 }, false)).toBe(false);
+  it("is the app or the website for catalog parts, so that the package keeps its xacro", () => {
+    expect(joinsHere(parts)).toBe(false);
   });
 
-  it("is the browser on the website, and for parts of the user's own", () => {
-    expect(joinsHere(parts, { g: 90 }, true)).toBe(true);
-    expect(joinsHere(parts, {}, true)).toBe(false);
+  it("is the browser for parts of the user's own", () => {
     const own = { ...parts, end_effector: { ...parts.end_effector!, custom: true } };
-    expect(joinsHere(own, {}, false)).toBe(true);
+    expect(joinsHere(own)).toBe(true);
   });
 });
