@@ -1,4 +1,4 @@
-import { FileCheck2, FolderOpen, Upload } from "lucide-react";
+import { FileCheck2, FileX, FolderOpen, Upload } from "lucide-react";
 import { useId, useRef, useState, type DragEvent } from "react";
 
 interface DropZoneProps {
@@ -9,6 +9,7 @@ interface DropZoneProps {
   multiple?: boolean;
   folder?: boolean; // also offers to pick a folder
   required?: boolean;
+  invalid?: boolean; // the file was chosen, but cannot be used
   files: File[];
   onFiles: (files: File[]) => void;
 }
@@ -22,6 +23,7 @@ export function DropZone({
   multiple = false,
   folder = false,
   required = false,
+  invalid = false,
   files,
   onFiles,
 }: DropZoneProps) {
@@ -42,7 +44,7 @@ export function DropZone({
         : `${files.length} files`;
   return (
     <div
-      className={`drop-zone${over ? " over" : ""}${chosen ? " chosen" : ""}`}
+      className={`drop-zone${over ? " over" : ""}${chosen ? (invalid ? " invalid" : " chosen") : ""}`}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
@@ -51,7 +53,7 @@ export function DropZone({
       onDrop={drop}
     >
       <label htmlFor={id} className="drop-zone-main">
-        {chosen ? <FileCheck2 aria-hidden /> : <Upload aria-hidden />}
+        {chosen ? invalid ? <FileX aria-hidden /> : <FileCheck2 aria-hidden /> : <Upload aria-hidden />}
         <span className="drop-zone-title">{chosen ?? title}</span>
         <span className="drop-zone-hint">
           {chosen ? "Drop or click to choose again" : hint}
@@ -62,6 +64,7 @@ export function DropZone({
         className="visually-hidden"
         type="file"
         aria-label={label}
+        aria-invalid={invalid || undefined}
         accept={accept}
         multiple={multiple}
         required={required && !files.length}

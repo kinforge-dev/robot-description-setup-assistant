@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchCategories,
+  filterRobots,
   filterRobotsPage,
   type CategoryInfo,
   type PartType,
   type RobotConfig,
   type RobotFilter,
+  reason,
 } from "./api";
 import { Builder, type AssemblyParts, type Turns } from "./Builder";
+import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
 import { FilterPanel } from "./FilterPanel";
 import { Logo } from "./Logo";
@@ -56,35 +59,66 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<RobotConfig | null>(null);
   // Here, and not in the builder, so that a look at the catalog does not lose them.
-  const [assembly, setAssembly] = useState<AssemblyParts>(restored.assembly);
+  const [assembly, setAssembly] = useState<AssemblyParts>({});
+  // Whether the saved assembly has been read again; until then, it is what is kept.
+  const [settled, setSettled] = useState(() => !Object.keys(restored.assembly).length);
   const [turns, setTurns] = useState<Turns>(restored.turns);
   const assemblyPose = useRef<SavedPose | null>(restored.pose);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [view, setView] = useState<View>(restored.view);
 
-  // A custom part that this browser no longer has, removed in another tab, cannot be shown.
+  // The saved parts as the catalog and this browser have them now, not as they were saved: a
+  // flange or a turn may have changed since (#190). A part that is gone is left out. Until
+  // then the Builder is empty, so that nothing is joined with old data.
   useEffect(() => {
-    if (!Object.values(restored.assembly).some((part) => part?.custom)) return;
-    void customParts().then((own) => {
-      // Storage that cannot be read now is no proof that the part is gone: keep it for later.
-      if (storageProblem()) return;
-      setAssembly((parts) => {
-        const kept = Object.fromEntries(
-          Object.entries(parts).filter(([, part]) => !part?.custom || own.has(part.id)),
-        ) as AssemblyParts;
-        return Object.keys(kept).length === Object.keys(parts).length ? parts : kept;
-      });
-    });
+    const saved = restored.assembly;
+    const types = Object.keys(saved) as PartType[];
+    if (!types.length) return;
+    let current = true;
+    void (async () => {
+      const own = types.some((t) => saved[t]?.custom) ? await customParts() : null;
+      const fresh: AssemblyParts = {};
+      for (const type of types) {
+        const part = saved[type]!;
+        if (part.custom) {
+          // Storage that cannot be read now is no proof that the part is gone.
+          if (storageProblem()) fresh[type] = part;
+          const mine = own?.get(part.id);
+          if (mine && mine.type === type) fresh[type] = customConfig(mine);
+          continue;
+        }
+        const now = await filterRobots({ type }).catch(() => null);
+        if (now === null) fresh[type] = part; // the catalog cannot be read: as saved
+        else {
+          const found = now.find((robot) => robot.id === part.id);
+          if (found) fresh[type] = found;
+        }
+      }
+      // Unless the user has begun another assembly meanwhile.
+      if (!current) return;
+      setAssembly((parts) => (Object.keys(parts).length ? parts : fresh));
+      setSettled(true);
+    })();
+    return () => {
+      current = false;
+    };
   }, [restored]);
 
   // Kept as it changes. The pose is only in a ref, so it is also kept as the page goes.
   useEffect(() => {
     const save = () =>
-      saveSession({ view, filter, typeFilter, assembly, turns, pose: assemblyPose.current });
+      saveSession({
+        view,
+        filter,
+        typeFilter,
+        assembly: settled ? assembly : restored.assembly,
+        turns,
+        pose: assemblyPose.current,
+      });
     save();
     window.addEventListener("pagehide", save);
     return () => window.removeEventListener("pagehide", save);
-  }, [view, filter, typeFilter, assembly, turns]);
+  }, [view, filter, typeFilter, assembly, turns, settled, restored]);
 
   const loadBrands = useCallback(() => {
     const token = ++brandsReq.current;
@@ -95,7 +129,7 @@ export function App() {
         setCategories(brands);
       })
       .catch((e) => {
-        if (token === brandsReq.current) setBrandsError(String(e));
+        if (token === brandsReq.current) setBrandsError(reason(e));
       });
   }, []);
   useEffect(loadBrands, [loadBrands]);
@@ -123,7 +157,7 @@ export function App() {
           setCatalogSize((size) => Math.max(size, count));
         })
         .catch((e) => {
-          if (token === listReq.current) setError(String(e));
+          if (token === listReq.current) setError(reason(e));
         });
     },
     [effectiveFilter],

@@ -222,3 +222,61 @@ describe("zip", () => {
     expect(view.getUint16(end + 10, true)).toBe(2);
   });
 });
+
+describe("joining parts with names of their own", () => {
+  const arm = (flange: string, grey = "0.5 0.5 0.5 1") =>
+    `<robot name="a"><material name="grey"><color rgba="${grey}"/></material>` +
+    `<link name="base"><visual><geometry><box size="1 1 1"/></geometry><material name="grey"/></visual></link>` +
+    `<joint name="j" type="fixed"><parent link="base"/><child link="${flange.replace(/&/g, "&amp;")}"/></joint>` +
+    `<link name="${flange.replace(/&/g, "&amp;")}"/>` +
+    `<joint name="m" type="fixed"><parent link="world"/><child link="base"/></joint></robot>`;
+  const hand = (grey: string) =>
+    `<robot name="h"><material name="grey"><color rgba="${grey}"/></material>` +
+    `<link name="hand"><visual><geometry><box size="1 1 1"/></geometry><material name="grey"/></visual></link>` +
+    `<joint name="hm" type="fixed"><parent link="world"/><child link="hand"/></joint></robot>`;
+
+  it("takes any link name for a flange, also with & in it (#177)", () => {
+    const { urdf } = joinWithFrames(
+      [
+        { id: "a", urdf: arm("tool&0"), flange: "tool&0", flangeRpy: "0 0 1" },
+        { id: "h", urdf: hand("0.5 0.5 0.5 1"), flange: "", yaw: 0.5 },
+      ],
+      "a_h",
+    );
+    const doc = new DOMParser().parseFromString(urdf, "application/xml");
+    const parents = [...doc.getElementsByTagName("parent")].map((p) => p.getAttribute("link"));
+    expect(parents).toContain("tool&0");
+  });
+
+  it("keeps each part's own colour when two use the same material name (#178)", () => {
+    const { urdf } = joinWithFrames(
+      [
+        { id: "a", urdf: arm("tool0"), flange: "tool0" },
+        { id: "h", urdf: hand("1 0 0 1"), flange: "" },
+      ],
+      "a_h",
+    );
+    const doc = new DOMParser().parseFromString(urdf, "application/xml");
+    const top = [...doc.documentElement.children].filter((e) => e.tagName === "material");
+    const colour = (name: string) =>
+      top.find((m) => m.getAttribute("name") === name)!.firstElementChild!.getAttribute("rgba");
+    const used = (link: string) =>
+      [...doc.getElementsByTagName("link")]
+        .find((l) => l.getAttribute("name") === link)!
+        .getElementsByTagName("material")[0]
+        .getAttribute("name")!;
+    expect(colour(used("base"))).toBe("0.5 0.5 0.5 1");
+    expect(colour(used("hand"))).toBe("1 0 0 1");
+  });
+
+  it("keeps one material when two parts define the same colour", () => {
+    const { urdf } = joinWithFrames(
+      [
+        { id: "a", urdf: arm("tool0"), flange: "tool0" },
+        { id: "h", urdf: hand("0.5 0.5 0.5 1"), flange: "" },
+      ],
+      "a_h",
+    );
+    expect(urdf.match(/<material name="grey">/g)).toHaveLength(1);
+  });
+});

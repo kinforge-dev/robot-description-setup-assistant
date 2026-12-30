@@ -192,6 +192,7 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
         hint="One STL, DAE or OBJ file"
         accept={MESH_TYPES.join(",")}
         required
+        invalid={!!file && !mesh && !!error}
         files={file ? [file] : []}
         onFiles={([picked]) => {
           setFile(picked);
@@ -203,6 +204,8 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
           {error}
         </p>
       )}
+      {/* Nothing to set until a mesh is read (#186). */}
+      <fieldset className="custom-fields" disabled={!mesh}>
       <label>
         <span>Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} required />
@@ -257,6 +260,7 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
         <span>Mass (kg, 0 if not known)</span>
         <input type="number" min="0" step="any" value={mass} onChange={(e) => setMass(e.target.value)} />
       </label>
+      </fieldset>
       {box && (
         <p className="custom-size">
           Size: {size.map((s) => round(s * 1000)).join(" × ")} mm

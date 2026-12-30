@@ -7,6 +7,7 @@ import {
   imageUrl,
   ModelChanged,
   packageUrl,
+  reason,
 } from "../api";
 
 describe("fetchUrdf", () => {
@@ -110,5 +111,29 @@ describe("downloadPackage", () => {
     expect(broken.message).toBe("a mesh is missing");
     expect((await refusal(502, "<html>")).message).toContain("502");
     expect(click).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("a refusal of the app", () => {
+  it("says the app's reason, not the address (#185)", async () => {
+    const refuse = (status: number, body: unknown) =>
+      vi.fn().mockResolvedValue({ ok: false, status, json: async () => body }) as unknown as typeof fetch;
+    const why = async (get: typeof fetch) =>
+      reason(await fetchUrdf({ arm: "a", base: "b" }, get).catch((e: unknown) => e));
+    expect(await why(refuse(422, { detail: "an assembly needs an arm" }))).toBe("an assembly needs an arm");
+    expect(await why(refuse(422, { detail: [{ msg: "Input should be a valid number" }] }))).toBe(
+      "Input should be a valid number",
+    );
+    const broken = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      json: async () => {
+        throw new SyntaxError("not JSON");
+      },
+    }) as unknown as typeof fetch;
+    expect(await why(broken)).toBe("the app answered 502");
+    expect(reason(new Error("x"))).toBe("x");
+    expect(reason("y")).toBe("y");
   });
 });

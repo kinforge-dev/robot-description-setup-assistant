@@ -19,7 +19,13 @@ export function forgetMeshes(part: CustomPart): void {
 /** "<part id>/<path>" if a resolved mesh address is that of a custom part. */
 export function customKey(path: string, meshBase: string): string | null {
   const prefix = `${meshBase.replace(/\/$/, "")}/${CUSTOM_PACKAGE}/`;
-  return path.startsWith(prefix) ? decodeURI(path.slice(prefix.length)) : null;
+  if (!path.startsWith(prefix)) return null;
+  const key = path.slice(prefix.length);
+  try {
+    return decodeURI(key);
+  } catch {
+    return key; // a file name with a lone %, such as 50%.stl, as it is (#176)
+  }
 }
 
 /** Reads one mesh file. A file without colors gets the material. */
@@ -29,20 +35,48 @@ export async function readMesh(
   material: THREE.Material = new THREE.MeshPhongMaterial({ color: 0xb3b3b8 }),
 ): Promise<THREE.Object3D> {
   const lower = name.toLowerCase();
+  // The parsers' own errors, such as "Offset is outside the bounds of the DataView", say
+  // nothing to the user (#186).
+  const unreadable = (what: string) => new Error(`${name} is not ${what} that can be read`);
+  const hasShape = (object: THREE.Object3D) => {
+    let found = false;
+    object.traverse((o) => {
+      const position = (o as THREE.Mesh).geometry?.getAttribute?.("position");
+      if ((o as THREE.Mesh).isMesh && position && position.count > 0) found = true;
+    });
+    return found;
+  };
   if (lower.endsWith(".stl")) {
-    const geometry = new STLLoader().parse(await data.arrayBuffer());
-    return new THREE.Mesh(geometry, material);
+    let mesh: THREE.Mesh;
+    try {
+      mesh = new THREE.Mesh(new STLLoader().parse(await data.arrayBuffer()), material);
+    } catch {
+      throw unreadable("an STL file");
+    }
+    if (!hasShape(mesh)) throw unreadable("an STL file");
+    return mesh;
   }
   if (lower.endsWith(".obj")) {
-    const object = new OBJLoader().parse(await data.text());
+    let object: THREE.Object3D;
+    try {
+      object = new OBJLoader().parse(await data.text());
+    } catch {
+      throw unreadable("an OBJ file");
+    }
+    if (!hasShape(object)) throw unreadable("an OBJ file");
     object.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = material;
     });
     return object;
   }
   if (lower.endsWith(".dae")) {
-    const collada = new ColladaLoader().parse(await data.text(), "");
-    if (!collada) throw new Error(`${name} is not a COLLADA file`);
+    let collada: { scene: THREE.Object3D } | null = null;
+    try {
+      collada = new ColladaLoader().parse(await data.text(), "");
+    } catch {
+      collada = null;
+    }
+    if (!collada || !hasShape(collada.scene)) throw unreadable("a COLLADA (DAE) file");
     return collada.scene;
   }
   throw new Error(`${name}: only STL, DAE and OBJ files can be read`);

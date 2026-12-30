@@ -1,8 +1,9 @@
 import { Plus, RotateCcw, RotateCw, Search, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState, type MutableRefObject } from "react";
-import { filterRobots, type PartType, type RobotConfig } from "./api";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { filterRobots, reason, type PartType, type RobotConfig } from "./api";
 import { customConfig, type CustomPart } from "./custom";
 import { CustomPartForm } from "./CustomPartForm";
+import { matches } from "./hosted";
 import { addPart, customParts, deletePart, storageProblem } from "./customStore";
 import { ModelView } from "./ModelView";
 import { payloadAdvice } from "./payload";
@@ -18,7 +19,6 @@ const PARTS: { value: PartType; label: string; empty: string; own: string }[] = 
 ];
 
 /** Only letters and digits count in a search, so "m10ia" finds "M-10iA". */
-const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export type { AssemblyParts };
 
@@ -97,6 +97,9 @@ function Mounting({
 }
 
 /** Combine an arm, an end-effector and a base, and see the result while choosing. */
+/** As the stylesheet, where the model goes below the list of parts. */
+const NARROW = "(max-width: 900px)";
+
 export function Builder({
   parts: picked,
   onChange,
@@ -130,23 +133,32 @@ export function Builder({
     for (const { value } of PARTS) {
       filterRobots({ type: value })
         .then((robots) => setLists((old) => ({ ...old, [value]: robots })))
-        .catch((e) => setError(String(e)));
+        .catch((e) => setError(reason(e)));
     }
   }, []);
 
   const cards = useMemo(() => {
-    const words = search.split(/\s+/).map(plain);
     const mine = own.filter((p) => p.type === part).map(customConfig);
-    return [...mine, ...(lists[part] ?? [])].filter((robot) => {
-      const name = plain(`${robot.display_name} ${robot.category}`);
-      return words.every((word) => name.includes(word));
-    });
+    // The search of the Catalog and of the server, tested with filterCases.json (#184).
+    return [...mine, ...(lists[part] ?? [])].filter((robot) =>
+      matches(robot, { search_text: search }),
+    );
   }, [lists, part, search, own]);
+
+  // Below the list on a narrow screen, where a pick would show nothing (#192).
+  const view = useRef<HTMLDivElement>(null);
+  const showModel = () => {
+    if (window.matchMedia?.(NARROW).matches) {
+      view.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   const toggle = (id: string) => {
     const robot = cards.find((r) => r.id === id);
     if (!robot) return;
-    onChange({ ...picked, [part]: picked[part]?.id === id ? undefined : robot });
+    const off = picked[part]?.id === id;
+    onChange({ ...picked, [part]: off ? undefined : robot });
+    if (!off) showModel();
   };
 
   const add = async (made: CustomPart) => {
@@ -167,7 +179,7 @@ export function Builder({
       await deletePart(id);
     } catch (e) {
       const name = own.find((p) => p.id === id)?.name ?? id;
-      setStored(`${name} could not be removed from this browser, so it would come back: ${String(e)}`);
+      setStored(`${name} could not be removed from this browser, so it would come back: ${reason(e)}`);
       return;
     }
     setStored(null);
@@ -278,7 +290,7 @@ export function Builder({
         </button>
       </section>
 
-      <div className="builder-view">
+      <div className="builder-view" ref={view}>
         {picked.arm ? (
           <ModelView
             ids={{
