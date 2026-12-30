@@ -58,11 +58,13 @@ SUPPORT: dict[str, Support] = {
     "joint.fixed": "mapped", "joint.revolute": "mapped", "joint.continuous": "mapped",
     "joint.prismatic": "mapped", "joint.mimic": "mapped",
     "joint.floating": "unsupported", "joint.planar": "unsupported",
-    "inertial": "mapped", "geometry.*": "mapped", "material": "mapped",
+    "inertial": "mapped", "geometry.mesh.collision": "approximated", "geometry.*": "mapped",
+    "material": "mapped",
     "frame.tcp": "mapped", "extension.*": "unsupported",
     "kinematic.closed_loop": "unsupported",
 }
 NOTES = {
+    "geometry.mesh.collision": "usd_stage makes convex hulls of collision meshes",
     "joint.mimic": "a PhysX mimic joint; unverified until a runtime run measures it",
     "extension.*": "Gazebo and ros2_control blocks have no meaning in Isaac Sim",
     "joint.floating": "a floating joint inside the tree; use root=floating for a free base",
@@ -357,7 +359,7 @@ def author_isaac_layer(folder: Path, names: dict, model, options: IsaacOptions,
         "root_attachment": attachment,
         "drives": drives, "mimics": mimics,
         "joints": {n: j.get("prim") for n, j in sorted(names["joints"].items())},
-        "links": names["links"],
+        "links": link_prims(names),
         "collision_approximations": names.get("collision_approximations", {}),
         "runner": options.runner, "steps": options.steps, "timeout_s": options.timeout_s,
     }
@@ -385,20 +387,29 @@ def _attachment(names: dict) -> dict[str, Any]:
     return dict(found or {"kind": "floating"})
 
 
+def link_prims(names: dict) -> dict[str, str]:
+    """Link name -> prim path. usd_stage writes {"prim", "kind"} per link; a plain path is
+    accepted too."""
+    return {link: entry["prim"] if isinstance(entry, dict) else entry
+            for link, entry in names["links"].items()
+            if (entry["prim"] if isinstance(entry, dict) else entry)}
+
+
 def _root_link(names: dict) -> str:
+    links = link_prims(names)
     given = names.get("root_link")
     if given:  # a link name, or the prim path of the topmost body (usd_stage writes this)
-        if given in names["links"]:
+        if given in links:
             return str(given)
-        found = [link for link, prim in names["links"].items() if prim == given]
+        found = [link for link, prim in links.items() if prim == given]
         if found:
             return found[0]
     root = names["articulation_root"]
-    for link, prim in names["links"].items():
+    for link, prim in links.items():
         if prim == root:
             return link
     # The root API may sit on the default prim above the bodies: the first body then.
-    bodies = sorted(names["links"].items(), key=lambda item: item[1].count("/"))
+    bodies = sorted(links.items(), key=lambda item: item[1].count("/"))
     return bodies[0][0]
 
 

@@ -117,7 +117,9 @@ def export_usd(job: ExportJob) -> ExportOutput:
         attachment = {"kind": "fixed", "joint": str(fixed.GetPath())}
     stage.GetRootLayer().Save()
     (folder / "names.json").write_text(json.dumps({
-        "schema": "rdsa.usd-names/1", "stage": f"{name}.usda", "links": links,
+        "schema": "rdsa.usd-names/1", "stage": f"{name}.usda",
+        "links": {k: {"prim": v, "kind": "merged" if k in merged else "body"}
+                  for k, v in links.items()},
         "joints": joints, "articulation_root": f"/{name}", "root_link": links[root],
         "root_attachment": attachment, "assets": {}, "collision_approximations": {},
         "units": {"meters_per_unit": 1.0, "kilograms_per_unit": 1.0,

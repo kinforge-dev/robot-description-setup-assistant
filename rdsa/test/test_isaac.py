@@ -485,3 +485,14 @@ def test_relative_pose_handles_a_turned_root():
     assert [round(v, 9) for v in rel.xyz] == [1, 0, 0]
     assert abs(rel.quat[3]) == pytest.approx(1)
 
+
+
+def test_convex_hull_collisions_need_consent(registry):
+    meshed = read_urdf(usd_fixture.ARM.replace(
+        '<link name="tool0"/>',
+        '<link name="tool0"><collision><geometry><mesh filename="package://x/tool.stl"/>'
+        '</geometry></collision></link>'), name="arm")
+    blocked = registry.preflight(meshed, "isaac_sim_usd")
+    assert [d.code for d in blocked.blocked] == ["TARGET_APPROXIMATION_NEEDS_CONSENT"]
+    allowed = registry.preflight(meshed, "isaac_sim_usd", allow=("geometry.mesh.collision",))
+    assert allowed.ok
