@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
+# mypy: ignore-errors
+# (A program for the Python of ROS, moved from tests/; its ElementTree lookups are not typed.)
 """Check a downloaded package that is built and sourced.
 
-    python3 tests/check_package.py ur3_robotiq_2f85_bringup [--report FILE] [--expect FILE]
+    python3 rdsa/rdsa/verify/check_package.py PACKAGE [--report FILE] [--expect FILE]
 
 Its xacro file must give the robot that the assistant showed, all meshes must be there, and the
 launch file must publish every link in TF, with and without a prefix, and start its sliders in the
@@ -13,8 +15,8 @@ tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json: the sliders start in it
 and TF and the shipped URDF must put its frames where it says, within its tolerances.
 
 With --report, the result of each check goes to a JSON file, in the shape of
-rdsa.contracts.diagnostics.Check. Needs only the Python of ROS: rdsa/rdsa/export/kinematics.py
-is loaded from this repository.
+rdsa.contracts.diagnostics.Check. Needs only the Python of ROS: ../export/kinematics.py is loaded
+by its path, without rdsa or pydantic.
 """
 from __future__ import annotations
 
@@ -45,7 +47,7 @@ FK_POSITION_M = 1e-4
 FK_ANGLE_RAD = 1e-4
 
 _spec = importlib.util.spec_from_file_location(
-    "kinematics", Path(__file__).resolve().parents[1] / "rdsa/rdsa/export/kinematics.py")
+    "kinematics", Path(__file__).resolve().parents[1] / "export" / "kinematics.py")
 kinematics = importlib.util.module_from_spec(_spec)
 sys.modules["kinematics"] = kinematics
 _spec.loader.exec_module(kinematics)

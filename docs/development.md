@@ -70,6 +70,12 @@ the Denavit-Hartenberg table of Universal Robots and never reads a URDF. `ros_ac
 without the pin of a repository fails whatever was built before it, and that a reversed turn fails on its poses even
 though every frame name is there.
 
+The runner itself is [`rdsa/rdsa/verify/clean_workspace.py`](../rdsa/rdsa/verify/clean_workspace.py), with
+`check_package.py` beside it; both need only the Python of ROS. The target `ros2_description` uses them as its
+verifier at the levels `generated` (files only, no ROS), `build` and `runtime`; without ROS 2, vcstool, colcon or rosdep
+the checks of the last two are `not_run`, never `pass`. The targets `urdf`, `urdf_bundle` and `xacro` write the URDF
+with its references, the URDF with its meshes beside it, and the editable xacro.
+
 A change of only text and pictures, such as `docs/`, `README.md` or the issue forms, skips the build: the list of such
 paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skips only when CI passed on the commit
 before. License files always build, because the mesh bundle carries them. Lint and the check of the pull request
