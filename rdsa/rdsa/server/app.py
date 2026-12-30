@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.websockets import WebSocketState
 
-from rdsa.assembly import REACH_MM, Assembly, AssemblyError, parse_offset, revision
+from rdsa.assembly import Assembly
 from rdsa.catalog import Catalog, Filter, Part
 from rdsa.catalog.answers import (
     BrandOut,
@@ -25,9 +25,10 @@ from rdsa.catalog.answers import (
     part_json,
     source_json,
 )
-from rdsa.export import package_name, package_zip
+from rdsa.contracts.diagnostics import DiagnosticError
 from rdsa.live import TOPIC, Relays
 from rdsa.packages import in_package, inside
+from rdsa.service import Service
 
 # These files change under the same address, as when a submodule is updated. The browser
 # keeps them, but asks each time whether they have changed (ETag and Last-Modified).
@@ -68,40 +69,46 @@ def file_response(path: Path | None, request: Request) -> Response:
     return answer
 
 
+# The HTTP status of a diagnostic code of rdsa.service; any other is 422.
+STATUS = {"PART_NOT_FOUND": 404, "REVISION_CONFLICT": 409}
+
+
+def http_error(error: DiagnosticError) -> HTTPException:
+    first = error.diagnostics[0]
+    return HTTPException(STATUS.get(first.code, 422), first.message)
+
+
 def create_app(
     catalog: Catalog,
     page: Path | None = None,
     meshes: Path | None = None,
     relays: Relays | None = None,
+    service: Service | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Robot Description Setup Assistant")
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     relays = relays or Relays()
+    service = service or Service(catalog)
 
     def find(part_id: str, kind: str | None = None) -> Part:
-        part = catalog.get(part_id)
-        if part is None or kind not in (None, part.type):
-            raise HTTPException(404, f"unknown {kind or 'robot'}: {part_id}")
-        return part
+        try:
+            return service.part(part_id, kind)
+        except DiagnosticError as error:
+            raise http_error(error) from error
 
     def assemble(turns: dict[str, float | None] | None = None,
                  offsets: dict[str, str | None] | None = None, **ids: str | None) -> Assembly:
         """turns: degrees, by kind of part. offsets: "x,y,z,roll,pitch", by kind of part."""
-        parts = [find(part_id, kind) for kind, part_id in ids.items() if part_id]
-        by_id = {part.id: (turns or {}).get(part.type) for part in parts}
-        moved = {}
-        for part in parts:
-            text = (offsets or {}).get(part.type)
-            if text:
-                offset = parse_offset(text)
-                if offset is None:
-                    raise HTTPException(422, f"the offset of {part.id} must be x,y,z,roll,pitch: "
-                                             f"mm up to {REACH_MM} and degrees")
-                moved[part.id] = offset
         try:
-            return Assembly.of(*parts, turns={k: v for k, v in by_id.items() if v}, offsets=moved)
-        except AssemblyError as error:
-            raise HTTPException(422, str(error)) from error
+            return service.assembly(ids, turns, offsets)
+        except DiagnosticError as error:
+            raise http_error(error) from error
+
+    def alone(part_id: str) -> Assembly:
+        try:
+            return service.assembly({find(part_id).type: part_id})
+        except DiagnosticError as error:
+            raise http_error(error) from error
 
     def page_of(parts: list[Part], offset: int, limit: int | None, response: Response) -> list:
         response.headers["X-Total-Count"] = str(len(parts))
@@ -111,21 +118,20 @@ def create_app(
 
     def urdf_json(assembly: Assembly) -> UrdfOut:
         try:
-            urdf = assembly.urdf()
-            return UrdfOut(urdf_xml=urdf, mesh_base="/meshes", revision=revision(urdf), error="")
-        except AssemblyError as error:
-            return UrdfOut(urdf_xml="", mesh_base="/meshes", revision="", error=str(error))
+            model = service.model(assembly)
+            return UrdfOut(urdf_xml=model.urdf, mesh_base="/meshes", revision=model.revision,
+                           error="")
+        except DiagnosticError as error:
+            return UrdfOut(urdf_xml="", mesh_base="/meshes", revision="",
+                           error=error.diagnostics[0].message)
 
     def zip_response(assembly: Assembly, wanted: str | None) -> Response:
         """The package of the model as it is now. With "wanted", only if it is still that one."""
         try:
-            urdf = assembly.urdf()
-        except AssemblyError as error:
-            raise HTTPException(422, f"no package of a broken model: {error}") from error
-        if wanted and wanted != revision(urdf):
-            raise HTTPException(409, "the model has changed since it was shown")
-        name = f"{package_name(assembly)}.zip"
-        return Response(package_zip(assembly, urdf), media_type="application/zip",
+            name, data, _ = service.package(assembly, wanted)
+        except DiagnosticError as error:
+            raise http_error(error) from error
+        return Response(data, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/api/health")
@@ -164,11 +170,11 @@ def create_app(
 
     @app.get("/api/robots/{part_id}/urdf")
     def urdf(part_id: str) -> UrdfOut:
-        return urdf_json(Assembly.of(find(part_id)))
+        return urdf_json(alone(part_id))
 
     @app.get("/api/robots/{part_id}/package")
     def package(part_id: str, revision: str | None = None) -> Response:
-        return zip_response(Assembly.of(find(part_id)), revision)
+        return zip_response(alone(part_id), revision)
 
     # Each part can be turned about the flange below it: degrees, as the page sends them. And
     # moved off it: "x,y,z,roll,pitch" in mm and degrees (#218).
