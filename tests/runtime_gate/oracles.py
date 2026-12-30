@@ -4,8 +4,9 @@
     python3 tests/runtime_gate/oracles.py [--check]
 
 Writes tests/runtime_gate/oracles/<fixture>.json for the two fixtures, or with --check fails if
-a committed file differs from what this script works out. Nothing here imports rdsa or reads an
-export: every pose comes from the fixture's own numbers, by hand.
+a committed file differs from what this script works out by more than 1e-12 in any number.
+Nothing here imports rdsa or reads an export: every pose comes from the fixture's own numbers,
+by hand.
 
 - ``demo_cell``: the six-joint arm and two-jaw gripper of #300 (tools/demo_robot.py). Its DH
   table is the standard product T_i = Rz(theta_i + q_i) Tz(d_i) Tx(a_i) Rx(alpha_i) with the
@@ -247,6 +248,23 @@ def frozen(oracle: dict) -> str:
 
 
 ORACLES = {"demo_cell": demo_cell, "analytic_arm": analytic_arm}
+AGREE = 1e-12  # libm differs between Pythons in the last digit; the committed file is the oracle
+
+
+def same(committed, worked_out) -> bool:
+    """The committed oracle is what this script works out, number by number within AGREE. The
+    digest is left out: it is of the committed bytes, which load_oracle checks."""
+    if isinstance(committed, dict) and isinstance(worked_out, dict):
+        keys = set(committed) - {"digest"}
+        return keys == set(worked_out) - {"digest"} and all(
+            same(committed[k], worked_out[k]) for k in keys)
+    if isinstance(committed, list) and isinstance(worked_out, list):
+        return len(committed) == len(worked_out) and all(
+            same(a, b) for a, b in zip(committed, worked_out, strict=True))
+    if isinstance(committed, (int, float)) and isinstance(worked_out, (int, float)) \
+            and not isinstance(committed, bool):
+        return abs(committed - worked_out) <= AGREE
+    return committed == worked_out
 
 
 def main(argv: list[str]) -> int:
@@ -256,7 +274,7 @@ def main(argv: list[str]) -> int:
         path = HERE / "oracles" / f"{name}.json"
         text = frozen(make())
         if check:
-            if not path.is_file() or path.read_text() != text:
+            if not path.is_file() or not same(json.loads(path.read_text()), json.loads(text)):
                 stale.append(path.name)
         else:
             path.write_text(text)
