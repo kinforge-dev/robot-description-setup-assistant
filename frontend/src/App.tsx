@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchCategories,
-  filterRobots,
   filterRobotsPage,
   type CategoryInfo,
   type PartType,
@@ -10,6 +9,7 @@ import {
   reason,
 } from "./api";
 import { Builder, type AssemblyParts, type Turns } from "./Builder";
+import { partsOfType } from "./catalogStore";
 import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
 import { FilterPanel } from "./FilterPanel";
@@ -94,7 +94,7 @@ export function App() {
           if (mine && mine.type === type) fresh[type] = customConfig(mine);
           continue;
         }
-        const now = await filterRobots({ type }).catch(() => null);
+        const now = await partsOfType(type).catch(() => null);
         if (now === null) fresh[type] = part; // the catalog cannot be read: as saved
         else {
           const found = now.find((robot) => robot.id === part.id);

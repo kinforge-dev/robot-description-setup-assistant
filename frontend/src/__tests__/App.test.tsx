@@ -10,6 +10,7 @@ import {
   type RobotConfig,
 } from "../api";
 import { App } from "../App";
+import { forgetCatalog } from "../catalogStore";
 import type { SavedPose } from "../pose";
 
 vi.mock("../api", async (orig) => {
@@ -64,6 +65,9 @@ const robots = [
 function enterCatalog() {
   fireEvent.click(screen.getByRole("button", { name: /browse robots/i }));
 }
+
+// Each test has a catalog of its own (#211).
+beforeEach(() => forgetCatalog());
 
 describe("App", () => {
   it("renders the catalog on load", async () => {
@@ -306,6 +310,7 @@ describe("the assembly draft", () => {
   const reload = () => {
     window.dispatchEvent(new Event("pagehide")); // the browser, as the page goes
     cleanup();
+    forgetCatalog(); // a new page asks again
     render(<App />);
   };
 

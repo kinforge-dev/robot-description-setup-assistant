@@ -1,6 +1,7 @@
 import { Plus, RotateCcw, RotateCw, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { filterRobots, reason, type PartType, type RobotConfig } from "./api";
+import { reason, type PartType, type RobotConfig } from "./api";
+import { partsOfType } from "./catalogStore";
 import { customConfig, type CustomPart } from "./custom";
 import { matches } from "./hosted";
 import { addPart, customParts, deletePart, storageProblem } from "./customStore";
@@ -127,13 +128,14 @@ export function Builder({
     });
   }, []);
 
+  const [attempt, setAttempt] = useState(0); // "Try again" asks for the lists again
   useEffect(() => {
     for (const { value } of PARTS) {
-      filterRobots({ type: value })
+      partsOfType(value)
         .then((robots) => setLists((old) => ({ ...old, [value]: robots })))
         .catch((e) => setError(reason(e)));
     }
-  }, []);
+  }, [attempt]);
 
   const cards = useMemo(() => {
     const mine = own.filter((p) => p.type === part).map(customConfig);
@@ -222,9 +224,19 @@ export function Builder({
           />
         </label>
         {error && (
-          <p className="notice" role="alert">
-            The parts could not be loaded. {error}
-          </p>
+          <div className="notice" role="alert">
+            <p>The parts could not be loaded. {error}</p>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setError(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
         )}
         {stored && (
           <p className="notice" role="alert">
