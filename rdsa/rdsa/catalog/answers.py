@@ -41,6 +41,7 @@ class PartOut(Answer):
     category: str  # the brand
     flange: str  # for the browser, which joins these parts with the user's own
     flange_rpy: str
+    tcp: str  # of a gripper: "x y z" in metres, or empty
     specifications: SpecificationsOut
 
 
@@ -77,6 +78,7 @@ def part_json(part: Part) -> dict:
         category=part.brand,
         flange=part.flange,
         flange_rpy=part.flange_rpy,
+        tcp=part.tcp,
         specifications=SpecificationsOut(
             degrees_of_freedom=specs.axes,
             payload_kg=specs.payload_kg,

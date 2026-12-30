@@ -24,6 +24,7 @@ export interface RobotConfig {
   specifications: RobotSpecifications;
   flange: string; // the link that the next part goes on
   flange_rpy: string; // turns the next part, if the z axis of the flange does not point out
+  tcp: string; // of a gripper: its tool point "x y z" in metres from where it is mounted, or ""
   custom?: boolean; // the user's own part, which only this browser has
 }
 

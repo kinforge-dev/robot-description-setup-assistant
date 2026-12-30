@@ -25,5 +25,21 @@ export function assemblyName(ids: Partial<Record<PartType, string | undefined>>)
 /** The parts of an assembly, by kind. */
 export type AssemblyParts = Partial<Record<PartType, RobotConfig>>;
 
+/**
+ * The frames of an assembly of catalog parts that the 3D view shows: the flange where each next
+ * part goes, and the tool point of a gripper (#215), the link <id>_tcp of rdsa/rdsa/assembly.
+ */
+export function catalogFrames(parts: AssemblyParts): { link: string; kind: "flange" | "mount" }[] {
+  const order = FLOOR_UP.filter((t) => parts[t]);
+  const flanges = order.slice(0, -1).flatMap((type) => {
+    const part = parts[type]!;
+    const turned = part.flange_rpy.split(/\s+/).some((v) => Number(v) !== 0);
+    const link = turned ? `${part.id}_flange` : part.flange;
+    return link ? [{ link, kind: "flange" as const }] : [];
+  });
+  const gripper = parts.end_effector;
+  return gripper?.tcp ? [...flanges, { link: `${gripper.id}_tcp`, kind: "mount" as const }] : flanges;
+}
+
 /** Degrees by part id: how far a part is turned about the flange below it. */
 export type Turns = Readonly<Record<string, number>>;

@@ -24,8 +24,7 @@ import { ModelSources } from "./ModelSources";
 import { urdfWithMeshes } from "./urdfFiles";
 import { zipFiles } from "./zip";
 import { composeModel, downloadCustomPackage, joinsHere } from "./customAssembly";
-import { FLOOR_UP, ID_ORDER, type AssemblyParts, type Turns } from "./parts";
-import type { Frame } from "./custom";
+import { catalogFrames, ID_ORDER, type AssemblyParts, type Turns } from "./parts";
 import { connectJointStates } from "./jointSocket";
 import { CONNECTING, DEFAULT_SOURCE, type LiveSource, type LiveState } from "./liveJoints";
 import { LiveSwitch } from "./LiveSwitch";
@@ -42,17 +41,6 @@ interface ModelViewProps {
   /** With a part of the user's own among them, the browser joins the parts and writes the package. */
   parts?: AssemblyParts;
   turns?: Turns; // degrees by part id, about the flange below
-}
-
-/** The flanges of an assembly of catalog parts, where each next part goes. */
-function catalogFrames(parts: AssemblyParts): Frame[] {
-  const order = FLOOR_UP.filter((t) => parts[t]);
-  return order.slice(0, -1).flatMap((type) => {
-    const part = parts[type]!;
-    const turned = part.flange_rpy.split(/\s+/).some((v) => Number(v) !== 0);
-    const link = turned ? `${part.id}_flange` : part.flange;
-    return link ? [{ link, kind: "flange" as const }] : [];
-  });
 }
 
 /** The turns of these parts by kind, as the app wants them. Degrees by part id come in. */

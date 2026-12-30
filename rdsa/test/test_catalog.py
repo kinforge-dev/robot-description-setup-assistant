@@ -72,6 +72,10 @@ def test_the_first_package_keeps_an_id_that_two_use(workspace, caplog):
      "flange_rpy must be three numbers"),
     ("catalog_version: 1\nbrands: {a: {name: A, parts: {x: {name: X, flange_rpy: a b c}}}}",
      "flange_rpy must be three numbers"),
+    ("catalog_version: 1\nbrands: {a: {name: A, parts: {x: {name: X, type: end_effector, "
+     "tcp: 0 0}}}}", "tcp must be three numbers"),
+    ("catalog_version: 1\nbrands: {a: {name: A, parts: {x: {name: X, tcp: 0 0 0.1}}}}",
+     "only an end-effector has a tcp"),
 ])
 def test_mistakes_are_reported(tmp_path, text, message):
     path = tmp_path / "catalog.yaml"
@@ -152,6 +156,15 @@ def test_a_flange_turn_is_read_as_numbers(tmp_path, text, kept):
                     f"flange_rpy: {text}}}}}}}}}")
     _, (part,) = read_file(path, package="p")
     assert part.flange_rpy == kept
+
+
+def test_a_gripper_can_have_a_tool_point(tmp_path):
+    """#215: metres from where the gripper is mounted, as "x y z"."""
+    path = tmp_path / "catalog.yaml"
+    path.write_text("catalog_version: 1\nbrands: {a: {name: A, type: end_effector, parts: "
+                    "{x: {name: X, tcp: '0  0 0.149'}, y: {name: Y}}}}")
+    _, (x, y) = read_file(path, package="p")
+    assert (x.tcp, y.tcp) == ("0 0 0.149", "")
 
 
 def test_args_can_name_the_package_and_the_part(tmp_path):

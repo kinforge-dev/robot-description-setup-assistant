@@ -32,6 +32,9 @@ place of the SRDF that the Setup Assistant wrote and generate its collision matr
 `MoveItConfigsBuilder` can also read it directly with `.robot_description_semantic(file_path=...)`.
 It names the links without a prefix.
 
+A catalog gripper has a tool point: the link `<gripper id>_tcp`, between the tips of its open
+fingers. Plan to it, or give it as the TCP of a tool that needs one. The Frames view shows it.
+
 ## Simulate it
 
 - **Gazebo**: the model has no `<gazebo>` tags or `ros2_control` hardware. Add them to the xacro file.

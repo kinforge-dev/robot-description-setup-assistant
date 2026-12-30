@@ -183,7 +183,8 @@ def turn_cases(catalog: Catalog, site: Path) -> dict:
     # is turned. Only their xacro, which needs no files.
     arm, hand, stand = parts["arm"], parts["end_effector"], parts["base"]
     shapes = [replace(stand, root="mount_point"),
-              replace(arm, child="tip", flange_rpy="0 0 1.5708"), replace(hand, child="tcp")]
+              replace(arm, child="tip", flange_rpy="0 0 1.5708"),
+              replace(hand, child="tip", tcp="0 0 0.1")]
     xacros = []
     for ids in (["stand"], ["m_10ia"], ["hand"], ["stand", "m_10ia", "hand"]):
         plain = Assembly.of(*shapes)

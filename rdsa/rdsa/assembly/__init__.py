@@ -149,6 +149,19 @@ class Assembly:
                     f"    {origin}",
                     f"  </xacro:{part.macro}>",
                 ]
+            if part.tcp:
+                # The tool point, on the flange that holds the gripper: the gripper's own
+                # origin is where it is mounted. As frontend/src/custom.ts joinWithFrames.
+                tcp = f"$(arg prefix){part.id}_tcp"
+                lines += [
+                    "",
+                    f"  <link name={quoteattr(tcp)}/>",
+                    f"  <joint name={quoteattr(f'{tcp}_joint')} type=\"fixed\">",
+                    f"    <parent link={quoteattr(parent)}/>",
+                    f"    <child link={quoteattr(tcp)}/>",
+                    f'    <origin xyz={quoteattr(part.tcp)} rpy="0 0 0"/>',
+                    "  </joint>",
+                ]
             parent = f"$(arg prefix){part.flange}"
             if part.flange_rpy != "0 0 0" and part is not self.parts[-1]:
                 # Not as the origin of the next macro. That of the Robotiq 2F-140 turns the

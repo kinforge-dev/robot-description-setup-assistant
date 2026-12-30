@@ -219,6 +219,7 @@ brands:
       up50n_35: {package: motoman_up50n_support, name: Yaskawa UP50N-35, axes: 6, payload_kg: 35, reach_mm: 2538}
 
   # Values from the product sheet on https://robotiq.com. The payload is for a grip by friction.
+  # The tool point (tcp) is from the model: between the tips of the open fingers.
   robotiq:
     name: Robotiq
     website: https://robotiq.com
@@ -232,12 +233,14 @@ brands:
         name: Robotiq 2F-85
         description: Adaptive 2-finger parallel gripper, 85 mm stroke
         xacro: urdf/robotiq_2f_85_macro.urdf.xacro
+        tcp: 0 0 0.149
         payload_kg: 5
         weight_kg: 0.9
       robotiq_2f140:
         name: Robotiq 2F-140
         description: Adaptive 2-finger parallel gripper, 140 mm stroke
         xacro: urdf/robotiq_2f_140_macro.urdf.xacro
+        tcp: 0 0 0.176
         payload_kg: 2.5
         weight_kg: 1
 

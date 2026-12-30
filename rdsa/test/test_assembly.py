@@ -179,6 +179,25 @@ def test_a_macro_without_parent_and_a_flange_that_points_sideways(of, workspace)
     assert "$(arg prefix)m_10ia_mount" in alone and "_flange" not in alone
 
 
+def test_a_gripper_gets_its_tool_point(of, workspace):
+    """#215: a link <id>_tcp on the flange that holds the gripper, also when it is turned."""
+    path = workspace / "share/parts/catalog.yaml"
+    path.write_text(path.read_text().replace("name: Hand,", "name: Hand, tcp: 0 0 0.12,", 1))
+    catalog = Catalog.installed()
+    arm, hand = catalog.get("m_10ia"), catalog.get("hand")
+    assert hand.tcp == "0 0 0.12"
+    urdf = Assembly.of(arm, hand).urdf()
+    assert tree(urdf) == {"base_link": "world", "tool0": "base_link", "hand": "tool0",
+                          "hand_tcp": "tool0"}
+    joint = next(j for j in ET.fromstring(urdf).iter("joint")
+                 if j.find("child").get("link") == "hand_tcp")
+    assert (joint.get("type"), joint.find("origin").get("xyz")) == ("fixed", "0 0 0.12")
+    turned = Assembly.of(arm, hand, turns={"hand": 90}).urdf()
+    assert tree(turned)["hand_tcp"] == "hand_turn"
+    assert tree(Assembly.of(hand).urdf()) == {"hand": "world", "hand_tcp": "world"}
+    assert "_tcp" not in Assembly.of(arm).xacro()
+
+
 def test_a_wrong_flange_is_an_error_that_names_the_link(of, workspace):
     path = workspace / "share/acme_descriptions/catalog.yaml"
     path.write_text(path.read_text().replace("payload_kg: 7", "payload_kg: 7, flange: wrong_frame"))

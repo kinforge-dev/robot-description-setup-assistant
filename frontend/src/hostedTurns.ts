@@ -101,9 +101,12 @@ export function turnXacro(xacro: string, turns: Turn[], parents: string[]): stri
       line === `      parent="${parent}"` ||
       line === `      parent="${parent}">` ||
       line === `    <parent link="${parent}"/>`;
-    const found = lines.flatMap((line, i) => (holds(line) ? [i] : []));
+    // The tool point of a gripper hangs from the same flange, and turns with it (#215).
+    const tcp = (i: number) => lines[i - 1] === `  <joint name="${PREFIX}${turn.id}_tcp_joint" type="fixed">`;
+    const found = lines.flatMap((line, i) => (holds(line) && !tcp(i) ? [i] : []));
     if (found.length !== 1) throw new Error(`the page cannot turn ${turn.id} in the xacro file`);
     const [at] = found;
+    const tcpAt = lines.findIndex((line, i) => holds(line) && tcp(i));
     // The block of the part starts with an empty line, then the link at its end if it has one.
     let start = at;
     while (start > 0 && !lines[start].startsWith("  <xacro:")) start--;
@@ -111,6 +114,7 @@ export function turnXacro(xacro: string, turns: Turn[], parents: string[]): stri
     if (lines[start - 2] === `  <link name="${PREFIX}${turn.id}_end"/>`) start -= 2;
     if (lines[start - 1] !== "") throw new Error(`the page cannot turn ${turn.id} in the xacro file`);
     lines[at] = lines[at].replace(`"${parent}"`, `"${turned}"`);
+    if (tcpAt >= 0) lines[tcpAt] = `    <parent link="${turned}"/>`;
     lines.splice(
       start - 1,
       0,
