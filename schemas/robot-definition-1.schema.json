@@ -1,5 +1,69 @@
 {
   "$defs": {
+    "Command": {
+      "additionalProperties": false,
+      "description": "How a gripper is commanded (#296). ``aperture``: the gap between the contact pads, m.\n``angle``: the opening angle of one finger, rad. The leader joint takes\n``per_finger * (command - closed)``: 0.5 for two jaws that share an aperture.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "aperture",
+            "angle"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "joint": {
+          "description": "The leader joint the command drives",
+          "title": "Joint",
+          "type": "string"
+        },
+        "closed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Command when closed",
+          "title": "Closed"
+        },
+        "open": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Command when fully open",
+          "title": "Open"
+        },
+        "per_finger": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Leader value per command unit",
+          "title": "Per Finger"
+        }
+      },
+      "required": [
+        "kind",
+        "joint"
+      ],
+      "title": "Command",
+      "type": "object"
+    },
     "Coupling": {
       "additionalProperties": false,
       "description": "This joint follows another: value = multiplier * other + offset, as URDF <mimic>.",
@@ -25,6 +89,73 @@
       "title": "Coupling",
       "type": "object"
     },
+    "EndEffector": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "rigid",
+            "parallel",
+            "angular",
+            "custom"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Command"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "contacts": {
+          "default": [],
+          "description": "Frame ids of contact pads",
+          "items": {
+            "type": "string"
+          },
+          "title": "Contacts",
+          "type": "array"
+        },
+        "states": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "description": "Named poses: joint id to value, such as open",
+          "title": "States",
+          "type": "object"
+        },
+        "reference_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The state meshes are in",
+          "title": "Reference State"
+        },
+        "specifications": {
+          "$ref": "#/$defs/Specifications"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "EndEffector",
+      "type": "object"
+    },
     "Frame": {
       "additionalProperties": false,
       "properties": {
@@ -44,7 +175,8 @@
             "flange",
             "tcp",
             "attachment",
-            "reference"
+            "reference",
+            "contact"
           ],
           "title": "Role",
           "type": "string"
@@ -601,6 +733,68 @@
       "title": "Source",
       "type": "object"
     },
+    "Specifications": {
+      "additionalProperties": false,
+      "description": "What a tool can do. Each is unknown until a source gives it: a coupling of joints says\nnothing about force or whether a grasp holds.",
+      "properties": {
+        "payload_kg": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Workpiece capacity",
+          "title": "Payload Kg"
+        },
+        "grasp_force_n": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grasp Force N"
+        },
+        "stroke_m": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per jaw, as rated",
+          "title": "Stroke M"
+        },
+        "actuator": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Such as pneumatic or servo",
+          "title": "Actuator"
+        }
+      },
+      "title": "Specifications",
+      "type": "object"
+    },
     "Trace": {
       "additionalProperties": false,
       "description": "Where a value comes from.",
@@ -847,6 +1041,17 @@
       },
       "title": "Provenance",
       "type": "object"
+    },
+    "end_effector": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EndEffector"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "extensions": {
       "additionalProperties": true,

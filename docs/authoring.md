@@ -125,3 +125,46 @@ other is the job of `verify.parity` (#252).
 - the flange orientation, couplings, closed chains, and every refusal.
 
 The CSV fixtures are in [`schemas/examples/dh/`](../schemas/examples/dh).
+
+## Grippers and tools (#296)
+
+[`rdsa/rdsa/authoring/gripper.py`](../rdsa/rdsa/authoring/gripper.py) writes tools as RobotDefinitions
+with an `end_effector` block. Three templates cover common tools. Any other joint tree, such as a
+three-finger hand, is a definition with `end_effector.type: custom`.
+
+| Template | Joints | Command |
+|---|---|---|
+| `rigid_tool` (suction cup, torch) | none that move | none |
+| `parallel_jaws` | two prismatic fingers; the right follows the left | aperture: the gap between the pads, m |
+| `angular_jaws` | two revolute fingers on pivots | the angle of one finger from z, rad |
+
+**Frames.** In the palm frame, z points away from the mount along the approach, and the jaws close along y.
+`mount` is the root link frame. `tcp` is on the palm. `pad_left` and `pad_right` are `contact` frames on
+the fingers. An `adapter` transform (a spacer) adds a root link `adapter` and a fixed joint to the palm, so
+the TCP moves by the spacer once.
+
+**Command and finger travel.** A finger's joint value is its travel from closed, never the aperture. The
+leader takes `per_finger × (command − closed)`: 0.5 for two jaws that share one aperture, so an 85 mm opening
+from a zero gap moves each jaw 42.5 mm. `command_values` refuses a command outside closed and open
+(`GRIPPER_COMMAND_OUT_OF_RANGE`, with the joint id). `pad_gap` measures the distance between the pads.
+
+**Axis conventions.** `mirrored`: each finger's axis points away from the other, and the follower's multiplier
+is +1. `shared`: both axes point the same way, and the follower's multiplier is −1, with limits mirrored.
+Both give the same motion. A finger whose axis is reversed by mistake makes the pads move together, and
+the tests catch it.
+
+**Checks.** `definition.validate` refuses coupling cycles, a command on a coupled or fixed joint, states that
+set a follower, and unknown contact frames or states. `gripper.check` reports leader limits that differ
+from the command's travel (`GRIPPER_INCONSISTENT_TRAVEL`), followers driven outside their limits
+(`GRIPPER_COUPLING_LIMITS`) and states outside the limits. `constraints` lists each coupling
+(`joint.mimic`) and each retained closed chain (`kinematic.closed_loop`). `unsupported(definition,
+support, target)` turns a target's support table into errors (unsupported) and warnings (approximated),
+so a closed linkage blocks strict URDF conversion and stays in the source.
+
+**What a tool can do** is in `end_effector.specifications`: `payload_kg` (workpiece capacity),
+`grasp_force_n`, `stroke_m` and `actuator`. Each one is unknown until a source gives it. The jaw templates
+set the kinematic stroke and nothing else. A coupling of joints says nothing about contact force or
+whether a grasp holds. The mass of each link is in its inertial, apart from the capacity.
+
+The browser maps commands the same way (`frontend/src/gripper.ts`, cases in `gripperCases.json`). The
+Robot Designer (#301, #302) will show and drag the fingers. Nothing is visible in the app yet.
