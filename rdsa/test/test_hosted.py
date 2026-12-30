@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import re
@@ -231,3 +232,93 @@ def test_the_website_says_where_each_package_comes_from(folders, workspace):
     assert "acme_descriptions" in table and "Apache-2.0" in table
     assert page.index("</table>") < page.index("&lt;terms&gt;")  # the summary first
     assert 'href="./"' in page  # back to the website
+
+
+# ---- the same robot from every path (#168, docs/assembly-spec.md) ---------------------------
+SEMANTICS = Path(__file__).resolve().parents[2] / "frontend/src/__tests__/semanticsCases.json"
+# A tool of your own as the browser reads it: a mesh, a box, a mimic joint, a small inertia.
+TOOL = """<robot name="tool">
+  <link name="world"/>
+  <joint name="tool_mount" type="fixed"><parent link="world"/><child link="tool_base"/>
+    <origin xyz="0 0 0.01" rpy="0 0 1.5708"/></joint>
+  <link name="tool_base">
+    <inertial><mass value="0.2"/><origin xyz="0 0 0.02"/>
+      <inertia ixx="1e-9" ixy="0" ixz="0" iyy="2e-5" iyz="0" izz="3e-5"/></inertial>
+    <visual><origin xyz="0 0 0.01"/><geometry><mesh filename="package://rdsa_custom/t/base.stl"
+      scale="0.001 0.001 0.001"/></geometry></visual>
+    <collision><geometry><box size="0.05 0.05 0.02"/></geometry></collision>
+  </link>
+  <joint name="finger_a" type="prismatic"><parent link="tool_base"/><child link="tool_a"/>
+    <origin xyz="0.01 0 0.03"/><axis xyz="1 0 0"/>
+    <limit lower="0" upper="0.02" effort="20" velocity="0.1"/></joint>
+  <link name="tool_a"><collision><geometry><cylinder radius="0.005" length="0.03"/></geometry>
+    </collision></link>
+  <joint name="finger_b" type="prismatic"><parent link="tool_base"/><child link="tool_b"/>
+    <origin xyz="-0.01 0 0.03" rpy="0 0 3.14159265"/><axis xyz="1 0 0"/>
+    <limit lower="0" upper="0.02" effort="20" velocity="0.1"/>
+    <mimic joint="finger_a" multiplier="1" offset="0"/></joint>
+  <link name="tool_b"/>
+  <link name="lost"/>
+</robot>"""
+# Offsets as text, as a link or the server reads them: both must take and refuse the same.
+OFFSET_TEXTS = ["1,2,3,4,5", " -1.5 , +2e2,.5,0,0", "0,0,10000,180,-180", "1,2,3", "1,2,3,4,x",
+                "1,2,3,4,nan", "1,2,3,4,inf", "1,2,3,4,5,6", "1,2,1e9,4,5", "1,,3,4,5",
+                "1_0,2,3,4,5", "", "0x1,2,3,4,5", "0,0,10000.5,0,0"]
+
+
+def test_every_path_gives_the_same_robot(folders):
+    """Python and the browser read URDFs alike, and each exporter's package holds that robot.
+    RDSA_WRITE_CASES=1 writes semanticsCases.json anew."""
+    from rdsa.assembly import parse_offset
+    from rdsa.assembly.semantics import differences, semantics
+    site, page, bundle = folders
+    catalog = Catalog.installed()
+    write_site(catalog, site, page, bundle)
+    turned = turn_cases(catalog, site)["package"]
+    parts = {part.type: part for part in catalog.parts if part.id in ("m_10ia", "hand", "stand")}
+    plain = Assembly.of(*parts.values())
+    # The website's package and the app's model of the catalog assembly.
+    on_site = turned["files"][f"urdf/{plain.id}.urdf"]
+    assert differences(semantics(on_site), semantics(plain.urdf())) == []
+    # The app's real package, turned and moved, against the model it shows.
+    client = TestClient(create_app(catalog))
+    for case in turned["cases"]:
+        query = {kind: part.id for kind, part in parts.items()}
+        query |= {f"{kind}_turn": degrees for kind, degrees in case["turns"].items()}
+        query |= {f"{kind}_offset": ",".join(map(str, v)) for kind, v in case["offsets"].items()}
+        answer = client.get("/api/assembly/package", params=query)
+        assert answer.status_code == 200, answer.text
+        with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
+            urdf = archive.read(f"{plain.id}_bringup/urdf/{plain.id}.urdf").decode()
+        assert differences(semantics(urdf), semantics(case["urdf"])) == []
+    cases = {
+        "tool": {"urdf": TOOL, "semantics": semantics(TOOL)},
+        "catalog": semantics(on_site),
+        "turned": [semantics(case["urdf"]) for case in turned["cases"]],
+        "offsets": [{"text": text, "offset": list(parse_offset(text) or []) or None}
+                    for text in OFFSET_TEXTS],
+    }
+    text = json.dumps(cases, indent=1) + "\n"
+    if os.environ.get("RDSA_WRITE_CASES"):
+        SEMANTICS.write_text(text)
+    assert json.loads(SEMANTICS.read_text()) == cases, "run with RDSA_WRITE_CASES=1 to write them"
+
+
+def test_a_difference_is_found():
+    """A deliberate mismatch: one axis, one place, one lost inertia, one link less (#168)."""
+    from rdsa.assembly.semantics import differences, semantics
+    good = semantics(TOOL)
+    assert differences(good, semantics(TOOL.replace("1.5708\"", "1.5708000001\""))) \
+        == []  # the same within the tolerance
+    for change, found in [
+        (('<axis xyz="1 0 0"/>\n    <limit lower="0" upper="0.02" effort="20" velocity="0.1"/>\n'
+          '    <mimic', '<axis xyz="0 1 0"/>\n    <limit lower="0" upper="0.02" effort="20" '
+          'velocity="0.1"/>\n    <mimic'), "joints finger_b axis 0: 1.0 != 0.0"),
+        (('xyz="0.01 0 0.03"', 'xyz="0.02 0 0.03"'), "links tool_a frame 1"),
+        (('ixx="1e-9"', 'ixx="0"'), "links tool_base inertial inertia 0"),
+        (('<link name="lost"/>', ''), "links lost: only in the first"),
+        (('multiplier="1"', 'multiplier="-1"'), "joints finger_b mimic multiplier"),
+        (('scale="0.001 0.001 0.001"', ''), "links tool_base geometry 1 scale 0"),
+    ]:
+        found_all = differences(good, semantics(TOOL.replace(*change)))
+        assert any(line.startswith(found) for line in found_all), (found, found_all)

@@ -30,6 +30,7 @@ import {
   FLOOR_UP,
   isMoved,
   NO_OFFSET,
+  REACH_MM,
   type AssemblyParts,
   type Offset,
   type Offsets,
@@ -105,7 +106,9 @@ function OffsetFields({
                 number,
                 number,
               ];
-              next[i] = Number(e.target.value) || 0;
+              const typed = Number(e.target.value) || 0;
+              // As far as the server takes it: x, y and z up to REACH_MM.
+              next[i] = i < 3 ? Math.max(-REACH_MM, Math.min(REACH_MM, typed)) : typed;
               onChange(next);
             }}
           />

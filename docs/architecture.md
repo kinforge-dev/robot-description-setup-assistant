@@ -73,7 +73,7 @@ A package with the xacro file, the URDF, a launch file and the RViz settings, an
 
 - **`dependencies.repos`** lists the repositories of all robot packages at the commits in use, for `vcs import`. `sources`
   asks git for them. A Docker image has no git repositories, so `docker/image.sh` writes them to `docker/sources.json`.
-- **`assembly.json`** has the parts, the commits, the `revision` and the result of the checks, for programs. `all_meshes_exist` is `true` when every mesh was found; a mesh at another address, such as `http://`, is not looked for, so then it is `null` and `unchecked_meshes` lists them (link, visual or collision, address).
+- **`assembly.json`** has the parts, the commits, the `revision` and the result of the checks, for programs. `all_meshes_exist` is `true` when every mesh was found; a mesh at another address, such as `http://`, is not looked for, so then it is `null` and `unchecked_meshes` lists them (link, visual or collision, address). A package joined in the browser has `assembly.json` too, with `revision` `null`. [assembly-spec.md](assembly-spec.md) gives the format, what each of the four paths guarantees, and the tests that keep Python and the browser alike.
 - **`README.md`** has the commands. CI runs exactly these in a container that has only ROS 2.
 
 If a package has local changes, a commit that was never pushed or no known source, the file and the README say so.

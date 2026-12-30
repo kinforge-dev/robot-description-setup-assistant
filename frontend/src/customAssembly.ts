@@ -195,12 +195,64 @@ export function packageRobot(parts: Parts): string {
   return /^[a-z]/.test(name) ? name : `robot_${name}`; // a package name starts with a letter
 }
 
+/**
+ * assembly.json, as the app writes it (docs/assembly-spec.md), for an assembly joined here.
+ * Its revision is null: no xacro expanded it. The meshes of catalog parts are in other packages,
+ * which this page cannot look into, so they are unchecked.
+ */
+function recipeOf(
+  parts: Parts,
+  robot: string,
+  title: string,
+  urdf: string,
+  name: string,
+  { turns = {}, offsets = {} }: { turns?: Turns; offsets?: Offsets },
+): string {
+  const doc = new DOMParser().parseFromString(urdf, "application/xml").documentElement;
+  const all = (tag: string) => [...doc.children].filter((c) => c.tagName === tag);
+  const meshes = [
+    ...new Set([...doc.getElementsByTagName("mesh")].map((m) => m.getAttribute("filename") ?? "")),
+  ];
+  const unchecked = meshes.filter((m) => !m.startsWith(`package://${name}/`)).sort();
+  const recipe = {
+    version: 1,
+    id: robot,
+    title,
+    revision: null,
+    parts: FLOOR_UP.flatMap((type) => {
+      const part = parts[type];
+      if (!part) return [];
+      return [
+        {
+          type,
+          id: part.id,
+          name: part.display_name,
+          custom: !!part.custom,
+          turn_degrees: ((((turns[part.id] ?? 0) + 180) % 360) + 360) % 360 - 180,
+          offset: [...(offsets[part.id] ?? [0, 0, 0, 0, 0])],
+        },
+      ];
+    }),
+    packages: Object.fromEntries(meshPackages(urdf).filter((p) => p !== name).map((p) => [p, null])),
+    checks: {
+      one_tree_from_world: true, // joinPieces refuses anything else
+      all_meshes_exist: unchecked.length ? null : true,
+      unchecked_meshes: unchecked,
+      links: all("link").length,
+      joints: all("joint").length,
+      meshes: meshes.length,
+    },
+  };
+  return JSON.stringify(recipe, null, 2) + "\n";
+}
+
 /** Path -> content of the package, under the folder of its name. */
 export async function packageFiles(
   parts: Parts,
   custom: ReadonlyMap<string, CustomPart>,
   urdf: string,
   pose: Pose = {}, // that the sliders start in
+  mounting: { turns?: Turns; offsets?: Offsets } = {},
 ): Promise<Record<string, Uint8Array | string>> {
   const robot = packageRobot(parts);
   const name = `${robot}_bringup`;
@@ -241,6 +293,7 @@ ament_package()
     "launch/view.launch.py": LAUNCH.replace(/\{name\}/g, name).replace(/\{robot\}/g, robot),
     "rviz/view.rviz": RVIZ,
     "config/pose.yaml": poseYaml(pose),
+    "assembly.json": recipeOf(parts, robot, title, own, name, mounting),
     [`urdf/${robot}.urdf`]: own,
     "README.md": `# ${title}
 
@@ -288,8 +341,9 @@ export async function downloadCustomPackage(
   parts: Parts,
   urdf: string,
   pose: Pose = {},
+  mounting: { turns?: Turns; offsets?: Offsets } = {},
 ): Promise<void> {
-  const files = await packageFiles(parts, await customParts(), urdf, pose);
+  const files = await packageFiles(parts, await customParts(), urdf, pose, mounting);
   const folder = Object.keys(files)[0].split("/")[0];
   const link = document.createElement("a");
   link.href = URL.createObjectURL(zipFiles(files));

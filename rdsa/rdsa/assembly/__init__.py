@@ -33,6 +33,24 @@ XACRO_JOBS = 4
 XACRO_SECONDS = 30
 # An offset is at most this far from the flange, in mm (#218).
 REACH_MM = 10_000
+# One number as text, as frontend/src/parts.ts reads it too: no "nan", "inf" or "1_0".
+_NUMBER = re.compile(r"\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*")
+
+
+def offset_fits(values: tuple[float, ...]) -> bool:
+    """Five finite numbers, x, y and z in mm up to REACH_MM away."""
+    return (len(values) == 5 and all(map(math.isfinite, values))
+            and all(abs(v) <= REACH_MM for v in values[:3]))
+
+
+def parse_offset(text: str) -> tuple[float, ...] | None:
+    """ "x,y,z,roll,pitch" in mm and degrees, or None if it is not one. semanticsCases.json
+    keeps frontend/src/parts.ts parseOffset the same."""
+    words = text.split(",")
+    if not all(_NUMBER.fullmatch(word) for word in words):
+        return None
+    values = tuple(float(word) for word in words)
+    return values if offset_fits(values) else None
 # The results of this many models are kept, as long as the files they include do not change.
 KEEP = 64
 
@@ -78,8 +96,7 @@ class Assembly:
             if part_id not in ids:
                 raise AssemblyError(f"{part_id} is not a part of the assembly")
             values = tuple(float(v) for v in offset)
-            if len(values) != 5 or not all(map(math.isfinite, values)) or any(
-                    abs(v) > REACH_MM for v in values[:3]):
+            if not offset_fits(values):
                 raise AssemblyError(f"the offset of {part_id} must be x, y, z in mm up to "
                                     f"{REACH_MM} and roll and pitch in degrees")
             values = (*values[:3], *((v + 180) % 360 - 180 for v in values[3:]))
