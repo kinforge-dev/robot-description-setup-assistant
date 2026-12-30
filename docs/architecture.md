@@ -60,7 +60,8 @@ flowchart LR
 5. `urdf-loader` parses the URDF in the browser and asks for the meshes. For `package://<package>/<path>.dae` the viewer
    first looks for a small copy in `/meshes-opt`, then takes the original from `/meshes`.
 6. The download names the `revision` that came with the URDF. It is a hash of the URDF, in which comments, white space and
-   the order of attributes do not count. `server` expands the model again, and refuses if the hash is another one.
+   the order of attributes do not count, and of the content of each mesh file it names: a mesh changed under the same
+   name is another model. `server` expands the model again, and refuses if the hash is another one.
 
 ## What is in a download
 
@@ -68,7 +69,7 @@ A package with the xacro file, the URDF, a launch file and the RViz settings, an
 
 - **`dependencies.repos`** lists the repositories of all robot packages at the commits in use, for `vcs import`. `sources`
   asks git for them. A Docker image has no git repositories, so `docker/image.sh` writes them to `docker/sources.json`.
-- **`assembly.json`** has the parts, the commits, the `revision` and the result of the checks, for programs.
+- **`assembly.json`** has the parts, the commits, the `revision` and the result of the checks, for programs. `all_meshes_exist` is `true` when every mesh was found; a mesh at another address, such as `http://`, is not looked for, so then it is `null` and `unchecked_meshes` lists them (link, visual or collision, address).
 - **`README.md`** has the commands. CI runs exactly these in a container that has only ROS 2.
 
 If a package has local changes, a commit that was never pushed or no known source, the file and the README say so.

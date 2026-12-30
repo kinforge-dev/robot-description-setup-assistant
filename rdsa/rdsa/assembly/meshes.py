@@ -1,7 +1,9 @@
 """Check that the meshes of a URDF exist. xacro and the link tree say nothing about them."""
 from __future__ import annotations
 
+import hashlib
 import os
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -26,6 +28,56 @@ def _problem(address: str) -> str:
         return "is a file of this computer, not of a ROS package, so the package works only here"
     # RViz can load others, such as http://, but this program does not go and look.
     return "" if colon else "does not start with package://"
+
+
+def _local_file(address: str) -> Path | None:
+    """The file of this computer that a package:// or file:// mesh names, if there is one."""
+    scheme, colon, path = address.partition("://")
+    if scheme == "package" and colon:
+        package, _, relative = path.partition("/")
+        found = in_package(package, relative)
+    elif scheme == "file" and colon:
+        found = Path(unquote(urlsplit(address).path))
+    else:
+        return None
+    return found if found and found.is_file() else None
+
+
+_digests: dict[tuple[str, int, int], str] = {}
+
+
+def _digest(file: Path) -> str:
+    """The SHA-256 of a file, kept while its size and time stay: meshes are shared and big.
+
+    A file changed in the last seconds is read each time: the clock of the file system is
+    coarse, so a second change in the same tick would keep the time.
+    """
+    status = file.stat()
+    key = (str(file.resolve()), status.st_size, status.st_mtime_ns)
+    if key in _digests:
+        return _digests[key]
+    digest = hashlib.sha256()
+    with file.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    if time.time_ns() - status.st_mtime_ns > 2_000_000_000:
+        _digests[key] = digest.hexdigest()
+    return digest.hexdigest()
+
+
+def mesh_contents(urdf: str) -> list[tuple[str, str]]:
+    """(address, digest) of each mesh file the URDF names, once each and sorted.
+
+    A mesh that cannot be found has no digest: mesh_problems() says so. Files that a mesh
+    names in turn, such as the textures of a COLLADA file, are not counted.
+    """
+    addresses = sorted({mesh.get("filename") or "" for mesh in ET.fromstring(urdf).iter("mesh")})
+    found = []
+    for address in addresses:
+        file = _local_file(address)
+        if file:
+            found.append((address, _digest(file)))
+    return found
 
 
 def _package_address(address: str) -> str:
@@ -63,6 +115,19 @@ def package_paths(urdf: str) -> str:
     if not changed:
         return urdf
     return '<?xml version="1.0"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
+
+
+def unchecked_meshes(urdf: str) -> list[dict[str, str]]:
+    """The meshes that were not looked for, such as http:// ones: this program works offline."""
+    found = []
+    for link in ET.fromstring(urdf).iter("link"):
+        for kind in ("visual", "collision"):
+            for mesh in link.iterfind(f"{kind}/geometry/mesh"):
+                address = mesh.get("filename") or ""
+                scheme, colon, _ = address.partition("://")
+                if colon and scheme not in ("package", "file"):
+                    found.append({"link": link.get("name") or "", "kind": kind, "address": address})
+    return found
 
 
 def mesh_problems(urdf: str) -> list[str]:

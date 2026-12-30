@@ -1,0 +1,54 @@
+[
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='a'/><joint name=\"j\" type=\"fixed\"><parent link=\"world\"/><child link=\"a\"/></joint><joint name=\"k\" type=\"fixed\"><parent link=\"nowhere\"/><child link=\"a\"/></joint></robot>",
+  "problem": "joint k: parent link nowhere does not exist"
+ },
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='a'/><joint name=\"j\" type=\"fixed\"><parent link=\"world\"/><child link=\"a\"/></joint><joint name=\"k\" type=\"fixed\"><parent link=\"a\"/><child link=\"nowhere\"/></joint></robot>",
+  "problem": "joint k: child link nowhere does not exist"
+ },
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='a'/><link name='a'/><joint name=\"j\" type=\"fixed\"><parent link=\"world\"/><child link=\"a\"/></joint></robot>",
+  "problem": "more than one link is called a"
+ },
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='a'/><link name='b'/><joint name=\"j\" type=\"fixed\"><parent link=\"world\"/><child link=\"a\"/></joint><joint name=\"j\" type=\"fixed\"><parent link=\"a\"/><child link=\"b\"/></joint></robot>",
+  "problem": "more than one joint is called j"
+ },
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='a'/><link name='b'/><joint name=\"j\" type=\"fixed\"><parent link=\"world\"/><child link=\"a\"/></joint><joint name=\"k\" type=\"fixed\"><parent link=\"world\"/><child link=\"b\"/></joint><joint name=\"l\" type=\"fixed\"><parent link=\"a\"/><child link=\"b\"/></joint></robot>",
+  "problem": "link b has 2 parents: k, l"
+ },
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='a'/><joint name=\"j\" type=\"fixed\"><parent link=\"world\"/><child link=\"a\"/></joint><joint name=\"k\" type=\"fixed\"><parent link=\"a\"/><child link=\"world\"/></joint></robot>",
+  "problem": "cycle: world -> a -> world"
+ },
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='a'/><link name='b'/><link name='c'/><joint name=\"j\" type=\"fixed\"><parent link=\"world\"/><child link=\"a\"/></joint><joint name=\"k\" type=\"fixed\"><parent link=\"b\"/><child link=\"c\"/></joint><joint name=\"l\" type=\"fixed\"><parent link=\"c\"/><child link=\"b\"/></joint></robot>",
+  "problem": "cycle: b -> c -> b"
+ },
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='a'/><link name='b'/><joint name=\"j\" type=\"fixed\"><parent link=\"world\"/><child link=\"a\"/></joint></robot>",
+  "problem": "not connected to world: b"
+ },
+ {
+  "urdf": "<robot name='r'><link name='a'/><link name='b'/><joint name=\"j\" type=\"fixed\"><parent link=\"a\"/><child link=\"b\"/></joint></robot>",
+  "problem": "no link is called world"
+ },
+ {
+  "urdf": "<robot><link name='world'/><link/></robot>",
+  "problem": "a link has no name"
+ },
+ {
+  "urdf": "<robot><link name='world'/><joint name='j'/></robot>",
+  "problem": "joint j: has no parent link"
+ },
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='l0'/><link name='l1'/><link name='l2'/><link name='l3'/><link name='l4'/><link name='l5'/><link name='l6'/><link name='l7'/><link name='l8'/><link name='l9'/><link name='l10'/><link name='l11'/><link name='l12'/><link name='l13'/><link name='l14'/><link name='l15'/><link name='l16'/><link name='l17'/><link name='l18'/><link name='l19'/><link name='l20'/><link name='l21'/><link name='l22'/><link name='l23'/><link name='l24'/><link name='l25'/><link name='l26'/><link name='l27'/><link name='l28'/><link name='l29'/><link name='l30'/><link name='l31'/><link name='l32'/><link name='l33'/><link name='l34'/><link name='l35'/><link name='l36'/><link name='l37'/><link name='l38'/><link name='l39'/></robot>",
+  "problem": "not connected to world: l0, l1, l2, l3, l4 and 35 more"
+ },
+ {
+  "urdf": "<robot name='r'><link name='world'/><link name='a'/><link name='b'/><joint name=\"j\" type=\"fixed\"><parent link=\"world\"/><child link=\"a\"/></joint><joint name=\"k\" type=\"fixed\"><parent link=\"a\"/><child link=\"b\"/></joint></robot>",
+  "problem": ""
+ }
+]

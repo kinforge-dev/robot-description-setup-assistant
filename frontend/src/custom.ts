@@ -3,6 +3,7 @@
  * They stay in the browser. The browser joins them with parts of the catalog, which come as the
  * single-part models that the app or the website has anyway (see docs/custom-parts.md).
  */
+import { treeProblems } from "./tree";
 import type { PartType, RobotConfig } from "./api";
 
 /** Mesh addresses of custom parts: package://rdsa_custom/<part id>/<file>. */
@@ -88,12 +89,15 @@ function escapeXml(text: string): string {
   return text.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
+/** Six significant digits, as small as it is: a 10 g part has inertia near 1e-7 kg m². */
+const physical = (n: number) => String(Number(n.toPrecision(6)));
+
 /** A solid box of this mass, about its middle. */
 function boxInertia(mass: number, [x, y, z]: Vec3): string {
   const k = mass / 12;
-  return `<inertia ixx="${num(k * (y * y + z * z))}" ixy="0" ixz="0" iyy="${num(
+  return `<inertia ixx="${physical(k * (y * y + z * z))}" ixy="0" ixz="0" iyy="${physical(
     k * (x * x + z * z),
-  )}" iyz="0" izz="${num(k * (x * x + y * y))}"/>`;
+  )}" iyz="0" izz="${physical(k * (x * x + y * y))}"/>`;
 }
 
 /** The part alone, from the link "world" up, like a single part of the catalog. */
@@ -109,7 +113,7 @@ export function meshPartUrdf(part: MeshPart): string {
       ? `
     <inertial>
       <origin xyz="${vec(part.center)}" rpy="0 0 0"/>
-      <mass value="${num(part.mass)}"/>
+      <mass value="${physical(part.mass)}"/>
       ${boxInertia(part.mass, part.size)}
     </inertial>`
       : "";
@@ -204,23 +208,41 @@ export interface ArmFile {
   missing: string[]; // mesh addresses that no file fits
 }
 
-/** The file that a mesh address means: the one whose path is the longest end of it. */
+/** How many path parts, from the end, an address and a file have in common. */
+function commonEnd(wanted: string[], have: string[]): number {
+  let n = 0;
+  while (
+    n < have.length &&
+    n < wanted.length &&
+    have[have.length - 1 - n] === wanted[wanted.length - 1 - n]
+  ) {
+    n += 1;
+  }
+  return n;
+}
+
+const addressParts = (address: string) =>
+  address.replace(/^package:\/\/|^file:\/\//, "").split("/").filter(Boolean);
+
+/**
+ * The file that a mesh address means: the one whose path is the longest end of it. Only the
+ * folder the user picked, or the name of the package, may differ: visual/tip.dae is not the
+ * file of collision/tip.dae. Two files that fit equally well are no answer either.
+ */
 export function matchFile(address: string, paths: string[]): string | undefined {
-  const wanted = address.replace(/^package:\/\/|^file:\/\//, "").split("/").filter(Boolean);
+  const wanted = addressParts(address);
+  const ofPackage = address.startsWith("package://");
   let best: { path: string; length: number } | undefined;
+  let tie = false;
   for (const path of paths) {
     const have = path.split("/");
-    let n = 0;
-    while (
-      n < have.length &&
-      n < wanted.length &&
-      have[have.length - 1 - n] === wanted[wanted.length - 1 - n]
-    ) {
-      n += 1;
-    }
-    if (n > 0 && (!best || n > best.length)) best = { path, length: n };
+    const n = commonEnd(wanted, have);
+    const fits = n > 0 && (n >= have.length - 1 || (ofPackage && n >= wanted.length - 1));
+    if (!fits || (best && n < best.length)) continue;
+    tie = !!best && n === best.length && best.path !== path;
+    if (!best || n > best.length) best = { path, length: n };
   }
-  return best?.path;
+  return tie ? undefined : best?.path;
 }
 
 /**
@@ -246,16 +268,27 @@ export function readArm(text: string, id: string, paths: string[]): ArmFile {
   }
   const meshes: string[] = [];
   const missing: string[] = [];
-  for (const mesh of Array.from(robot.getElementsByTagName("mesh"))) {
+  const elements = Array.from(robot.getElementsByTagName("mesh"));
+  const found = elements.map((mesh) => matchFile(mesh.getAttribute("filename") ?? "", paths));
+  // One file for two addresses in other folders, such as visual/tip.dae and collision/tip.dae
+  // when only one tip.dae was picked: which one it is cannot be known, so it is for neither.
+  const folders = new Map<string, Set<string>>();
+  elements.forEach((mesh, i) => {
+    const file = found[i];
+    if (!file) return;
+    const folder = addressParts(mesh.getAttribute("filename") ?? "").slice(0, -1).join("/");
+    folders.set(file, (folders.get(file) ?? new Set()).add(folder));
+  });
+  elements.forEach((mesh, i) => {
     const address = mesh.getAttribute("filename") ?? "";
-    const file = matchFile(address, paths);
-    if (!file) {
-      missing.push(address);
-      continue;
+    const file = found[i];
+    if (!file || folders.get(file)!.size > 1) {
+      if (!missing.includes(address)) missing.push(address);
+      return;
     }
     meshes.push(file);
     mesh.setAttribute("filename", `package://${CUSTOM_PACKAGE}/${id}/${file}`);
-  }
+  });
   // Colors only, no pictures: the textures are not among the files.
   for (const texture of Array.from(robot.getElementsByTagName("texture"))) texture.remove();
   if (tops[0] !== "world") {
@@ -268,11 +301,15 @@ export function readArm(text: string, id: string, paths: string[]): ArmFile {
     robot.insertBefore(joint, robot.firstElementChild);
     robot.insertBefore(world, joint);
   }
+  const urdf = new XMLSerializer().serializeToString(doc);
+  // As the server checks a catalog part: two parents of a link or a loop are no arm.
+  const problems = treeProblems(urdf);
+  if (problems.length) throw new CustomPartError(`the links are not one tree: ${problems.join("; ")}`);
   const links = own(robot, "link")
     .map((l) => l.getAttribute("name") ?? "")
     .filter((name) => name !== "world");
   return {
-    urdf: new XMLSerializer().serializeToString(doc),
+    urdf,
     links,
     flange: tipLink(robot),
     root: tops[0],
@@ -377,6 +414,8 @@ export function joinWithFrames(pieces: Piece[], name: string): { urdf: string; f
     if (parent) frames.push({ link: parent, kind: "flange" });
   }
   const urdf = `<?xml version="1.0"?>\n${new XMLSerializer().serializeToString(out)}\n`;
+  const problems = treeProblems(urdf);
+  if (problems.length) throw new CustomPartError(`the parts do not form one robot: ${problems.join("; ")}`);
   return { urdf, frames };
 }
 

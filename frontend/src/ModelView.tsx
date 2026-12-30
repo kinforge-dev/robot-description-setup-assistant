@@ -99,7 +99,10 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
     )
       .then((answer) => {
         if (!current) return;
-        if (answer.urdf_xml) setModel({ ...answer, arm, key });
+        if (answer.urdf_xml) {
+          setModel({ ...answer, arm, key });
+          setFailure(null); // of a model shown before, such as this one when it was broken
+        }
         else fail(answer.error || "no model");
       })
       .catch((e) => current && fail(String(e)));

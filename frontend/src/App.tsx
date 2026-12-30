@@ -8,7 +8,7 @@ import {
   type RobotFilter,
 } from "./api";
 import { Builder, type AssemblyParts, type Turns } from "./Builder";
-import { customParts } from "./customStore";
+import { customParts, storageProblem } from "./customStore";
 import { FilterPanel } from "./FilterPanel";
 import { Logo } from "./Logo";
 import type { SavedPose } from "./pose";
@@ -65,14 +65,16 @@ export function App() {
   // A custom part that this browser no longer has, removed in another tab, cannot be shown.
   useEffect(() => {
     if (!Object.values(restored.assembly).some((part) => part?.custom)) return;
-    void customParts().then((own) =>
+    void customParts().then((own) => {
+      // Storage that cannot be read now is no proof that the part is gone: keep it for later.
+      if (storageProblem()) return;
       setAssembly((parts) => {
         const kept = Object.fromEntries(
           Object.entries(parts).filter(([, part]) => !part?.custom || own.has(part.id)),
         ) as AssemblyParts;
         return Object.keys(kept).length === Object.keys(parts).length ? parts : kept;
-      }),
-    );
+      });
+    });
   }, [restored]);
 
   // Kept as it changes. The pose is only in a ref, so it is also kept as the page goes.

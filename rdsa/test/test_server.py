@@ -393,6 +393,30 @@ def test_the_package_is_of_the_model_that_was_shown(client, workspace, part):
     assert ask("urdf").json()["revision"] == ""
 
 
+@pytest.mark.parametrize("kind", ["visual", "collision"])
+def test_a_mesh_changed_in_its_file_is_another_model(client, workspace, kind):
+    """The URDF names the same file, but RViz would show another shape (#162)."""
+    give_mesh(workspace, kind, "package://acme_descriptions/meshes/base.stl")
+    mesh = workspace / "share/acme_descriptions/meshes/base.stl"
+    mesh.write_text("solid a\n vertex 0.1 0 0\nendsolid a\n")
+    shown = client.get("/api/robots/cobot/urdf").json()["revision"]
+    (workspace / "share/acme_descriptions/notes.txt").write_text("not a mesh")
+    assert client.get("/api/robots/cobot/urdf").json()["revision"] == shown
+
+    mesh.write_text("solid a\n vertex 0.8 0 0\nendsolid a\n")  # the same size
+    for what, ids in (("/api/robots/cobot/package", {}),
+                      ("/api/assembly/package", {"arm": "cobot"})):
+        refused = client.get(what, params={**ids, "revision": shown})
+        assert refused.status_code == 409, what
+    now = client.get("/api/robots/cobot/urdf").json()["revision"]
+    assert now != shown
+    assert client.get("/api/robots/cobot/package", params={"revision": now}).status_code == 200
+
+    mesh.unlink()  # gone is still the error it was
+    refused = client.get("/api/robots/cobot/package", params={"revision": now})
+    assert refused.status_code == 422 and "does not exist" in refused.json()["detail"]
+
+
 # ---- parts turned about the flange below them ------------------------------------------------
 def test_a_turned_part_is_in_the_model_and_in_the_package(client):
     query = {"arm": "cobot", "end_effector": "hand", "end_effector_turn": 90}
@@ -429,3 +453,21 @@ def test_turns_are_counted_as_the_page_shows_them(client, turn, rpy):
 def test_a_turn_that_is_no_number_is_refused(client):
     answer = client.get("/api/assembly/urdf", params={"arm": "cobot", "arm_turn": "nan"})
     assert answer.status_code == 422
+
+
+@pytest.mark.parametrize("kind", ["visual", "collision"])
+def test_meshes_that_were_not_looked_for_are_not_called_there(client, workspace, kind):
+    give_mesh(workspace, kind, "https://example.invalid/absent.stl")
+    package = client.get("/api/assembly/package", params={"arm": "cobot"})
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        checks = json.loads(archive.read("cobot_bringup/assembly.json"))["checks"]
+    assert checks["all_meshes_exist"] is None
+    assert checks["unchecked_meshes"] == [
+        {"link": "tool0", "kind": kind, "address": "https://example.invalid/absent.stl"}]
+
+
+def test_meshes_that_were_all_found_say_so(client):
+    package = client.get("/api/assembly/package", params={"arm": "cobot"})
+    with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+        checks = json.loads(archive.read("cobot_bringup/assembly.json"))["checks"]
+    assert checks["all_meshes_exist"] is True and checks["unchecked_meshes"] == []
