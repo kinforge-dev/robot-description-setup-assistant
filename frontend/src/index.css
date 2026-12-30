@@ -627,3 +627,28 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 @media (max-width: 760px) {
   .task-row { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* Pose study (#327) */
+.study-file { display: grid; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.study-file input { font-size: 0.86rem; font-weight: 400; }
+.study {
+  display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line);
+  border-radius: var(--r); background: var(--surface);
+}
+.study h3 { margin: 0; font-size: 1rem; }
+.study-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.study-table th, .study-table td {
+  padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle;
+}
+.study-table thead th { font-weight: 600; }
+.study-table tbody th { color: var(--ink-2); font-weight: 500; }
+.study-table .cycle.pass { color: var(--accent); font-weight: 600; }
+.study-table .cycle.fail { color: var(--warn); font-weight: 600; }
+.study-witness {
+  display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0;
+  padding: 12px 14px; border-radius: var(--r-sm); background: var(--field); font-size: 0.9rem;
+}
+.study-witness dt { color: var(--ink-2); }
+.study-witness dd { margin: 0; }
+.mono { font-family: var(--mono); font-size: 0.84rem; }
+.study-limits { margin: 0; padding-left: 18px; }

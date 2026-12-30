@@ -278,6 +278,50 @@ class Service:
                 "schemas/pick-place-task-1.schema.json.") for e in error.errors()]) from error
         return screen(task, list(self.catalog.parts), self.catalog_revision)
 
+    def study_pick_place(self, data: Mapping[str, Any] | Any, arm: str,
+                         settings: Mapping[str, Any] | None = None,
+                         obstacles: list[Mapping[str, Any]] | None = None,
+                         link_radius_m: float | None = None, previous: Any = None) -> Any:
+        """A pose study of one catalog arm for a pick-and-place task (#327): advisory."""
+        import xml.etree.ElementTree as ET
+
+        from pydantic import ValidationError
+
+        from rdsa.applications.pick_place import PickPlaceTask
+        from rdsa.applications.pose_study import Box, SegmentBoxes, Settings, study
+
+        try:
+            task = data if isinstance(data, PickPlaceTask) else PickPlaceTask.model_validate(data)
+            chosen = Settings.model_validate(settings or {})
+            boxes = [Box.model_validate(b) for b in obstacles or []]
+        except ValidationError as error:
+            raise DiagnosticError([Diagnostic(
+                code="TASK_INVALID", path=".".join(str(p) for p in e["loc"]) or None,
+                message=e["msg"], next_action="Correct the request.")
+                for e in error.errors()]) from error
+        if boxes and link_radius_m is None:
+            raise _error("TASK_INVALID", "obstacles need link_radius_m, the radius of the "
+                         "capsules that stand in for the arm's links", path="link_radius_m",
+                         next_action="Give a radius that covers the arm, such as 0.08 m.")
+        part = self.part(arm, "arm")
+        urdf = self.urdf(self.assembly({"arm": arm}))
+        robot = ET.fromstring(urdf)
+        children = {j.find("child").get("link") for j in robot.findall("joint")  # type: ignore[union-attr]
+                    if j.find("child") is not None}
+        roots = [link.get("name") for link in robot.findall("link")
+                 if link.get("name") not in children]
+        if len(roots) != 1:
+            raise _error("KINEMATIC_TREE_INVALID", f"{arm} has {len(roots)} root links",
+                         entity=arm)
+        backend = SegmentBoxes(boxes, link_radius_m or 0.0) if boxes else None
+        try:
+            return study(task, arm, urdf, roots[0] or "", part.flange, settings=chosen,
+                         collision=backend, previous=previous)
+        except ValueError as error:
+            raise _error("KINEMATIC_CHAIN_UNSUPPORTED", str(error), entity=arm,
+                         next_action="Only revolute, continuous, prismatic and fixed joints "
+                         "without mimics are studied.") from error
+
     def resolve(self, data: Mapping[str, Any] | AssemblySpec) -> tuple[ResolvedModel, Model]:
         """The full-precision model of a spec, and the URDF it was read from."""
         from rdsa.resolve import resolve
