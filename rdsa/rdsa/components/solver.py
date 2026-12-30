@@ -103,6 +103,11 @@ def solve(registry: Registry, requires: Mapping[str, str],
         wanted = asks[component]
         releases = registry.releases(component)
         if not releases:
+            down = getattr(registry.provider(component), "unavailable", lambda: None)()
+            if down is not None:  # its own source is down: no other is asked (#323)
+                fail(down.model_copy(update={"entity": component, "observed": _requesters(
+                    asks, component), "evidence": f"source {down.entity}"}))
+                return None
             fail(problem("COMPONENT_NOT_FOUND", f"no provider offers {component}", "input",
                          entity=component, observed=_requesters(asks, component),
                          next_action="Add the provider that has it, or correct the id."))
