@@ -492,3 +492,27 @@ def test_a_tcp_frame_becomes_a_site_where_the_urdf_has_it(bundle, tmp_path):
     assert compiled.nsite == 1 and compiled.site(0).name == "gripper.tcp"
     want = link_pose(URDF, "tcp")
     assert data.site_xpos[0].tolist() == pytest.approx(list(want.xyz), abs=1e-9)
+
+
+def test_a_root_body_without_a_world_link_is_fixed_to_the_world(bundle, tmp_path):
+    from pxr import Usd, UsdPhysics
+
+    no_world = URDF.replace('<link name="world"/>', '').replace(
+        '<joint name="pedestal_joint" type="fixed"><parent link="world"/><child link="pedestal"/>'
+        '\n  </joint>', '')
+    assert "world" not in no_world
+    out = tmp_path / "usd"
+    usd.write(read_urdf(no_world), bundle, out, "fixture", reference=no_world)
+    names = json.loads((out / "names.json").read_text())
+    assert names["root_attachment"] == {"kind": "fixed", "joint": "/fixture/joints/pedestal_world"}
+    stage = Usd.Stage.Open(str(out / "fixture.usda"))
+    joint = UsdPhysics.FixedJoint(stage.GetPrimAtPath("/fixture/joints/pedestal_world"))
+    assert not joint.GetBody0Rel().GetTargets()
+    assert [str(t) for t in joint.GetBody1Rel().GetTargets()] == ["/fixture/pedestal"]
+    assert overall(usd_stage.verify(out, "articulation")) == "pass"
+    floating = tmp_path / "floating"
+    usd.write(read_urdf(no_world), bundle, floating, "fixture", root="floating",
+              reference=no_world)
+    names = json.loads((floating / "names.json").read_text())
+    assert names["root_attachment"] == {"kind": "floating"}
+    assert "pedestal_world" not in names["joints"]

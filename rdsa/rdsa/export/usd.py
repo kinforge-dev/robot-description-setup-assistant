@@ -322,6 +322,21 @@ def write(model: ResolvedModel, bundle: Path, out: Path, name: str, *,
             entry = _joint(physics, robot, joint, link, bodies, owner, prims, world, shape,
                            joint_names, root)
             joints_out[joint.name] = entry
+        if root == "fixed" and shape.root in bodies:
+            # The root link is a body and no joint holds it: fix it to the world, as the
+            # URDF's root is, or PhysX lets the whole articulation fall.
+            anchor_name = f"{shape.root}_world"
+            path = f"/{robot}/joints/{_identifier(anchor_name, joint_names)}"
+            anchor_joint = UsdPhysics.FixedJoint.Define(physics, path)
+            anchor_joint.CreateBody1Rel().SetTargets([Sdf.Path(prims[shape.root])])
+            anchor_joint.CreateLocalPos0Attr(Gf.Vec3f(0, 0, 0))
+            anchor_joint.CreateLocalRot0Attr(Gf.Quatf(1, 0, 0, 0))
+            anchor_joint.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
+            anchor_joint.CreateLocalRot1Attr(Gf.Quatf(1, 0, 0, 0))
+            joints_out[anchor_name] = {"type": "fixed", "parent": None, "child": shape.root,
+                                       "prim": path, "body0": None,
+                                       "body1": prims[shape.root], "world": True,
+                                       "detail": "added: the root link is fixed to the world"}
         physics.GetRootLayer().Save()
         result.files.append("layers/physics.usda")
     else:
