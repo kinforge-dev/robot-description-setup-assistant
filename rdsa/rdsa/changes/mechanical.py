@@ -97,7 +97,9 @@ class Match(Contract):
     kind: Literal["link", "joint", "frame"]
     before: str
     after: str
-    by: Literal["rename", "suggested"]
+    by: Literal["rename", "entity", "suggested"] = Field(
+        description="rename: the rename map. entity: the same authoring id of the same instance "
+                    "(InstanceRecord.entities, #297). suggested: same place, not compared")
     certain: bool = Field(description="False: a suggestion, not compared; pass it in rename to "
                                       "compare them")
 
@@ -257,8 +259,17 @@ class _Diff:
                     "frame of the baseline and the candidate together",
                     next_action="Give a baseline name and the candidate's name for it."))
         maps = {"link": self.links, "joint": self.joints, "frame": self.frames}
+        authored = self._authored()
         for kind, (a, b) in names.items():
             taken = set()
+            for name in sorted(a):
+                target = authored.get((kind, name))
+                if target is not None and name not in self.rename and target in b \
+                        and target not in taken and target != name:
+                    maps[kind][name] = target
+                    taken.add(target)
+                    self.matches.append(Match(kind=kind, before=name, after=target,  # type: ignore[arg-type]
+                                              by="entity", certain=True))
             for name in sorted(a):
                 target = self.rename.get(name)
                 if target is not None and target in b and target not in taken:
@@ -273,6 +284,24 @@ class _Diff:
                     maps[kind][name] = name
                     taken.add(name)
         self._suggest()
+
+    def _authored(self) -> dict[tuple[str, str], str]:
+        """(kind, baseline name) -> candidate name, where an instance of the same id names both
+        with the same authoring id (InstanceRecord.entities of #297, such as joint:j1)."""
+        def ids(model: ResolvedModel) -> dict[tuple[str, str], str]:
+            found = {}
+            for record in model.instances:
+                for name, entity in (getattr(record, "entities", None) or {}).items():
+                    found[(record.id, str(entity))] = name
+            return found
+
+        before, after = ids(self.a), ids(self.b)
+        found = {}
+        for key, name in before.items():
+            kind = key[1].partition(":")[0]
+            if key in after and kind in ("link", "joint"):
+                found[(kind, name)] = after[key]
+        return found
 
     def _suggest(self) -> None:
         """An unmatched baseline link whose parent joint leaves the same (or a suggested) link

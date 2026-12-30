@@ -386,8 +386,10 @@
           "type": "string"
         },
         "by": {
+          "description": "rename: the rename map. entity: the same authoring id of the same instance (InstanceRecord.entities, #297). suggested: same place, not compared",
           "enum": [
             "rename",
+            "entity",
             "suggested"
           ],
           "title": "By",

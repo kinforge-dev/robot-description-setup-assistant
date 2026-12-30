@@ -569,3 +569,31 @@ def test_a_closed_chain_or_floating_joint_leaves_its_pose_unknown():
     result = diff(floating, floating, frames=["tcp"])
     assert result.poses[0].status == "unknown"
     assert result.status == "unknown"
+
+
+def test_authoring_ids_match_renamed_links_and_joints():
+    """#297 gives each instance record the authoring id of its links and joints."""
+    from rdsa.contracts.model import InstanceRecord
+
+    class Authored(InstanceRecord):  # the fields #297 adds, until it is on master
+        component: str | None = None
+        entities: dict[str, str] = {}
+
+    ids = ("palm", "finger_left", "finger_right", "tcp")
+
+    def model(text, prefix):
+        m = read_urdf(text)
+        entities = {f"{prefix}{n}": f"link:{n}" for n in ids}
+        entities |= {f"{prefix}{n}_joint": f"joint:{n}" for n in ids}
+        return m.model_copy(update={"instances": (Authored(
+            id="tool", part=None, kind="end_effector", package=None, repository=None,
+            commit=None, license=None, component="sha256:x", entities=entities),)})
+
+    before_text, after_text = renamed_tool("tool_a_", "tool_b_")
+    result = compare_models(model(before_text, "tool_a_"), model(after_text, "tool_b_"))
+    assert {m.by for m in result.matches} == {"entity"}
+    assert {(m.before, m.after) for m in result.matches if m.kind == "link"} == {
+        (f"tool_a_{n}", f"tool_b_{n}") for n in ids}
+    assert not [c for c in result.changes if c.category == "physical"]
+    assert [c.code for c in result.changes if c.category == "unknown"] == \
+        ["MESH_UNREAD"] * len([c for c in result.changes if c.category == "unknown"])

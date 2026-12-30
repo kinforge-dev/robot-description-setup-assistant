@@ -45,8 +45,8 @@ compared, else `equivalent`. `complete` is false whenever something could not be
 
 ## Rules
 
-- **Names.** Links, joints and frames are matched by their full name (which carries the instance prefix) or by
-  `rename`. Nothing is paired because names end alike. A link that is gone, where exactly one new link sits at the same
+- **Names.** Links, joints and frames are matched by their full name (which carries the instance prefix), by the
+  same authoring id of the same instance (`InstanceRecord.entities`, #297), or by `rename`. Nothing is paired because names end alike. A link that is gone, where exactly one new link sits at the same
   place below the same parent, is listed in `matches` as `suggested` and `certain: false`, with `LINK_MATCH_UNCERTAIN`:
   it is not compared, so the result is `unknown` until a rename is given. A named frame is compared only with its own
   counterpart, never through its link.
