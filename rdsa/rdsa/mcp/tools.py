@@ -74,6 +74,7 @@ class Context:
     handles: Any = None  # rdsa.workspace.handles.HandleRegistry of resolutions and artifacts
     exported: dict[str, str] = field(default_factory=dict)  # export request -> artifact handle
     privacy: Any = None  # rdsa.privacy.DisclosurePolicy: what a reply may hold (#319)
+    offline: Path | None = None  # a bundle of rdsa.offline for build and runtime (#322)
     _service: Any = None
     _catalog_error: Diagnostic | None = None
 
@@ -216,6 +217,8 @@ class ExecutionState(Model):
     runs_programs: list[str]  # what can start a program here, such as verify_artifact build
     network: str  # disabled, or allowed by the operator
     egress: dict[str, Any] | None = None  # the guard of this process, when it is installed
+    build: str = "disabled"  # --allow-build: may exports be built and launched here (#322)
+    offline: dict[str, Any] | None = None  # the bundle and its preflight status (#322)
 
 
 class Capabilities(Model):
@@ -271,10 +274,18 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
     guard = egress.installed()
     privacy = context.privacy.state()
     privacy.pop("boundaries")  # get_disclosure_policy has them
+    offline = None
+    if context.offline is not None:
+        from rdsa.offline import preflight
+
+        found = preflight(context.offline, check_files=False)
+        offline = {"bundle": found.bundle, "status": found.status,
+                   "missing": [i.to_json() for i in found.missing][:10]}
     execution = ExecutionState(
         runs_programs=[f"verify_artifact {level}" for level in ("build", "runtime")]
-        if context.outputs is not None else [],
-        network=privacy["network"], egress=guard.state() if guard else None)
+        if context.outputs is not None and context.privacy.execution else [],
+        network=privacy["network"], egress=guard.state() if guard else None,
+        build=privacy["execution"], offline=offline)
     if not context.privacy.network:
         missing.append(Diagnostic(
             code="NETWORK_DISABLED", severity="info", category="policy",
@@ -471,8 +482,13 @@ def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
     from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.service.artifacts import NETWORK_LEVELS, verify
 
-    if args.level in NETWORK_LEVELS and args.allow_network:  # the operator's, not the model's
-        context.privacy.authorize_network(f"verify_artifact {args.level}")
+    offline = False
+    if args.level in NETWORK_LEVELS:  # the operator's permissions, not the model's (#319, #322)
+        operation = f"verify_artifact {args.level}"
+        if args.allow_network:
+            context.privacy.authorize_network(operation)
+        context.privacy.authorize_execution(operation)
+        offline = context.offline is not None
     if args.artifact:
         artifact = context.handles.resolve(args.artifact, "artifact", session=context.session,
                                            workspace=context.workspace)
@@ -484,13 +500,42 @@ def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
             message="give an artifact handle, or path, expected_digest and target",
             next_action="Use the handle export_model gave; after a restart, the path and digest "
                         "it reported.")])
+    if offline:  # every pin must be in the bundle first: there is no network fallback
+        _offline_ready(context, artifact.path)
     found = verify(context.service().targets, artifact, args.level, args.allow_network,
-                   stop_requested())
+                   stop_requested(), offline=offline)
     blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
     summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
     return Envelope[VerificationReport](
         status="ok", summary=short(summary), result=found,
         diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+
+
+def _pins_of(path: Path) -> list[str]:
+    """The dependencies.repos texts of an exported package, a folder or a ZIP."""
+    import zipfile
+
+    if path.is_file() and zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            return [archive.read(n).decode("utf-8", "replace") for n in archive.namelist()
+                    if n.endswith("/dependencies.repos") or n == "dependencies.repos"]
+    return [p.read_text(encoding="utf-8") for p in sorted(path.rglob("dependencies.repos"))
+            if not p.is_symlink()]
+
+
+def _offline_ready(context: Context, path: Path) -> Any:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.offline import preflight
+
+    found = preflight(context.offline, repos=_pins_of(path))  # type: ignore[arg-type]
+    blocking = [i for i in found.missing if i.kind in ("manifest", "file", "source", "ros",
+                                                        "tool", "permissions", "host")]
+    if blocking:
+        raise DiagnosticError([Diagnostic(
+            code="OFFLINE_PREFLIGHT_FAILED", category="environment", entity=item.name,
+            message=f"{item.kind} {item.name}: {item.reason}", expected=item.expected,
+            observed=item.observed, next_action=item.supply) for item in blocking[:20]])
+    return found
 
 
 def _retained(context: Context, args: VerifyInput) -> Any:
@@ -536,8 +581,10 @@ register(Tool(
     description="Runs one level of the target's checks on the artifact's bytes as they are now "
     "and returns a new VerificationReport bound to their digest. Writes only in a temporary "
     "folder. generated and static read files; build and runtime fetch the pinned sources and "
-    "run colcon and the launch file, and need allow_network and a server started with "
-    "--allow-network (NETWORK_DISABLED otherwise). A missing runtime gives not_run, "
+    "run colcon and the launch file: they need a server started with --allow-build, and "
+    "either allow_network on a server started with --allow-network (NETWORK_DISABLED "
+    "otherwise), or a server with --offline-bundle, whose preflight must pass first "
+    "(OFFLINE_PREFLIGHT_FAILED, never a download). A missing runtime gives not_run, "
     "changed bytes ARTIFACT_CHANGED.",
     input=VerifyInput, output=VerificationReport, run=verify_artifact, read_only=False,
     slow=True))
@@ -598,6 +645,7 @@ class DisclosureState(Model):
     grants: list[str]
     revoked: list[str]
     network: str
+    execution: str
     runners: list[str]
     account_required: bool
     telemetry: bool
@@ -656,3 +704,60 @@ register(Tool(
     "of this session. A wider level is refused (DISCLOSURE_WIDEN_REFUSED): only the user can "
     "widen it by restarting rdsa-mcp. Nothing is stored; a restart starts from the flags given.",
     input=RevokeInput, output=DisclosureState, run=revoke_disclosure))
+
+
+# preflight_offline (#322) ----------------------------------------------------------------------
+
+class PreflightInput(Model):
+    artifact: str | None = Field(default=None, description="Also check the pins of this "
+                                 "export_model handle")
+
+
+class PreflightItem(Model):
+    kind: str
+    name: str
+    status: str
+    expected: str | None = None
+    observed: str | None = None
+    reason: str | None = None
+    supply: str | None = None
+
+
+class PreflightOut(Model):
+    bundle: str | None
+    status: str  # PASS, FAIL, UNKNOWN or NOT_RUN
+    items: list[PreflightItem]
+    missing: list[PreflightItem]
+
+
+def preflight_offline(context: Context, args: PreflightInput) -> Envelope:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.offline import preflight
+
+    if context.offline is None:
+        raise DiagnosticError([Diagnostic(
+            code="OFFLINE_BUNDLE_MISSING", category="environment",
+            message="this server was started without an offline bundle",
+            next_action="Restart rdsa-mcp with --offline-bundle <folder> (docs/offline.md).")])
+    repos: list[str] = []
+    if args.artifact:
+        held = context.handles.resolve(args.artifact, "artifact", session=context.session,
+                                       workspace=context.workspace)
+        repos = _pins_of(held.path)
+    from rdsa.offline.bundle import available_docker
+
+    found = preflight(context.offline, repos=repos, docker=available_docker())
+    result = PreflightOut.model_validate(found.to_json())
+    first = f"; {result.missing[0].kind} {result.missing[0].name}: {result.missing[0].reason}" \
+        if result.missing else ""
+    return Envelope[PreflightOut](status="ok", summary=short(
+        f"{result.bundle}: {result.status}, {len(result.items)} items{first}"), result=result)
+
+
+register(Tool(
+    name="preflight_offline", title="Check the offline bundle",
+    description="Reads the offline bundle the server was started with and says what is "
+    "missing for build and runtime verification without a network: each file's digest, the "
+    "pinned sources (of an artifact, if given), ROS, colcon, rosdep, the Python and pinned "
+    "images, with the approved way to supply each. Runs nothing and fetches nothing.",
+    input=PreflightInput, output=PreflightOut, run=preflight_offline, slow=True))

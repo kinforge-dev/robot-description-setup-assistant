@@ -228,6 +228,12 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     privacy.add_argument("--allow-network", action="store_true",
                          help="let RDSA reach other computers, for verification levels that "
                               "fetch sources; off by default, and enforced in this process")
+    privacy.add_argument("--allow-build", action="store_true",
+                         help="let verify_artifact build and launch exports here; separate "
+                              "from --allow-network, which only allows downloads")
+    privacy.add_argument("--offline-bundle", type=Path,
+                         help="build and runtime verification from this prepared bundle, "
+                              "with no network (docs/offline.md)")
     privacy.add_argument("--runner", action="append", default=[],
                          help="approve a runner besides local")
     privacy.add_argument("--record-replies", type=Path,
@@ -250,13 +256,23 @@ def context_of(options: argparse.Namespace) -> Context:
 
     inputs = options.input.resolve() if options.input else None
     outputs = options.output.resolve() if options.output else None
+    offline = None
+    bundle = options.offline_bundle.resolve() if options.offline_bundle else None
+    if bundle is not None:
+        from rdsa.verify import Offline
+
+        if not (bundle / "manifest.json").is_file():
+            raise ValueError(f"--offline-bundle {options.offline_bundle} has no manifest.json")
+        offline = Offline(sources=bundle)
     context = Context(load_catalog=partial(load_catalog, options.catalog_file),
-                      registry=default_registry(), inputs=inputs, outputs=outputs)
+                      registry=default_registry(offline), inputs=inputs, outputs=outputs,
+                      offline=bundle)
     context.privacy = DisclosurePolicy.configured(
         release=options.release, private_terms=_terms(options), grants=options.grant,
-        network=options.allow_network, runners=options.runner, salt=context.session,
-        roots=local_roots(inputs, outputs,
-                          [p.resolve().parent for p in options.catalog_file] + [Path.cwd()]))
+        network=options.allow_network, execution=options.allow_build, runners=options.runner,
+        salt=context.session, roots=local_roots(
+            inputs, outputs, [p.resolve().parent for p in options.catalog_file]
+            + ([bundle] if bundle else []) + [Path.cwd()]))
     return context
 
 
