@@ -393,7 +393,7 @@ jobs:
       - name: Get what the test itself needs
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends imagemagick python3-yaml xvfb
+          apt-get install -y --no-install-recommends imagemagick python3-venv python3-yaml xvfb
 
       - name: The website gives the same packages as the app
         run: |
