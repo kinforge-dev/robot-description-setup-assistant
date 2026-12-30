@@ -37,3 +37,7 @@ node_modules/
 *~
 *.user
 .DS_Store
+
+# pip install ./rdsa
+/rdsa/build/
+/rdsa/*.egg-info/
