@@ -1,3 +1,4 @@
+import { part } from "./fixtures";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,11 +9,17 @@ import {
   type PartIds,
   type UrdfResponse,
 } from "../api";
+import { composeModel } from "../customAssembly";
 import { connectJointStates } from "../jointSocket";
 import type { LiveSource, LiveState } from "../liveJoints";
 import { ModelView } from "../ModelView";
 
 vi.mock("../jointSocket", () => ({ connectJointStates: vi.fn() }));
+
+vi.mock("../customAssembly", async (orig) => ({
+  ...(await orig<typeof import("../customAssembly")>()),
+  composeModel: vi.fn(async () => ({ urdf_xml: "<robot/>", mesh_base: "/meshes" })),
+}));
 
 vi.mock("../api", async (orig) => ({
   ...(await orig<typeof import("../api")>()),
@@ -81,9 +88,9 @@ describe("the download of a model", () => {
 
   it("of a turned catalog part is the package of the app, turned there", async () => {
     const parts = {
-      arm: { id: "a", display_name: "A" },
-      end_effector: { id: "t", display_name: "T" },
-    } as unknown as Parameters<typeof ModelView>[0]["parts"];
+      arm: part({ id: "a", display_name: "A", category: "c" }),
+      end_effector: part({ id: "t", display_name: "T", category: "c", type: "end_effector" }),
+    };
     render(<ModelView ids={{ arm: "a", end_effector: "t" }} parts={parts} turns={{ t: 90 }} />);
     expect(fetchUrdf).toHaveBeenLastCalledWith({ arm: "a", end_effector: "t" }, fetch, {
       end_effector: 90,
@@ -246,5 +253,32 @@ describe("the live source", () => {
     fireEvent.change(screen.getByLabelText("Joint prefix"), { target: { value: "cell_b_" } });
     expect(shown().source).toEqual({ topic: "/cell_b/joint_states", prefix: "cell_b_" });
     expect(connect).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a model with a part of your own", () => {
+  it("loads again when that part changes, also with the same id (#213)", async () => {
+    const arm = part({ id: "ur3", display_name: "UR3", category: "ur" });
+    const own = (weight_kg: number) =>
+      part({
+        id: "custom_hand_0001",
+        display_name: "Hand",
+        category: "custom",
+        type: "end_effector",
+        custom: true,
+        specifications: { weight_kg } as never,
+      });
+    const ids = { arm: "ur3", end_effector: "custom_hand_0001" };
+    const { rerender } = render(<ModelView ids={ids} parts={{ arm, end_effector: own(1) }} />);
+    await act(async () => {});
+    expect(composeModel).toHaveBeenCalledTimes(1);
+    // The same parts in new objects: nothing to load.
+    rerender(<ModelView ids={{ ...ids }} parts={{ arm: { ...arm }, end_effector: own(1) }} />);
+    await act(async () => {});
+    expect(composeModel).toHaveBeenCalledTimes(1);
+    rerender(<ModelView ids={ids} parts={{ arm, end_effector: own(2) }} />);
+    await act(async () => {});
+    expect(composeModel).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(composeModel).mock.lastCall?.[0].end_effector?.specifications.weight_kg).toBe(2);
   });
 });

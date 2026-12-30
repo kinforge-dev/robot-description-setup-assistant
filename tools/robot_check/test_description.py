@@ -5,7 +5,7 @@ import re
 import struct
 import subprocess
 import xml.etree.ElementTree as ET
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import mesh_checks
@@ -22,7 +22,7 @@ MAX_OPEN_EDGES = 0.10
 MAX_HOLES = 0.04
 
 
-@lru_cache(maxsize=None)
+@cache
 def mesh_error(path):
     """Return what is wrong with a mesh file, or None."""
     if not path.is_file():
@@ -46,7 +46,7 @@ def mesh_error(path):
     return None if header.startswith(b"solid") else "not a valid STL"
 
 
-@lru_cache(maxsize=None)
+@cache
 def mesh_facts(digest, path):
     """Return (vertices in use, vertices and faces after cleaning, is it finite)."""
     vertices, faces = mesh_checks.read(path)
@@ -59,7 +59,7 @@ def facts(path):
     return mesh_facts(hashlib.md5(path.read_bytes()).digest(), path)
 
 
-@lru_cache(maxsize=None)
+@cache
 def lost_faces(digest, path):
     vertices, faces = facts(path)[1]
     open_edges = mesh_checks.open_edges(vertices, faces)
@@ -99,7 +99,7 @@ def test_kinematic_tree(model, args, tmp_path):
     text = expand(model, args)
     urdf = tmp_path / "robot.urdf"
     urdf.write_text(text)
-    result = subprocess.run(["check_urdf", str(urdf)], capture_output=True, text=True)
+    result = subprocess.run(["check_urdf", str(urdf)], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
 
     joints = ET.fromstring(text).findall("joint")

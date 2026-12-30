@@ -1,10 +1,11 @@
+import { part } from "./fixtures";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { RobotConfig } from "../api";
 import { RobotGrid } from "../RobotGrid";
 
 const robots: RobotConfig[] = [
-  {
+  part({
     id: "ur3",
     display_name: "UR3",
     category: "universal_robots",
@@ -16,8 +17,8 @@ const robots: RobotConfig[] = [
       repeatability_mm: 0.1,
       collaborative: true,
     },
-  },
-  { id: "ur5", display_name: "UR5", category: "universal_robots" },
+  }),
+  part({ id: "ur5", display_name: "UR5", category: "universal_robots" }),
 ];
 
 describe("RobotGrid", () => {

@@ -1,13 +1,10 @@
+import { part as apiPart } from "./fixtures";
 import { describe, expect, it } from "vitest";
 import type { RobotConfig, RobotSpecifications } from "../api";
 import { payloadAdvice } from "../payload";
 
-const part = (specifications?: Partial<RobotSpecifications>): RobotConfig => ({
-  id: "x",
-  display_name: "X",
-  category: "c",
-  specifications: specifications as RobotSpecifications | undefined,
-});
+const part = (specifications: Partial<RobotSpecifications>): RobotConfig =>
+  apiPart({ id: "x", display_name: "X", category: "c", specifications } as RobotConfig);
 const arm = (payload_kg?: number) => part({ payload_kg, weight_kg: 7 });
 // The payload of a gripper is what it can grip, which does not matter here.
 const gripper = (weight_kg?: number) => part({ payload_kg: 0.1, weight_kg });
@@ -38,7 +35,7 @@ describe("payloadAdvice", () => {
       text: "The payload of the arm is not known, so the mass of the gripper cannot be compared with it.",
     });
     expect(payloadAdvice(arm(3), gripper(0))?.text).toMatch(/^The mass of the gripper is not known/);
-    expect(payloadAdvice(part(), part())?.kind).toBe("unknown");
+    expect(payloadAdvice(part({}), part({}))?.kind).toBe("unknown");
     expect(payloadAdvice(arm(undefined), gripper(undefined))?.kind).toBe("unknown");
   });
 

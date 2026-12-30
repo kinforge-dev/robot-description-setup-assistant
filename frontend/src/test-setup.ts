@@ -15,3 +15,7 @@ if (!("ResizeObserver" in globalThis)) {
 // The page is kept in sessionStorage for a reload; each test starts as a new tab.
 import { afterEach } from "vitest";
 afterEach(() => sessionStorage.clear());
+
+// jsdom has no scrolling. Its "not implemented" message would hide real warnings (#205).
+window.scrollTo = () => {};
+Element.prototype.scrollIntoView ??= () => {};

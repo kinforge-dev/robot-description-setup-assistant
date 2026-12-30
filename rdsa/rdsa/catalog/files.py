@@ -14,7 +14,7 @@ import yaml
 
 FILE_NAME = "catalog.yaml"
 VERSION = 1
-# The link of each kind of part that the next part goes on.
+# The link of each kind of part that the next part goes on. frontend/src/parts.ts has the same.
 FLANGES = {"arm": "tool0", "end_effector": "", "base": "mount_point"}
 KINDS = {"arm": "robot", "end_effector": "end-effector", "base": "base"}
 
@@ -100,7 +100,7 @@ def _known(node: object, allowed: set[str], where: str) -> dict:
     unknown = sorted(map(str, set(_mapping(node, where)) - allowed))
     if unknown:
         raise CatalogError(f"{where}: unknown key {', '.join(unknown)}")
-    return node
+    return node  # type: ignore[return-value]  # _mapping checked it
 
 
 def _model(node: dict, where: str) -> None:

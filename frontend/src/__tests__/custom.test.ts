@@ -1,3 +1,4 @@
+import { part as apiPart } from "./fixtures";
 import { describe, expect, it } from "vitest";
 import {
   CustomPartError,
@@ -181,8 +182,14 @@ describe("the package of a custom assembly", () => {
     );
     const files = await packageFiles(
       {
-        arm: { id: "ur3", display_name: "UR3", category: "ur", type: "arm" },
-        end_effector: { id: part.id, display_name: "Hand", category: "custom", custom: true },
+        arm: apiPart({ id: "ur3", display_name: "UR3", category: "ur", type: "arm" }),
+        end_effector: apiPart({
+          id: part.id,
+          display_name: "Hand",
+          category: "custom",
+          type: "end_effector",
+          custom: true,
+        }),
       },
       new Map([[part.id, part]]),
       urdf,

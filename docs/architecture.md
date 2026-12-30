@@ -137,7 +137,7 @@ downloaded package: its launch file starts `robot_state_publisher`, `joint_state
 | `POST /api/robots/filter` | The entries that match a filter |
 | `GET /api/categories` | The brands |
 | `GET /api/robots/{id}/image` | The picture of an entry |
-| `GET /api/robots/{id}/urdf`, `GET /api/robots/{id}/package` | The same as below, for one part |
+| `GET /api/robots/{id}/urdf`, `GET /api/robots/{id}/package` | The same as below, for one part. Kept for programs; the page uses `/api/assembly` |
 | `GET /api/assembly/urdf?arm=…&end_effector=…&base=…` | The URDF, after `xacro`, and its `revision`. `arm_turn`, `end_effector_turn` and `base_turn` turn a part about the flange below it, in degrees: a link `<id>_turn` |
 | `GET /api/assembly/package?arm=…&end_effector=…&base=…` | A ROS 2 package as a zip file, or 422 and the reason if the model is broken or a mesh is missing. With `&revision=…`, 409 if the model is another one by now |
 | `GET /api/health` | `{"status": "ok"}` |
@@ -146,6 +146,11 @@ downloaded package: its launch file starts `robot_state_publisher`, `joint_state
 | `WS /ws/joint_states?topic=…` | The latest joint states, and the robot description next to them. Only for the page of the app or a program without `Origin`, at most 8 topics at a time |
 
 `http://127.0.0.1:8000/docs` lists them too, with a form to try each one.
+
+The answers have models in `rdsa/rdsa/catalog/answers.py` (`PartOut`, `BrandOut`, `UrdfOut`), which
+`/openapi.json` names. `frontend/src/api.ts` writes the same types by hand, with their comments, and
+`rdsa/test/test_answers.py` fails when a field or whether it may be left out differs. Tests of the page
+build whole answers with `part()` and `brand()` of `frontend/src/__tests__/fixtures.ts`.
 
 ## Meshes for the browser
 

@@ -16,7 +16,7 @@ from starlette.websockets import WebSocketState
 
 from rdsa.assembly import Assembly, AssemblyError, revision
 from rdsa.catalog import Catalog, Filter, Part
-from rdsa.catalog.answers import brands_json, part_json
+from rdsa.catalog.answers import BrandOut, PartOut, UrdfOut, brands_json, part_json
 from rdsa.export import package_name, package_zip
 from rdsa.live import TOPIC, Relays
 from rdsa.packages import in_package, inside
@@ -91,13 +91,12 @@ def create_app(
         end = None if limit is None else start + max(limit, 0)
         return [part_json(part) for part in parts[start:end]]
 
-    def urdf_json(assembly: Assembly) -> dict:
+    def urdf_json(assembly: Assembly) -> UrdfOut:
         try:
             urdf = assembly.urdf()
-            return {"urdf_xml": urdf, "mesh_base": "/meshes", "revision": revision(urdf),
-                    "error": ""}
+            return UrdfOut(urdf_xml=urdf, mesh_base="/meshes", revision=revision(urdf), error="")
         except AssemblyError as error:
-            return {"urdf_xml": "", "mesh_base": "/meshes", "revision": "", "error": str(error)}
+            return UrdfOut(urdf_xml="", mesh_base="/meshes", revision="", error=str(error))
 
     def zip_response(assembly: Assembly, wanted: str | None) -> Response:
         """The package of the model as it is now. With "wanted", only if it is still that one."""
@@ -115,21 +114,21 @@ def create_app(
     def health() -> dict:
         return {"status": "ok"}
 
-    @app.get("/api/categories")
+    @app.get("/api/categories", response_model=list[BrandOut])
     def categories() -> list[dict]:
         return brands_json(catalog)
 
-    @app.get("/api/robots")
+    @app.get("/api/robots", response_model=list[PartOut])
     def robots(response: Response, offset: int = 0, limit: int | None = None) -> list[dict]:
         return page_of(catalog.parts, offset, limit, response)
 
-    @app.post("/api/robots/filter")
+    @app.post("/api/robots/filter", response_model=list[PartOut])
     def filter_robots(
         wanted: Filter, response: Response, offset: int = 0, limit: int | None = None
     ) -> list[dict]:
         return page_of(catalog.find(wanted), offset, limit, response)
 
-    @app.get("/api/robots/{part_id}")
+    @app.get("/api/robots/{part_id}", response_model=PartOut)
     def robot(part_id: str) -> dict:
         return part_json(find(part_id))
 
@@ -139,7 +138,7 @@ def create_app(
         return file_response(path if path.is_file() else None, request)
 
     @app.get("/api/robots/{part_id}/urdf")
-    def urdf(part_id: str) -> dict:
+    def urdf(part_id: str) -> UrdfOut:
         return urdf_json(Assembly.of(find(part_id)))
 
     @app.get("/api/robots/{part_id}/package")
@@ -152,7 +151,7 @@ def create_app(
         arm: str | None = None, end_effector: str | None = None, base: str | None = None,
         arm_turn: float | None = None, end_effector_turn: float | None = None,
         base_turn: float | None = None,
-    ) -> dict:
+    ) -> UrdfOut:
         turns = {"arm": arm_turn, "end_effector": end_effector_turn, "base": base_turn}
         return urdf_json(assemble(turns, arm=arm, end_effector=end_effector, base=base))
 
@@ -202,9 +201,9 @@ def create_app(
             asyncio.to_thread(following.enter_context, relays.follow(topic)))
         try:
             relay = await asyncio.shield(entering)
-            known = None
+            known: str | None = None
             while True:
-                message = {**relay.latest(), "topics": relay.topics()}
+                message: dict[str, object] = {**relay.latest(), "topics": relay.topics()}
                 description = relay.description()
                 if description != known:
                     message["description"] = known = description

@@ -18,9 +18,9 @@ from concurrent.futures import ThreadPoolExecutor
 from mesh_files import PACKAGES, REPO, USED, is_converted
 
 sys.path.insert(0, str(REPO / "rdsa"))
-from rdsa.assembly import Assembly  # noqa: E402
-from rdsa.catalog import Catalog  # noqa: E402
-from rdsa.hosted import meshes_of  # noqa: E402
+from rdsa.assembly import Assembly
+from rdsa.catalog import Catalog
+from rdsa.hosted import meshes_of
 
 
 def main() -> int:

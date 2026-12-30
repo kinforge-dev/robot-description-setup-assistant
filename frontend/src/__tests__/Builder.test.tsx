@@ -1,8 +1,10 @@
+import { part } from "./fixtures";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchUrdf, filterRobots, type RobotConfig } from "../api";
 import { Builder, type AssemblyParts } from "../Builder";
+import { forgetCatalog } from "../catalogStore";
 import type { MeshPart } from "../custom";
 import { deletePart } from "../customStore";
 
@@ -48,34 +50,35 @@ vi.mock("../Viewer3D", () => ({
 }));
 
 const arms: RobotConfig[] = [
-  { id: "ur3", display_name: "UR3", category: "universal_robots", type: "arm" },
-  { id: "ur5", display_name: "UR5", category: "universal_robots", type: "arm" },
-  {
+  part({ id: "ur3", display_name: "UR3", category: "universal_robots", type: "arm" }),
+  part({ id: "ur5", display_name: "UR5", category: "universal_robots", type: "arm" }),
+  part({
     id: "crx10ia",
     display_name: "CRX-10iA",
     category: "fanuc",
     type: "arm",
     description: "FANUC collaborative arm, für Werkbänke",
-  },
+  }),
 ];
 const ees: RobotConfig[] = [
-  {
+  part({
     id: "robotiq_2f85",
     display_name: "Robotiq 2F-85",
     category: "grippers",
     type: "end_effector",
-  },
+  }),
 ];
 const bases: RobotConfig[] = [
-  {
+  part({
     id: "pedestal_large",
     display_name: "Pedestal (Large)",
     category: "bases",
     type: "base",
-  },
+  }),
 ];
 
 beforeEach(() => {
+  forgetCatalog(); // each test has a catalog of its own
   vi.mocked(filterRobots).mockImplementation(async (f) => {
     if (f?.type === "arm") return arms;
     if (f?.type === "end_effector") return ees;
@@ -93,6 +96,30 @@ function Page({ start = {} }: { start?: AssemblyParts }) {
   const [parts, setParts] = useState(start);
   return <Builder parts={parts} onChange={setParts} />;
 }
+
+describe("the lists of parts (#211)", () => {
+  it("are asked for once, not again when the Builder comes back", async () => {
+    const { unmount } = render(<Page />);
+    expect(await screen.findByText("UR3")).toBeInTheDocument();
+    unmount();
+    render(<Page />);
+    expect(await screen.findByText("UR3")).toBeInTheDocument();
+    expect(vi.mocked(filterRobots).mock.calls.map(([f]) => f.type).sort()).toEqual([
+      "arm",
+      "base",
+      "end_effector",
+    ]);
+  });
+
+  it("can be loaded again after a failure", async () => {
+    vi.mocked(filterRobots).mockRejectedValueOnce(new Error("503"));
+    render(<Page />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("503");
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(await screen.findByText("UR3")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
 
 describe("Builder", () => {
   it("shows arm cards on the active tab and an empty preview", async () => {

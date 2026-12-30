@@ -2,31 +2,27 @@
  * An assembly with a custom part: the browser joins it, and writes its ROS 2 package. An assembly
  * of catalog parts only still comes from the app or the website, as before.
  */
-import { fetchUrdf, type PartType, type RobotConfig, type UrdfResponse } from "./api";
+import { fetchUrdf, type UrdfResponse } from "./api";
 import {
-  assemblyName,
   CUSTOM_PACKAGE,
   customUrdf,
   escapeXml,
   flangeOf,
-  FLOOR_UP,
   joinWithFrames,
   type CustomPart,
   type Piece,
 } from "./custom";
 import { customParts } from "./customStore";
+import { assemblyName, FLOOR_UP, type AssemblyParts, type Turns } from "./parts";
 import { BASE, HOSTED } from "./site";
 import { zipFiles } from "./zip";
 
-type Parts = Partial<Record<PartType, RobotConfig>>;
+type Parts = AssemblyParts;
 
-/** As FLANGES in rdsa/rdsa/catalog/files.py, for a catalog without these fields. */
-const FLANGES: Record<PartType, string> = { arm: "tool0", end_effector: "", base: "mount_point" };
 
 export const hasCustom = (parts: Parts) => FLOOR_UP.some((type) => parts[type]?.custom);
 
-/** Degrees, by part id: how far a part is turned about the flange below it. */
-export type Turns = Readonly<Record<string, number>>;
+export type { Turns };
 
 /**
  * Joined in the browser: with a part of the user's own. The app and the website turn catalog
@@ -64,7 +60,7 @@ export async function composeModel(
     pieces.push({
       id: robot.id,
       urdf: alone.urdf_xml,
-      flange: robot.flange ?? FLANGES[type],
+      flange: robot.flange,
       flangeRpy: robot.flange_rpy,
       yaw: (turns[robot.id] ?? 0) * (Math.PI / 180),
     });

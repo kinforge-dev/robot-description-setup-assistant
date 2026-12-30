@@ -1,0 +1,19 @@
+# Settings of the tools for the whole repository. The Python package itself is rdsa/setup.py.
+
+[tool.ruff]
+line-length = 100
+target-version = "py310" # ROS 2 Humble
+
+[tool.ruff.lint]
+# Errors, import order, newer syntax, likely bugs, subprocess.run without check, unused noqa (#206).
+select = ["E", "F", "W", "I", "UP", "B", "PLW1510", "RUF100"]
+
+[tool.ruff.lint.per-file-ignores]
+# The converter of the mesh bundle: a change of these files converts all meshes again.
+"tools/optimize_meshes.py" = ["I", "UP", "B", "PLW1510", "RUF100"]
+"tools/mesh_slim.py" = ["I", "UP", "B", "PLW1510", "RUF100"]
+# Experiments that were run once, kept as they were.
+"prototypes/**" = ["B905"]
+
+[tool.mypy]
+ignore_missing_imports = true

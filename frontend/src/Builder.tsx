@@ -1,6 +1,7 @@
 import { Plus, RotateCcw, RotateCw, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { filterRobots, reason, type PartType, type RobotConfig } from "./api";
+import { reason, type PartType, type RobotConfig } from "./api";
+import { partsOfType } from "./catalogStore";
 import { customConfig, type CustomPart } from "./custom";
 import { matches } from "./hosted";
 import { addPart, customParts, deletePart, storageProblem } from "./customStore";
@@ -8,7 +9,7 @@ import { CustomPartForm, ModelView } from "./lazy";
 import { payloadAdvice } from "./payload";
 import type { SavedPose } from "./pose";
 import { RobotCard } from "./RobotCard";
-import type { AssemblyParts } from "./session";
+import { FLOOR_UP, type AssemblyParts, type Turns } from "./parts";
 import { ViewerFrame } from "./ViewerFrame";
 
 const PARTS: { value: PartType; label: string; empty: string; own: string }[] = [
@@ -21,8 +22,7 @@ const PARTS: { value: PartType; label: string; empty: string; own: string }[] = 
 
 export type { AssemblyParts };
 
-/** Degrees by part id: how far a part is turned about the flange below it. */
-export type Turns = Record<string, number>;
+export type { Turns } from "./parts";
 
 interface BuilderProps {
   parts: AssemblyParts;
@@ -43,7 +43,7 @@ function Mounting({
   turns: Record<string, number>;
   onTurn: (id: string, degrees: number) => void;
 }) {
-  const stack = (["base", "arm", "end_effector"] as const).filter((t) => parts[t]);
+  const stack = FLOOR_UP.filter((t) => parts[t]);
   const rows = stack.slice(1).map((type, i) => ({ part: parts[type]!, below: parts[stack[i]]! }));
   if (!rows.length) return null;
   return (
@@ -128,13 +128,14 @@ export function Builder({
     });
   }, []);
 
+  const [attempt, setAttempt] = useState(0); // "Try again" asks for the lists again
   useEffect(() => {
     for (const { value } of PARTS) {
-      filterRobots({ type: value })
+      partsOfType(value)
         .then((robots) => setLists((old) => ({ ...old, [value]: robots })))
         .catch((e) => setError(reason(e)));
     }
-  }, []);
+  }, [attempt]);
 
   const cards = useMemo(() => {
     const mine = own.filter((p) => p.type === part).map(customConfig);
@@ -223,9 +224,19 @@ export function Builder({
           />
         </label>
         {error && (
-          <p className="notice" role="alert">
-            The parts could not be loaded. {error}
-          </p>
+          <div className="notice" role="alert">
+            <p>The parts could not be loaded. {error}</p>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setError(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
         )}
         {stored && (
           <p className="notice" role="alert">

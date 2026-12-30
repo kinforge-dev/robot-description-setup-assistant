@@ -8,8 +8,9 @@ from __future__ import annotations
 import math
 import threading
 import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Callable, Iterator
+from typing import Any
 
 TOPIC = "/joint_states"
 MOST_TOPICS = 8  # followed at the same time, each with a node of its own
@@ -35,8 +36,9 @@ class JointStateRelay:
         self._description: str | None = None
         self._lock = threading.Lock()
         self._start_lock = threading.Lock()
-        self._node = None
-        self._executor = None
+        # rclpy is imported only when a relay starts, so these have no type of rclpy here.
+        self._node: Any = None
+        self._executor: Any = None
         self._thread: threading.Thread | None = None
         self._started = False
         # Asked in the thread of the relay, so that a slow ROS graph never holds up the server.
@@ -69,24 +71,23 @@ class JointStateRelay:
             rclpy.init()
         # One name per topic: two nodes of one name confuse ros2 node info and ros2 param.
         suffix = "".join(c if c.isalnum() else "_" for c in self.topic.strip("/")) or "root"
-        self._node = rclpy.create_node(f"rdsa_joint_relay_{suffix}"[:200])
-        self._node.create_subscription(JointState, self.topic, self.receive, 10)
+        self._node = node = rclpy.create_node(f"rdsa_joint_relay_{suffix}"[:200])
+        node.create_subscription(JointState, self.topic, self.receive, 10)
         # robot_state_publisher sends it only once, also to those who come later.
         once = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self._node.create_subscription(
-            String, self.description_topic, self.receive_description, once)
+        node.create_subscription(String, self.description_topic, self.receive_description, once)
         self._read_graph()
-        self._node.create_timer(GRAPH_SECONDS, self._read_graph)
-        self._executor = SingleThreadedExecutor()
-        self._executor.add_node(self._node)
-        self._thread = threading.Thread(target=self._executor.spin, daemon=True)
+        node.create_timer(GRAPH_SECONDS, self._read_graph)
+        self._executor = executor = SingleThreadedExecutor()
+        executor.add_node(node)
+        self._thread = threading.Thread(target=executor.spin, daemon=True)
         self._thread.start()
 
     def receive(self, message) -> None:
         """Take a sensor_msgs/JointState. It may lack positions."""
         now = self._clock()
         with self._lock:
-            for name, position in zip(message.name, message.position):
+            for name, position in zip(message.name, message.position, strict=False):
                 if math.isfinite(position):  # JSON has no NaN
                     self._samples[name] = (float(position), now)
 

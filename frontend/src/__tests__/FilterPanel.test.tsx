@@ -1,3 +1,4 @@
+import { brand } from "./fixtures";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { CategoryInfo, PartType } from "../api";
@@ -5,10 +6,10 @@ import { FilterPanel } from "../FilterPanel";
 import { EMPTY_FORM } from "../robotFilter";
 
 const categories: CategoryInfo[] = [
-  { id: "abb", display_name: "ABB", types: ["arm"] },
-  { id: "kuka", display_name: "KUKA", types: ["arm"] },
-  { id: "robotiq", display_name: "Robotiq", types: ["end_effector"] },
-  { id: "bases", display_name: "Bases", types: ["base"] },
+  brand({ id: "abb", display_name: "ABB", types: ["arm"] }),
+  brand({ id: "kuka", display_name: "KUKA", types: ["arm"] }),
+  brand({ id: "robotiq", display_name: "Robotiq", types: ["end_effector"] }),
+  brand({ id: "bases", display_name: "Bases", types: ["base"] }),
 ];
 
 function show(form = EMPTY_FORM, type: PartType | "" = "arm") {

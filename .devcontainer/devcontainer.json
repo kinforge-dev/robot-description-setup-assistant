@@ -15,11 +15,9 @@
       "extensions": [
         "ms-python.vscode-pylance",
         "ms-python.python",
-        "twxs.cmake",
-        "ms-vscode.cmake-tools",
+        "dbaeumer.vscode-eslint",
         "mutantdino.resourcemonitor",
         "mhutchie.git-graph",
-        "llvm-vs-code-extensions.vscode-clangd",
         "vscodevim.vim"
       ]
     }

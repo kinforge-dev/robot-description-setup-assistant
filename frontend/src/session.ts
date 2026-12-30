@@ -5,10 +5,12 @@
  */
 import type { PartType, RobotConfig } from "./api";
 import type { SavedPose } from "./pose";
+import { ID_ORDER } from "./parts";
 import { EMPTY_FORM, type FilterForm } from "./robotFilter";
 
 export type View = "start" | "catalog" | "builder";
-export type AssemblyParts = Partial<Record<PartType, RobotConfig>>;
+export type { AssemblyParts } from "./parts";
+import type { AssemblyParts } from "./parts";
 
 export interface Session {
   view: View;
@@ -22,7 +24,7 @@ export interface Session {
 const KEY = "rdsa-session";
 const VERSION = 1;
 const VIEWS: readonly View[] = ["start", "catalog", "builder"];
-const TYPES: readonly PartType[] = ["arm", "end_effector", "base"];
+const TYPES = ID_ORDER;
 
 export const EMPTY_SESSION: Session = {
   view: "start",

@@ -50,10 +50,13 @@ jobs:
             test "$(id -u)" = 1000 # as the first user of the computer, who owns the mounted files
             test "$RMW_IMPLEMENTATION" = rmw_cyclonedds_cpp
             ros2 pkg prefix "$RMW_IMPLEMENTATION"
-            ros2 pkg prefix moveit_core
+            ros2 pkg prefix rviz2
+            ros2 pkg prefix xacro
             timeout 60 ros2 topic list
             colcon version-check --help > /dev/null
-            gz sim --versions'
+            test "$(node -p "process.versions.node.split(\".\")[0]")" -ge 22
+            npm --version > /dev/null
+            command -v Xvfb import check_urdf > /dev/null'
 
   links:
     runs-on: ubuntu-latest

@@ -1,7 +1,6 @@
 import { Download } from "lucide-react";
 import {
   useEffect,
-  useRef,
   useState,
   type MouseEvent,
   type MutableRefObject,
@@ -19,14 +18,15 @@ import {
   type UrdfResponse,
   reason,
 } from "./api";
-import { composeModel, downloadCustomPackage, joinsHere, type Turns } from "./customAssembly";
-import type { AssemblyParts } from "./Builder";
+import { composeModel, downloadCustomPackage, joinsHere } from "./customAssembly";
+import { FLOOR_UP, ID_ORDER, type AssemblyParts, type Turns } from "./parts";
 import type { Frame } from "./custom";
 import { connectJointStates } from "./jointSocket";
 import { CONNECTING, DEFAULT_SOURCE, type LiveSource, type LiveState } from "./liveJoints";
 import { LiveSwitch } from "./LiveSwitch";
 import type { SavedPose } from "./pose";
 import { HOSTED } from "./site";
+import { useSame } from "./useSame";
 import { Viewer3D } from "./Viewer3D";
 import { LoadingModel, ViewerFrame } from "./ViewerFrame";
 
@@ -41,10 +41,10 @@ interface ModelViewProps {
 
 /** The flanges of an assembly of catalog parts, where each next part goes. */
 function catalogFrames(parts: AssemblyParts): Frame[] {
-  const order = (["base", "arm", "end_effector"] as const).filter((t) => parts[t]);
+  const order = FLOOR_UP.filter((t) => parts[t]);
   return order.slice(0, -1).flatMap((type) => {
     const part = parts[type]!;
-    const turned = (part.flange_rpy ?? "0 0 0").split(/\s+/).some((v) => Number(v) !== 0);
+    const turned = part.flange_rpy.split(/\s+/).some((v) => Number(v) !== 0);
     const link = turned ? `${part.id}_flange` : part.flange;
     return link ? [{ link, kind: "flange" as const }] : [];
   });
@@ -53,7 +53,7 @@ function catalogFrames(parts: AssemblyParts): Frame[] {
 /** The turns of these parts by kind, as the app wants them. Degrees by part id come in. */
 function turnsOf(ids: PartIds, turns: Turns = {}): PartTurns {
   const out: PartTurns = {};
-  for (const type of ["arm", "end_effector", "base"] as const) {
+  for (const type of ID_ORDER) {
     const id = ids[type];
     if (id && turns[id]) out[type] = turns[id];
   }
@@ -79,23 +79,21 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
   const [source, setSource] = useState<LiveSource>(DEFAULT_SOURCE);
   const [liveState, setLiveState] = useState<LiveState>(CONNECTING);
   const own = parts && joinsHere(parts) ? parts : null;
-  const turnsKey = JSON.stringify(turns ?? {});
-  // Read by the effect below, which runs again only when the ids change.
-  const ownRef = useRef(own);
-  ownRef.current = own;
+  // The effect below loads the model again when these change, own parts by their content too.
+  const sameOwn = useSame(own);
+  const sameTurns = useSame(turns ?? {});
 
   useEffect(() => {
     let current = true;
     const ids = { arm, end_effector, base };
-    const key = `${round} ${packageUrl(ids)} ${turnsKey}`;
+    const key = `${round} ${packageUrl(ids)} ${JSON.stringify(sameTurns)}`;
     const fail = (message: string) => {
       setModel(null);
       setFailure({ key, message });
     };
-    const mine = ownRef.current;
-    const turned = turnsOf(ids, JSON.parse(turnsKey) as Turns);
-    (mine
-      ? composeModel(mine, JSON.parse(turnsKey) as Turns)
+    const turned = turnsOf(ids, sameTurns);
+    (sameOwn
+      ? composeModel(sameOwn, sameTurns)
       : Object.keys(turned).length
         ? fetchUrdf(ids, fetch, turned)
         : fetchUrdf(ids)
@@ -112,7 +110,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
     return () => {
       current = false;
     };
-  }, [arm, end_effector, base, round, turnsKey]);
+  }, [arm, end_effector, base, round, sameTurns, sameOwn]);
 
   useEffect(() => {
     if (!live) return;

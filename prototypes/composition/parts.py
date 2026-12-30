@@ -19,13 +19,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
-from rdsa import export, hosted
 from rdsa.assembly import Assembly
 from rdsa.assembly.meshes import mesh_problems
 from rdsa.assembly.tree import tree_problems
 from rdsa.catalog import Catalog, Part
 from rdsa.catalog.answers import brands_json, part_json
 from rdsa.sources import source_of
+
+from rdsa import export, hosted
 
 ORIGIN = '<origin xyz="0 0 0" rpy="0 0 0"/>'
 

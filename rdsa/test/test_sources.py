@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from rdsa.assembly import Assembly
 from rdsa.catalog import Catalog
 from rdsa.export import package_files

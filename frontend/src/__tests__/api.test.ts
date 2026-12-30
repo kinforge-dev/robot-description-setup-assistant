@@ -4,6 +4,7 @@ import {
   fetchCategories,
   fetchUrdf,
   filterRobots,
+  filterRobotsPage,
   imageUrl,
   ModelChanged,
   packageUrl,
@@ -135,5 +136,17 @@ describe("a refusal of the app", () => {
     expect(await why(broken)).toBe("the app answered 502");
     expect(reason(new Error("x"))).toBe("x");
     expect(reason("y")).toBe("y");
+  });
+});
+
+describe("a refused filter (#212)", () => {
+  it("says the reason of the app, for a page and for the whole list", async () => {
+    const refuse = vi.fn(async () =>
+      new Response(JSON.stringify({ detail: "payload_min must be a number" }), { status: 422 }),
+    );
+    await expect(filterRobots({}, refuse)).rejects.toThrow("payload_min must be a number");
+    await expect(filterRobotsPage({}, 0, 10, refuse)).rejects.toThrow(
+      "payload_min must be a number",
+    );
   });
 });

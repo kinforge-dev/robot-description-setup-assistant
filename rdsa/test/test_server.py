@@ -8,14 +8,13 @@ import zipfile
 import pytest
 
 pytest.importorskip("httpx")
-from conftest import ARM  # noqa: E402
-from fastapi import WebSocketDisconnect  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
-from rdsa.assembly import expand  # noqa: E402
-from rdsa.catalog import Catalog  # noqa: E402
-from rdsa.live import Relays  # noqa: E402
-from rdsa.server import create_app  # noqa: E402
+from conftest import ARM
+from fastapi import WebSocketDisconnect
+from fastapi.testclient import TestClient
+from rdsa.assembly import expand
+from rdsa.catalog import Catalog
+from rdsa.live import Relays
+from rdsa.server import create_app
 
 
 def on_loop(expected: bool) -> None:
@@ -486,3 +485,13 @@ def test_meshes_that_were_all_found_say_so(client):
     with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
         checks = json.loads(archive.read("cobot_bringup/assembly.json"))["checks"]
     assert checks["all_meshes_exist"] is True and checks["unchecked_meshes"] == []
+
+
+def test_api_says_what_it_sends(client):
+    """The schema of /openapi.json names the answers, for programs that read it (#210)."""
+    schema = client.get("/openapi.json").json()
+    assert {"PartOut", "BrandOut", "UrdfOut", "SpecificationsOut"} <= set(
+        schema["components"]["schemas"])
+    answer = schema["paths"]["/api/robots/{part_id}"]["get"]["responses"]["200"]
+    assert answer["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/PartOut"}

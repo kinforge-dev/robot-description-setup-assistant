@@ -1,0 +1,29 @@
+/**
+ * The kinds of parts of an assembly, in one place (#209). rdsa/rdsa/assembly and
+ * rdsa/rdsa/catalog/files.py have the same, and rdsa/test/test_parts_order.py checks that.
+ */
+import type { PartType, RobotConfig } from "./api";
+
+/** From the floor up: the base, the arm on it, the gripper on the arm. */
+export const FLOOR_UP: readonly PartType[] = ["base", "arm", "end_effector"];
+
+/** The order of the ids in the id and the address of an assembly: the arm first. */
+export const ID_ORDER: readonly PartType[] = ["arm", "end_effector", "base"];
+
+/** The link of each kind of part that the next part goes on, if the catalog names none. */
+export const FLANGES: Readonly<Record<PartType, string>> = {
+  arm: "tool0",
+  end_effector: "",
+  base: "mount_point",
+};
+
+/** The id of an assembly, such as ur3_robotiq_2f85_pedestal_small. */
+export function assemblyName(ids: Partial<Record<PartType, string | undefined>>): string {
+  return ID_ORDER.map((type) => ids[type]).filter(Boolean).join("_");
+}
+
+/** The parts of an assembly, by kind. */
+export type AssemblyParts = Partial<Record<PartType, RobotConfig>>;
+
+/** Degrees by part id: how far a part is turned about the flange below it. */
+export type Turns = Readonly<Record<string, number>>;

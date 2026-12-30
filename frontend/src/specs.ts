@@ -7,7 +7,7 @@ export interface Spec {
 
 /** The known specifications. Most catalog entries have a zero where data is missing. */
 export function knownSpecs({ specifications: s, type }: RobotConfig): Spec[] {
-  if (!s || type === "base") return [];
+  if (type === "base") return [];
   const number = (label: string, value: number, unit: string): Spec[] =>
     value > 0 ? [{ label, value: `${value} ${unit}`.trim() }] : [];
   return [

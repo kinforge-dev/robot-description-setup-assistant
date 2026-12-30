@@ -29,10 +29,6 @@ ln -s /home/bot/rds_ws/src/robot-description-setup-assistant/.devcontainer/termi
 rm /home/bot/.bashrc
 ln -s /home/bot/rds_ws/src/robot-description-setup-assistant/.devcontainer/.bashrc /home/bot/.bashrc
 
-# link .clangd
-rm /home/bot/.clangd
-ln -s /home/bot/rds_ws/src/robot-description-setup-assistant/.devcontainer/.clangd /home/bot/.clangd
-
 # link .bash_aliases
 # rm /home/bot/.bash_aliases
 ln -s /home/bot/rds_ws/src/robot-description-setup-assistant/.devcontainer/.bash_aliases /home/bot/.bash_aliases

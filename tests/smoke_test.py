@@ -109,7 +109,8 @@ def check_assembly(base: str, arm: str, gripper: str, stand: str) -> str:
             name = next(n for n in package.namelist() if n.endswith(".urdf.xacro"))
             file.write(package.read(name))
             file.flush()
-            packed = subprocess.run(["xacro", file.name], capture_output=True, text=True)
+            packed = subprocess.run(["xacro", file.name], capture_output=True, text=True,
+                                    check=False)
         assert not packed.returncode, packed.stderr
         same = [[ET.tostring(e) for e in root] for root in (urdf, ET.fromstring(packed.stdout))]
         assert same[0] == same[1], "the package holds another robot than the 3D view shows"
@@ -190,7 +191,7 @@ def wait_until_up(base: str, seconds: float) -> None:
             return
         except (urllib.error.URLError, OSError):
             if time.monotonic() > deadline:
-                raise SystemExit(f"{base} did not come up within {seconds:.0f} s")
+                raise SystemExit(f"{base} did not come up within {seconds:.0f} s") from None
             time.sleep(1)
 
 

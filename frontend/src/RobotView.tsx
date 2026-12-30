@@ -12,7 +12,7 @@ interface RobotViewProps {
 
 /** One robot: the 3D view, its details, the download and the joints. */
 export function RobotView({ robot, onClose, onUseInAssembly }: RobotViewProps) {
-  const type = robot.type ?? "arm";
+  const type = robot.type;
   return (
     <Modal
       onClose={onClose}

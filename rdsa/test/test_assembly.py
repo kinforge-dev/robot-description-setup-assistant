@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 import yaml
 from conftest import ARM, add_package
-
 from rdsa.assembly import Assembly, AssemblyError, expand
 from rdsa.assembly.tree import tree_problems
 from rdsa.catalog import Catalog

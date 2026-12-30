@@ -61,12 +61,12 @@ class Catalog:
         self._by_id = {part.id: part for part in self.parts}
 
     @classmethod
-    def installed(cls) -> "Catalog":
+    def installed(cls) -> Catalog:
         """Everything in the sourced ROS workspaces. A broken file does not hide the others."""
         return cls.from_files(find_files())
 
     @classmethod
-    def from_files(cls, paths: list[Path]) -> "Catalog":
+    def from_files(cls, paths: list[Path]) -> Catalog:
         from ament_index_python.packages import get_packages_with_prefixes
 
         installed = get_packages_with_prefixes()

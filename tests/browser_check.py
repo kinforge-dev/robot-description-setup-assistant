@@ -135,6 +135,44 @@ def check_download(page: Page, slow: str, failing: str, hosted: bool) -> None:
     print("download: only for the model in view, and it is a package")
 
 
+# A box of 40 x 40 x 80 mm that stands on z = 0: a gripper as simple as it gets.
+BOX_STL = "\n".join([
+    "solid box", "facet normal 0 0 1", "outer loop",
+    "vertex -20 -20 0", "vertex 20 20 80", "vertex -20 20 0",
+    "endloop", "endfacet", "endsolid box", ""])
+
+
+def check_own_gripper(page: Page, out: Path) -> None:
+    """A gripper from a mesh file joins the assembly, and the download holds it (#205)."""
+    before = picture(page, out, "own_gripper_before")
+    stl = out / "own_gripper.stl"
+    stl.write_text(BOX_STL)
+    page.get_by_role("tab", name="End-effector").click()
+    page.get_by_role("button", name=re.compile("Add your own gripper")).click()
+    form = page.get_by_role("form", name=re.compile("Add your own gripper"))
+    form.get_by_label("Mesh file").set_input_files(str(stl))
+    form.get_by_label("Name").fill("Test gripper")
+    add = form.get_by_role("button", name=re.compile("Add gripper"))
+    expect(add).to_be_enabled()
+    add.click()
+    chosen = page.locator('.robot-card[aria-pressed="true"]', has_text="Test gripper")
+    expect(chosen).to_have_count(1)
+    # The model before stays in view until the browser has joined the new one: no loading picture.
+    end = time.monotonic() + 30
+    while True:
+        share = changed(before, picture(page, out, "own_gripper"))
+        if share > 0.01 or time.monotonic() > end:
+            break
+        page.wait_for_timeout(500)
+    assert share > 0.01, f"the own gripper does not show ({share:.0%} changed)"
+    with page.expect_download() as download:
+        page.get_by_text("Download ROS 2 package").click()
+    names = zipfile.ZipFile(download.value.path()).namelist()
+    assert any(name.endswith("/package.xml") for name in names), names
+    assert any(name.endswith("own_gripper.stl") for name in names), f"no mesh in {names}"
+    print("own gripper: shown, and in the download")
+
+
 def check_draft(page: Page, out: Path, others: str) -> None:
     """The assembly and its pose are still there after a look at the catalog."""
     href = page.get_by_role("link", name="Download ROS 2 package").get_attribute("href")
@@ -259,6 +297,7 @@ def main() -> int:
         live = page.get_by_role("checkbox", name="Live (ROS)").count()
         assert live == (0 if args.hosted else 1), f"{live} switches for Live (ROS)"
         check_download(page, "ur5", "ur10", args.hosted)
+        check_own_gripper(page, args.out)
         # The website can be in a folder of its host, and must not ask for anything outside.
         problems += [f"outside of the page: {url}" for url in asked
                      if not url.startswith(f"{base}/")]

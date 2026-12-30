@@ -34,7 +34,7 @@ PACKAGE_XML = """<?xml version="1.0"?>
     <build_type>ament_cmake</build_type>
   </export>
 </package>
-"""  # noqa: E501
+"""
 
 CMAKE = """cmake_minimum_required(VERSION 3.8)
 project({name})
@@ -252,11 +252,11 @@ def repos_file(sources: dict[str, Source | None]) -> str:
                   f"    version: {source.commit}"]
     if len(lines) == 2:
         lines[1] += " {}"
-    for package, source in sources.items():
-        if source is None:
+    for package, found in sources.items():
+        if found is None:
             lines.append(f"# MISSING: nobody knows where {package} comes from. Get it yourself.")
-        elif problem(source):
-            lines.append(f"# WARNING: {package}: {problem(source)}.")
+        elif problem(found):
+            lines.append(f"# WARNING: {package}: {problem(found)}.")
     return "\n".join([*lines, ""])
 
 

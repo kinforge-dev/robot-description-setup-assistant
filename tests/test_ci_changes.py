@@ -84,4 +84,5 @@ def test_every_skipped_path_is_tracked_or_a_pattern():
 @pytest.mark.parametrize("files, code", [("README.md\ndocs/a.png\n", 0),
                                          ("README.md\nrdsa/setup.py\n", 1), ("", 1)])
 def test_command(files, code):
-    assert subprocess.run([sys.executable, str(SCRIPT)], input=files, text=True).returncode == code
+    done = subprocess.run([sys.executable, str(SCRIPT)], input=files, text=True, check=False)
+    assert done.returncode == code

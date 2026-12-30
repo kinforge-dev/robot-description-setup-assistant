@@ -94,7 +94,7 @@ function loadRobot(part: Part): Promise<URDFRobot> {
         pending -= 1;
         settle();
       };
-      loadManifest().then(() => {
+      void loadManifest().then(() => {
         const glb = optGlbUrl(path);
         if (!glb) {
           return loadSource.call(loader, path, manager, material, (mesh, err) => {

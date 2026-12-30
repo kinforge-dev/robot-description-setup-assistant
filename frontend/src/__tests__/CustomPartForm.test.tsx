@@ -36,3 +36,77 @@ describe("the form of your own gripper", () => {
     expect(screen.getByLabelText("Name")).toBeEnabled();
   });
 });
+
+// A box of 10 × 20 × 30 mm that stands on z = 0, off to the side: its corners are all that
+// the form looks at. Its bottom is the side nearest the origin.
+const BOX = [
+  "solid box",
+  "facet normal 0 0 1",
+  "outer loop",
+  "vertex 2 3 0",
+  "vertex 12 23 30",
+  "vertex 2 23 0",
+  "endloop",
+  "endfacet",
+  "endsolid box",
+  "",
+].join("\n");
+
+const triple = (legend: RegExp) =>
+  Array.from(
+    screen.getByRole("group", { name: legend }).querySelectorAll("input"),
+    (input) => (input as HTMLInputElement).value,
+  );
+
+describe("the snap and the result (#205)", () => {
+  it("centres the gripper on the flange, puts the tool point on top, and adds it", async () => {
+    const onAdd = vi.fn();
+    render(<CustomPartForm type="end_effector" onAdd={onAdd} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/mesh file/i), {
+      target: { files: [file("box.stl", BOX)] },
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: /add gripper/i })).toBeEnabled());
+    expect(screen.getByLabelText("Name")).toHaveValue("box");
+    expect(await screen.findByText(/Size: 10 × 20 × 30 mm/)).toBeInTheDocument();
+    await waitFor(() => expect(triple(/mesh offset/i)).toEqual(["-7", "-13", "0"]));
+    await waitFor(() => expect(triple(/tool point/i)).toEqual(["0", "0", "30"]));
+
+    fireEvent.change(screen.getByLabelText(/mass/i), { target: { value: "1.5" } });
+    fireEvent.click(screen.getByRole("button", { name: /add gripper/i }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    const part = onAdd.mock.calls[0][0];
+    expect(part).toMatchObject({ type: "end_effector", name: "box", mesh: "box.stl", scale: 0.001 });
+    expect(part.mass).toBe(1.5);
+    expect(part.meshXyz).toEqual([-0.007, -0.013, 0]);
+    expect(part.mountXyz).toEqual([0, 0, 0.03]);
+    expect(part.size.map((s: number) => Math.round(s * 1000))).toEqual([10, 20, 30]);
+  });
+
+  it("stands a base on the floor, and a new unit moves the frame with it", async () => {
+    render(<CustomPartForm type="base" onAdd={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/mesh file/i), {
+      target: { files: [file("box.stl", BOX)] },
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: /add base/i })).toBeEnabled());
+    await waitFor(() => expect(triple(/where the arm goes/i)).toEqual(["0", "0", "30"]));
+    fireEvent.change(screen.getByLabelText(/unit of the file/i), { target: { value: "0.01" } });
+    await waitFor(() => expect(triple(/where the arm goes/i)).toEqual(["0", "0", "300"]));
+  });
+
+  it("can be left without adding anything", () => {
+    const onCancel = vi.fn();
+    render(<CustomPartForm type="end_effector" onAdd={vi.fn()} onCancel={onCancel} />);
+    fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(onCancel).toHaveBeenCalled();
+  });
+});
+
+describe("the form of your own arm", () => {
+  it("says so when the URDF file cannot be read (#206)", async () => {
+    render(<CustomPartForm type="arm" onAdd={vi.fn()} onCancel={vi.fn()} />);
+    const broken = new File([""], "robot.urdf");
+    Object.assign(broken, { text: () => Promise.reject(new Error("the disk is gone")) });
+    fireEvent.change(screen.getByLabelText("URDF and mesh files"), { target: { files: [broken] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/cannot be read.*the disk is gone/);
+  });
+});

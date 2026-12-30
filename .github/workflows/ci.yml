@@ -36,7 +36,7 @@ jobs:
 
       - name: Check the Python, shell, XML and workflow files
         run: |
-          pipx run ruff==0.17.8 check --select E,F,W --line-length 100 .
+          pipx run ruff==0.17.8 check . # the rules are in pyproject.toml
           git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
           git ls-files -z '*.xml' '*.xacro' '*.urdf' | xargs -0 python3 -c '
           import sys, xml.etree.ElementTree as ET
@@ -170,6 +170,7 @@ jobs:
           rdsa/.venv/bin/pip install -r rdsa/requirements.txt -r rdsa/requirements-dev.txt
           # A floor a little below what the tests reach (#204).
           (cd rdsa && .venv/bin/python -m pytest --cov=rdsa --cov-report=term --cov-fail-under=90)
+          rdsa/.venv/bin/python -m mypy --config-file pyproject.toml rdsa/rdsa  # the types (#206)
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
           "$RUNNER_TEMP/meshes/bin/pip" install -r tools/mesh-tools.txt pytest

@@ -1,3 +1,4 @@
+import { part } from "./fixtures";
 import { describe, expect, it } from "vitest";
 import { EMPTY_SESSION, loadSession, parseSession, saveSession, type Session } from "../session";
 import { EMPTY_FORM } from "../robotFilter";
@@ -7,8 +8,8 @@ const full: Session = {
   filter: { ...EMPTY_FORM, searchText: "m10", collaborativeOnly: true },
   typeFilter: "arm",
   assembly: {
-    arm: { id: "ur3", display_name: "UR3", category: "universal_robots", type: "arm" },
-    base: { id: "table", display_name: "Table", category: "bases", type: "base" },
+    arm: part({ id: "ur3", display_name: "UR3", category: "universal_robots", type: "arm" }),
+    base: part({ id: "table", display_name: "Table", category: "bases", type: "base" }),
   },
   turns: { grip: 90 },
   pose: { key: "ur3", pose: { joint_1: 0.5 } },
