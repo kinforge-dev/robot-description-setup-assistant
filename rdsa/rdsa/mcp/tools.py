@@ -81,6 +81,7 @@ class Context:
     locate: Callable[[str], Any] | None = None  # mesh address to file; default ROS packages
     local: Any = None  # rdsa.local.LocalStore: parts of the user's own, for this session
     repairs: dict[str, int] = field(default_factory=dict)  # input path -> repairs applied
+    jobs: Any = None  # rdsa.jobs.JobManager; a local runner only, made when first needed
     _service: Any = None
     _catalog_error: Diagnostic | None = None
 
@@ -478,8 +479,22 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
 
 
 def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.service.artifacts import verify
+
+    artifact = artifact_of(context, args)
+    found = verify(context.service().targets, artifact, args.level, args.allow_network,
+                   stop_requested())
+    blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
+    summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
+    return Envelope[VerificationReport](
+        status="ok", summary=short(summary), result=found,
+        diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+
+
+def artifact_of(context: Context, args: VerifyInput) -> Any:
+    """The artifact a verification names: by its handle, or by path and digest after a
+    restart."""
+    from rdsa.contracts.diagnostics import DiagnosticError
 
     if args.artifact:
         artifact = context.handles.resolve(args.artifact, "artifact", session=context.session,
@@ -492,13 +507,7 @@ def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
             message="give an artifact handle, or path, expected_digest and target",
             next_action="Use the handle export_model gave; after a restart, the path and digest "
                         "it reported.")])
-    found = verify(context.service().targets, artifact, args.level, args.allow_network,
-                   stop_requested())
-    blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
-    summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
-    return Envelope[VerificationReport](
-        status="ok", summary=short(summary), result=found,
-        diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+    return artifact
 
 
 def _retained(context: Context, args: VerifyInput) -> Any:
@@ -956,3 +965,8 @@ register(Tool(
     "an unplanned difference publishes nothing. Returns removed, remaining and new findings. "
     "decision reject drops the plan.",
     input=_APPLY_IN, output=_RESULT, run=apply_repair, read_only=False, slow=True))
+
+
+# Verification jobs outside this process (#269) ----------------------------------------------------
+
+from . import jobs as _jobs  # noqa: E402,F401  (registers list_runners and the job tools)

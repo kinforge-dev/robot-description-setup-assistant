@@ -168,6 +168,8 @@ async def serve(context: Context) -> None:
     finally:  # the client went away: stop what still runs
         for stop in list(running):
             stop.set()
+        if context.jobs is not None:
+            context.jobs.close()
         if context.local is not None:  # and the parts of this session go with it
             context.local.close()
 
@@ -181,6 +183,9 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--input", type=Path, help="folder the tools may read from")
     parser.add_argument("--output", type=Path,
                         help="folder exports may be published in; without it, read-only")
+    parser.add_argument("--runners", type=Path,
+                        help="YAML of verification runners besides the local one, and the "
+                             "artifacts approved for remote ones (docs/jobs.md)")
     parser.add_argument("--log-level", default="WARNING")
     return parser.parse_args(argv)
 
@@ -188,10 +193,17 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def context_of(options: argparse.Namespace) -> Context:
     from rdsa.targets.builtin import default_registry
 
+    jobs = None
+    if getattr(options, "runners", None):
+        import yaml
+
+        from rdsa.jobs import manager_from
+
+        jobs = manager_from(yaml.safe_load(options.runners.read_text(encoding="utf-8")) or {})
     return Context(load_catalog=partial(load_catalog, options.catalog_file),
                    registry=default_registry(),
                    inputs=options.input.resolve() if options.input else None,
-                   outputs=options.output.resolve() if options.output else None)
+                   outputs=options.output.resolve() if options.output else None, jobs=jobs)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

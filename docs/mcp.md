@@ -179,6 +179,10 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `dispose_local_part` | #249 | Removes an imported part and its copies. |
 | `plan_repair` | #250 | Reads a URDF or package folder under `--input` and proposes edits with a diff. Writes nothing. |
 | `apply_repair` | #250 | **Writes** a repaired copy under `--output`, never the original, and checks it again. |
+| `list_runners` | #269 | Reads nothing and starts nothing. Probes the local runner and those of `--runners`. |
+| `start_verification_job` | #269 | **Starts** a worker process (or a configured container or approved remote runner) that verifies an artifact; the worker writes only in a temporary folder, and reports may go to `evidence_dir`. Returns at once. [jobs.md](jobs.md) |
+| `job_status` | #269 | Reads the job's state and report. |
+| `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
 
 ### inspect_description
 
@@ -326,6 +330,12 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 The same tools are a Python API (`rdsa.api.Client`) and a command line (`rdsa`), and a job can
 be saved as a recipe and replayed in another session with its sources checked:
 [replay.md](replay.md).
+
+## Verification jobs
+
+`list_runners`, `start_verification_job`, `job_status` and `cancel_job` run a verification in a
+worker outside the server, locally by default, or on a configured container or approved
+external GPU runner: [jobs.md](jobs.md).
 
 ## Cancelling and disconnecting
 
