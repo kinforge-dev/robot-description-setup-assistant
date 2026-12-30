@@ -11,7 +11,7 @@ of a robot package. tests/smoke_test.py fails if the list is out of date.
 """
 from __future__ import annotations
 
-import os
+import argparse
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -24,6 +24,10 @@ from rdsa.hosted import meshes_of  # noqa: E402
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jobs", type=int, default=2,
+                        help="xacro programs at the same time (default 2: little memory)")
+    jobs = parser.parse_args().jobs
     parts = Catalog.installed().parts
     # The workspace can hold robots of the user, or lack some of ours.
     parts = [part for part in parts if part.package in PACKAGES]
@@ -32,7 +36,7 @@ def main() -> int:
         print("no robots found of:", *sorted(missing), file=sys.stderr)
         return 1
     # Threads are enough, because xacro is a program of its own.
-    with ThreadPoolExecutor(os.cpu_count()) as pool:
+    with ThreadPoolExecutor(max(jobs, 1)) as pool:
         meshes = pool.map(lambda part: meshes_of(Assembly.of(part).urdf()), parts)
         used = sorted(mesh for mesh in set().union(*meshes) if is_converted(mesh))
     (REPO / USED).write_text("\n".join(used) + "\n", encoding="utf-8")

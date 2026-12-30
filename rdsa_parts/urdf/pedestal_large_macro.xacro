@@ -10,6 +10,12 @@
     </joint>
 
     <link name="${prefix}pedestal_large">
+      <!-- Nominal: a pedestal of 120 kg. Gazebo and KDL need a mass; set your own. -->
+      <inertial>
+        <origin xyz="0 0 0.3" rpy="0 0 0"/>
+        <mass value="120"/>
+        <inertia ixx="4.8" ixy="0" ixz="0" iyy="4.8" iyz="0" izz="2.4"/>
+      </inertial>
       <visual>
         <origin xyz="0 0 0.30" rpy="0 0 0"/>
         <geometry><cylinder radius="0.20" length="0.60"/></geometry>

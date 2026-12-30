@@ -90,6 +90,8 @@ def add_package(prefix: Path, name: str, files: dict[str, str]) -> Path:
 
 @pytest.fixture
 def workspace(tmp_path, monkeypatch) -> Path:
+    # Without a sourced ROS, the tests that need its packages are skipped, not failed (#188).
+    pytest.importorskip("ament_index_python", reason="source ROS 2 to run this test")
     prefix = tmp_path / "install"
     add_package(prefix, "acme_descriptions", {
         "catalog.yaml": ACME,

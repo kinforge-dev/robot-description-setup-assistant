@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import time
@@ -17,6 +18,16 @@ from rdsa.live import Relays  # noqa: E402
 from rdsa.server import create_app  # noqa: E402
 
 
+def on_loop(expected: bool) -> None:
+    """rclpy may take seconds to start a node: that must not hold up the server's loop (#180)."""
+    try:
+        asyncio.get_running_loop()
+        running = True
+    except RuntimeError:
+        running = False
+    assert running == expected, "a relay started or stopped on the event loop"
+
+
 class FakeRelay:
     error = None
     running: list[str] = []
@@ -26,12 +37,14 @@ class FakeRelay:
         self.topic = topic
 
     def start(self):
+        on_loop(False)
         if self.error:
             raise self.error
         if self.topic not in self.running:
             self.running.append(self.topic)
 
     def stop(self):
+        on_loop(False)
         self.running.remove(self.topic)
 
     def latest(self):
@@ -53,7 +66,9 @@ def client(workspace, tmp_path):
     (page / "index.html").write_text("<title>page</title>")
     (meshes / "manifest.json").write_text("{}")
     (tmp_path / "secret.txt").write_text("secret")
-    return TestClient(create_app(Catalog.installed(), page, meshes, Relays(FakeRelay)))
+    # One event loop for all requests, as in uvicorn: a relay stops after its viewer has gone.
+    with TestClient(create_app(Catalog.installed(), page, meshes, Relays(FakeRelay))) as client:
+        yield client
 
 
 def test_lists_and_pages(client):

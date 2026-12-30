@@ -149,7 +149,8 @@ def test_two_robots_in_ros_stay_apart():
                 time.sleep(0.05)
             assert condition()
 
-        wait_for(lambda: a.latest()["joints"] and b.latest()["joints"] and a.description())
+        wait_for(lambda: a.latest()["joints"] and b.latest()["joints"] and a.description()
+                 and {f"{cell}/joint_states" for cell in cells} <= set(a.topics()))
         assert a.latest()["joints"] == {"joint_1": 0.25}
         assert b.latest()["joints"] == {"joint_1": 0.75}
         assert a.description() == "<robot/>" and b.description() is None
@@ -182,3 +183,20 @@ def test_only_so_many_topics_are_followed_at_once():
                 pass
     with relays.follow("/another/joint_states"):
         pass
+
+
+def test_the_server_never_waits_for_the_ros_graph(monkeypatch):
+    """Topics and publishers are asked in the thread of the relay, not when the page asks."""
+    pytest.importorskip("rclpy")
+    relay = JointStateRelay(f"/rdsa_graph_{threading.get_ident()}/joint_states")
+    relay.start()
+    try:
+        def slow(*_):
+            raise AssertionError("asked on the caller's thread")
+        monkeypatch.setattr(relay._node, "get_topic_names_and_types", slow)
+        monkeypatch.setattr(relay._node, "count_publishers", slow)
+        assert isinstance(relay.topics(), list)
+        assert relay.description() is None
+    finally:
+        monkeypatch.undo()
+        relay.stop()

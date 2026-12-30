@@ -1,6 +1,6 @@
 /**
  * Extract a human-readable mesh file name from a mesh URL, for reporting which
- * meshes failed to load (e.g. a 413 when the asset exceeds the server size cap).
+ * meshes failed to load (e.g. a 404 for a mesh that is not there).
  *
  * "/meshes/motoman_gp7_support/meshes/visual/link_1.stl"
  *   -> "link_1.stl"

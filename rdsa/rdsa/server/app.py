@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -176,6 +177,12 @@ def create_app(
         """The same meshes, made small for the browser by tools/optimize_meshes.py."""
         return file_response(inside(meshes.resolve(), relative) if meshes else None, request)
 
+    closing: set[asyncio.Future] = set()  # kept, so that they run to the end
+
+    async def leave(entering: asyncio.Future, following: ExitStack) -> None:
+        await asyncio.wait([entering])  # started, or failed to
+        await asyncio.to_thread(following.close)
+
     @app.websocket("/ws/joint_states")
     async def joint_states(socket: WebSocket, topic: str = TOPIC) -> None:
         """Ten times a second. The robot description comes only when it changes."""
@@ -187,22 +194,33 @@ def create_app(
             await socket.send_json({"error": f"not a ROS topic name: {topic[:200]}"})
             await socket.close()
             return
+        # rclpy starts and stops a node with DDS discovery, which can take seconds: not on the
+        # loop, which serves everybody else (#180). Shielded, so that a viewer that goes while
+        # its relay starts still stops it once started.
+        following = ExitStack()
+        entering = asyncio.ensure_future(
+            asyncio.to_thread(following.enter_context, relays.follow(topic)))
         try:
-            with relays.follow(topic) as relay:
-                known = None
-                while True:
-                    message = {**relay.latest(), "topics": relay.topics()}
-                    description = relay.description()
-                    if description != known:
-                        message["description"] = known = description
-                    await socket.send_json(message)
-                    await asyncio.sleep(0.1)
+            relay = await asyncio.shield(entering)
+            known = None
+            while True:
+                message = {**relay.latest(), "topics": relay.topics()}
+                description = relay.description()
+                if description != known:
+                    message["description"] = known = description
+                await socket.send_json(message)
+                await asyncio.sleep(0.1)
         except WebSocketDisconnect:
             return
         except Exception as error:  # without ROS the page still works, only not live
             if socket.application_state == WebSocketState.CONNECTED:
                 await socket.send_json({"error": str(error)})
                 await socket.close()  # the page connects again, which is another try
+        finally:
+            leaving = asyncio.ensure_future(leave(entering, following))
+            closing.add(leaving)
+            leaving.add_done_callback(closing.discard)
+            await asyncio.shield(leaving)
 
     if page and page.is_dir():
         app.mount("/", StaticFiles(directory=page, html=True), name="page")

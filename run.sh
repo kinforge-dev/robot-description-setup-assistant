@@ -121,8 +121,9 @@ if [ "${SKIP_MESH_BUNDLE:-0}" != "1" ]; then
   bash "$HERE/tools/mesh-bundle.sh" fetch \
     || echo "[run] mesh bundle unavailable — the viewer loads the large source meshes" \
             "(SKIP_MESH_BUNDLE=1 to silence)"
-elif [ -d "$HERE/meshes-opt" ]; then
-  # Without a download, but still without the meshes of files that have changed since.
+elif [ -d "$HERE/meshes-opt" ] && [ -z "${RDSA_SOURCES:-}" ]; then
+  # Without a download, but still without the meshes of files that have changed since. Not in
+  # the Docker image (RDSA_SOURCES is set): its meshes were made for it, and it has no git.
   python3 "$HERE/tools/mesh_files.py" prune "$HERE/meshes-opt" > /dev/null \
     || echo "[run] could not check meshes-opt/ — the viewer may show old meshes"
 fi
