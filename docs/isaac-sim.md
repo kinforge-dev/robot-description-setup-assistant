@@ -90,9 +90,21 @@ of 6.2 shows up as `JOB_RUNNER_ERROR` with the traceback.
 Only local runs exist. A remote runner, which would send user files to another machine, waits
 for the job interface of #269 and needs the user's approval for each artifact.
 
-## Not verified yet
+## Settled from NVIDIA's source, without a GPU
+
+- Mimic joints are written as the Isaac Sim URDF importer writes them
+  ([UrdfImporter.cpp](https://github.com/isaac-sim/urdf-importer-extension/blob/main/source/extensions/isaacsim.asset.importer.urdf/plugins/import/UrdfImporter.cpp),
+  `configureMimicAPI`): instance `rotX`/`rotY`/`rotZ` also for a prismatic joint, gearing
+  `-multiplier` (PhysX: `q + gearing q_ref + offset = 0`), offset the URDF value unchanged.
+  `naturalFrequency` and `dampingRatio` are left unauthored.
+- Drive stiffness and damping of angular UsdPhysics drives are per degree; RDSA converts from SI.
+
+## Not verified yet (needs the RTX machine)
 
 - Any run in Isaac Sim: the runner has never executed.
-- The sign of the PhysX mimic gearing (`-multiplier`) and the unit of the offset (degrees for
-  revolute joints) against Isaac Sim 6.2.
+- The offset sign: the importer writes `+offset`, which by the schema formula gives
+  `q = multiplier q_ref - offset`. RDSA copies the importer; the runtime mimic check measures it.
+  Every catalog gripper so far has offset 0.
 - Whether `update_articulations_kinematic` exists in 6.2; the runner falls back to one step.
+- Whether Isaac Sim 6.2 with PhysX also authors `NewtonMimicAPI` (6.0's importer does), which
+  would put two constraints on a follower.
