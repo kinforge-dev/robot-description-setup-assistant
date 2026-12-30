@@ -250,6 +250,28 @@ class Service:
                         if i.source.kind == "catalog" else None) for i in spec.instances}
         return TaskCheck(terms=terms, payload=check(terms), mounting=attachments(spec, kinds))
 
+    def screen_pick_place(self, data: Mapping[str, Any] | Any,
+                          catalog_revision: str | None = None) -> Any:
+        """Every arm of the catalog against a pick-and-place task (#326): advisory."""
+        from pydantic import ValidationError
+
+        from rdsa.applications.pick_place import PickPlaceTask, screen
+
+        if catalog_revision and catalog_revision != self.catalog_revision:
+            raise _error("PART_CATALOG_CHANGED", "the catalog is not the revision you saw",
+                         path="catalog_revision", expected=catalog_revision,
+                         observed=self.catalog_revision,
+                         next_action="Screen again; ids and values may have changed.")
+        try:
+            task = data if isinstance(data, PickPlaceTask) else PickPlaceTask.model_validate(data)
+        except ValidationError as error:
+            raise DiagnosticError([Diagnostic(
+                code="TASK_INVALID", path=".".join(str(p) for p in e["loc"]) or None,
+                message=e["msg"], observed=None if isinstance(e.get("input"), dict)
+                else e.get("input"), next_action="Correct the task; see "
+                "schemas/pick-place-task-1.schema.json.") for e in error.errors()]) from error
+        return screen(task, list(self.catalog.parts), self.catalog_revision)
+
     def resolve(self, data: Mapping[str, Any] | AssemblySpec) -> tuple[ResolvedModel, Model]:
         """The full-precision model of a spec, and the URDF it was read from."""
         from rdsa.resolve import resolve

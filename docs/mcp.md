@@ -173,6 +173,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
+| `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
 
 ### inspect_description
 
@@ -184,6 +185,16 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   `status` says whether the description passed; the failed required checks' diagnostics are
   repeated in the envelope.
 - A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### screen_pick_place
+
+- Input: `task`, an `rdsa.pick-place-task` 1.x (schemas/pick-place-task-1.schema.json), and
+  optionally `catalog_revision`. A task that does not validate is `error` with one
+  `TASK_INVALID` diagnostic per field.
+- `ok`, or `needs_input` when a field is missing: `needs.field` is the one field that leaves the
+  most arms undecided, such as `task.adapters[0].mass_kg` or `task.tool.tcp`. The result is
+  complete either way, with every clarification in `clarifications`.
+- Advisory: candidates are worth a pose study, nothing more. See docs/pick-place.md.
 
 ### search_parts
 
