@@ -497,7 +497,8 @@ jobs:
       - name: Open the URDF bundle somewhere else
         run: |
           python3 -m venv /tmp/bundle-venv
-          /tmp/bundle-venv/bin/pip install "pydantic>=2"
+          # rdsa's own packages (pyyaml for its catalog, pydantic via fastapi); none of ROS.
+          /tmp/bundle-venv/bin/pip install -r "$GITHUB_WORKSPACE/app/rdsa/requirements.txt"
           mkdir -p "/tmp/moved here"
           cp -r packages/packages-app-jazzy/acceptance/bundle/* "/tmp/moved here/"
           (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
