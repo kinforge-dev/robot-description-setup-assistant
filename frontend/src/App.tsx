@@ -54,8 +54,10 @@ function startOf(): { session: Session; robot: string | null } {
   const session = loadSession();
   const link = readLink(window.location.hash);
   if (!link) return { session, robot: null };
-  if (link.view === "start" || link.view === "designer")
+  if (link.view === "start")
     return { session: { ...session, view: link.view }, robot: null };
+  if (link.view === "designer")
+    return { session: { ...session, view: link.view, compare: !!link.compare }, robot: null };
   if (link.view === "catalog") {
     const { filter, typeFilter } = link;
     return {
@@ -143,6 +145,8 @@ export function App() {
   const assemblyPose = useRef<SavedPose | null>(restored.pose);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [view, setView] = useState<View>(restored.view);
+  // The Designer's comparison of two revisions (#313).
+  const [compare, setCompare] = useState(!!restored.compare);
 
   // The saved parts as the catalog and this browser have them now, not as they were saved: a
   // flange or a turn may have changed since (#190). A part that is gone is left out. Until
@@ -195,11 +199,12 @@ export function App() {
         turns,
         offsets,
         pose: assemblyPose.current,
+        ...(compare && { compare }),
       });
     save();
     window.addEventListener("pagehide", save);
     return () => window.removeEventListener("pagehide", save);
-  }, [view, filter, typeFilter, assembly, turns, offsets, settled, restored]);
+  }, [view, filter, typeFilter, assembly, turns, offsets, settled, restored, compare]);
 
   // The robot of a link, once the catalog has it. A robot that is not there is left out.
   useEffect(() => {
@@ -231,7 +236,9 @@ export function App() {
         }
       : view === "catalog"
         ? { view, typeFilter, filter, ...(selected && { robot: selected.id }) }
-        : { view },
+        : view === "designer"
+          ? { view, ...(compare && { compare }) }
+          : { view },
   );
   const linkReady = settled && !wantedRobot;
   useEffect(() => {
@@ -254,6 +261,7 @@ export function App() {
       const to: LinkState | null = readLink(window.location.hash);
       if (!to) return;
       setView(to.view);
+      if (to.view === "designer") setCompare(!!to.compare);
       if (to.view !== "catalog") setSelected(null);
       if (to.view === "catalog") {
         setFilter(to.filter);
@@ -451,7 +459,7 @@ export function App() {
       </header>
 
       {view === "designer" ? (
-        <Designer />
+        <Designer compare={compare} onCompare={setCompare} />
       ) : view === "builder" ? (
         <Builder
           parts={assembly}
