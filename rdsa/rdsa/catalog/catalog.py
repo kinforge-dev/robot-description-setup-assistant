@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from .files import Brand, CatalogError, Part, find_files, read_file
 
@@ -23,6 +25,8 @@ class Filter:
     degrees_of_freedom: int | None = None
     collaborative_only: bool | None = None
     search_text: str = ""
+    # "payload" or "reach": the largest first, the unknown last. Else the order of the catalog.
+    sort_by: Literal["payload", "reach"] | None = None
 
     def matches(self, part: Part) -> bool:
         specs = part.specifications
@@ -54,10 +58,24 @@ def _found(search: str, part: Part) -> bool:
     return all(_plain(word) in text for word in search.split())
 
 
+KINDS = ("arm", "end_effector", "base")
+SORTS = {"payload": "payload_kg", "reach": "reach_mm"}
+
+
+def _natural(text: str) -> tuple:
+    """So that UR3 comes before UR10: the numbers in a name count as numbers."""
+    return tuple((0, int(word), "") if word.isdigit() else (1, 0, word)
+                 for word in re.findall(r"\d+|\D+", text.casefold()))
+
+
 class Catalog:
     def __init__(self, brands: list[Brand], parts: list[Part]) -> None:
         self.brands = brands
-        self.parts = sorted(parts, key=lambda part: part.id)
+        names = {brand.id: brand.name for brand in brands}
+        # Arms, grippers, bases; each by brand and model (#222). The website keeps this order.
+        self.parts = sorted(parts, key=lambda part: (
+            KINDS.index(part.type) if part.type in KINDS else len(KINDS),
+            _natural(names.get(part.brand, part.brand)), _natural(part.name), part.id))
         self._by_id = {part.id: part for part in self.parts}
 
     @classmethod
@@ -98,4 +116,8 @@ class Catalog:
         return self._by_id.get(part_id)
 
     def find(self, wanted: Filter) -> list[Part]:
-        return [part for part in self.parts if wanted.matches(part)]
+        found = [part for part in self.parts if wanted.matches(part)]
+        field = SORTS.get(wanted.sort_by or "")
+        if field:  # stable: equal values keep the order of the catalog
+            found.sort(key=lambda part: -getattr(part.specifications, field))
+        return found

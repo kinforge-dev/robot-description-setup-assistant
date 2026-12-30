@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- A plain plate of 15 mm to put your own tool on, with ISO 9409-1-50 on both sides. Simple
+       shapes, drawn for this catalog. Its tool point (catalog.yaml) is the face of the plate. -->
+  <xacro:macro name="adapter_plate" params="prefix parent *origin">
+    <material name="${prefix}adapter_plate_aluminium"><color rgba="0.75 0.77 0.8 1"/></material>
+
+    <joint name="${prefix}adapter_plate_joint" type="fixed">
+      <xacro:insert_block name="origin"/>
+      <parent link="${parent}"/>
+      <child link="${prefix}adapter_plate"/>
+    </joint>
+
+    <link name="${prefix}adapter_plate">
+      <!-- Nominal: 0.2 kg of aluminium. Set your own. -->
+      <inertial>
+        <origin xyz="0 0 0.0075" rpy="0 0 0"/>
+        <mass value="0.2"/>
+        <inertia ixx="0.00013" ixy="0" ixz="0" iyy="0.00013" iyz="0" izz="0.00025"/>
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0.0075" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.05" length="0.015"/></geometry>
+        <material name="${prefix}adapter_plate_aluminium"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0.0075" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.05" length="0.015"/></geometry>
+      </collision>
+    </link>
+  </xacro:macro>
+</robot>

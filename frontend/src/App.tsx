@@ -259,6 +259,7 @@ export function App() {
           savedPose={assemblyPose}
           turns={turns}
           onTurnsChange={setTurns}
+          brands={categories}
         />
       ) : (
         <div className="catalog">

@@ -6,7 +6,8 @@ build, run and test the app.
 ## 1. An issue first
 
 Every change starts with an issue. Use one of the [issue forms](https://github.com/sshaizkhan/robot-description-setup-assistant/issues/new/choose):
-**Bug** for something that does not work, **Change** for something new or different. Blank issues are off.
+**Bug** for something that does not work, **Change** for something new or different, **Request a robot** for a
+model the catalog does not have yet. Blank issues are off.
 
 ## 2. Then a pull request
 

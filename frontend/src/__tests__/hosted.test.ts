@@ -29,7 +29,7 @@ describe("the website without a server", () => {
     const get = answer({ json: async () => robots });
     const first = await api.filterRobotsPage({}, 0, 3, get);
     const second = await api.filterRobotsPage({}, 3, 3, get);
-    expect(first.items.map((r) => r.id)).toEqual(["cobot", "hand", "m_10ia"]);
+    expect(first.items.map((r) => r.id)).toEqual(["cobot", "m_10ia", "hand"]);
     expect(second.items.map((r) => r.id)).toEqual(["stand"]);
     expect(first.total).toBe(4);
     expect(get).toHaveBeenCalledTimes(1);

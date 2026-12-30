@@ -84,9 +84,10 @@ If a package has local changes, a commit that was never pushed or no known sourc
 `--jobs` xacro programs at a time, 2 unless told otherwise, because each takes memory; the website workflow uses 4.
 
 - **`assembly` and `export` make every model ahead:** each part alone, and each arm with each gripper and base. These are
-  about 3000 URDF files and as many ROS 2 packages. So the website gives the same results as the app on your computer.
+  about 6000 URDF files and as many ROS 2 packages. So the website gives the same results as the app on your computer.
 - **The web page is built a second time**, with `npm run build:hosted`. `frontend/src/hosted.ts` reads the files in place of
-  the server. Only the search runs in the browser. `filterCases.json` tests that it finds the same as `catalog`.
+  the server. Only the search and the sort by payload or reach run in the browser. `filterCases.json` tests that they find the
+  same as `catalog`, in the same order.
 - **It has no Live (ROS)**, and shows a changed robot only after it is written again.
 - **Meshes:** it takes the small ones from the bundle, and the originals only for collision shapes and for the few that
   are not in the bundle. It stops with an error if a model is broken or a mesh is missing.

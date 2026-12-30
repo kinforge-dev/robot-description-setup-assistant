@@ -165,6 +165,25 @@ describe("Builder", () => {
     vi.unstubAllGlobals();
   });
 
+  it("chooses a brand and sorts by payload, as the Catalog does (#222)", async () => {
+    const big = part({
+      id: "ur10",
+      display_name: "UR10",
+      category: "universal_robots",
+      specifications: { payload_kg: 10 } as never,
+    });
+    vi.mocked(filterRobots).mockImplementation(async (f) =>
+      f?.type === "arm" ? [...arms, big] : [],
+    );
+    render(<Page />);
+    await screen.findByText("UR10");
+    fireEvent.change(screen.getByLabelText("Brand"), { target: { value: "universal_robots" } });
+    expect(screen.queryByText("CRX-10iA")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "payload" } });
+    const names = screen.getAllByRole("button", { name: /^UR/ }).map((b) => b.textContent);
+    expect(names[0]).toMatch(/^UR10/);
+  });
+
   it("finds a part by its name or brand", async () => {
     render(<Page />);
     await screen.findByText("UR3");

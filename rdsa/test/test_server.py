@@ -72,9 +72,9 @@ def client(workspace, tmp_path):
 
 def test_lists_and_pages(client):
     everything = client.get("/api/robots")
-    assert [r["id"] for r in everything.json()] == ["cobot", "hand", "m_10ia", "stand"]
+    assert [r["id"] for r in everything.json()] == ["cobot", "m_10ia", "hand", "stand"]
     page = client.get("/api/robots", params={"offset": 1, "limit": 2})
-    assert [r["id"] for r in page.json()] == ["hand", "m_10ia"]
+    assert [r["id"] for r in page.json()] == ["m_10ia", "hand"]
     assert page.headers["X-Total-Count"] == "4"
 
 
@@ -82,6 +82,13 @@ def test_filter(client):
     answer = client.post("/api/robots/filter", json={"min_payload": 6, "type": "arm"})
     assert [r["id"] for r in answer.json()] == ["m_10ia"]
     assert answer.json()[0]["specifications"]["reach_mm"] == 1633
+
+
+def test_sort_by_payload_or_reach(client):
+    """#222: the largest first; an unknown sort is refused."""
+    answer = client.post("/api/robots/filter", json={"sort_by": "payload"})
+    assert [r["id"] for r in answer.json()] == ["m_10ia", "hand", "cobot", "stand"]
+    assert client.post("/api/robots/filter", json={"sort_by": "price"}).status_code == 422
 
 
 def test_brands_say_what_they_have(client):

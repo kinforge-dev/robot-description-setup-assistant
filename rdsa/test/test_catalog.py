@@ -15,7 +15,7 @@ def ids(parts):
 def test_finds_the_catalog_of_every_installed_package(workspace, caplog):
     with caplog.at_level(logging.WARNING):
         catalog = Catalog.installed()
-    assert ids(catalog.parts) == ["cobot", "hand", "m_10ia", "stand"]
+    assert ids(catalog.parts) == ["cobot", "m_10ia", "hand", "stand"]
     assert [brand.name for brand in catalog.brands] == ["Acme", "Tools & More", "Bases"]
     assert "not_installed is not installed: 1 of its models" in caplog.text
 
@@ -197,3 +197,17 @@ def test_filter(workspace, case):
 
 def test_only_packages_with_a_catalog_are_read(workspace):
     assert [path.parent.name for path in find_files()] == ["acme_descriptions", "parts"]
+
+
+def test_the_catalog_is_in_order_of_kind_brand_and_name(tmp_path):
+    """#222: arms first, then grippers, then bases; by brand and model, with UR3 before UR10."""
+    path = tmp_path / "catalog.yaml"
+    path.write_text("""catalog_version: 1
+brands:
+  zeta: {name: Alpha Robots, parts: {ur10: {name: UR10}, ur3: {name: UR3}, ur3e: {name: UR3e}}}
+  alpha: {name: Zeta, parts: {a1: {name: A1}}}
+  bases: {name: Bases, type: base, parts: {plate: {name: Plate}}}
+  tools: {name: Robotiq, type: end_effector, parts: {g: {name: Gripper}}}
+""")
+    brands, parts = read_file(path, package="p")
+    assert ids(Catalog(brands, parts).parts) == ["ur3", "ur3e", "ur10", "a1", "g", "plate"]

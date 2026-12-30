@@ -59,7 +59,11 @@ export interface RobotFilter {
   degrees_of_freedom?: number;
   collaborative_only?: boolean;
   search_text?: string;
+  sort_by?: SortBy; // else the order of the catalog: by kind, brand and model
 }
+
+/** The largest first, the unknown last. */
+export type SortBy = "payload" | "reach";
 
 export interface UrdfResponse {
   urdf_xml: string;

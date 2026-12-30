@@ -1,9 +1,10 @@
 import { Plus, RotateCcw, RotateCw, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { reason, type PartType, type RobotConfig } from "./api";
+import { reason, type CategoryInfo, type PartType, type RobotConfig } from "./api";
 import { partsOfType } from "./catalogStore";
 import { customConfig, type CustomPart } from "./custom";
-import { matches } from "./hosted";
+import { matches, sortParts } from "./hosted";
+import { sortsFor, type FilterForm } from "./robotFilter";
 import { addPart, customParts, deletePart, storageProblem } from "./customStore";
 import { CustomPartForm, ModelView } from "./lazy";
 import { payloadAdvice } from "./payload";
@@ -31,6 +32,7 @@ interface BuilderProps {
   // Kept by the builder itself if left out.
   turns?: Turns;
   onTurnsChange?: (turns: Turns) => void;
+  brands?: CategoryInfo[]; // for the names of the brands
 }
 
 /** Turns each part about the flange below it: the arm on its base, the gripper on the arm. */
@@ -105,10 +107,13 @@ export function Builder({
   savedPose,
   turns: givenTurns,
   onTurnsChange,
+  brands = [],
 }: BuilderProps) {
   const [lists, setLists] = useState<Partial<Record<PartType, RobotConfig[]>>>({});
   const [part, setPart] = useState<PartType>(picked.arm ? "end_effector" : "arm");
   const [search, setSearch] = useState("");
+  const [brand, setBrand] = useState(""); // of this kind of part
+  const [sort, setSort] = useState<FilterForm["sort"]>("");
   const [error, setError] = useState<string | null>(null);
   const [own, setOwn] = useState<CustomPart[]>([]);
   const [adding, setAdding] = useState(false);
@@ -140,10 +145,19 @@ export function Builder({
   const cards = useMemo(() => {
     const mine = own.filter((p) => p.type === part).map(customConfig);
     // The search of the Catalog and of the server, tested with filterCases.json (#184).
-    return [...mine, ...(lists[part] ?? [])].filter((robot) =>
-      matches(robot, { search_text: search }),
+    const found = [...mine, ...(lists[part] ?? [])].filter((robot) =>
+      matches(robot, { search_text: search, category: brand || undefined }),
     );
-  }, [lists, part, search, own]);
+    // As the Catalog sorts, also with the server (#222).
+    return sortParts(found, sortsFor(part).some((s) => s.value === sort) ? sort : "");
+  }, [lists, part, search, brand, sort, own]);
+
+  // The brands that this kind of part has, by name.
+  const brandChoices = useMemo(() => {
+    const ids = [...new Set((lists[part] ?? []).map((robot) => robot.category))];
+    const name = (id: string) => brands.find((b) => b.id === id)?.display_name ?? id;
+    return ids.map((id) => ({ id, name: name(id) })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [lists, part, brands]);
 
   // Below the list on a narrow screen, where a pick would show nothing (#192).
   const view = useRef<HTMLDivElement>(null);
@@ -205,6 +219,7 @@ export function Builder({
               onClick={() => {
                 setPart(value);
                 setSearch("");
+                setBrand("");
                 setAdding(false);
               }}
             >
@@ -223,6 +238,34 @@ export function Builder({
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
+        <div className="builder-order">
+          <label>
+            <span>Brand</span>
+            <select value={brand} onChange={(e) => setBrand(e.target.value)}>
+              <option value="">All</option>
+              {brandChoices.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {sortsFor(part).length > 1 && (
+            <label>
+              <span>Sort by</span>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as FilterForm["sort"])}
+              >
+                {sortsFor(part).map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
         {error && (
           <div className="notice" role="alert">
             <p>The parts could not be loaded. {error}</p>

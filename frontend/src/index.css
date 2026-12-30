@@ -251,6 +251,22 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .choice button:hover { border-color: var(--ink-2); }
 .choice [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .range > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.choice-group > span { flex-basis: 100%; color: var(--ink-2); font-size: 0.8rem; }
+.sort, .builder-order label { display: grid; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.sort select, .builder-order select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+.request-robot { color: var(--ink-2); font-size: 0.86rem; }
+.builder-order { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: none; }
+.builder-order label { font-size: 0.82rem; }
 
 .robot-count { margin: 16px 0 12px; color: var(--ink-2); font-size: 0.92rem; }
 .robot-row { display: grid; }

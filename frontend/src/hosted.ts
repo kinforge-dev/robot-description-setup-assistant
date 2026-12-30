@@ -8,6 +8,7 @@ import type {
   PartTurns,
   RobotConfig,
   RobotFilter,
+  SortBy,
   UrdfResponse,
 } from "./api";
 import { partLinks, turnPackage, turnUrdf, type Turn } from "./hostedTurns";
@@ -31,7 +32,7 @@ export async function findRobots(
 ): Promise<RobotConfig[]> {
   catalog ??= load(fetchImpl);
   try {
-    return (await catalog).filter((robot) => matches(robot, filter));
+    return sortParts((await catalog).filter((robot) => matches(robot, filter)), filter.sort_by);
   } catch (error) {
     catalog = null; // "Try again" loads it again
     throw error;
@@ -116,6 +117,18 @@ function within(value: number, low?: number, high?: number): boolean {
 }
 
 /** The same as Filter in rdsa/rdsa/catalog. Both are tested with filterCases.json. */
+const SORTED = { payload: "payload_kg", reach: "reach_mm" } as const;
+
+/**
+ * As the server sorts (rdsa/rdsa/catalog Catalog.find): the largest first, the unknown (zero)
+ * last, and equal values in the order of the catalog (#222).
+ */
+export function sortParts(parts: RobotConfig[], sortBy: SortBy | "" | undefined): RobotConfig[] {
+  if (!sortBy) return parts;
+  const field = SORTED[sortBy];
+  return [...parts].sort((a, b) => b.specifications[field] - a.specifications[field]);
+}
+
 export function matches(robot: RobotConfig, filter: RobotFilter): boolean {
   const specs = robot.specifications;
   const text = [robot.display_name, robot.id, robot.category, robot.description]

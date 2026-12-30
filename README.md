@@ -14,7 +14,7 @@
 </p>
 
 **Find an industrial robot, look at it in 3D in your browser, and download a ROS 2 package that starts it.** The catalog
-holds 206 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases. The
+holds 206 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers, 2 simple tools and 5 bases. The
 [website](https://sshaizkhan.github.io/robot-description-setup-assistant/) has 204 of the arms: the license of the UR20
 and UR30 meshes does not allow it, so they are only in the app on your computer.
 
@@ -176,6 +176,7 @@ switched on, the robot in the browser follows the sliders too.
 | ABB | 26 | [abb_robot_descriptions](https://github.com/sshaizkhan/abb_robot_descriptions) |
 | Universal Robots | 9 (7 on the website) | [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) |
 | Robotiq grippers | 2 | [ros2_robotiq_gripper](https://github.com/PickNikRobotics/ros2_robotiq_gripper) (2F-85, 2F-140) |
+| Tools | 2 | This repository: vacuum cup, adapter plate |
 | Bases | 5 | This repository: floor plate, small and large pedestal, workbench mount, mobile base |
 
 `abb_robot_descriptions` and `kuka_extra_descriptions` also work on their own, without this app. They hold only models under an open license.
@@ -223,7 +224,7 @@ and the meshes for the browser.
 |---|---|
 | `rdsa/` | Python package: `catalog`, `assembly`, `export`, `live`, `server`, `hosted` (writes the website) and `sources` (the commits of the robot packages) |
 | `frontend/` | The web page |
-| `rdsa_parts/` | Bases, and the catalog data of Universal Robots and Robotiq |
+| `rdsa_parts/` | Bases and tools, and the catalog data of Universal Robots and Robotiq |
 | `vendor/` | Submodules: the robot packages |
 | `tools/` | Meshes for the browser, pictures, and the check of the robot packages |
 | `tests/` | Tests that use the running app, and unit tests of `tools/`, `bootstrap.sh` and the CI scripts |
