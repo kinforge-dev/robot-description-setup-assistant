@@ -35,7 +35,7 @@ import tempfile
 import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -219,7 +219,7 @@ class ProjectStore:
             raise ValueError("retention keeps at least two revisions")
         self.workspace = workspace
         self.retention = retention
-        self.clock = clock or (lambda: datetime.now(UTC))
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     # Paths
 

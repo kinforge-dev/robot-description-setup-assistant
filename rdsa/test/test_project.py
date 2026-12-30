@@ -7,7 +7,7 @@ import json
 import os
 import shutil
 import zipfile
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -34,7 +34,7 @@ LINK_STL = b"solid link1\nendsolid link1\n"
 
 
 def fixed_clock() -> datetime:
-    return datetime(2026, 12, 30, 12, 0, 0, tzinfo=UTC)
+    return datetime(2026, 12, 30, 12, 0, 0, tzinfo=timezone.utc)
 
 
 def arm(**changes) -> rd.RobotDefinition:
