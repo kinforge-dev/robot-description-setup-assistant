@@ -15,6 +15,7 @@ import { partsOfType } from "./catalogStore";
 import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
 import { FilterPanel } from "./FilterPanel";
+import { Designer } from "./lazy";
 import { Logo } from "./Logo";
 import type { SavedPose } from "./pose";
 import { buildRobotFilter, formFor, type FilterForm } from "./robotFilter";
@@ -53,8 +54,8 @@ function startOf(): { session: Session; robot: string | null } {
   const session = loadSession();
   const link = readLink(window.location.hash);
   if (!link) return { session, robot: null };
-  if (link.view === "start")
-    return { session: { ...session, view: "start" }, robot: null };
+  if (link.view === "start" || link.view === "designer")
+    return { session: { ...session, view: link.view }, robot: null };
   if (link.view === "catalog") {
     const { filter, typeFilter } = link;
     return {
@@ -423,7 +424,14 @@ export function App() {
             aria-current={view === "builder" ? "page" : undefined}
             onClick={() => setView("builder")}
           >
-            Assembly Builder
+            <span className="nav-long">Assembly</span> Builder
+          </button>
+          <button
+            type="button"
+            aria-current={view === "designer" ? "page" : undefined}
+            onClick={() => setView("designer")}
+          >
+            <span className="nav-long">Robot</span> Designer
           </button>
         </nav>
         <div className="header-tools">
@@ -442,7 +450,9 @@ export function App() {
         </div>
       </header>
 
-      {view === "builder" ? (
+      {view === "designer" ? (
+        <Designer />
+      ) : view === "builder" ? (
         <Builder
           parts={assembly}
           onChange={changeAssembly}
