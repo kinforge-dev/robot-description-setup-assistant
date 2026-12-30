@@ -234,12 +234,16 @@ def prepare(out: Path, repos: Iterable[Path], *, allow_acquisition: bool,
         out.mkdir(parents=True, exist_ok=True)
         for item in stage.iterdir():
             os.replace(item, out / item.name)
+        out.chmod(out.stat().st_mode & ~(stat.S_IWGRP | stat.S_IWOTH))
         return manifest
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
 
 def _seal(root: Path, manifest: Manifest, exclude: Sequence[str]) -> None:
+    for path in [root, *root.rglob("*")]:  # writable only by its owner, whatever the umask
+        if not path.is_symlink():
+            path.chmod(path.stat().st_mode & ~(stat.S_IWGRP | stat.S_IWOTH))
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root).as_posix()
         if path.is_symlink():
@@ -265,6 +269,7 @@ def _seal(root: Path, manifest: Manifest, exclude: Sequence[str]) -> None:
         wheel["sha256"] = manifest.files.get(wheel["file"], "")
     (root / MANIFEST).write_text(json.dumps(manifest.to_json(), indent=2, sort_keys=True) + "\n",
                                  encoding="utf-8")
+    (root / MANIFEST).chmod(0o644)
 
 
 # Preflight, on the disconnected machine ------------------------------------------------------
