@@ -118,6 +118,23 @@ def check_pose(package: str, robot: ET.Element, prefix: str) -> int:
     return len(pose)
 
 
+def check_srdf(package: str, robot: ET.Element) -> int:
+    """#217: the starter SRDF names only links and joints of the robot."""
+    links = {link.get("name") for link in robot.iter("link")}
+    joints = {joint.get("name") for joint in robot.iter("joint")}
+    found = 0
+    for path in Path(get_package_share_directory(package), "config").glob("*.srdf"):
+        srdf = ET.parse(path).getroot()
+        named = {e.get(key) for e in srdf.iter() for key in ("link1", "link2", "base_link",
+                                                                "tip_link", "parent_link")
+                 if e.get(key)} | {e.get("name") for e in srdf.iter("link")}
+        assert named <= links, f"{path.name} names links that are not there: {named - links}"
+        moved = {e.get("name") for e in srdf.iter("joint")}
+        assert moved <= joints, f"{path.name} names joints that are not there: {moved - joints}"
+        found += 1
+    return found
+
+
 def main() -> int:
     package = sys.argv[1]
     folder = Path(get_package_share_directory(package), "urdf")
@@ -126,6 +143,7 @@ def main() -> int:
     now = expand(source, "")
     assert ET.canonicalize(now, strip_text=True) == shown, "xacro gives another robot than shown"
     print(f"{package}: the robot that was shown, with {check_meshes(ET.fromstring(now))} meshes")
+    print(f"{package}: {check_srdf(package, ET.fromstring(now))} SRDF files, of this robot")
     rclpy.init()
     links = {link.get("name") for link in ET.fromstring(now).findall("link")}
     for prefix in ("", "left_"):

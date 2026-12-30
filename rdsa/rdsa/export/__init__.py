@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape
 
 from rdsa.assembly import Assembly, revision
 from rdsa.assembly.meshes import unchecked_meshes
+from rdsa.export.srdf import starter_srdf
 from rdsa.sources import Source, source_of
 
 PACKAGE_XML = """<?xml version="1.0"?>
@@ -341,7 +342,11 @@ def package_files(assembly: Assembly, urdf: str) -> dict[str, str]:
     }
     depends = "\n".join(f"  <exec_depend>{name}</exec_depend>" for name in sources)
     unpack = UNPACK if any(source and source.compressed for source in sources.values()) else ""
+    arm = next((part for part in assembly.parts if part.type == "arm"), None)
+    srdf = arm and starter_srdf(
+        urdf, arm.flange, any(part.type == "end_effector" for part in assembly.parts))
     return {
+        **({f"config/{assembly.id}.srdf": srdf} if srdf else {}),
         "package.xml": PACKAGE_XML.format(
             **{**values, "title": escape(assembly.title)}, depends=depends),
         "CMakeLists.txt": CMAKE.format(**values),

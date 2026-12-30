@@ -362,3 +362,31 @@ def test_the_package_starts_the_sliders_in_its_pose(of):
     assert zeros({"joint_1": 0.5, "joint_2": -1}, "left_") == {
         "zeros.left_joint_1": 0.5, "zeros.left_joint_2": -1.0}
     assert "OpaqueFunction(function=sliders)" in launch
+
+
+def test_the_package_has_a_starter_srdf_for_moveit(of):
+    """#217: groups, end effector, home pose and adjacent links, for the MoveIt Setup Assistant."""
+    assembly = of("m_10ia", "hand", "stand")
+    files = package_files(assembly, assembly.urdf())
+    srdf = ET.fromstring(files["config/m_10ia_hand_stand.srdf"])
+    assert srdf.tag == "robot" and srdf.get("name") == ET.fromstring(assembly.urdf()).get("name")
+    groups = {g.get("name"): g for g in srdf.iter("group")}
+    chain = groups["arm"].find("chain")
+    assert (chain.get("base_link"), chain.get("tip_link")) == ("base_link", "tool0")
+    assert [link.get("name") for link in groups["gripper"].iter("link")] == ["hand"]
+    effector = srdf.find("end_effector")
+    assert (effector.get("group"), effector.get("parent_link"), effector.get("parent_group")) == (
+        "gripper", "tool0", "arm")
+    home = srdf.find("group_state")
+    assert home.get("name") == "home" and home.get("group") == "arm"
+    assert {(j.get("name"), j.get("value")) for j in home.iter("joint")} == {("joint_1", "0")}
+    adjacent = {frozenset((d.get("link1"), d.get("link2")))
+                for d in srdf.iter("disable_collisions")}
+    assert adjacent == {frozenset(pair) for pair in [
+        ("world", "mount_point"), ("mount_point", "base_link"), ("base_link", "tool0"),
+        ("tool0", "hand")]}
+
+
+def test_a_part_without_an_arm_has_no_srdf(of):
+    assembly = of("hand")
+    assert not any(path.endswith(".srdf") for path in package_files(assembly, assembly.urdf()))

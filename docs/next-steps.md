@@ -25,6 +25,13 @@ Choose **Create New MoveIt Configuration Package** and load `urdf/<robot>.urdf.x
 The assistant writes a `<robot>_moveit_config` package. `ros2 launch <robot>_moveit_config demo.launch.py`
 plans in RViz.
 
+A package with an arm has `config/<robot>.srdf` too: the arm and gripper groups, the end effector,
+a `home` pose and the links that share a joint, which never collide. The Setup Assistant starts a
+new configuration from the URDF alone, so take it as the answers to the steps above, or put it in
+place of the SRDF that the Setup Assistant wrote and generate its collision matrix again. MoveIt's
+`MoveItConfigsBuilder` can also read it directly with `.robot_description_semantic(file_path=...)`.
+It names the links without a prefix.
+
 ## Simulate it
 
 - **Gazebo**: the model has no `<gazebo>` tags or `ros2_control` hardware. Add them to the xacro file.
