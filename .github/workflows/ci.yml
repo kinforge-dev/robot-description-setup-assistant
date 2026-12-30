@@ -172,6 +172,13 @@ jobs:
           (cd rdsa && RDSA_ACCEPTANCE_REPORT="$RUNNER_TEMP/mcp-acceptance.json" \
             .venv/bin/python -m pytest --cov=rdsa --cov-report=term --cov-fail-under=90)
           rdsa/.venv/bin/python -m mypy --config-file pyproject.toml rdsa/rdsa  # the types (#206)
+          # The suite above ran without the optional STEP reader; now with it (#308). Its wheels
+          # need Python 3.11 or newer, so Humble (3.10) keeps STEP unavailable.
+          if python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+            apt-get install -y --no-install-recommends libgl1 libx11-6  # OpenCascade links them
+            rdsa/.venv/bin/pip install -r rdsa/requirements-step.txt
+            (cd rdsa && .venv/bin/python -m pytest test/test_step.py)
+          fi
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
           "$RUNNER_TEMP/meshes/bin/pip" install -r tools/mesh-tools.txt pytest

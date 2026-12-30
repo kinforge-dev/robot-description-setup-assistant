@@ -111,7 +111,8 @@ def test_http_gives_the_same_answers(service, parts_catalog):
 
 def test_the_core_imports_no_adapter_or_runtime():
     code = ("import sys, rdsa.service, rdsa.resolve, rdsa.contracts.evidence, rdsa.geometry;"
+            "import rdsa.geometry.step;"
             "bad = [m for m in sys.modules if m.split('.')[0] in "
-            "('fastapi', 'starlette', 'mcp', 'rclpy', 'uvicorn', 'mujoco', 'pxr')];"
+            "('fastapi', 'starlette', 'mcp', 'rclpy', 'uvicorn', 'mujoco', 'pxr', 'OCP')];"
             "print(bad); sys.exit(1 if bad else 0)")
     subprocess.run([sys.executable, "-c", code], check=True)

@@ -1,0 +1,395 @@
+"""Optional STEP assembly import (#308): reusable shape definitions, placed occurrences, sources.
+
+STEP is read by OpenCascade through its Python bindings (OCP, from the PyPI package
+``cadquery-ocp-novtk``: Apache-2.0 bindings of the LGPL-2.1 OpenCascade with its exception). It
+is optional: RDSA starts, reads STL, OBJ and DAE, and serves MCP without it. ``support()`` says
+which readers this computer has without importing any of them.
+
+The kernel never runs in RDSA's process. ``import_step`` copies the file into a private folder,
+starts ``step_worker.py`` with ``python -I`` in its own process group, with a time and memory
+limit, a small environment and no network use, and kills the group on time-out or cancellation.
+The private folder is removed whatever happens, and nothing is written to the workspace.
+
+The result keeps the CAD structure: one Definition per reusable shape (a finger defined once
+stays one definition however many times it is placed) and one Occurrence per placement, keyed by
+the chain of XCAF component entries, which stays unique when two components share a name. All
+lengths are metres; OpenCascade converted the file's unit once on reading, and ``file_units``
+says which it was. Display meshes come from a recorded chordal (``linear_m``) and angular
+deflection, so the same file and settings give the same triangles.
+
+Nothing becomes a joint here. Each part occurrence is a rigid candidate; ``candidates`` can
+merge fixed subassemblies into one candidate on request. An engineer defines the joints.
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+
+from rdsa.cancel import stop_requested
+from rdsa.contracts.diagnostics import Contract, Diagnostic, DiagnosticError
+from rdsa.workspace.errors import WorkspaceError
+from rdsa.workspace.roots import Workspace
+from rdsa.workspace.staging import Published, publish_directory
+
+SCHEMA = "rdsa.step-import"
+VERSION = "1.0"
+WORKER = Path(__file__).with_name("step_worker.py")
+PACKAGE = "cadquery-ocp-novtk"
+Matrix4 = tuple[tuple[float, float, float, float], ...]
+Vector = tuple[float, float, float]
+# Entities that point at other files: an external reference that the reader would have to follow.
+EXTERNAL = re.compile(rb"\b(DOCUMENT_FILE|EXTERNAL_SOURCE|EXTERNALLY_DEFINED_\w+|"
+                      rb"DOCUMENT_REPRESENTATION_TYPE)\s*\(")
+IDENTITY: Matrix4 = ((1.0, 0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0),
+                     (0.0, 0.0, 0.0, 1.0))
+
+
+def _refuse(code: str, message: str, category: str, **fields: object) -> DiagnosticError:
+    return DiagnosticError([Diagnostic(code=code, message=message, category=category,  # type: ignore[arg-type]
+                                       **fields)])  # type: ignore[arg-type]
+
+
+# What this computer can read ---------------------------------------------------------------
+
+
+class Reader(Contract):
+    format: str
+    status: Literal["available", "unavailable", "not_supported"]
+    detail: str
+
+
+def support() -> tuple[Reader, ...]:
+    """Each geometry format and whether it can be read here. Imports no CAD kernel."""
+    ocp = importlib.util.find_spec("OCP") is not None
+    return (
+        Reader(format="stl, obj, dae", status="available",
+               detail="built in (rdsa.geometry.decode), no dependency"),
+        Reader(format="step (.step, .stp)", status="available" if ocp else "unavailable",
+               detail="OpenCascade via OCP" if ocp else
+               f"install the optional reader: pip install {PACKAGE}"),
+        Reader(format="iges (.igs, .iges)", status="not_supported",
+               detail="OpenCascade reads IGES, but RDSA maps no IGES structure yet; "
+                      "export STEP instead"),
+        Reader(format="gltf, glb", status="not_supported",
+               detail="not read yet; export STEP, or STL, OBJ or DAE per part"),
+        Reader(format="ply", status="not_supported", detail="not read yet; export STL or OBJ"),
+        Reader(format="native CAD (SLDPRT, SLDASM, IPT, IAM, CATPart, PRT, F3D)",
+               status="not_supported",
+               detail="proprietary formats need their vendor's software; export STEP from it"),
+    )
+
+
+# The contract ------------------------------------------------------------------------------
+
+
+class Tessellation(Contract):
+    linear_m: float = Field(default=0.0005, gt=0, description="Chordal deflection, metres")
+    angular_rad: float = Field(default=0.5, gt=0, le=math.pi, description="Angular deflection")
+
+
+class Definition(Contract):
+    key: str = Field(description="XCAF label entry of the shape, such as 0:1:1:4")
+    name: str
+    kind: Literal["part", "assembly"]
+    colour: Vector | None = None
+    cad_box_m: tuple[Vector, Vector] | None = Field(default=None,
+                                                    description="In its own frame, from CAD")
+    triangles: int = 0
+    mesh_sha256: str | None = Field(default=None, description="Of its display mesh, as STL")
+
+
+class Occurrence(Contract):
+    path: str = Field(description="Component entries from the root, joined by /: unique")
+    name: str
+    definition: str
+    parent: str | None = None
+    local: Matrix4 = Field(description="In the parent occurrence's frame, metres")
+    world: Matrix4 = Field(description="In the root's frame")
+
+
+class Candidate(Contract):
+    """A rigid body an engineer may make a link. Never a joint."""
+
+    id: str
+    occurrences: tuple[str, ...]
+    definitions: tuple[str, ...]
+    grouped: bool = False
+
+
+class StepImport(Contract):
+    schema_: Literal["rdsa.step-import"] = Field(default="rdsa.step-import", alias="schema")
+    version: str = VERSION
+    source: str = Field(description="Path under the input root")
+    source_sha256: str
+    source_bytes: int
+    file_units: tuple[str, ...]
+    kernel: str
+    tessellation: Tessellation
+    definitions: tuple[Definition, ...]
+    occurrences: tuple[Occurrence, ...]
+    seconds: float = Field(description="Wall time of the worker")
+
+    def definition(self, key: str) -> Definition | None:
+        return next((d for d in self.definitions if d.key == key), None)
+
+    def occurrence(self, path: str) -> Occurrence | None:
+        return next((o for o in self.occurrences if o.path == path), None)
+
+
+Mesh = tuple[list[Vector], list[tuple[int, int, int]]]
+
+
+# Running the worker --------------------------------------------------------------------------
+
+
+def _limit(memory_bytes: int) -> None:  # in the child, before exec
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
+
+
+def _kill(process: subprocess.Popen) -> None:  # type: ignore[type-arg]
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.wait()
+
+
+def import_step(workspace: Workspace, path: str, tessellation: Tessellation | None = None, *,
+                timeout_s: float = 300.0, memory_mb: int = 3072
+                ) -> tuple[StepImport, dict[str, Mesh]]:
+    """Read one STEP file. Raises DiagnosticError: STEP_READER_UNAVAILABLE, STEP_TOO_LARGE,
+    STEP_NOT_STEP, STEP_EXTERNAL_REFERENCE, STEP_UNREADABLE, STEP_WORKER_FAILED, JOB_TIMEOUT,
+    JOB_CANCELLED. Writes nothing to the workspace."""
+    tessellation = tessellation or Tessellation()
+    if importlib.util.find_spec("OCP") is None:
+        raise _refuse("STEP_READER_UNAVAILABLE", "no STEP reader is installed here",
+                      "environment", entity=path, expected=PACKAGE,
+                      next_action=f"pip install {PACKAGE}, or export the parts as STL, OBJ or "
+                                  "DAE, which RDSA reads without it.")
+    source = workspace.input_path(path)
+    size = source.stat().st_size
+    if size > workspace.limits.max_file_bytes:
+        raise _refuse("STEP_TOO_LARGE", "the STEP file is larger than allowed", "artifact",
+                      entity=path, observed=size, expected=workspace.limits.max_file_bytes,
+                      unit="byte", next_action="Export a smaller assembly.")
+    data = source.read_bytes()
+    if not data.lstrip().startswith(b"ISO-10303-21"):
+        raise _refuse("STEP_NOT_STEP", "not a STEP file: it does not start with ISO-10303-21",
+                      "artifact", entity=path, next_action="Export the model as STEP AP203, "
+                      "AP214 or AP242.")
+    found = EXTERNAL.search(data)
+    if found:
+        line = data[:found.start()].count(b"\n") + 1
+        raise _refuse("STEP_EXTERNAL_REFERENCE", "the STEP file refers to other files, which "
+                      "RDSA does not fetch or follow", "policy", entity=path,
+                      observed=found[1].decode(), evidence=f"line {line}",
+                      next_action="Export the assembly as one STEP file with every part in it.")
+    digest = hashlib.sha256(data).hexdigest()
+    work = Path(tempfile.mkdtemp(prefix="rdsa-step-"))
+    try:
+        copy = work / "input.step"
+        copy.write_bytes(data)
+        request = work / "request.json"
+        out = work / "result.json"
+        request.write_text(json.dumps({"path": str(copy), "out": str(out),
+                                       "linear_m": tessellation.linear_m,
+                                       "angular_rad": tessellation.angular_rad}))
+        env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "LD_LIBRARY_PATH")
+               if k in os.environ}
+        started = time.monotonic()
+        log = (work / "stderr.txt").open("wb")  # a file, so a chatty kernel never blocks it
+        process = subprocess.Popen(
+            [sys.executable, "-I", str(WORKER), str(request)], cwd=work, env=env,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log,
+            start_new_session=True,
+            preexec_fn=(lambda: _limit(memory_mb << 20)) if sys.platform == "linux" else None)
+        stop = stop_requested()
+        while process.poll() is None:
+            if stop.wait(0.05):
+                _kill(process)
+                log.close()
+                raise _refuse("JOB_CANCELLED", "the STEP import was cancelled", "environment",
+                              entity=path, next_action="Start it again when you are ready.")
+            if time.monotonic() - started > timeout_s:
+                _kill(process)
+                log.close()
+                raise _refuse("JOB_TIMEOUT", "the STEP import took longer than allowed",
+                              "environment", entity=path, expected=timeout_s, unit="s",
+                              next_action="Import a smaller assembly, or coarser tessellation.")
+        seconds = time.monotonic() - started
+        log.close()
+        errors = (work / "stderr.txt").read_bytes()[-2000:]
+        if process.returncode != 0 or not out.is_file():
+            raise _refuse("STEP_WORKER_FAILED", "the STEP reader stopped without a result",
+                          "environment", entity=path, observed=process.returncode,
+                          evidence=errors.decode(errors="replace").strip()[-500:] or None,
+                          next_action="Check that the file opens in a CAD tool; a large file "
+                                      "may need more memory (memory_mb).")
+        raw = json.loads(out.read_text(encoding="utf-8"))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if raw.get("status") != "read" or not raw.get("occurrences"):
+        raise _refuse("STEP_UNREADABLE", "OpenCascade could not read shapes from this STEP file",
+                      "artifact", entity=path, next_action="Export it again from the CAD tool, "
+                      "as AP214 or AP242.")
+    return _build(raw, path, digest, size, tessellation, seconds)
+
+
+def _matrix(rows: Sequence[Sequence[float]]) -> Matrix4:
+    return tuple(tuple(float(v) for v in row) for row in rows)  # type: ignore[return-value,misc]
+
+
+def _mul(a: Matrix4, b: Matrix4) -> Matrix4:
+    return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4))  # type: ignore
+                 for i in range(4))
+
+
+def apply(m: Matrix4, p: Vector) -> Vector:
+    return tuple(m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3]  # type: ignore
+                 for i in range(3))
+
+
+def stl_bytes(mesh: Mesh) -> bytes:
+    """Binary STL of a mesh in metres, with zero normals: the same mesh gives the same bytes."""
+    points, triangles = mesh
+    out = bytearray(b"rdsa step import".ljust(80, b"\0")) + struct.pack("<I", len(triangles))
+    for a, b, c in triangles:
+        out += struct.pack("<12fH", 0.0, 0.0, 0.0, *points[a], *points[b], *points[c], 0)
+    return bytes(out)
+
+
+def _build(raw: dict, path: str, digest: str, size: int, tessellation: Tessellation,
+           seconds: float) -> tuple[StepImport, dict[str, Mesh]]:
+    meshes: dict[str, Mesh] = {}
+    definitions = []
+    for key, item in sorted(raw["definitions"].items()):
+        mesh = item.get("mesh")
+        sha = None
+        if mesh is not None:
+            meshes[key] = ([tuple(p) for p in mesh["points"]],  # type: ignore[misc]
+                           [tuple(t) for t in mesh["triangles"]])  # type: ignore[misc]
+            sha = hashlib.sha256(stl_bytes(meshes[key])).hexdigest()
+        box = item.get("box_m")
+        definitions.append(Definition(
+            key=key, name=item.get("name") or "", kind=item["kind"],
+            colour=tuple(item["colour"]) if item.get("colour") else None,
+            cad_box_m=(tuple(box[0]), tuple(box[1])) if box else None,
+            triangles=len(meshes[key][1]) if key in meshes else 0, mesh_sha256=sha))
+    occurrences: list[Occurrence] = []
+
+    def walk(entry: dict, parent: Occurrence | None, depth: int) -> None:
+        if depth > 64:
+            raise _refuse("STEP_UNREADABLE", "the STEP assembly nests too deep", "artifact",
+                          entity=path)
+        local = _matrix(entry["matrix"])
+        node = Occurrence(
+            path=(parent.path + "/" if parent else "") + entry["entry"],
+            name=entry.get("name") or "", definition=entry["definition"],
+            parent=parent.path if parent else None, local=local,
+            world=_mul(parent.world, local) if parent else local)
+        occurrences.append(node)
+        for child in raw["definitions"][entry["definition"]].get("children", []):
+            walk(child, node, depth + 1)
+
+    for root in raw["occurrences"]:
+        walk(root, None, 0)
+    result = StepImport(source=path, source_sha256=digest, source_bytes=size,
+                        file_units=tuple(raw.get("file_units") or ()),
+                        kernel=raw.get("kernel", "OpenCASCADE"), tessellation=tessellation,
+                        definitions=tuple(definitions), occurrences=tuple(occurrences),
+                        seconds=round(seconds, 3))
+    return result, meshes
+
+
+# Using the result ----------------------------------------------------------------------------
+
+
+def placed_points(result: StepImport, meshes: dict[str, Mesh], occurrence: str) -> list[Vector]:
+    """The display points of a part occurrence in the root's frame, metres."""
+    found = result.occurrence(occurrence)
+    if found is None or found.definition not in meshes:
+        raise _refuse("STEP_OCCURRENCE_NOT_FOUND", f"no part occurrence {occurrence}", "input",
+                      entity=occurrence)
+    return [apply(found.world, p) for p in meshes[found.definition][0]]
+
+
+def candidates(result: StepImport, group: Iterable[str] = ()) -> tuple[Candidate, ...]:
+    """Rigid candidates: each part occurrence, except those under an assembly occurrence the
+    engineer named in group, which become one candidate together. No joint is made."""
+    groups = list(group)
+    for g in groups:
+        o = result.occurrence(g)
+        if o is None or (result.definition(o.definition) or Definition(
+                key="", name="", kind="part")).kind != "assembly":
+            raise _refuse("STEP_GROUP_INVALID", f"{g} is not an assembly occurrence", "input",
+                          entity=g, next_action="Group a subassembly by its occurrence path.")
+    found: list[Candidate] = []
+    taken: set[str] = set()
+    for g in groups:
+        parts = [o for o in result.occurrences if o.path.startswith(g + "/")
+                 and o.definition in {d.key for d in result.definitions if d.kind == "part"}]
+        taken.update(o.path for o in parts)
+        found.append(Candidate(id=g, occurrences=tuple(o.path for o in parts),
+                               definitions=tuple(sorted({o.definition for o in parts})),
+                               grouped=True))
+    kinds = {d.key: d.kind for d in result.definitions}
+    for o in result.occurrences:
+        if kinds.get(o.definition) == "part" and o.path not in taken:
+            found.append(Candidate(id=o.path, occurrences=(o.path,), definitions=(o.definition,)))
+    return tuple(found)
+
+
+def export_meshes(workspace: Workspace, name: str, result: StepImport,
+                  meshes: dict[str, Mesh]) -> Published:
+    """Publish one binary STL per part definition (metres, in its own frame) and the import as
+    import.json, under the output root. The STEP file itself is not copied."""
+    def build(folder: Path) -> None:
+        folder.mkdir()
+        (folder / "meshes").mkdir()
+        for d in result.definitions:
+            if d.key in meshes:
+                (folder / "meshes" / f"{d.key.replace(':', '_')}.stl").write_bytes(
+                    stl_bytes(meshes[d.key]))
+        (folder / "import.json").write_text(save(result), encoding="utf-8")
+    return publish_directory(workspace, name, build)
+
+
+def save(result: StepImport) -> str:
+    return json.dumps(result.model_dump(mode="json", by_alias=True), indent=2,
+                      sort_keys=True) + "\n"
+
+
+def load(text: str) -> StepImport:
+    return StepImport.model_validate_json(text)
+
+
+def stale(result: StepImport, workspace: Workspace) -> Diagnostic | None:
+    """STEP_SOURCE_CHANGED if the STEP file is no longer the one imported."""
+    try:
+        data = workspace.input_path(result.source).read_bytes()
+    except WorkspaceError:
+        data = b""
+    digest = hashlib.sha256(data).hexdigest()
+    if digest == result.source_sha256:
+        return None
+    return Diagnostic(code="STEP_SOURCE_CHANGED", category="artifact", entity=result.source,
+                      expected=result.source_sha256, observed=digest,
+                      message="the STEP file changed since it was imported",
+                      next_action="Import it again; its occurrences may have moved.")
