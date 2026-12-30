@@ -1,7 +1,6 @@
 import { Download } from "lucide-react";
 import {
   useEffect,
-  useRef,
   useState,
   type MouseEvent,
   type MutableRefObject,
@@ -27,6 +26,7 @@ import { CONNECTING, DEFAULT_SOURCE, type LiveSource, type LiveState } from "./l
 import { LiveSwitch } from "./LiveSwitch";
 import type { SavedPose } from "./pose";
 import { HOSTED } from "./site";
+import { useSame } from "./useSame";
 import { Viewer3D } from "./Viewer3D";
 import { LoadingModel, ViewerFrame } from "./ViewerFrame";
 
@@ -79,23 +79,21 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
   const [source, setSource] = useState<LiveSource>(DEFAULT_SOURCE);
   const [liveState, setLiveState] = useState<LiveState>(CONNECTING);
   const own = parts && joinsHere(parts) ? parts : null;
-  const turnsKey = JSON.stringify(turns ?? {});
-  // Read by the effect below, which runs again only when the ids change.
-  const ownRef = useRef(own);
-  ownRef.current = own;
+  // The effect below loads the model again when these change, own parts by their content too.
+  const sameOwn = useSame(own);
+  const sameTurns = useSame(turns ?? {});
 
   useEffect(() => {
     let current = true;
     const ids = { arm, end_effector, base };
-    const key = `${round} ${packageUrl(ids)} ${turnsKey}`;
+    const key = `${round} ${packageUrl(ids)} ${JSON.stringify(sameTurns)}`;
     const fail = (message: string) => {
       setModel(null);
       setFailure({ key, message });
     };
-    const mine = ownRef.current;
-    const turned = turnsOf(ids, JSON.parse(turnsKey) as Turns);
-    (mine
-      ? composeModel(mine, JSON.parse(turnsKey) as Turns)
+    const turned = turnsOf(ids, sameTurns);
+    (sameOwn
+      ? composeModel(sameOwn, sameTurns)
       : Object.keys(turned).length
         ? fetchUrdf(ids, fetch, turned)
         : fetchUrdf(ids)
@@ -112,7 +110,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
     return () => {
       current = false;
     };
-  }, [arm, end_effector, base, round, turnsKey]);
+  }, [arm, end_effector, base, round, sameTurns, sameOwn]);
 
   useEffect(() => {
     if (!live) return;
