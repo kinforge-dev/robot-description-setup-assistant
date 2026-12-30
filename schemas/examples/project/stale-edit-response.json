@@ -1,0 +1,18 @@
+{
+  "code": "PROJECT_REVISION_CONFLICT",
+  "severity": "error",
+  "message": "the project changed since the revision this edit started from",
+  "entity": "demo",
+  "category": "input",
+  "expected": 3,
+  "observed": {
+    "head": 4,
+    "changed_since_base": [
+      "two_link_arm"
+    ],
+    "overlap": [
+      "two_link_arm"
+    ]
+  },
+  "next_action": "Open the newest revision, apply the edit to it and save with that revision as the base. Nothing was written."
+}
