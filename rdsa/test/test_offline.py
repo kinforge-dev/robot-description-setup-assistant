@@ -12,7 +12,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from rdsa.offline import BundleError, install, preflight, prepare, rollback
 from rdsa.offline.__main__ import main as cli
 from rdsa.privacy import DisclosurePolicy
@@ -80,11 +79,12 @@ def test_prepare_needs_permission_to_acquire_and_keeps_no_credentials(tmp_path):
         prepare(tmp_path / "b", [repos], allow_acquisition=False)
     assert refused.value.problem["code"] == "NETWORK_DISABLED"
     assert not (tmp_path / "b").exists()
-    repos.write_text(_repos({"x": ("https://user:ghp_abcdefghijklmnopqrstu@example.com/x", "a" * 40)}))
-    with pytest.raises(BundleError) as token:
+    token = "https://user:ghp_abcdefghijklmnopqrstu@example.com/x"
+    repos.write_text(_repos({"x": (token, "a" * 40)}))
+    with pytest.raises(BundleError) as refused_token:
         prepare(tmp_path / "b", [repos], allow_acquisition=True)
-    assert token.value.problem["code"] == "BUNDLE_CREDENTIAL_IN_URL"
-    assert "ghp_" not in json.dumps(token.value.problem)
+    assert refused_token.value.problem["code"] == "BUNDLE_CREDENTIAL_IN_URL"
+    assert "ghp_" not in json.dumps(refused_token.value.problem)
     repos.write_text(_repos({"x": ("https://example.com/x", "master")}))
     with pytest.raises(BundleError) as branch:
         prepare(tmp_path / "b", [repos], allow_acquisition=True)

@@ -498,6 +498,9 @@ class Package:
                     "sha256": sha256(self.archive) if self.archive.is_file() else None},
             "ros_distro": self.distro,
             "ros_domain_id": self.domain,
+            "sources": "offline bundle" if getattr(self.options, "sources", None) else "network",
+            "network_isolation": "unshare -rn" if getattr(self.options, "isolate", False)
+            else "as the system has it",
             "workspace": str(self.workspace),
             "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "seconds": round(time.time() - started, 1),

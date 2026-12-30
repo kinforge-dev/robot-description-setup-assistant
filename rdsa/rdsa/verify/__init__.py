@@ -71,7 +71,7 @@ def ros_missing(distro: str, offline: Offline | None = None) -> list[Diagnostic]
             next_action=f"Verify on a computer or in a container with ROS 2 {distro}, such as "
                         f"the image ros:{distro}; the level generated needs no ROS."))
     for tool in (*OFFLINE_TOOLS, *(("unshare",) if offline.isolate else ())) if offline \
-            else TOOLS:
+            else TOOLS:  # isolate None never needs unshare: without it, the system isolates
         if shutil.which(tool) is None:
             found.append(Diagnostic(
                 code="RUNTIME_MISSING", category="environment", entity=tool,
@@ -92,7 +92,20 @@ class Offline:
     """Build and runtime from a checked offline bundle, with no network (#322)."""
 
     sources: Path  # the bundle folder of rdsa.offline
-    isolate: bool = True  # each command in a network namespace of its own
+    # Each command in a network namespace of its own (unshare -rn). None: where the system
+    # allows it; a container started with --network none is isolated already.
+    isolate: bool | None = None
+
+    def isolating(self) -> bool:
+        if self.isolate is not None:
+            return self.isolate
+        import subprocess
+
+        try:
+            return subprocess.run(["unshare", "-rn", "true"], capture_output=True, timeout=10,
+                                  check=False).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
 
 
 def ros2_package(path: Path, level: str, distro: str = "jazzy", *,
@@ -121,7 +134,7 @@ def ros2_package(path: Path, level: str, distro: str = "jazzy", *,
 
 def _run(path, level, distro, expect, stop, workspace, package_class, settings_class,
          offline=None) -> dict:
-    extra = {"sources": str(offline.sources), "isolate": offline.isolate} if offline else {}
+    extra = {"sources": str(offline.sources), "isolate": offline.isolating()} if offline else {}
     with tempfile.TemporaryDirectory(prefix="rdsa-verify-", dir=workspace) as root:
         package = package_class(Path(path), Path(root), _domain(), distro, settings_class(
             expect=list(expect or []), stop=stop, **extra))
