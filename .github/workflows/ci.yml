@@ -456,6 +456,65 @@ jobs:
           path: reports
           if-no-files-found: ignore
 
+  # The acceptance assembly as MuJoCo and USD models, made from its moved URDF bundle and
+  # checked on a CPU: poses against the URDF and against tests/acceptance, a bounded passive
+  # simulation, and two models that must fail (#253, #255). Isaac Sim needs a GPU (#256).
+  simulator-models:
+    needs: [changes, build-and-test]
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-app-jazzy
+          path: packages
+
+      - name: Get MuJoCo, usd-core and the mesh readers
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv
+          # The system site packages give ament_index_python to the tests of the targets.
+          python3 -m venv --system-site-packages /tmp/sim
+          /tmp/sim/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt \
+            -r app/rdsa/requirements-sim.txt
+
+      # build-and-test cannot measure these: its venv has no simulator runtimes.
+      - name: Test the simulator exports
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          cd app/rdsa
+          /tmp/sim/bin/python -m pytest test/test_simulators.py test/test_simulator_frames.py \
+            --cov=rdsa --cov-config=.coveragerc-sim --cov-report=term-missing --cov-fail-under=90
+
+      - name: Export and check the acceptance assembly in MuJoCo and USD
+        run: |
+          mkdir -p "/tmp/moved here" reports
+          cp -r packages/acceptance/bundle/* "/tmp/moved here/"
+          (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
+            /tmp/sim/bin/python "$GITHUB_WORKSPACE/app/tests/acceptance/check_simulators.py" \
+            "/tmp/moved here/ur10e_robotiq_2f85_pedestal_large" \
+            --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
+            --out /tmp/simulators --report "$GITHUB_WORKSPACE/reports/simulators.json")
+          cp /tmp/simulators/mujoco/mujoco.json /tmp/simulators/usd/names.json reports/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-simulators
+          path: reports
+          if-no-files-found: ignore
+
   # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
   publish-meshes:
     needs: build-and-test
