@@ -4,8 +4,13 @@
 
 Builds a headless scene with two clones of ROBOT_CFG from the delivered configuration module,
 resets it twice (deterministic initialisation), gives a bounded joint target to clone 1 only,
-steps, and writes the joint states. RDSA judges isolation and finite state. Written against the
-Isaac Lab 2.x/3.0 API (isaaclab.app, isaaclab.scene, isaaclab.assets); the result records it.
+steps, and writes the joint states. RDSA judges isolation and finite state.
+
+Written against the source of Isaac Lab v3.0.0 (the tag NVIDIA pairs with Isaac Sim 6.2):
+data are ProxyArray, read with ``.torch``; joint state is written with
+``write_joint_position_to_sim_index`` / ``write_joint_velocity_to_sim_index``; targets with
+``set_joint_position_target_index`` (deprecated in 3.0 for the actuator command API, still there);
+clone prim paths from ``root_view.prim_paths``. Not yet run.
 """
 from __future__ import annotations
 
@@ -48,35 +53,43 @@ def main(request_path: str, result_path: str) -> int:
         scene = InteractiveScene(SceneCfg(num_envs=request["num_envs"], env_spacing=3.0))
         sim.reset()
         robot = scene["robot"]
-        result["prim_paths"] = [str(p) for p in robot.root_physx_view.prim_paths][:2] \
-            if hasattr(robot, "root_physx_view") else []
+        view = getattr(robot, "root_view", None)
+        result["prim_paths"] = [str(p) for p in getattr(view, "prim_paths", [])][:2]
         result["joint_names"] = list(robot.joint_names)
+
+        def tensor(value):
+            return value.torch if hasattr(value, "torch") else value  # ProxyArray in 3.0
+
+        def write(position, velocity):
+            robot.write_joint_position_to_sim_index(position=position)
+            robot.write_joint_velocity_to_sim_index(velocity=velocity)
+
         resets = []
         try:
             for _ in range(2):
                 scene.reset()
-                robot.write_joint_state_to_sim(robot.data.default_joint_pos,
-                                               robot.data.default_joint_vel)
+                write(tensor(robot.data.default_joint_pos), tensor(robot.data.default_joint_vel))
                 scene.write_data_to_sim()
-                sim.step()
+                sim.step(render=False)
                 scene.update(sim.get_physics_dt())
-                resets.append(robot.data.joint_pos.cpu().tolist())
+                resets.append(tensor(robot.data.joint_pos).cpu().tolist())
             result["reset_ok"] = True
         except Exception:
             result["reset_ok"] = False
             result["reset_error"] = traceback.format_exc()
         result["resets"] = resets
-        targets = robot.data.default_joint_pos.clone()
+        targets = tensor(robot.data.default_joint_pos).clone()
         for name, value in request["input"].items():
             if name in result["joint_names"]:
                 targets[1, result["joint_names"].index(name)] = value
         for _ in range(int(request["steps"])):
-            robot.set_joint_position_target(targets)
+            robot.set_joint_position_target_index(target=targets, full_data=True)
             scene.write_data_to_sim()
-            sim.step()
+            sim.step(render=False)
             scene.update(sim.get_physics_dt())
-        result["after"] = robot.data.joint_pos.cpu().tolist()
-        result["finite"] = bool(torch.isfinite(robot.data.joint_pos).all())
+        after = tensor(robot.data.joint_pos)
+        result["after"] = after.cpu().tolist()
+        result["finite"] = bool(torch.isfinite(after).all())
     except Exception:
         result["error"] = traceback.format_exc()
     finally:
