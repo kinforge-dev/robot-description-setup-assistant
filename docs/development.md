@@ -48,6 +48,8 @@ python3 -m venv .cache/browser
 .cache/browser/bin/python tests/browser_check.py http://127.0.0.1:8000
 ```
 
+On Humble, whose Python 3.10 is too old for Pillow 13, install with `sed 's/^pillow==.*/pillow<13/' tests/requirements-browser.txt > /tmp/browser.txt` and `-r /tmp/browser.txt`, as CI does.
+
 CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.devcontainer) for VS Code is included.
 
 A change of only text and pictures, such as `docs/`, `README.md` or the issue forms, skips the build: the list of such
