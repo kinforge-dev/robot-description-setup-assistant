@@ -1,0 +1,389 @@
+{
+  "$defs": {
+    "Attachment": {
+      "additionalProperties": false,
+      "properties": {
+        "instance": {
+          "title": "Instance",
+          "type": "string"
+        },
+        "frame": {
+          "description": "Named frame of the parent, such as flange",
+          "title": "Frame",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instance",
+        "frame"
+      ],
+      "title": "Attachment",
+      "type": "object"
+    },
+    "CatalogSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "catalog",
+          "default": "catalog",
+          "title": "Kind",
+          "type": "string"
+        },
+        "part": {
+          "description": "Catalog id, such as ur10e",
+          "title": "Part",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Commit of the part's package",
+          "title": "Revision"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "CatalogSource",
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "description": "A named frame of an instance, from its mount frame.",
+      "properties": {
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Link that carries it, if known",
+          "title": "Link"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        }
+      },
+      "required": [
+        "transform"
+      ],
+      "title": "Frame",
+      "type": "object"
+    },
+    "Instance": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "catalog": "#/$defs/CatalogSource",
+              "local": "#/$defs/LocalSource"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CatalogSource"
+            },
+            {
+              "$ref": "#/$defs/LocalSource"
+            }
+          ],
+          "title": "Source"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attachment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: placed in world"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "frames": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Frame"
+          },
+          "title": "Frames",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "transform"
+      ],
+      "title": "Instance",
+      "type": "object"
+    },
+    "LocalSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "local",
+          "default": "local",
+          "title": "Kind",
+          "type": "string"
+        },
+        "handle": {
+          "description": "A local asset handle from an import (#249)",
+          "title": "Handle",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "title": "LocalSource",
+      "type": "object"
+    },
+    "Output": {
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "description": "Exporter id, such as ros2_description",
+          "title": "Profile",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "title": "Output",
+      "type": "object"
+    },
+    "Task": {
+      "additionalProperties": false,
+      "description": "What the assembly has to do. Not mechanical structure: it never moves a part.",
+      "properties": {
+        "min_rated_payload_kg": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Rated Payload Kg"
+        },
+        "min_reach_mm": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Reach Mm"
+        },
+        "workpiece_mass_kg": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workpiece Mass Kg"
+        },
+        "notes": {
+          "default": "",
+          "title": "Notes",
+          "type": "string"
+        }
+      },
+      "title": "Task",
+      "type": "object"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "properties": {
+        "translation_m": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Translation M",
+          "type": "array"
+        },
+        "rpy_rad": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rpy Rad"
+        },
+        "quaternion_xyzw": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quaternion Xyzw"
+        }
+      },
+      "required": [
+        "translation_m"
+      ],
+      "title": "Transform",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "rdsa.assembly-spec",
+      "default": "rdsa.assembly-spec",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "pattern": "^1\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    },
+    "id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Id"
+    },
+    "instances": {
+      "items": {
+        "$ref": "#/$defs/Instance"
+      },
+      "minItems": 1,
+      "title": "Instances",
+      "type": "array"
+    },
+    "task": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Task"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "outputs": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Output"
+      },
+      "title": "Outputs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "instances"
+  ],
+  "title": "AssemblySpec",
+  "type": "object",
+  "$id": "https://github.com/sshaizkhan/robot-description-setup-assistant/schemas/assembly-spec-1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

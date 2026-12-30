@@ -1,0 +1,2002 @@
+{
+  "request": {
+    "schema": "rdsa.assembly-spec",
+    "version": "1.0",
+    "id": "ur10e_cell",
+    "instances": [
+      {
+        "id": "pedestal",
+        "source": {
+          "kind": "catalog",
+          "part": "pedestal_large"
+        },
+        "transform": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "id": "arm",
+        "source": {
+          "kind": "catalog",
+          "part": "ur10e"
+        },
+        "parent": {
+          "instance": "pedestal",
+          "frame": "flange"
+        },
+        "transform": {
+          "translation_m": [
+            0.1,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            1.5707963267948966
+          ]
+        }
+      },
+      {
+        "id": "gripper",
+        "source": {
+          "kind": "catalog",
+          "part": "robotiq_2f85"
+        },
+        "parent": {
+          "instance": "arm",
+          "frame": "flange"
+        },
+        "transform": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    ],
+    "task": {
+      "min_rated_payload_kg": 10,
+      "min_reach_mm": 1300
+    },
+    "outputs": [
+      {
+        "profile": "ros2_description",
+        "options": {
+          "ros_distro": "jazzy"
+        }
+      },
+      {
+        "profile": "urdf_bundle"
+      }
+    ]
+  },
+  "request_v1_parts": [
+    {
+      "type": "base",
+      "id": "pedestal_large",
+      "name": "Pedestal (Large)",
+      "custom": false,
+      "turn_degrees": 0,
+      "offset": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "type": "arm",
+      "id": "ur10e",
+      "name": "UR10e",
+      "custom": false,
+      "turn_degrees": 90.0,
+      "offset": [
+        100.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "type": "end_effector",
+      "id": "robotiq_2f85",
+      "name": "Robotiq 2F-85",
+      "custom": false,
+      "turn_degrees": 0,
+      "offset": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "name": "duplicate id",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_DUPLICATE_INSTANCE",
+          "instances[2].id"
+        ]
+      ]
+    },
+    {
+      "name": "cycle",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "parent": {
+              "instance": "gripper",
+              "frame": "mount"
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            }
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_CYCLE",
+          "instances[0].parent"
+        ]
+      ]
+    },
+    {
+      "name": "unknown parent",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "table",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            }
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_UNKNOWN_PARENT",
+          "instances[1].parent.instance"
+        ]
+      ]
+    },
+    {
+      "name": "missing parent frame",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            }
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "wrist_cam"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_MISSING_FRAME",
+          "instances[2].parent.frame"
+        ]
+      ]
+    },
+    {
+      "name": "unsupported major version",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "2.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            }
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_UNSUPPORTED_VERSION",
+          "version"
+        ]
+      ]
+    },
+    {
+      "name": "no transform",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": null
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_INVALID_FIELD",
+          "instances[1].transform"
+        ]
+      ]
+    },
+    {
+      "name": "transform left out",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_MISSING_FIELD",
+          "instances[0].transform"
+        ]
+      ]
+    },
+    {
+      "name": "no rotation",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_INVALID_FIELD",
+          "instances[1].transform"
+        ]
+      ]
+    },
+    {
+      "name": "conflicting rotation",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0,
+                0,
+                0
+              ],
+              "rpy_rad": [
+                0,
+                0,
+                1
+              ],
+              "quaternion_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_CONFLICTING_ROTATION",
+          "instances[1].transform"
+        ]
+      ]
+    },
+    {
+      "name": "millimetres in metres",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0,
+                0,
+                0
+              ],
+              "rpy_rad": [
+                0,
+                0,
+                0
+              ],
+              "offset_mm": [
+                100,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_UNKNOWN_FIELD",
+          "instances[1].transform.offset_mm"
+        ]
+      ]
+    },
+    {
+      "name": "bad id",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "Arm 1",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            }
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_INVALID_FIELD",
+          "instances[1].id"
+        ]
+      ]
+    },
+    {
+      "name": "unknown source kind",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_cell",
+        "instances": [
+          {
+            "id": "pedestal",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "arm",
+            "source": {
+              "kind": "web",
+              "part": "x"
+            },
+            "parent": {
+              "instance": "pedestal",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            }
+          },
+          {
+            "id": "gripper",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85"
+            },
+            "parent": {
+              "instance": "arm",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "task": {
+          "min_rated_payload_kg": 10,
+          "min_reach_mm": 1300
+        },
+        "outputs": [
+          {
+            "profile": "ros2_description",
+            "options": {
+              "ros_distro": "jazzy"
+            }
+          },
+          {
+            "profile": "urdf_bundle"
+          }
+        ]
+      },
+      "codes": [
+        [
+          "SPEC_INVALID_FIELD",
+          "instances[1].source"
+        ]
+      ]
+    }
+  ],
+  "manifests": [
+    {
+      "name": "catalog",
+      "manifest": {
+        "version": 1,
+        "id": "ur10e_robotiq_2f85_pedestal_large",
+        "title": "UR10e with Robotiq 2F-85 on Pedestal (Large)",
+        "revision": "06935595781fa444",
+        "parts": [
+          {
+            "type": "base",
+            "id": "pedestal_large",
+            "name": "Pedestal (Large)",
+            "custom": false,
+            "package": "rdsa_parts",
+            "xacro": "urdf/x.xacro",
+            "macro": "x",
+            "args": {},
+            "turn_degrees": 0,
+            "offset": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "arm",
+            "id": "ur10e",
+            "name": "UR10e",
+            "custom": false,
+            "package": "ur_description",
+            "xacro": "urdf/x.xacro",
+            "macro": "x",
+            "args": {},
+            "turn_degrees": 0,
+            "offset": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "end_effector",
+            "id": "robotiq_2f85",
+            "name": "Robotiq 2F-85",
+            "custom": false,
+            "package": "robotiq_description",
+            "xacro": "urdf/x.xacro",
+            "macro": "x",
+            "args": {},
+            "turn_degrees": 0,
+            "offset": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "packages": {
+          "ur_description": {
+            "repository": "https://github.com/UniversalRobots/Universal_Robots_ROS2_Description",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "license": "BSD-3-Clause"
+          },
+          "robotiq_description": {
+            "repository": "https://github.com/PickNikRobotics/ros2_robotiq_gripper",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "license": "BSD-3-Clause"
+          },
+          "rdsa_parts": null
+        },
+        "checks": {
+          "one_tree_from_world": true,
+          "all_meshes_exist": true,
+          "unchecked_meshes": [],
+          "links": 30,
+          "joints": 29,
+          "meshes": 20
+        }
+      },
+      "status": "complete",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_robotiq_2f85_pedestal_large",
+        "instances": [
+          {
+            "id": "pedestal_large",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "frames": {}
+          },
+          {
+            "id": "ur10e",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "parent": {
+              "instance": "pedestal_large",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "frames": {}
+          },
+          {
+            "id": "robotiq_2f85",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85",
+              "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "parent": {
+              "instance": "ur10e",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "frames": {}
+          }
+        ],
+        "outputs": []
+      },
+      "model_revision": "06935595781fa444",
+      "missing": [],
+      "notes": [
+        [
+          "SOURCE_UNPINNED",
+          "parts[0]"
+        ]
+      ]
+    },
+    {
+      "name": "turned",
+      "manifest": {
+        "version": 1,
+        "id": "ur10e_robotiq_2f85_pedestal_large",
+        "title": "t",
+        "revision": null,
+        "parts": [
+          {
+            "type": "base",
+            "id": "pedestal_large",
+            "name": "Pedestal (Large)",
+            "custom": false,
+            "package": "rdsa_parts",
+            "xacro": "urdf/x.xacro",
+            "macro": "x",
+            "args": {},
+            "turn_degrees": 0,
+            "offset": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "arm",
+            "id": "ur10e",
+            "name": "UR10e",
+            "custom": false,
+            "package": "ur_description",
+            "xacro": "urdf/x.xacro",
+            "macro": "x",
+            "args": {},
+            "turn_degrees": 90,
+            "offset": [
+              100,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "end_effector",
+            "id": "robotiq_2f85",
+            "name": "Robotiq 2F-85",
+            "custom": false,
+            "package": "robotiq_description",
+            "xacro": "urdf/x.xacro",
+            "macro": "x",
+            "args": {},
+            "turn_degrees": -45,
+            "offset": [
+              0,
+              0,
+              5,
+              180,
+              -30
+            ]
+          }
+        ],
+        "packages": {
+          "ur_description": {
+            "repository": "https://github.com/UniversalRobots/Universal_Robots_ROS2_Description",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "license": "BSD-3-Clause"
+          },
+          "robotiq_description": {
+            "repository": "https://github.com/PickNikRobotics/ros2_robotiq_gripper",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "license": "BSD-3-Clause"
+          },
+          "rdsa_parts": null
+        },
+        "checks": {
+          "links": 32,
+          "joints": 31
+        }
+      },
+      "status": "complete",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "id": "ur10e_robotiq_2f85_pedestal_large",
+        "instances": [
+          {
+            "id": "pedestal_large",
+            "source": {
+              "kind": "catalog",
+              "part": "pedestal_large"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "frames": {}
+          },
+          {
+            "id": "ur10e",
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "parent": {
+              "instance": "pedestal_large",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            },
+            "frames": {}
+          },
+          {
+            "id": "robotiq_2f85",
+            "source": {
+              "kind": "catalog",
+              "part": "robotiq_2f85",
+              "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "parent": {
+              "instance": "ur10e",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.005
+              ],
+              "rpy_rad": [
+                3.141592653589793,
+                -0.5235987755982988,
+                -0.7853981633974483
+              ]
+            },
+            "frames": {}
+          }
+        ],
+        "outputs": []
+      },
+      "model_revision": null,
+      "missing": [],
+      "notes": [
+        [
+          "SOURCE_UNPINNED",
+          "parts[0]"
+        ]
+      ]
+    },
+    {
+      "name": "mixed",
+      "manifest": {
+        "version": 1,
+        "id": "ur10e_my_gripper",
+        "title": "m",
+        "revision": null,
+        "parts": [
+          {
+            "type": "arm",
+            "id": "ur10e",
+            "name": "UR10e",
+            "custom": false,
+            "turn_degrees": 0,
+            "offset": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "end_effector",
+            "id": "my_gripper",
+            "name": "My gripper",
+            "custom": true,
+            "turn_degrees": 30,
+            "offset": [
+              0,
+              0,
+              10,
+              0,
+              0
+            ]
+          }
+        ],
+        "packages": {
+          "ur_description": null
+        },
+        "checks": {
+          "one_tree_from_world": true,
+          "all_meshes_exist": null,
+          "unchecked_meshes": [
+            "package://ur_description/meshes/ur10e/visual/a.dae"
+          ]
+        }
+      },
+      "status": "partial",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "instances": [
+          {
+            "id": "ur10e",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e"
+            }
+          },
+          {
+            "id": "my_gripper",
+            "parent": {
+              "instance": "ur10e",
+              "frame": "flange"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.01
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.5235987755982988
+              ]
+            },
+            "source": {
+              "kind": "local",
+              "handle": null
+            }
+          }
+        ],
+        "id": "ur10e_my_gripper"
+      },
+      "model_revision": null,
+      "missing": [
+        [
+          "MANIFEST_MISSING_CUSTOM_ASSET",
+          "parts[1]"
+        ]
+      ],
+      "notes": [
+        [
+          "SOURCE_UNPINNED",
+          "parts[0]"
+        ]
+      ]
+    },
+    {
+      "name": "custom only",
+      "manifest": {
+        "version": 1,
+        "id": "my_arm",
+        "title": "c",
+        "revision": null,
+        "parts": [
+          {
+            "type": "arm",
+            "id": "my_arm",
+            "name": "My arm",
+            "custom": true,
+            "turn_degrees": 0,
+            "offset": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "packages": {},
+        "checks": {
+          "one_tree_from_world": true,
+          "all_meshes_exist": true
+        }
+      },
+      "status": "partial",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "instances": [
+          {
+            "id": "my_arm",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "source": {
+              "kind": "local",
+              "handle": null
+            }
+          }
+        ],
+        "id": "my_arm"
+      },
+      "model_revision": null,
+      "missing": [
+        [
+          "MANIFEST_MISSING_CUSTOM_ASSET",
+          "parts[0]"
+        ]
+      ],
+      "notes": []
+    },
+    {
+      "name": "placement left out",
+      "manifest": {
+        "version": 1,
+        "id": "ur10e",
+        "title": "u",
+        "revision": null,
+        "parts": [
+          {
+            "type": "arm",
+            "id": "ur10e",
+            "name": "UR10e",
+            "custom": false,
+            "package": "ur_description",
+            "turn_degrees": 15
+          }
+        ],
+        "packages": {
+          "ur_description": {
+            "repository": "https://github.com/UniversalRobots/Universal_Robots_ROS2_Description",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "license": "BSD-3-Clause"
+          },
+          "robotiq_description": {
+            "repository": "https://github.com/PickNikRobotics/ros2_robotiq_gripper",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "license": "BSD-3-Clause"
+          },
+          "rdsa_parts": null
+        }
+      },
+      "status": "partial",
+      "spec": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "instances": [
+          {
+            "id": "ur10e",
+            "transform": null,
+            "source": {
+              "kind": "catalog",
+              "part": "ur10e",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "id": "ur10e"
+      },
+      "model_revision": null,
+      "missing": [
+        [
+          "MANIFEST_MISSING_TRANSFORM",
+          "parts[0]"
+        ]
+      ],
+      "notes": []
+    },
+    {
+      "name": "version 2",
+      "manifest": {
+        "version": 2,
+        "parts": []
+      },
+      "status": "rejected",
+      "spec": null,
+      "model_revision": null,
+      "missing": [
+        [
+          "MANIFEST_UNSUPPORTED_VERSION",
+          "version"
+        ]
+      ],
+      "notes": []
+    },
+    {
+      "name": "upside down",
+      "manifest": {
+        "version": 1,
+        "id": "x",
+        "revision": null,
+        "packages": {},
+        "parts": [
+          {
+            "type": "arm",
+            "id": "ur10e",
+            "name": "UR10e",
+            "custom": false,
+            "package": "ur_description",
+            "xacro": "urdf/x.xacro",
+            "macro": "x",
+            "args": {},
+            "turn_degrees": 0,
+            "offset": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "type": "base",
+            "id": "pedestal_large",
+            "name": "P",
+            "custom": false,
+            "package": "rdsa_parts",
+            "xacro": "urdf/x.xacro",
+            "macro": "x",
+            "args": {},
+            "turn_degrees": 0,
+            "offset": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "status": "rejected",
+      "spec": null,
+      "model_revision": null,
+      "missing": [
+        [
+          "MANIFEST_INVALID",
+          "parts[1].type"
+        ]
+      ],
+      "notes": []
+    }
+  ],
+  "mappings": [
+    {
+      "turn_degrees": 90,
+      "offset": [
+        100,
+        0,
+        0,
+        0,
+        0
+      ],
+      "translation_m": [
+        0.1,
+        0.0,
+        0.0
+      ],
+      "rpy_rad": [
+        0.0,
+        0.0,
+        1.5707963267948966
+      ],
+      "back": [
+        90.0,
+        [
+          100.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "turn_degrees": -180,
+      "offset": [
+        0,
+        0,
+        0,
+        180,
+        -180
+      ],
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rpy_rad": [
+        3.141592653589793,
+        -3.141592653589793,
+        -3.141592653589793
+      ],
+      "back": [
+        -180.0,
+        [
+          0.0,
+          0.0,
+          0.0,
+          -180.0,
+          -180.0
+        ]
+      ]
+    },
+    {
+      "turn_degrees": 45,
+      "offset": [
+        1.5,
+        -2,
+        300,
+        45,
+        -30
+      ],
+      "translation_m": [
+        0.0015,
+        -0.002,
+        0.3
+      ],
+      "rpy_rad": [
+        0.7853981633974483,
+        -0.5235987755982988,
+        0.7853981633974483
+      ],
+      "back": [
+        45.0,
+        [
+          1.5,
+          -2.0,
+          300.0,
+          45.0,
+          -30.0
+        ]
+      ]
+    },
+    {
+      "turn_degrees": 179.5,
+      "offset": [
+        -10000,
+        10000,
+        0.001,
+        -179.999,
+        90
+      ],
+      "translation_m": [
+        -10.0,
+        10.0,
+        1e-06
+      ],
+      "rpy_rad": [
+        -3.141575200297273,
+        1.5707963267948966,
+        3.1328660073298216
+      ],
+      "back": [
+        179.5,
+        [
+          -10000.0,
+          10000.0,
+          0.001,
+          -179.999,
+          90.0
+        ]
+      ]
+    }
+  ]
+}

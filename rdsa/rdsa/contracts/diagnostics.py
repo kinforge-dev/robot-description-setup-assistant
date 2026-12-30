@@ -26,13 +26,17 @@ class Diagnostic(Contract):
     code: str = Field(description="Stable, such as GRIPPER_PAYLOAD_EXCEEDED")
     severity: Severity = "error"
     message: str = Field(description="One readable sentence")
-    path: str | None = Field(None, description="Field of the input, such as instances[1].parent")
-    entity: str | None = Field(None, description="Part, instance, link, joint, file or URI")
+    # Field of the input, such as instances[1].parent
+    path: str | None = Field(default=None)
+    # Part, instance, link, joint, file or URI
+    entity: str | None = Field(default=None)
+    # What the entity is used as, such as collision mesh, visual mesh or inertial
+    role: str | None = Field(default=None)
     expected: Any = None
     observed: Any = None
-    unit: str | None = Field(None, description="SI unit of expected and observed, such as kg")
-    evidence: str | None = Field(None, description="Where the observed value comes from")
-    next_action: str | None = Field(None, description="What the user or agent can do about it")
+    unit: str | None = Field(default=None, description="SI unit, such as kg")
+    evidence: str | None = Field(default=None, description="Where observed comes from")
+    next_action: str | None = Field(default=None, description="What to do about it")
 
     @field_validator("code")
     @classmethod
