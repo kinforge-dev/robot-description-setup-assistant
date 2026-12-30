@@ -123,6 +123,8 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Publish the Docker image
+        env:
+          REQUIRE_BUNDLE: 1 # never an image with the source meshes (#181)
         run: |
           image="ghcr.io/$GITHUB_REPOSITORY"
           docker/image.sh build "$image:${TAG#v}"

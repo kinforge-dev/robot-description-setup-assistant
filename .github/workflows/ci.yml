@@ -201,8 +201,10 @@ jobs:
           echo "new=true" >> "$GITHUB_OUTPUT"
 
       # Before the tests, so that a run after a failed one does not convert them again.
+      # Only from Jazzy: weekly.yml runs Humble too, in the same run, and publish-meshes must get
+      # the bundle that Jazzy converted (#187).
       - name: Keep the new mesh bundle
-        if: steps.meshes.outputs.new == 'true'
+        if: steps.meshes.outputs.new == 'true' && (inputs.ros || 'jazzy') == 'jazzy'
         uses: actions/upload-artifact@v7
         with:
           name: meshes-${{ steps.meshes.outputs.id }}
@@ -285,11 +287,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ./bootstrap.sh
-          # True once every build-and-test of this run has ended. When one failed before its
-          # meshes, they never come.
+          # True once every Jazzy build-and-test of this run has ended. When one failed before
+          # its meshes, they never come. Humble's (the job "humble" of weekly.yml) brings none.
           tested() {
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name | endswith("build-and-test"))]
+              --jq '[.jobs[] | select((.name | endswith("build-and-test"))
+                  and (.name | startswith("humble") | not))]
                 | length > 0 and all(.status == "completed")'
           }
           n=0

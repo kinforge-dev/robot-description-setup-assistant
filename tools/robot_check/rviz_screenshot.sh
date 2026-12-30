@@ -34,8 +34,16 @@ for _ in $(seq 60); do
   kill -0 "$launch" 2>/dev/null || break
   sleep 1
 done
-sleep 10 # let RViz load the meshes and draw them
-import -window root "$out"
+# RViz has drawn the meshes once two screenshots 2 s apart are the same (at most 60 s).
+previous=""
+for _ in $(seq 30); do
+  sleep 2
+  import -window root "$out"
+  now="$(md5sum < "$out")"
+  [ "$now" = "$previous" ] && break
+  previous="$now"
+  kill -0 "$launch" 2>/dev/null || break
+done
 
 if ! kill -0 "$launch" 2>/dev/null || ! grep -q "OpenGl version" "$log" ||
   grep -qE "process has died|Could not load|Error retrieving|\[(ERROR|FATAL)\]" "$log"; then

@@ -13,16 +13,21 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
 
 from PIL import Image, ImageChops
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Page, expect, sync_playwright
 
 ROBOTS = ["irb_120_3_0_6", "crx10ia_l", "kr_10_r1420", "gp7", "ur3"]
 ASSEMBLY = {"Arm": "ur3", "End-effector": "robotiq_2f85", "Base": "pedestal_small"}
+# The model of an assembly, from the app or from the website.
+MODEL = re.compile(r"/api/assembly/urdf\?|/data/models/[^/]*\.urdf")
 # The software renderer of a CI machine is slow.
 TIMEOUT_MS = 90_000
 # The same "random" pose every time, well away from the one the robot starts in.
@@ -36,14 +41,40 @@ FIXED_RANDOM = """() => {
 def picture(page: Page, out: Path, name: str) -> Image.Image:
     """Wait for the 3D view to finish loading, and return a picture of it."""
     canvas = page.locator(".viewer-canvas canvas")
-    canvas.wait_for()
-    page.locator(".viewer-loading-overlay").wait_for(state="detached")
+    image = steady(page, lambda: canvas.screenshot())
     warnings = page.locator(".viewer-mesh-warning").all_inner_texts()
     assert not warnings, f"{name}: {warnings}"
-    page.wait_for_timeout(1000)
-    image = Image.open(io.BytesIO(canvas.screenshot())).convert("RGB")
     image.save(out / f"{name}.png")
     return image
+
+
+def steady(page: Page, shoot, every_ms: int = 250, tries: int = 120) -> Image.Image:
+    """The first picture of a loaded view that is the same as the one before it.
+
+    A click may start a new model a moment later, with a new canvas: then it starts again.
+    """
+    before = None
+    for _ in range(tries):
+        page.locator(".viewer-canvas canvas").wait_for()
+        page.locator(".viewer-loading-overlay").wait_for(state="detached")
+        try:
+            data = shoot()
+        except PlaywrightError as error:
+            if "not attached" not in str(error):
+                raise
+            before = None
+            continue
+        if data == before:
+            return Image.open(io.BytesIO(data)).convert("RGB")
+        before = data
+        time.sleep(every_ms / 1000)
+    raise AssertionError(f"the 3D view did not stop changing in {every_ms * tries} ms")
+
+
+def settled(page: Page) -> None:
+    """Wait until React has drawn what the last answer changed: two frames."""
+    page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
 
 
 def different(a: Image.Image, b: Image.Image) -> int:
@@ -71,21 +102,27 @@ def check_download(page: Page, slow: str, failing: str, hosted: bool) -> None:
 
     held = []
     if hosted:
-        page.route(f"**/data/models/{slow}_*.urdf", lambda route: held.append(route))
+        slow_url = f"**/data/models/{slow}_*.urdf"
+        page.route(slow_url, lambda route: held.append(route))
         page.route(f"**/data/models/{failing}_*.urdf", lambda route: route.abort())
     else:
-        page.route(f"**/api/assembly/urdf?arm={slow}*", lambda route: held.append(route))
+        slow_url = f"**/api/assembly/urdf?arm={slow}*"
+        page.route(slow_url, lambda route: held.append(route))
         page.route(f"**/api/assembly/urdf?arm={failing}*", lambda route: route.fulfill(
             json={"urdf_xml": "", "mesh_base": "/meshes", "error": "a test"}))
     back = chosen.locator("img").get_attribute("src")
-    page.locator(f'.robot-card:has(img[src*="/robots/{slow}/image"])').click()
-    page.wait_for_timeout(500)
-    assert not link.count(), "a download is offered before its model is there"
+    # The page has asked for the model, which is held back, and drawn what it has meanwhile.
+    with page.expect_request(slow_url):
+        page.locator(f'.robot-card:has(img[src*="/robots/{slow}/image"])').click()
+    settled(page)
+    expect(link, "a download is offered before its model is there").to_have_count(0)
     page.locator(f'.robot-card:has(img[src*="/robots/{failing}/image"])').click()
     page.get_by_role("alert").wait_for()
-    held.pop().continue_()  # the answer for the arm that is no longer chosen
-    page.wait_for_timeout(500)
-    assert not link.count(), "a download is offered for a broken model"
+    # The answer for the arm that is no longer chosen.
+    with page.expect_response(slow_url):
+        held.pop().continue_()
+    settled(page)
+    expect(link, "a download is offered for a broken model").to_have_count(0)
     page.unroute_all()
     page.locator(f'.robot-card:has(img[src="{back}"])').click()
     link.wait_for()
@@ -209,7 +246,9 @@ def main() -> int:
         last = None
         for part, robot in ASSEMBLY.items():
             page.get_by_role("tab", name=part).click()
-            page.locator(f'.robot-card:has(img[src*="/robots/{robot}/image"])').click()
+            # The new model has come before the picture is waited for.
+            with page.expect_response(MODEL):
+                page.locator(f'.robot-card:has(img[src*="/robots/{robot}/image"])').click()
             view = picture(page, args.out, f"assembly_{part}")
             if last is not None:
                 share = changed(last, view)
