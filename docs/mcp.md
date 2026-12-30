@@ -115,6 +115,20 @@ python3 tests/mcp_smoke.py --ros-free --transcript calls.jsonl -- \
   ~/.rdsa-mcp/bin/rdsa-mcp --input {input} --output {output}
 ```
 
+## Changes for existing users
+
+Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. The schemas are the same. Some values differ:
+
+| Before | Now | To get the old behaviour |
+| --- | --- | --- |
+| `workspace.inputs` and `outputs` were absolute folders | `<input>` and `<output>`. Any other absolute path is `<local>` or `<home>` | `--release path=release` |
+| A diagnostic's `observed` held text read from your files | `<withheld:source_text>` (numbers stay) | `--release source_text=release` |
+| `verify_artifact` `build`/`runtime` ran when the call had `allow_network: true` | The server must also be started with `--allow-network` (`NETWORK_DISABLED`) | Add `--allow-network` to the server's command |
+| No connection checks in the process | Connections to other computers are refused unless `--allow-network` | Add `--allow-network` |
+
+New tools: `get_disclosure_policy` and `revoke_disclosure`. New optional fields in `get_capabilities`: `execution` and
+`privacy`. See [privacy.md](privacy.md).
+
 ## When it does not work
 
 | You see | Why, and what to do |
