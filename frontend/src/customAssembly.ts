@@ -27,9 +27,13 @@ export const hasCustom = (parts: Parts) => FLOOR_UP.some((type) => parts[type]?.
 /** Degrees, by part id: how far a part is turned about the flange below it. */
 export type Turns = Readonly<Record<string, number>>;
 
-/** Joined in the browser: with a part of the user's own, or a part turned on its flange. */
-export const joinsHere = (parts: Parts, turns: Turns = {}) =>
-  hasCustom(parts) || FLOOR_UP.some((type) => !!turns[parts[type]?.id ?? ""]);
+/**
+ * Joined in the browser: with a part of the user's own, or on the website a part turned on its
+ * flange. The app turns catalog parts itself, so that the package has the xacro file and the
+ * pinned sources (dependencies.repos) as without a turn.
+ */
+export const joinsHere = (parts: Parts, turns: Turns = {}, hosted = HOSTED) =>
+  hasCustom(parts) || (hosted && FLOOR_UP.some((type) => !!turns[parts[type]?.id ?? ""]));
 
 export async function composeModel(
   parts: Parts,

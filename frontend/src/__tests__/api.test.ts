@@ -69,6 +69,10 @@ describe("catalog API", () => {
       "/api/assembly/package?arm=ur3&base=table_mount",
     );
     expect(packageUrl({ arm: "ur3" }, "r1")).toBe("/api/assembly/package?arm=ur3&revision=r1");
+    // The app turns catalog parts itself, so that the package is the full one.
+    expect(packageUrl({ arm: "ur3", end_effector: "g" }, "r1", { end_effector: 90, base: 5 })).toBe(
+      "/api/assembly/package?arm=ur3&end_effector=g&end_effector_turn=90&revision=r1",
+    );
   });
 });
 

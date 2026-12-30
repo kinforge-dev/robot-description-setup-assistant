@@ -35,6 +35,9 @@ export interface CategoryInfo {
 /** The ids of the parts of an assembly. One part alone works too. */
 export type PartIds = Partial<Record<PartType, string>>;
 
+/** Degrees by kind of part: how far each is turned about the flange below it. */
+export type PartTurns = Partial<Record<PartType, number>>;
+
 export interface RobotFilter {
   type?: string;
   category?: string;
@@ -122,21 +125,27 @@ export async function filterRobotsPage(
 }
 
 /** Always in the same order, so that the same assembly has the same address. */
-function assemblyUrl(what: "urdf" | "package", ids: PartIds): string {
+function assemblyUrl(what: "urdf" | "package", ids: PartIds, turns: PartTurns = {}): string {
   const query = new URLSearchParams();
   for (const type of ["arm", "end_effector", "base"] as const) {
     const id = ids[type];
     if (id) query.set(type, id);
   }
+  for (const type of ["arm", "end_effector", "base"] as const) {
+    const degrees = turns[type];
+    if (ids[type] && degrees) query.set(`${type}_turn`, String(degrees));
+  }
   return `/api/assembly/${what}?${query}`;
 }
 
+/** The app turns the parts itself. The website has a file of each assembly only as it comes. */
 export function fetchUrdf(
   ids: PartIds,
   fetchImpl: typeof fetch = fetch,
+  turns: PartTurns = {},
 ): Promise<UrdfResponse> {
   if (HOSTED) return hosted.fetchUrdf(ids, fetchImpl);
-  return getJson<UrdfResponse>(assemblyUrl("urdf", ids), fetchImpl);
+  return getJson<UrdfResponse>(assemblyUrl("urdf", ids, turns), fetchImpl);
 }
 
 export function imageUrl(robotId: string): string {
@@ -144,9 +153,9 @@ export function imageUrl(robotId: string): string {
 }
 
 /** With a revision, the app gives the package only of exactly that model. */
-export function packageUrl(ids: PartIds, revision?: string): string {
+export function packageUrl(ids: PartIds, revision?: string, turns: PartTurns = {}): string {
   if (HOSTED) return hosted.packageUrl(ids);
-  const url = assemblyUrl("package", ids);
+  const url = assemblyUrl("package", ids, turns);
   return revision ? `${url}&revision=${revision}` : url;
 }
 

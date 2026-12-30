@@ -13,6 +13,7 @@ import {
   ModelChanged,
   packageUrl,
   type PartIds,
+  type PartTurns,
   type UrdfResponse,
 } from "./api";
 import { composeModel, downloadCustomPackage, joinsHere, type Turns } from "./customAssembly";
@@ -44,6 +45,16 @@ function catalogFrames(parts: AssemblyParts): Frame[] {
     const link = turned ? `${part.id}_flange` : part.flange;
     return link ? [{ link, kind: "flange" as const }] : [];
   });
+}
+
+/** The turns of these parts by kind, as the app wants them. Degrees by part id come in. */
+function turnsOf(ids: PartIds, turns: Turns = {}): PartTurns {
+  const out: PartTurns = {};
+  for (const type of ["arm", "end_effector", "base"] as const) {
+    const id = ids[type];
+    if (id && turns[id]) out[type] = turns[id];
+  }
+  return out;
 }
 
 /** A robot or an assembly in 3D, with its joints and the package to download. */
@@ -79,7 +90,13 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
       setFailure({ key, message });
     };
     const mine = ownRef.current;
-    (mine ? composeModel(mine, JSON.parse(turnsKey) as Turns) : fetchUrdf(ids))
+    const turned = turnsOf(ids, JSON.parse(turnsKey) as Turns);
+    (mine
+      ? composeModel(mine, JSON.parse(turnsKey) as Turns)
+      : Object.keys(turned).length
+        ? fetchUrdf(ids, fetch, turned)
+        : fetchUrdf(ids)
+    )
       .then((answer) => {
         if (!current) return;
         if (answer.urdf_xml) setModel({ ...answer, arm, key });
@@ -106,7 +123,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
 
   const error = failure?.key === key ? failure.message : null;
   const ready = model?.key === key;
-  const url = packageUrl(ids, ready ? model.revision : undefined);
+  const url = packageUrl(ids, ready ? model.revision : undefined, turnsOf(ids, turns));
   const refused = refusal?.key === key ? refusal : null;
   const download = async (event: MouseEvent) => {
     if (HOSTED && !own) return; // a plain file, which the browser can get by itself
