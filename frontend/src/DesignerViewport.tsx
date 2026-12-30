@@ -1,8 +1,8 @@
-import { Focus, Grid3x3, Magnet, Move, RotateCw, Tags } from "lucide-react";
+import { Eye, Focus, Grid3x3, Magnet, Move, RotateCw, Scan, Tags, Weight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-import { buildScene, entityHit, matrixOf, type SceneStatus } from "./designerScene";
+import { buildScene, DEFAULT_LAYERS, entityHit, matrixOf, type Layers, type SceneStatus } from "./designerScene";
 import { parentWorld, stored } from "./frameEdit";
 import { disposeObject3D } from "./materials";
 import type { RobotDefinition, Vector3 } from "./robotDefinition";
@@ -74,6 +74,8 @@ export function DesignerViewport(props: Props) {
   const [status, setStatus] = useState<SceneStatus>({ unplaced: [], meshesShown: 0, meshesMissing: [] });
   const [showGrid, setShowGrid] = useState(true);
   const [labels, setLabels] = useState(true);
+  const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
+  const toggle = (layer: keyof Layers) => setLayers((l) => ({ ...l, [layer]: !l[layer] }));
   const [snap, setSnap] = useState(false);
   const [mode, setMode] = useState<"translate" | "rotate">("translate");
   // The component the camera was last fitted to: a new one is fitted once, an edit is not.
@@ -87,11 +89,11 @@ export function DesignerViewport(props: Props) {
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const { root, status: next } = buildScene(shown, { selected, hidden, isolated, meshes, values, labels, labelOf: (id) => label.current(id) });
+    const { root, status: next } = buildScene(shown, { selected, hidden, isolated, meshes, values, labels, layers, labelOf: (id) => label.current(id) });
     stage.scene.add(root);
     rootRef.current = root;
     // The pose before the edit, or the reference pose, see-through.
-    const ghost = ghosted ? buildScene(definition, { selected: null, hidden, isolated, meshes, ghost: true }).root : null;
+    const ghost = ghosted ? buildScene(definition, { selected: null, hidden, isolated, meshes, ghost: true, layers }).root : null;
     if (ghost) stage.scene.add(ghost);
     setStatus(next);
     let frame = 0;
@@ -112,7 +114,7 @@ export function DesignerViewport(props: Props) {
       }
       if (rootRef.current === root) rootRef.current = null;
     };
-  }, [shown, definition, ghosted, selected, hidden, isolated, meshes, values, labels, stageRef]);
+  }, [shown, definition, ghosted, selected, hidden, isolated, meshes, values, labels, layers, stageRef]);
 
   useEffect(() => stageRef.current?.showGrid(showGrid), [showGrid, stageRef]);
 
@@ -249,6 +251,12 @@ export function DesignerViewport(props: Props) {
           </ul>
         </details>
       )}
+      {layers.inertia && (
+        <p className="viewer-legend">
+          Dot: centre of mass (red: no body has this inertia). Dashed: principal axes. Wireframe: the uniform solid ellipsoid with the same mass and inertia. Tensor about
+          the centre of mass, kg m².
+        </p>
+      )}
       <div className="viewer-tools" role="toolbar" aria-label="View">
         <button type="button" onClick={fit} title="Reset the camera to show the whole component">
           <Focus aria-hidden /> Reset camera
@@ -258,6 +266,20 @@ export function DesignerViewport(props: Props) {
         </button>
         <button type="button" aria-pressed={labels} onClick={() => setLabels((on) => !on)} title="Names of joints and frames">
           <Tags aria-hidden /> Names
+        </button>
+        <button type="button" aria-pressed={layers.visual} onClick={() => toggle("visual")} title="Visual geometry">
+          <Eye aria-hidden /> Visual
+        </button>
+        <button type="button" aria-pressed={layers.collision} onClick={() => toggle("collision")} title="Collision geometry, as an orange wireframe">
+          <Scan aria-hidden /> Collision
+        </button>
+        <button
+          type="button"
+          aria-pressed={layers.inertia}
+          onClick={() => toggle("inertia")}
+          title="Centre of mass, principal axes of inertia and the uniform solid ellipsoid with the same mass and inertia"
+        >
+          <Weight aria-hidden /> Inertia
         </button>
         {props.handles && (
           <>

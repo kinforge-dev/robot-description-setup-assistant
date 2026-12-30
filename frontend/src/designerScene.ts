@@ -11,13 +11,17 @@
 import * as THREE from "three";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import type { Geometry, RobotDefinition, Transform } from "./robotDefinition";
+import { checkInertia } from "./physical";
+import type { Geometry, Link, RobotDefinition, Transform } from "./robotDefinition";
 
 export const UNIT_SCALE: Record<string, number> = { m: 1, cm: 0.01, mm: 0.001, in: 0.0254 };
 const ACCENT = 0x187a44;
 const AXIS = 0xd97706;
 const BONE = 0x8b949e;
 const BODY = 0xb8c0c6;
+const COLLISION = 0xc2410c;
+const MASS = 0x1f2937;
+const WRONG = 0xdc2626;
 
 /** A transform of the definition as a matrix: R = Rz Ry Rx, as URDF; or a quaternion. */
 export function matrixOf(t: Transform | undefined): THREE.Matrix4 {
@@ -89,7 +93,17 @@ export interface SceneOptions {
   /** Names beside the triads of frames and joints (#302). */
   labels?: boolean;
   labelOf?: (id: string) => string;
+  /** What is drawn (#303): visual and collision geometry, and the mass overlay. */
+  layers?: Layers;
 }
+
+export interface Layers {
+  visual: boolean;
+  collision: boolean;
+  /** Centre of mass, principal axes of inertia and the equivalent uniform ellipsoid. */
+  inertia: boolean;
+}
+export const DEFAULT_LAYERS: Layers = { visual: true, collision: true, inertia: false };
 
 /** A name that always faces the camera. None where the browser draws no 2D canvas (tests). */
 function label(text: string): THREE.Sprite | null {
@@ -169,7 +183,7 @@ function meshGeometry(g: Geometry, bytes: Uint8Array): THREE.BufferGeometry | nu
   return null;
 }
 
-function shape(g: Geometry, link: string, selected: boolean, options: SceneOptions, status: SceneStatus): THREE.Object3D | null {
+function shape(g: Geometry, link: string, selected: boolean, options: SceneOptions, status: SceneStatus, as: "visual" | "collision"): THREE.Object3D | null {
   let geometry: THREE.BufferGeometry | null = null;
   let scale = 1;
   if (g.shape === "box" && g.size_m) geometry = new THREE.BoxGeometry(...g.size_m);
@@ -178,7 +192,7 @@ function shape(g: Geometry, link: string, selected: boolean, options: SceneOptio
     geometry = new THREE.CylinderGeometry(g.radius_m, g.radius_m, g.length_m, 24);
     geometry.rotateX(Math.PI / 2); // URDF cylinders lie along z
   } else if (g.shape === "mesh") {
-    const where = `${link}/${g.id}`;
+    const where = `${link}/${g.id}${as === "collision" ? " (collision)" : ""}`;
     const unit = g.mesh?.unit;
     const bytes = g.mesh?.path ? options.meshes?.get(g.mesh.path) : undefined;
     if (!unit || !(unit in UNIT_SCALE)) {
@@ -202,7 +216,12 @@ function shape(g: Geometry, link: string, selected: boolean, options: SceneOptio
     status.meshesShown += 1;
   }
   if (!geometry) return null;
-  const mesh = new THREE.Mesh(geometry, material(BODY, selected, g.role === "collision"));
+  // Collision is an orange wireframe, never the selection green, and only what is really there.
+  const mesh = new THREE.Mesh(
+    geometry,
+    as === "collision" ? new THREE.MeshBasicMaterial({ color: selected ? ACCENT : COLLISION, wireframe: true, transparent: true, opacity: 0.9 }) : material(BODY, selected),
+  );
+  if (as === "collision") mesh.userData.collision = true;
   mesh.scale.setScalar(scale);
   const holder = new THREE.Group();
   holder.applyMatrix4(matrixOf(g.origin));
@@ -210,6 +229,51 @@ function shape(g: Geometry, link: string, selected: boolean, options: SceneOptio
   mesh.userData.entity = link;
   mesh.userData.geometry = true; // a place on the part, which picking may hit (#302)
   return holder;
+}
+
+/**
+ * The centre of mass with the principal axes of inertia, and the uniform solid ellipsoid with
+ * the same mass and inertia. A tensor no body has gets a red marker and no ellipsoid.
+ */
+function massOverlay(link: Link, index: number, selected: boolean): THREE.Object3D | null {
+  const com = link.inertial?.center_of_mass;
+  if (!com) return null;
+  const group = new THREE.Group();
+  group.applyMatrix4(matrixOf(com));
+  group.name = `mass:${link.id}`;
+  const check = checkInertia(link, index);
+  const bad = check.diagnostics.length > 0;
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.008, 16, 12), new THREE.MeshBasicMaterial({ color: bad ? WRONG : MASS, depthTest: false }));
+  marker.renderOrder = 13;
+  marker.userData.entity = link.id;
+  marker.userData.mass = bad ? "invalid" : "com";
+  group.add(marker);
+  if (check.principal && !bad) {
+    const axes = new THREE.Matrix4().setFromMatrix3(check.principal.axes);
+    const holder = new THREE.Group();
+    holder.applyMatrix4(axes);
+    holder.name = "principal";
+    for (const [i, color] of [[0, 0xe5484d], [1, 0x30a46c], [2, 0x3e63dd]] as const) {
+      const dir = new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0);
+      const length = check.ellipsoid ? Math.max(check.ellipsoid[i] * 1.2, 0.02) : 0.04;
+      const points = [dir.clone().multiplyScalar(-length), dir.clone().multiplyScalar(length)];
+      const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineDashedMaterial({ color, dashSize: 0.006, gapSize: 0.004, depthTest: false }));
+      line.computeLineDistances();
+      line.renderOrder = 12;
+      holder.add(line);
+    }
+    if (check.ellipsoid && check.ellipsoid.every((a) => a > 0)) {
+      const ellipsoid = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 24, 16),
+        new THREE.MeshBasicMaterial({ color: selected ? ACCENT : MASS, wireframe: true, transparent: true, opacity: 0.35 }),
+      );
+      ellipsoid.scale.set(...check.ellipsoid);
+      ellipsoid.name = "ellipsoid";
+      holder.add(ellipsoid);
+    }
+    group.add(holder);
+  }
+  return group;
 }
 
 /** Whether an entity is drawn, given hidden ids and one isolated entity with its neighbours. */
@@ -239,9 +303,17 @@ export function buildScene(d: RobotDefinition, options: SceneOptions): { root: T
     group.userData.entity = link.id;
     const selected = options.selected === link.id;
     group.add(triad(0.05, link.id, selected));
+    const layers = options.layers ?? DEFAULT_LAYERS;
     for (const g of link.geometry ?? []) {
-      const object = shape(g, link.id, selected, options, status);
+      // A "both" geometry is drawn once: as the visual where visuals are on, else as collision.
+      const as = g.role === "collision" ? "collision" : g.role === "visual" ? "visual" : layers.visual ? "visual" : "collision";
+      if (as === "visual" ? !layers.visual : !layers.collision) continue;
+      const object = shape(g, link.id, selected, options, status, as);
       if (object) group.add(object);
+    }
+    if (layers.inertia && !options.ghost) {
+      const mass = massOverlay(link, (d.links ?? []).indexOf(link), selected);
+      if (mass) group.add(mass);
     }
     root.add(group);
   }

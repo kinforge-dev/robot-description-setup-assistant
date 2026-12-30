@@ -14,6 +14,7 @@ import {
   provenanceKey,
   type EntityKind,
 } from "./designerModel";
+import { GripperPanel, PhysicalFields, Replaced } from "./DesignerPhysical";
 import { DesignerPlacement, type PlacementProps } from "./DesignerPlacement";
 import { parentProblem } from "./frameEdit";
 import { MESH_UNITS, type RobotDefinition } from "./robotDefinition";
@@ -24,10 +25,11 @@ export interface Units {
   length: LengthUnit;
   angle: AngleUnit;
 }
-type Quantity = "length" | "angle" | "mass" | "torque" | "force" | "angular_speed" | "speed" | "ratio";
+export type Quantity = "length" | "angle" | "mass" | "inertia" | "torque" | "force" | "angular_speed" | "speed" | "ratio";
 
 const FIXED: Record<string, string> = {
   mass: "kg",
+  inertia: "kg m²",
   torque: "N m",
   force: "N",
   angular_speed: "rad/s",
@@ -76,7 +78,7 @@ function Meta({ source, was, id }: { source: string; was?: string | null; id: st
   );
 }
 
-function NumberField({ label, field, source, was, value, q, units, onPreview, onCommit }: Common & FieldEvents & { value: number | undefined; q: Quantity; units: Units }) {
+export function NumberField({ label, field, source, was, value, q, units, onPreview, onCommit }: Common & FieldEvents & { value: number | undefined; q: Quantity; units: Units }) {
   const initial = value === undefined ? "" : show(value, q, units);
   const [text, setText] = useState(initial);
   const id = useId();
@@ -201,7 +203,7 @@ export function VectorField({ label, field, source, was, value, q, units, onPrev
   );
 }
 
-function SelectField({ label, field, source, was, value, options, unknown, onCommit }: Common & Pick<FieldEvents, "onCommit"> & { value: string | undefined; options: { value: string; label: string }[]; unknown?: boolean }) {
+export function SelectField({ label, field, source, was, value, options, unknown, onCommit }: Common & Pick<FieldEvents, "onCommit"> & { value: string | undefined; options: { value: string; label: string }[]; unknown?: boolean }) {
   const id = useId();
   return (
     <label className="field">
@@ -262,6 +264,13 @@ interface InspectorProps extends FieldEvents {
   onSelect: (id: string) => void;
   /** For placing joints and frames (#302). */
   placement: Pick<PlacementProps, "basis" | "onBasis" | "picking" | "onPick" | "shownAt" | "onShowAt" | "handles" | "onHandles">;
+  /** Physical properties and the gripper (#303). */
+  physical?: {
+    onStatus: (key: string, status: string) => void;
+    onRevert: (key: string) => void;
+    command: number | null;
+    onCommand: (value: number | null) => void;
+  };
 }
 
 /** What the definition says about where a value comes from. */
@@ -278,7 +287,7 @@ function sourceText(d: RobotDefinition, kind: EntityKind, id: string, field: str
   return parts.join(" ");
 }
 
-export function DesignerInspector({ definition: d, baseline, selected, units, onUnits, onSelect, onPreview, onCommit, placement }: InspectorProps) {
+export function DesignerInspector({ definition: d, baseline, selected, units, onUnits, onSelect, onPreview, onCommit, placement, physical }: InspectorProps) {
   const found = selected === COMPONENT ? null : findEntity(d, selected);
   const was = (field: string, value: unknown, q?: Quantity): string | null => {
     if (!baseline) return null;
@@ -327,6 +336,8 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
           onCommit={onCommit}
         />
         <SelectField label="Root link" field="root" value={d.root} source={d.root ? "The link the kinematic tree starts at" : "Unknown: not given yet"} was={was("root", d.root)} options={linkOptions} unknown onCommit={onCommit} />
+        {physical && <GripperPanel d={d} units={units} command={physical.command} onCommand={physical.onCommand} />}
+        {physical && <Replaced d={d} prefix="" units={units} onRevert={physical.onRevert} />}
         {unitBar}
       </div>
     );
@@ -342,6 +353,7 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
         id <code>{item.id}</code>
       </p>
       {name}
+      {physical && <Replaced d={d} prefix={`${kind}s.${item.id}.`} units={units} onRevert={physical.onRevert} />}
     </>
   );
 
@@ -349,7 +361,11 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
     return (
       <div className="inspector-body">
         {head}
-        <NumberField label="Mass" field="inertial.mass_kg" q="mass" units={units} value={item.inertial?.mass_kg} source={src("inertial.mass_kg")} was={was("inertial.mass_kg", item.inertial?.mass_kg, "mass")} {...events} />
+        {physical ? (
+          <PhysicalFields d={d} link={item} index={(d.links ?? []).indexOf(item)} units={units} src={src} was={was} events={events} onStatus={physical.onStatus} />
+        ) : (
+          <NumberField label="Mass" field="inertial.mass_kg" q="mass" units={units} value={item.inertial?.mass_kg} source={src("inertial.mass_kg")} was={was("inertial.mass_kg", item.inertial?.mass_kg, "mass")} {...events} />
+        )}
         <h4>Geometry</h4>
         {(item.geometry ?? []).length === 0 && <p className="field-meta">None yet.</p>}
         {(item.geometry ?? []).map((g, i) => (

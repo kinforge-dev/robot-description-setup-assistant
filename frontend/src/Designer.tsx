@@ -32,6 +32,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Dialog } from "./DesignerDialog";
 import { AgentQuestions, IncomingDialog, MissingFiles, RelinkDialog, type Incoming } from "./DesignerExchange";
+import { aperture, checkPhysical, gripperOf, keepPrior, revertOverride, withStatus } from "./physical";
 import {
   checkRelink,
   ExchangeError,
@@ -58,9 +59,11 @@ import {
   findEntity,
   FRAME_ROLES,
   freeId,
+  getField,
   JOINT_TYPES,
   labelOf,
   planDelete,
+  provenanceKey,
   redo,
   references,
   rename,
@@ -231,6 +234,8 @@ export function Designer() {
   const [picking, setPicking] = useState<PickMode | null>(null);
   const [firstPoint, setFirstPoint] = useState<Vector3 | null>(null);
   const [shownAt, setShownAt] = useState<number | null>(null);
+  // The gripper at a command (#303): view only, the definition keeps its reference pose.
+  const [gripperCommand, setGripperCommand] = useState<number | null>(null);
   const [handles, setHandles] = useState(false);
   const narrow = useNarrow();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -251,7 +256,11 @@ export function Designer() {
     setHandles(false);
   }
   const dirty = !!d && JSON.stringify(d) !== baseline;
-  const findings = useMemo(() => (d ? diagnose(d, profile) : []), [d, profile]);
+  // Mass and inertia the page can check (#303) are advisory: they never block saving a draft.
+  const findings = useMemo(
+    () => (d ? [...diagnose(d, profile), ...checkPhysical(d).map((x) => ({ ...x, level: "advisory" as const, target: targetOf(d, x.path) }))] : []),
+    [d, profile],
+  );
   const baselineDefinition = useMemo(() => (baseline ? (JSON.parse(baseline) as RobotDefinition) : null), [baseline]);
   const previewDefinition = useMemo(() => {
     if (!d || !preview) return null;
@@ -799,7 +808,7 @@ export function Designer() {
           meshes={meshes}
           onSelect={choose}
           labelOf={(id) => labelOf(d, id)}
-          values={shownAt !== null ? { [selected]: shownAt } : null}
+          values={gripperCommand !== null ? aperture(d, gripperCommand).values : shownAt !== null ? { [selected]: shownAt } : null}
           picking={!!picking}
           onPick={onPick}
           handles={handles}
@@ -811,7 +820,9 @@ export function Designer() {
               ? previewText()
               : shownAt !== null
                 ? `Shown with ${labelOf(d, selected)} at ${show(shownAt, travelQ, units)} ${unitOf(travelQ, units)}; the definition is unchanged.`
-                : null
+                : gripperCommand !== null
+                  ? `Shown with the gripper at ${show(gripperCommand, gripperOf(d)?.kind === "angle" ? "angle" : "length", units)} ${unitOf(gripperOf(d)?.kind === "angle" ? "angle" : "length", units)}; the definition is unchanged.`
+                  : null
           }
         />
         <Panel id="designer-inspector" title="Properties" narrow={narrow} open={drawer === "inspector"} onClose={closeDrawer} className="designer-inspector">
@@ -838,10 +849,26 @@ export function Designer() {
                 onHandles: setHandles,
               }}
               onCommit={(field, value) =>
-                change(`edit ${selectedKind === "component" ? "component" : labelOf(d, selected)} ${field.split(".").slice(0, 2).join(" ")}`, (now) => ({
-                  definition: setField(now, selected, field, value),
-                }))
+                change(`edit ${selectedKind === "component" ? "component" : labelOf(d, selected)} ${field.split(".").slice(0, 2).join(" ")}`, (now) => {
+                  const next = setField(now, selected, field, value);
+                  // A sourced value a user replaces is kept beside, so it can be put back (#303).
+                  const found = findEntity(now, selected);
+                  if (!found) return { definition: next };
+                  const key = provenanceKey(found.kind, selected, field);
+                  return { definition: keepPrior(now, next, key, getField(found.item, key.split(".").slice(2).join("."))) };
+                })
               }
+              physical={{
+                onStatus: (key, status) => change("status of a value", (now) => ({ definition: withStatus(now, key, status) })),
+                onRevert: (key) =>
+                  change("put back a sourced value", (now) => {
+                    const [collection, id, ...rest] = key.split(".");
+                    void collection;
+                    return { definition: revertOverride(now, key, (x, v) => setField(x, id, rest.join("."), v)) };
+                  }),
+                command: gripperCommand,
+                onCommand: setGripperCommand,
+              }}
             />
           </div>
         </Panel>

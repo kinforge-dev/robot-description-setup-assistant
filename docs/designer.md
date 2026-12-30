@@ -107,6 +107,49 @@ between them, so the page works the same offline and on the website.
 | Approve and use in Assembly Builder | No | Through MCP or `rdsa.api.Client` | `finalize_draft`, then `resolve_assembly` |
 | Run scripts found in a project | Never | Never | Never |
 
+## Mass, inertia and grippers (#303)
+
+Select a link to see its **Mass and inertia**: mass, centre of mass (position and the roll, pitch, yaw
+of the inertia axes, in the link frame) and the six components of the inertia tensor about the
+centre of mass, in kg m². An empty field is unknown; 0 is a value. Each value has a **Status**:
+given by a user, measured, from a source, derived or estimated. The page never fills one in.
+
+The page checks what it can without a solver, as advisories that never block saving:
+
+| Code | Means |
+|---|---|
+| `DESIGNER_INERTIA_NOT_POSITIVE` | A principal moment is zero or negative |
+| `DESIGNER_INERTIA_TRIANGLE` | One principal moment is larger than the other two together: no body has this tensor |
+| `DESIGNER_MASSLESS_WITH_INERTIA` | Mass 0 with an inertia tensor that is not 0 |
+| `DESIGNER_MASS_WITHOUT_INERTIA` | A mass with no tensor (warning) |
+
+Below the tensor, the page shows the principal moments and the semi-axes of the uniform solid
+ellipsoid with the same mass and inertia (a = sqrt(5/(2m) (Ij + Ik - Ii))).
+
+**Replacing a sourced value.** When you change a value that came from a source, the page keeps the
+first sourced value and its trace in `extensions["rdsa.designer.overrides"]` and lists it under
+**Replaced sourced values**. **Put back** restores the value and its trace exactly.
+
+**Layers in the 3D view.** **Visual** and **Collision** show each kind of geometry; collision is an
+orange wireframe. A geometry used for both is drawn as visual while visuals are on, and as collision
+when they are off. A collision mesh that is not loaded is listed under *Partial geometry*; nothing is
+drawn in its place. **Inertia** shows each link's centre of mass, dashed principal axes and the
+equivalent ellipsoid. A tensor no body has gets a red dot and no ellipsoid.
+
+**Grippers.** For an end effector with a `command`, select the component and move the **Aperture**
+(or finger angle) slider. The view shows the fingers there, coupled fingers included, with the
+reference pose see-through; the definition does not change. The readout gives the command, the
+distance between the contact pads and each joint value, and says when the command is fully open or
+closed. **Back to the reference pose** ends the preview.
+
+| Code | Means |
+|---|---|
+| `GRIPPER_COMMAND_OUT_OF_RANGE` | The command is outside closed..open |
+| `DESIGNER_NO_CONTACT_PADS` | No two contact frames, so the pad distance is unknown |
+| `DESIGNER_PAD_UNPLACED` | A contact frame has no transform |
+| `DESIGNER_JAWS_INVERTED` | The pads move together as the command opens |
+| `DESIGNER_APERTURE_MISMATCH` | The pad distance differs from the command by more than 1 µm (check `per_finger`) |
+
 ## Keyboard
 
 | Key | Where | Does |
@@ -162,6 +205,8 @@ claim that the robot loads in a simulator or matches the hardware.
 - `frontend/src/draftExchange.ts`, `DesignerExchange.tsx`: change files, rebasing on a newer revision,
   missing files (#304). The service side is `rdsa/rdsa/authoring/exchange.py` and the MCP tool
   `rdsa/rdsa/mcp/exchange_tools.py`.
+- `frontend/src/physical.ts`, `DesignerPhysical.tsx`: principal inertia, the equivalent ellipsoid,
+  mass checks, replaced sourced values, gripper aperture (#303).
 - `frontend/src/designerExample.json`: the two-link fixture of #292
   (`schemas/examples/robot-definition/two_link_arm.normalized.json`; a test keeps them equal).
 
@@ -169,4 +214,5 @@ claim that the robot loads in a simulator or matches the hardware.
 
 - Writing a whole project ZIP from the page, and approving a draft from the page without an MCP
   client (#304 sends changes as files; approval stays a call of its own).
-- Physical properties, contact roles and gripper behaviour: #303.
+- Mass properties computed from meshes in the page (the service does it, #307), contact and
+  friction parameters, and a gripping force check.
