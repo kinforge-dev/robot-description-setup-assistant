@@ -16,6 +16,7 @@ import { disposeObject3D, LINEAR_COLORS, prepareMaterials } from "./materials";
 import { missingMeshNames } from "./meshError";
 import type { Frame } from "./custom";
 import { customKey, loadCustomMesh } from "./customMesh";
+import { keptMesh } from "./meshCache";
 import { getGltfLoader, loadManifest, optGlbUrl } from "./meshOpt";
 import { resolvePackageUrl } from "./meshUrl";
 import { movableJoints } from "./movableJoints";
@@ -134,12 +135,21 @@ export function Viewer3D({
   // The estimate was for the last model. It stays when only the collision shapes are added.
   useEffect(() => setPoseNote(""), [urdfXml]);
 
+  // One 3D stage for as long as the viewer is open, not one for each model (#196).
   useEffect(() => {
     const mount = mountRef.current;
-    if (!mount || !urdfXml) return;
-
+    if (!mount) return;
     const stage = createStage(mount);
     stageRef.current = stage;
+    return () => {
+      stage.dispose();
+      stageRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !urdfXml) return;
     setLoading(true);
     setMeshErrors([]);
 
@@ -230,18 +240,16 @@ export function Viewer3D({
       loadManifest().then(() => {
         const glb = optGlbUrl(path);
         if (!glb) return fromSource();
-        getGltfLoader().load(
-          glb,
-          (gltf) => {
+        keptMesh(glb, (url) => getGltfLoader().loadAsync(url).then((gltf) => gltf.scene)).then(
+          (scene) => {
             // An .stl file has no colors. They are in the URDF.
             if (/\.stl$/i.test(path)) {
-              gltf.scene.traverse((o) => {
+              scene.traverse((o) => {
                 if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = material;
               });
             }
-            settle(gltf.scene);
+            settle(scene);
           },
-          undefined,
           (err) => {
             console.warn(`Viewer3D: optimized GLB failed, using source: ${glb}`, err);
             fromSource();
@@ -276,10 +284,10 @@ export function Viewer3D({
     return () => {
       disposed = true;
       window.clearTimeout(revealTimer);
+      stage.scene.remove(assembly);
       disposeObject3D(assembly);
-      stage.dispose();
+      stage.redraw();
       robotRef.current = null;
-      stageRef.current = null;
       assemblyRef.current = null;
     };
   }, [urdfXml, meshBase, poseKey, poseRef, collisionEnabled]);

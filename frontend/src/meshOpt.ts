@@ -36,12 +36,12 @@ export function loadManifest(): Promise<Map<string, string>> {
 
 let gltfLoader: GLTFLoader | null = null;
 
-/** Shared GLTFLoader with a Draco decoder (bundled under /draco/). */
+/** Shared GLTFLoader with a Draco decoder. */
 export function getGltfLoader(): GLTFLoader {
   if (gltfLoader) return gltfLoader;
+  // Its decoder files are those of three/examples/jsm/libs/draco/, which Vite puts with the
+  // other files of the page: only one copy is shipped (#195).
   const draco = new DRACOLoader();
-  // Decoder files copied from three/examples/jsm/libs/draco/ into public/draco/.
-  draco.setDecoderPath(`${BASE}draco/`);
   const loader = new GLTFLoader();
   loader.setDRACOLoader(draco);
   gltfLoader = loader;

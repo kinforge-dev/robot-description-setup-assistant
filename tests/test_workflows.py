@@ -35,3 +35,22 @@ def test_humble_is_tested_before_a_merge_and_a_release():
     release = (GITHUB / "workflows/release.yml").read_text()
     assert re.search(r"needs: \[version, ci, humble\]", release)
     assert "needs.humble.result == 'success'" in release
+
+
+def test_the_image_is_made_of_pinned_parts():
+    """#198: base images by digest, Python packages by exact version."""
+    root = GITHUB.parent
+    dockerfile = (root / "docker/Dockerfile").read_text()
+    bases = re.findall(r"^FROM (\S+)", dockerfile, re.M)
+    assert bases and all("@sha256:" in base for base in bases), bases
+    assert "-c rdsa/requirements-image.txt" in dockerfile
+    pinned = [line for line in (root / "rdsa/requirements-image.txt").read_text().splitlines()
+              if line and not line.startswith("#")]
+    assert pinned and all(re.fullmatch(r"[\w.-]+==[\w.]+", line) for line in pinned)
+    names = {line.split("==")[0].lower().replace("_", "-") for line in pinned}
+    assert {"fastapi", "uvicorn", "starlette"} <= names
+
+
+def test_the_website_uses_the_image_of_its_release():
+    website = (GITHUB / "workflows/website.yml").read_text()
+    assert 'docker pull "$image"' in website and 'docker tag "$image" rdsa' in website

@@ -1,7 +1,7 @@
 import { Combine } from "lucide-react";
 import type { RobotConfig } from "./api";
 import { Modal } from "./Modal";
-import { ModelView } from "./ModelView";
+import { ModelView } from "./lazy";
 import { SpecList } from "./SpecList";
 
 interface RobotViewProps {

@@ -51,8 +51,17 @@ jobs:
       - name: Build the app and check every catalog entry
         env:
           REQUIRE_BUNDLE: 1 # the website needs all small meshes
+          REF: ${{ steps.ref.outputs.ref }}
         run: |
-          docker/image.sh build
+          # A release has its image: the website gets the same server and packages (#198).
+          image="ghcr.io/$GITHUB_REPOSITORY:${REF#v}"
+          if [[ "$REF" =~ ^v[0-9] ]] && docker pull "$image"; then
+            docker tag "$image" rdsa
+            ./bootstrap.sh
+            bash tools/mesh-bundle.sh download
+          else
+            docker/image.sh build
+          fi
           docker/image.sh test
 
       - name: Write the website

@@ -180,7 +180,7 @@ describe("Builder", () => {
     await waitFor(() => expect(fetchUrdf).toHaveBeenLastCalledWith({ arm: "ur3" }));
     expect(await screen.findByTestId("viewer")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /add your own gripper/i }));
-    expect(screen.getByRole("form", { name: /add your own gripper/i })).toBeInTheDocument();
+    expect(await screen.findByRole("form", { name: /add your own gripper/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/mesh file/i)).toHaveAttribute("accept", ".stl,.dae,.obj");
   });
 

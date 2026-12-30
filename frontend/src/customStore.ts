@@ -1,6 +1,6 @@
 /** Keeps custom parts in this browser (IndexedDB) until the user removes them. */
 import type { CustomPart } from "./custom";
-import { forgetMeshes, registerMeshes } from "./customMesh";
+import { forgetMeshes, registerMeshes } from "./meshFiles";
 
 const DB = "rdsa-custom-parts";
 const STORE = "parts";

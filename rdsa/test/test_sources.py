@@ -1,8 +1,10 @@
 """Where packages come from, with git repositories that the test makes."""
 import json
+import os
 import subprocess
 import xml.etree.ElementTree as ET
 from dataclasses import asdict
+from pathlib import Path
 
 import pytest
 import yaml
@@ -96,6 +98,23 @@ def test_a_file_replaces_git_in_docker(repository, tmp_path, monkeypatch):
     monkeypatch.setenv("RDSA_SOURCES", str(tmp_path / "sources.json"))
     assert asdict(source_of("parts")) == listed["parts"]
     assert source_of("acme_descriptions") is None
+
+
+def test_the_file_is_read_once_until_it_changes(repository, tmp_path, monkeypatch):
+    """#199: not again for each package of each download."""
+    listed = tmp_path / "sources.json"
+    listed.write_text(json.dumps({"parts": asdict(source_of("parts"))}))
+    monkeypatch.setenv("RDSA_SOURCES", str(listed))
+    reads = []
+    real = Path.read_text
+    monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: reads.append(self) or real(
+        self, *a, **k))
+    for _ in range(3):
+        assert source_of("parts") is not None
+    assert reads.count(listed) == 1
+    listed.write_text("{}")
+    os.utime(listed, ns=(1, 1))
+    assert source_of("parts") is None
 
 
 def test_compressed_meshes_need_one_more_step(repository):

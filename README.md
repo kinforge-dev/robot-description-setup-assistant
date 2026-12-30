@@ -254,7 +254,7 @@ how to run the tests, what the tools do, and how to publish a release.
 
 Released under the [BSD 3-Clause License](LICENSE).
 
-`frontend/public/draco/` holds the [Draco](https://github.com/google/draco) decoder by Google, under the
+The web page ships the [Draco](https://github.com/google/draco) decoder by Google, from three.js, under the
 [Apache License 2.0](LICENSES/Apache-2.0.txt).
 
 The robot models keep the terms of their sources, which are BSD 3-Clause or Apache 2.0. See `THIRD_PARTY.md` in the

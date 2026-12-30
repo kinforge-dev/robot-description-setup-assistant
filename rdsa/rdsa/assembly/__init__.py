@@ -7,10 +7,14 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
 import subprocess
 import tempfile
+import threading
+import time
 import xml.etree.ElementTree as ET
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
@@ -21,6 +25,15 @@ from .meshes import mesh_contents, mesh_problems, package_paths
 from .tree import tree_problems
 
 ORDER = ("base", "arm", "end_effector")
+# At most this many xacro programs run at once; more requests wait (#199). Each takes memory.
+XACRO_JOBS = 4
+XACRO_SECONDS = 30
+# The results of this many models are kept, as long as the files they include do not change.
+KEEP = 64
+
+_jobs = threading.BoundedSemaphore(XACRO_JOBS)
+_kept: OrderedDict[tuple[str, str], tuple[tuple, str]] = OrderedDict()
+_kept_lock = threading.Lock()
 
 
 class AssemblyError(ValueError):
@@ -169,24 +182,68 @@ def revision(urdf: str) -> str:
 def expand(text: str) -> str:
     """Run xacro. The result is one tree that starts at the link "world", and has all meshes.
 
-    Not kept in memory: the text says nothing about the files it includes, which can change.
+    The output of xacro is kept for the same text until a file it includes changes (#199).
+    The checks of the tree and the meshes run each time.
     """
-    with tempfile.TemporaryDirectory() as folder:
-        name = "robot.urdf.xacro"
-        Path(folder, name).write_text(text, encoding="utf-8")
-        try:
-            # In the folder, because xacro writes the path it gets into the result.
-            result = subprocess.run(["xacro", name], cwd=folder, capture_output=True, text=True,
-                                    timeout=30, stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired as error:
-            raise AssemblyError("xacro took longer than 30 seconds") from error
-    if result.returncode != 0:
-        raise AssemblyError(f"xacro failed: {result.stderr.strip()}")
-    problems = tree_problems(result.stdout)
+    output = _xacro(text)
+    problems = tree_problems(output)
     if problems:
         raise AssemblyError(f"the parts do not form one robot: {'; '.join(problems)}")
-    urdf = package_paths(result.stdout)
+    urdf = package_paths(output)
     problems = mesh_problems(urdf)
     if problems:
         raise AssemblyError(f"meshes are missing: {'; '.join(problems)}")
     return urdf
+
+
+def _stamps(paths: list[str]) -> tuple:
+    """What tells whether these files have changed."""
+    stamps = []
+    for path in paths:
+        try:
+            info = os.stat(path)
+            stamps.append((path, info.st_mtime_ns, info.st_size))
+        except OSError:
+            stamps.append((path, None, None))
+    return tuple(stamps)
+
+
+def _xacro(text: str) -> str:
+    """The output of xacro for this text, from memory if no file it includes has changed."""
+    # The same text finds other files in another workspace.
+    key = (os.environ.get("AMENT_PREFIX_PATH", ""), text)
+    with _kept_lock:
+        kept = _kept.get(key)
+    if kept is not None and _stamps([path for path, *_ in kept[0]]) == kept[0]:
+        with _kept_lock:
+            if key in _kept:
+                _kept.move_to_end(key)
+        return kept[1]
+    with _jobs, tempfile.TemporaryDirectory() as folder:
+        name = "robot.urdf.xacro"
+        Path(folder, name).write_text(text, encoding="utf-8")
+        # In the folder, because xacro writes the path it gets into the result. --deps names
+        # the included files, at the same time.
+        runs = [subprocess.Popen(["xacro", *option, name], cwd=folder, text=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE)
+                for option in ([], ["--deps"])]
+        deadline = time.monotonic() + XACRO_SECONDS
+        try:
+            (output, errors), (deps, _) = (
+                run.communicate(timeout=max(deadline - time.monotonic(), 0)) for run in runs)
+        except subprocess.TimeoutExpired as error:
+            for run in runs:
+                run.kill()
+                run.communicate()
+            raise AssemblyError(f"xacro took longer than {XACRO_SECONDS} seconds") from error
+        if runs[0].returncode != 0:
+            raise AssemblyError(f"xacro failed: {errors.strip()}")
+    if runs[1].returncode == 0:
+        stamps = _stamps(deps.split())
+        with _kept_lock:
+            _kept[key] = (stamps, output)
+            _kept.move_to_end(key)
+            while len(_kept) > KEEP:
+                _kept.popitem(last=False)
+    return output
