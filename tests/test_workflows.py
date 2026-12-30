@@ -23,8 +23,16 @@ def test_every_action_is_pinned_to_a_commit(path):
 def test_node_downloads_are_cached():
     for name in ["ci.yml", "website.yml"]:
         text = (GITHUB / "workflows" / name).read_text()
-        for step in re.findall(r"uses: actions/setup-node@.*\n((?:\s+.*\n)+?)\n", text):
-            assert "cache: npm" in step, name
+        lines = text.splitlines()
+        starts = [n for n, line in enumerate(lines) if "uses: actions/setup-node@" in line]
+        assert starts, name
+        for start in starts:
+            step = []
+            for line in lines[start + 1:]:
+                if not line.strip():
+                    break
+                step.append(line)
+            assert any("cache: npm" in line for line in step), name
 
 
 def test_humble_is_tested_before_a_merge_and_a_release():
