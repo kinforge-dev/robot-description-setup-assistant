@@ -134,7 +134,8 @@ incomplete draft never gets one.
 `identity(definition)` is the SHA-256 of the canonical JSON: the normalized document with sorted keys and
 no unknown values. The same content has the same identity whether it was read from JSON or YAML, in any key
 order. Leaving a value out and writing `null` give the same identity. Writing `0` does not. A changed label
-changes the identity, because it changes the file.
+changes the identity, because it changes the file. A [project](projects.md) stores definitions with
+`to_json` and records each one's identity in every revision.
 
 ## Versions
 
