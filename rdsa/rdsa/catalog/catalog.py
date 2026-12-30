@@ -77,6 +77,9 @@ class Catalog:
             KINDS.index(part.type) if part.type in KINDS else len(KINDS),
             _natural(names.get(part.brand, part.brand)), _natural(part.name), part.id))
         self._by_id = {part.id: part for part in self.parts}
+        # Listed by a catalog.yaml whose package is not installed: not shown, but an agent is
+        # told that they exist and what to install (#241).
+        self.unavailable: list[Part] = []
 
     @classmethod
     def installed(cls) -> Catalog:
@@ -91,6 +94,7 @@ class Catalog:
         brands: dict[str, Brand] = {}
         parts: dict[str, Part] = {}
         missing: dict[str, int] = {}
+        absent: list[Part] = []
         for path in paths:
             try:
                 new_brands, new_parts = read_file(path, package=path.parent.name)
@@ -102,6 +106,7 @@ class Catalog:
             for part in new_parts:
                 if part.package not in installed:
                     missing[part.package] = missing.get(part.package, 0) + 1
+                    absent.append(part)
                 elif part.id in parts:
                     log.error("%s lists %s, which %s has already", path, part.id,
                               parts[part.id].package)
@@ -110,7 +115,9 @@ class Catalog:
         for package, count in missing.items():
             log.warning("%s is not installed: %d of its models are not shown", package, count)
         used = {part.brand for part in parts.values()}
-        return cls([b for b in brands.values() if b.id in used], list(parts.values()))
+        catalog = cls([b for b in brands.values() if b.id in used], list(parts.values()))
+        catalog.unavailable = [p for p in absent if p.id not in parts]
+        return catalog
 
     def get(self, part_id: str) -> Part | None:
         return self._by_id.get(part_id)

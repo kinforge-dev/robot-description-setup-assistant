@@ -29,6 +29,15 @@ from rdsa.contracts.spec import AssemblySpec, validate
 KINDS = ("arm", "end_effector", "base")
 
 
+def _installed(package: str) -> bool | None:
+    try:
+        from rdsa.packages import package_folder
+
+        return package_folder(package) is not None
+    except ImportError:  # no ament_index_python: not a ROS environment
+        return None
+
+
 def _error(code: str, message: str, **extra: Any) -> DiagnosticError:
     return DiagnosticError([Diagnostic(code=code, message=message, **extra)])
 
@@ -50,6 +59,8 @@ class Service:
     sources: Callable[[str], Any] | None = None
     licenses: Callable[[str], str | None] | None = None
     targets: Any = None  # rdsa.targets.Registry
+    # Whether a package is installed here; None where that cannot be told (no ROS).
+    installed: Callable[[str], bool | None] = field(default=lambda package: _installed(package))
 
     # Parts ------------------------------------------------------------------------------
 
@@ -63,6 +74,35 @@ class Service:
 
     def find(self, wanted: Filter) -> list[Part]:
         return self.catalog.find(wanted)
+
+    @property
+    def catalog_revision(self) -> str:
+        from .parts import catalog_revision
+
+        return catalog_revision(list(self.catalog.parts))
+
+    def search_parts(self, query: Any) -> tuple[Any, list[Diagnostic]]:
+        """rdsa.service.parts.search: a page of parts, why others were left out, and what to
+        change when none fits."""
+        from .parts import search
+
+        return search(self.catalog, query, self.catalog_revision, self._installed_cached(),
+                      getattr(self.catalog, "unavailable", []))
+
+    def describe_part(self, query: Any) -> tuple[Any, list[Diagnostic]]:
+        from .parts import describe
+
+        return describe(self, query, self.catalog_revision, self._installed_cached(),
+                        getattr(self.catalog, "unavailable", []))
+
+    def _installed_cached(self) -> Callable[[str], bool | None]:
+        known: dict[str, bool | None] = {}
+
+        def installed(package: str) -> bool | None:
+            if package not in known:
+                known[package] = self.installed(package)
+            return known[package]
+        return installed
 
     # Assemblies as the page asks for them ------------------------------------------------
 
@@ -95,13 +135,23 @@ class Service:
 
     def model(self, assembly: Assembly) -> Model:
         """The URDF after xacro. MODEL_BROKEN: xacro failed, the tree or a mesh is wrong."""
+        urdf = self.urdf(assembly)
+        return Model(assembly, urdf, self.revision(urdf))
+
+    def urdf(self, assembly: Assembly) -> str:
+        """Only xacro's output, without reading the meshes for a revision."""
         try:
             urdf = self.expand(assembly)
         except AssemblyError as error:
             raise _error("MODEL_BROKEN", str(error), entity=assembly.id,
                          next_action="Read the message: it names the file, link or mesh."
                          ) from error
-        return Model(assembly, urdf, self.revision(urdf))
+        except FileNotFoundError as error:  # no xacro on the PATH
+            raise _error("RUNTIME_XACRO_UNAVAILABLE", f"xacro could not run: {error}",
+                         category="environment",
+                         next_action="Source ROS 2 and the robot packages, or install xacro."
+                         ) from error
+        return urdf
 
     def package(self, assembly: Assembly, wanted: str | None = None
                 ) -> tuple[str, bytes, Model]:

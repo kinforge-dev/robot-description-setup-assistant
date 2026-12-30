@@ -59,10 +59,41 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | Tool | Since | Reads or writes |
 | --- | --- | --- |
 | `get_capabilities` | #240 | Reads nothing. Catalog size and revision, ROS distro, xacro and colcon on the PATH, targets and what each needs, the input and output folders. Call it first. |
+| `search_parts` | #241 | The catalog. Kind, brand, rated payload, reach, axes, collaborative and words; pages. |
+| `describe_part` | #241 | The catalog and, with ROS, the part's own xacro and meshes. |
 
-The other tools arrive with their issues: `search_parts` and `describe_part` (#241),
-`resolve_assembly` (#243), `inspect_description` (#248), `export_model` and `verify_artifact`
-(#245).
+The other tools arrive with their issues: `resolve_assembly` (#243), `inspect_description`
+(#248), `export_model` and `verify_artifact` (#245).
+
+### search_parts
+
+- `min_rated_payload_kg` and `max_rated_payload_kg` are the part's own rated payload: an arm's
+  at its flange, a gripper's grip. A workpiece mass is a different question: the gripper and
+  any adapter count against the arm too (#242).
+- A value the catalog does not know is `null` in the answer, never `0`, and it matches no
+  range. `rejected.unknown` counts the parts left out for that reason.
+- Order is stable: `catalog` (kind, brand, model), or `rated_payload` or `reach`, largest
+  first, ties in catalog order. `next_cursor` gets the next page; it carries the catalog
+  revision and the constraints, so a page of a changed catalog (`PART_CATALOG_CHANGED`) or of
+  another search (`ARGUMENT_INVALID`) is refused rather than mixed in.
+- An empty result is `ok` with `PART_NO_MATCH`. Its `next_action` says how many parts each
+  constraint alone would let in, an unknown brand id, and parts in packages that are not
+  installed here (`rejected.not_installed`). Nothing is dropped by itself: ask the user.
+
+### describe_part
+
+- `specifications`: `rated_payload_kg` and `mass_kg` apart (a 2F-85 holds 5 kg and weighs
+  0.9 kg), and for an arm `reach_mm`, `axes` and `repeatability_mm`. Each carries where it is
+  from, or `provenance: unknown`.
+- `frames`: `mount`, `flange` (the link and its turn) and `tcp`. A catalog TCP is a nominal
+  tool point, not a calibrated one, and says so.
+- `joints` with types, limits (a limit of 0 is a real 0) and mimics, the number of links, and
+  each mesh with its sha256 where the file can be read here, from the part's own xacro.
+  Without xacro, these are `null` and `unavailable` says why.
+- `source`: package, repository, commit and license; `PART_SOURCE_MODIFIED` if the package
+  has edits that are in no commit.
+- A part whose package is not installed is `RUNTIME_PACKAGE_UNAVAILABLE`, with what to
+  install; an id that no catalog lists is `PART_NOT_FOUND`.
 
 ## Cancelling and disconnecting
 

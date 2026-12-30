@@ -15,7 +15,6 @@ answers; the envelope is for everything a well-formed call can lead to.
 """
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import os
 import shutil
@@ -84,12 +83,27 @@ class Context:
                     next_action="Source a ROS 2 workspace with the robot packages, or start "
                                 "rdsa-mcp with --catalog-file; inspection works without it.")
             else:
-                kwargs = {"expand": self.expand} if self.expand else {}
-                self._service = Service(catalog, targets=self.registry, **kwargs)
+                self._service = Service(catalog, targets=self.registry,
+                                        sources=_quiet("source_of"),
+                                        licenses=_quiet("license_of"))
+                if self.expand:
+                    self._service.expand = self.expand
         if self._service is None:
             assert self._catalog_error is not None
             raise DiagnosticError([self._catalog_error])
         return self._service
+
+
+def _quiet(name: str) -> Callable[[str], Any]:
+    """rdsa.sources.<name>, or None where there is no ROS to ask."""
+    def look(package: str) -> Any:
+        import rdsa.sources
+
+        try:
+            return getattr(rdsa.sources, name)(package)
+        except ImportError:
+            return None
+    return look
 
 
 @dataclass(frozen=True)
@@ -97,7 +111,7 @@ class Tool:
     name: str
     title: str
     description: str
-    input: type[Model]
+    input: type[BaseModel]
     output: type[BaseModel]  # the result inside the envelope
     run: Callable[[Context, Any], Envelope]
     read_only: bool = True
@@ -145,11 +159,6 @@ class Capabilities(Model):
     tools: list[str]
 
 
-def catalog_revision(parts: list[Any]) -> str:
-    text = "\n".join(f"{p.id} {p.package} {p.xacro}" for p in parts)
-    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()[:16]
-
-
 def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
     """What this server can do here, without starting anything."""
     from rdsa.contracts.diagnostics import DiagnosticError
@@ -159,7 +168,7 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
         service = context.service()
         parts = list(service.catalog.parts)
         catalog = CatalogState(available=True, parts=len(parts),
-                               revision=catalog_revision(parts),
+                               revision=service.catalog_revision,
                                source=getattr(service.catalog, "source", "installed packages"))
     except DiagnosticError as error:
         missing += error.diagnostics
@@ -214,3 +223,53 @@ register(Tool(
                 "targets it can write and verify, the workspace folders and what is missing. "
                 "Starts no simulator and scans no folders. Call it first.",
     input=CapabilitiesInput, output=Capabilities, run=get_capabilities))
+
+
+# search_parts and describe_part (#241) ---------------------------------------------------------
+
+from rdsa.service.parts import (  # noqa: E402
+    DescribeQuery,
+    Description,
+    PartQuery,
+    SearchResult,
+)
+
+
+def search_parts(context: Context, query: PartQuery) -> Envelope:
+    result, notes = context.service().search_parts(query)
+    if result.total:
+        shown = ", ".join(item.id for item in result.items[:8])
+        more = f" and {len(result.items) - 8} more on this page" if len(result.items) > 8 else ""
+        summary = f"{result.total} parts match: {shown}{more}"
+        if result.next_cursor:
+            summary += " (more pages)"
+    else:
+        summary = "no part meets every constraint; " + (notes[0].next_action or "")
+    return Envelope[SearchResult](status="ok", summary=short(summary), diagnostics=notes,
+                                  result=result)
+
+
+def describe_part(context: Context, query: DescribeQuery) -> Envelope:
+    result, notes = context.service().describe_part(query)
+    known = {k: q.value for k, q in result.specifications.items() if q.value is not None}
+    facts = ", ".join(f"{k} {v:g}" for k, v in known.items())
+    summary = f"{result.name} ({result.type}): {facts or 'no data sheet values'}"
+    if result.joints is not None:
+        movable = sum(j.type != "fixed" for j in result.joints)
+        summary += f"; {movable} movable joints, {len(result.meshes or [])} meshes"
+    return Envelope[Description](status="ok", summary=short(summary), diagnostics=notes,
+                                 result=result)
+
+
+register(Tool(
+    name="search_parts", title="Search catalog parts",
+    description="Find arms, grippers and bases by kind, brand, rated payload, reach, axes and "
+    "words. Unknown values never match a range. An empty result explains which constraint to "
+    "change instead of dropping one. Pages are stable; pass next_cursor for the next.",
+    input=PartQuery, output=SearchResult, run=search_parts))
+register(Tool(
+    name="describe_part", title="Describe a catalog part",
+    description="Everything known about one part: data sheet values with their source, mass "
+    "and rated payload apart, mount, flange and nominal TCP frames, joints with limits and "
+    "mimics, mesh files, source commit and license, and what is unknown.",
+    input=DescribeQuery, output=Description, run=describe_part, slow=True))

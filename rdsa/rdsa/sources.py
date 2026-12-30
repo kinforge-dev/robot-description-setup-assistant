@@ -97,6 +97,19 @@ def source_of(package: str) -> Source | None:
     return from_git(description.resolve().parent) if description else None
 
 
+def license_of(package: str) -> str | None:
+    """The licenses its package.xml names, such as "BSD-3-Clause", or None if none is read."""
+    description = in_package(package, "package.xml")
+    if description is None:
+        return None
+    try:
+        names = [e.text.strip() for e in ET.parse(description).iter("license")
+                 if e.text and e.text.strip()]
+    except ET.ParseError:
+        return None
+    return ", ".join(names) or None
+
+
 def main() -> None:
     found = {}
     for folder in sys.argv[1:]:
