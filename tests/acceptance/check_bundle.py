@@ -4,8 +4,8 @@
     python3 tests/acceptance/check_bundle.py BUNDLE [--expect FILE] [--report FILE]
 
 BUNDLE is the folder <name>/ of rdsa.export.portable, wherever it is now. Needs rdsa/ on the
-Python path and pydantic, nothing of ROS: the files must all be in the folder, with the bytes
-that bundle.json names, and the URDF's frames where FILE says, within 0.1 mm and 0.1 mrad.
+Python path and the packages of rdsa/requirements.txt, nothing of ROS: the files must all be in
+the folder, with the bytes that bundle.json names, and the URDF's frames where FILE says.
 """
 from __future__ import annotations
 
