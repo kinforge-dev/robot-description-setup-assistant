@@ -1,0 +1,2 @@
+# The MCP server (rdsa-mcp, docs/mcp.md). Not needed by the web app.
+mcp>=2.3,<3
