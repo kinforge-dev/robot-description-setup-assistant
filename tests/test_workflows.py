@@ -72,10 +72,12 @@ def test_rdsa_mcp_is_installed_and_checked_without_ros():
     version = re.search(r"<version>(.+)</version>", package).group(1)
     assert f'version = "{version}"' in project
     assert 'rdsa-mcp = "rdsa.mcp.__main__:run"' in project
+    assert 'rdsa = "rdsa.cli:console"' in project  # #264
     ci = (GITHUB / "workflows/ci.yml").read_text()
     job = ci[ci.index("  mcp-install:"):ci.index("  clean-workspace:")]
     assert "tests/mcp_smoke.py\" --ros-free" in job and "container:" in job
     assert "working-directory: /tmp" in job
+    assert "/opt/rdsa/bin/rdsa --catalog-file" in job  # the CLI of #264, outside the checkout
     dockerfile = (root / "docker/Dockerfile").read_text()
     assert "-r rdsa/requirements-mcp.txt -c rdsa/requirements-image.txt" in dockerfile
     assert "COPY docker/rdsa-mcp /usr/local/bin/rdsa-mcp" in dockerfile
