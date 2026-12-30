@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 import {
   useEffect,
+  useRef,
   useState,
   type MouseEvent,
   type MutableRefObject,
@@ -79,6 +80,9 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
   const [source, setSource] = useState<LiveSource>(DEFAULT_SOURCE);
   const [liveState, setLiveState] = useState<LiveState>(CONNECTING);
   const own = parts && joinsHere(parts) ? parts : null;
+  // The pose of the joints, which the package gets. Kept by the caller, or here.
+  const ownPose = useRef<SavedPose | null>(null);
+  const poseRef = savedPose ?? ownPose;
   // The effect below loads the model again when these change, own parts by their content too.
   const sameOwn = useSame(own);
   const sameTurns = useSame(turns ?? {});
@@ -131,14 +135,17 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
   const refused = refusal?.key === key ? refusal : null;
   const download = async (event: MouseEvent) => {
     const turned = turnsOf(ids, turns);
+    // As the user left the joints of this arm. Untouched, they start at home anyway.
+    const shown = poseRef.current;
+    const pose = shown && shown.key === model?.arm ? shown.pose : undefined;
     // A plain file, which the browser can get by itself
-    if (HOSTED && !own && !changedHere(ids, turned)) return;
+    if (HOSTED && !own && !changedHere(ids, turned) && !pose) return;
     event.preventDefault();
     setRefusal(null);
     try {
-      if (own && model) await downloadCustomPackage(own, model.urdf_xml);
-      else if (changedHere(ids, turned)) await downloadTurnedPackage(ids, turned);
-      else await downloadPackage(url);
+      if (own && model) await downloadCustomPackage(own, model.urdf_xml, pose);
+      else if (changedHere(ids, turned)) await downloadTurnedPackage(ids, turned, fetch, pose);
+      else await downloadPackage(url, fetch, pose);
     } catch (e) {
       const message = reason(e);
       setRefusal({ key, changed: e instanceof ModelChanged, message });
@@ -216,7 +223,7 @@ export function ModelView({ ids, savedPose, children, parts, turns }: ModelViewP
       urdfXml={model.urdf_xml}
       meshBase={model.mesh_base}
       poseKey={model.arm}
-      savedPose={savedPose}
+      savedPose={poseRef}
       live={live ? liveState : null}
       source={source}
       frames={model.frames ?? (parts ? catalogFrames(parts) : undefined)}

@@ -99,3 +99,46 @@ describe("JointControls", () => {
     expect(note()).not.toHaveClass("live");
   });
 });
+
+describe("the joints in numbers (#219)", () => {
+  const props = {
+    ranges: { shoulder: { min: -Math.PI, max: Math.PI / 2, linear: false }, lift: { min: 0, max: 0.4, linear: true } },
+    pose: { shoulder: 0, lift: 0.1 },
+    live: null,
+    onHome: vi.fn(),
+    onRandomize: vi.fn(),
+  };
+
+  it("shows the limits of each joint", () => {
+    render(<JointControls {...props} onChange={vi.fn()} />);
+    expect(screen.getByText("-180° … 90°")).toBeInTheDocument();
+    expect(screen.getByText("0 mm … 400 mm")).toBeInTheDocument();
+  });
+
+  it("takes a typed value, in degrees or mm, within the limits", () => {
+    const onChange = vi.fn();
+    render(<JointControls {...props} onChange={onChange} />);
+    const shoulder = screen.getByRole("spinbutton", { name: "shoulder in degrees" });
+    expect(shoulder).toHaveValue(0);
+    fireEvent.change(shoulder, { target: { value: "45" } });
+    expect(onChange).toHaveBeenLastCalledWith("shoulder", Math.PI / 4);
+    fireEvent.change(shoulder, { target: { value: "120" } }); // beyond the limit
+    expect(onChange).toHaveBeenLastCalledWith("shoulder", Math.PI / 2);
+    const lift = screen.getByRole("spinbutton", { name: "lift in mm" });
+    expect(lift).toHaveValue(100);
+    fireEvent.change(lift, { target: { value: "250" } });
+    expect(onChange).toHaveBeenLastCalledWith("lift", 0.25);
+    onChange.mockClear();
+    fireEvent.change(lift, { target: { value: "" } }); // while the user types
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("copies the pose as YAML for joint_state_publisher", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<JointControls {...props} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /copy pose/i }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"shoulder": 0\n"lift": 0.1\n'));
+    expect(await screen.findByText(/copied/i)).toBeInTheDocument();
+  });
+});

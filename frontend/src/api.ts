@@ -1,5 +1,7 @@
 import * as hosted from "./hosted";
+import { withPose } from "./packagePose";
 import { ID_ORDER } from "./parts";
+import type { Pose } from "./pose";
 import { HOSTED } from "./site";
 
 export type PartType = "arm" | "end_effector" | "base";
@@ -179,6 +181,7 @@ export class ModelChanged extends Error {}
 export async function downloadPackage(
   url: string,
   fetchImpl: typeof fetch = fetch,
+  pose?: Pose, // that the sliders start in
 ): Promise<void> {
   const resp = await fetchImpl(url);
   if (!resp.ok) {
@@ -186,7 +189,10 @@ export async function downloadPackage(
     throw resp.status === 409 ? new ModelChanged(why) : new Error(why);
   }
   const name = /filename="([^"]+)"/.exec(resp.headers.get("Content-Disposition") ?? "")?.[1];
-  saveFile(await resp.blob(), name ?? "package.zip");
+  const zip = await resp.blob();
+  // A file of the website has no header: its own name then.
+  const own = /([^/?]+\.zip)$/.exec(url)?.[1];
+  saveFile(pose ? await withPose(zip, pose) : zip, name ?? own ?? "package.zip");
 }
 
 /** Give the user this file, as a download. */
@@ -207,7 +213,8 @@ export async function downloadTurnedPackage(
   ids: PartIds,
   turns: PartTurns,
   fetchImpl: typeof fetch = fetch,
+  pose?: Pose,
 ): Promise<void> {
   const { name, zip } = await hosted.turnedPackage(ids, turns, fetchImpl);
-  saveFile(zip, name);
+  saveFile(pose ? await withPose(zip, pose) : zip, name);
 }

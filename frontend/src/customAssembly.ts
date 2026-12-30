@@ -15,6 +15,8 @@ import {
 import { customParts } from "./customStore";
 import { assemblyName, FLOOR_UP, type AssemblyParts, type Turns } from "./parts";
 import { BASE, HOSTED } from "./site";
+import { poseYaml } from "./packagePose";
+import type { Pose } from "./pose";
 import { zipFiles } from "./zip";
 
 type Parts = AssemblyParts;
@@ -75,6 +77,7 @@ export async function composeModel(
 const LAUNCH = `"""Publish the robot, and open RViz and a window with one slider per joint."""
 import os
 
+import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
@@ -83,10 +86,17 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
+def zeros(pose):
+    """The pose of config/pose.yaml, as the parameters of joint_state_publisher."""
+    return {f"zeros.{joint}": float(value) for joint, value in (pose or {}).items()}
+
+
 def generate_launch_description():
     share = get_package_share_directory("{name}")
     with open(os.path.join(share, "urdf", "{robot}.urdf"), encoding="utf-8") as file:
         robot_description = file.read()
+    with open(os.path.join(share, "config", "pose.yaml"), encoding="utf-8") as file:
+        pose = yaml.safe_load(file)
     return LaunchDescription([
         DeclareLaunchArgument(
             "rviz", default_value="true", description="Open RViz: true or false"
@@ -101,6 +111,7 @@ def generate_launch_description():
             package="joint_state_publisher_gui",
             executable="joint_state_publisher_gui",
             output="screen",
+            parameters=[zeros(pose)],
         ),
         Node(
             package="rviz2",
@@ -186,6 +197,7 @@ export async function packageFiles(
   parts: Parts,
   custom: ReadonlyMap<string, CustomPart>,
   urdf: string,
+  pose: Pose = {}, // that the sliders start in
 ): Promise<Record<string, Uint8Array | string>> {
   const robot = packageRobot(parts);
   const name = `${robot}_bringup`;
@@ -205,6 +217,7 @@ export async function packageFiles(
 
   <exec_depend>joint_state_publisher_gui</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>rviz2</exec_depend>
 ${depends.map((p) => `  <exec_depend>${p}</exec_depend>\n`).join("")}
@@ -218,12 +231,13 @@ project(${name})
 
 find_package(ament_cmake REQUIRED)
 
-install(DIRECTORY launch meshes rviz urdf DESTINATION share/\${PROJECT_NAME})
+install(DIRECTORY config launch meshes rviz urdf DESTINATION share/\${PROJECT_NAME})
 
 ament_package()
 `,
     "launch/view.launch.py": LAUNCH.replace(/\{name\}/g, name).replace(/\{robot\}/g, robot),
     "rviz/view.rviz": RVIZ,
+    "config/pose.yaml": poseYaml(pose),
     [`urdf/${robot}.urdf`]: own,
     "README.md": `# ${title}
 
@@ -267,8 +281,12 @@ For MoveIt 2, start the MoveIt Setup Assistant on \`urdf/${robot}.urdf\`. See
 }
 
 /** Gives the user the package as a zip file. */
-export async function downloadCustomPackage(parts: Parts, urdf: string): Promise<void> {
-  const files = await packageFiles(parts, await customParts(), urdf);
+export async function downloadCustomPackage(
+  parts: Parts,
+  urdf: string,
+  pose: Pose = {},
+): Promise<void> {
+  const files = await packageFiles(parts, await customParts(), urdf, pose);
   const folder = Object.keys(files)[0].split("/")[0];
   const link = document.createElement("a");
   link.href = URL.createObjectURL(zipFiles(files));

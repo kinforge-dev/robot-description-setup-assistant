@@ -199,6 +199,7 @@ describe("the package of a custom assembly", () => {
       [
         "CMakeLists.txt",
         "README.md",
+        "config/pose.yaml",
         "launch/view.launch.py",
         "meshes/custom_hand_0001/hand.stl",
         "package.xml",

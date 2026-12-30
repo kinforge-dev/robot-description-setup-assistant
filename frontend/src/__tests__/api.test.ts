@@ -102,6 +102,18 @@ describe("downloadPackage", () => {
     vi.useRealTimers();
   });
 
+  it("takes the name of a file of the website, which has no header", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    await downloadPackage("./data/packages/ur3_bringup.zip", answer(200, "zip"));
+    expect(saved).toEqual(["ur3_bringup.zip"]);
+  });
+
   it("never saves an error as a package, and knows a changed model", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click");
     const refusal = (status: number, body: string) =>

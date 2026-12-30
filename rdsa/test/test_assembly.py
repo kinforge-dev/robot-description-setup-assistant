@@ -340,3 +340,25 @@ def test_few_xacro_programs_run_at_once(of, monkeypatch):
         thread.join()
     # Each job runs xacro and xacro --deps.
     assert 0 < most[0] <= 2 * assembly_module.XACRO_JOBS
+
+
+def test_the_package_starts_the_sliders_in_its_pose(of):
+    """#219: config/pose.yaml holds the pose; the launch file gives it to joint_state_publisher."""
+    import ast
+
+    import yaml
+
+    assembly = of("m_10ia")
+    files = package_files(assembly, assembly.urdf())
+    assert yaml.safe_load(files["config/pose.yaml"]) == {}
+    assert "config launch rviz urdf" in files["CMakeLists.txt"]
+    launch = files["launch/view.launch.py"]
+    tree = ast.parse(launch)
+    found = {}
+    exec(compile(ast.Module([n for n in tree.body if getattr(n, "name", "") == "zeros"], []),
+                 "view.launch.py", "exec"), found)
+    zeros = found["zeros"]
+    assert zeros(None, "") == {}
+    assert zeros({"joint_1": 0.5, "joint_2": -1}, "left_") == {
+        "zeros.left_joint_1": 0.5, "zeros.left_joint_2": -1.0}
+    assert "OpaqueFunction(function=sliders)" in launch

@@ -188,8 +188,21 @@ describe("a model that changes after it was shown", () => {
     expect(screen.getByTestId("viewer")).toHaveTextContent("new");
     save.mockResolvedValueOnce();
     await click();
-    expect(save).toHaveBeenLastCalledWith("/api/assembly/package?arm=a&revision=r2");
+    expect(save).toHaveBeenLastCalledWith("/api/assembly/package?arm=a&revision=r2", fetch, undefined);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("has the pose that the user set, for the sliders to start in (#219)", async () => {
+    const save = vi.mocked(downloadPackage).mockResolvedValue();
+    const savedPose = { current: { key: "a", pose: { joint_1: 0.5 } } };
+    render(<ModelView ids={{ arm: "a" }} savedPose={savedPose} />);
+    await revision("old", "r1");
+    await click();
+    expect(save).toHaveBeenLastCalledWith(expect.any(String), fetch, { joint_1: 0.5 });
+    // The pose of another arm is not this one's.
+    savedPose.current = { key: "b", pose: { joint_1: 1 } };
+    await click();
+    expect(save).toHaveBeenLastCalledWith(expect.any(String), fetch, undefined);
   });
 
   it("is something else than a model that is broken now", async () => {
