@@ -32,7 +32,7 @@ const UR_UP = {
 };
 
 export const SCENE = {
-  camera: { fov: 30, position: [3.4, 3.2, 3.4], target: [0.1, 0.55, 0.0] },
+  camera: { fov: 34, position: [4.2, 3.6, 4.0], target: [0.12, 0.5, -0.12] },
   /** render.py colors the letters for each theme. */
   letterColor: "#000",
   letterWidth: 16,
@@ -41,7 +41,7 @@ export const SCENE = {
   parts: [
     {
       model: "ur3e_robotiq_2f85_pedestal_large",
-      at: [-1.13, -0.57],
+      at: [-1.17, -0.74],
       yaw: 45 * D,
       neutral: UR_UP,
       pose: { ...UR_UP, elbow_joint: 125 * D, wrist_1_joint: 35 * D, wrist_2_joint: 90 * D },
@@ -49,7 +49,7 @@ export const SCENE = {
     },
     {
       model: "crx5ia_robotiq_2f85_table_mount",
-      at: [-0.14, 1.13],
+      at: [-0.95, 0.46],
       yaw: 45 * D,
       neutral: { J1: 0, J2: 0, J3: 45 * D, J4: 0, J5: -45 * D, J6: 0 },
       pose: { J2: 0, J3: -50 * D, J5: -95 * D },
@@ -57,7 +57,7 @@ export const SCENE = {
     },
     {
       model: "lbr_iiwa_14_r820_mobile_base",
-      at: [0.21, -0.71],
+      at: [0.74, -0.04],
       yaw: 50 * D,
       // The source is grey. White and orange only for this picture.
       paint: {
@@ -75,7 +75,7 @@ export const SCENE = {
     },
     {
       model: "ur5e_robotiq_2f85_floor_plate",
-      at: [0.99, 0.42],
+      at: [1.24, 1.03],
       yaw: 45 * D,
       neutral: UR_UP,
       pose: {
