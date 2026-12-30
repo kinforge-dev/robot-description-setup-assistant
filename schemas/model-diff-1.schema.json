@@ -1,0 +1,836 @@
+{
+  "$defs": {
+    "Attribution": {
+      "additionalProperties": false,
+      "description": "The first transform on the way from the root to a frame that differs.",
+      "properties": {
+        "joint": {
+          "title": "Joint",
+          "type": "string"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Field"
+        }
+      },
+      "required": [
+        "joint",
+        "code",
+        "field"
+      ],
+      "title": "Attribution",
+      "type": "object"
+    },
+    "Change": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "Stable, such as JOINT_AXIS_REVERSED",
+          "title": "Code",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "formatting",
+            "representation",
+            "physical",
+            "visual",
+            "provenance",
+            "unknown"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "affects": {
+          "items": {
+            "enum": [
+              "kinematics",
+              "limits",
+              "dynamics",
+              "collision",
+              "visual",
+              "assets",
+              "provenance",
+              "runtime",
+              "specification",
+              "text"
+            ],
+            "type": "string"
+          },
+          "title": "Affects",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "model",
+            "link",
+            "joint",
+            "geometry",
+            "inertial",
+            "frame",
+            "extension",
+            "instance"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "entity": {
+          "description": "The name in the baseline; in the candidate if added",
+          "title": "Entity",
+          "type": "string"
+        },
+        "renamed_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The candidate's name if other",
+          "title": "Renamed To"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Such as collision mesh 0",
+          "title": "Role"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Such as origin.xyz or limit.upper",
+          "title": "Field"
+        },
+        "before": {
+          "default": null,
+          "title": "Before"
+        },
+        "after": {
+          "default": null,
+          "title": "After"
+        },
+        "delta": {
+          "default": null,
+          "description": "after - before, or the angle between them",
+          "title": "Delta"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "category",
+        "affects",
+        "kind",
+        "entity",
+        "message"
+      ],
+      "title": "Change",
+      "type": "object"
+    },
+    "Diagnostic": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "Stable, such as GRIPPER_PAYLOAD_EXCEEDED",
+          "title": "Code",
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "message": {
+          "description": "One readable sentence",
+          "title": "Message",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "input",
+                "environment",
+                "artifact",
+                "policy",
+                "internal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filled in from the code",
+          "title": "Category"
+        },
+        "expected": {
+          "default": null,
+          "title": "Expected"
+        },
+        "observed": {
+          "default": null,
+          "title": "Observed"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SI unit, such as kg",
+          "title": "Unit"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where observed comes from",
+          "title": "Evidence"
+        },
+        "next_action": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What to do about it",
+          "title": "Next Action"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "Diagnostic",
+      "type": "object"
+    },
+    "Identity": {
+      "additionalProperties": false,
+      "description": "Separate identities: the same request can give another model when a source changes.",
+      "properties": {
+        "model_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "rdsa.assembly.revision of the URDF and meshes; None where a mesh was not looked at, as assembly.json has it",
+          "title": "Model Revision"
+        },
+        "recipe_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Of the canonical AssemblySpec",
+          "title": "Recipe Sha256"
+        },
+        "urdf_sha256": {
+          "description": "Of the URDF text the model was read from",
+          "title": "Urdf Sha256",
+          "type": "string"
+        },
+        "assets_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Of every mesh address and its content; None if one was not read",
+          "title": "Assets Sha256"
+        },
+        "resolver": {
+          "title": "Resolver",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_revision",
+        "recipe_sha256",
+        "urdf_sha256",
+        "assets_sha256",
+        "resolver"
+      ],
+      "title": "Identity",
+      "type": "object"
+    },
+    "Match": {
+      "additionalProperties": false,
+      "description": "A pairing that is not by an identical name.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "link",
+            "joint",
+            "frame"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "before": {
+          "title": "Before",
+          "type": "string"
+        },
+        "after": {
+          "title": "After",
+          "type": "string"
+        },
+        "by": {
+          "enum": [
+            "rename",
+            "suggested"
+          ],
+          "title": "By",
+          "type": "string"
+        },
+        "certain": {
+          "description": "False: a suggestion, not compared; pass it in rename to compare them",
+          "title": "Certain",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "before",
+        "after",
+        "by",
+        "certain"
+      ],
+      "title": "Match",
+      "type": "object"
+    },
+    "PoseImpact": {
+      "additionalProperties": false,
+      "properties": {
+        "configuration": {
+          "title": "Configuration",
+          "type": "string"
+        },
+        "joints": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Baseline joint names, rad or m; others at 0",
+          "title": "Joints",
+          "type": "object"
+        },
+        "frame": {
+          "title": "Frame",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "unchanged",
+            "changed",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "before_xyz_m": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before Xyz M"
+        },
+        "after_xyz_m": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Xyz M"
+        },
+        "before_quat": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "x, y, z, w, in the root",
+          "title": "Before Quat"
+        },
+        "after_quat": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Quat"
+        },
+        "delta_xyz_m": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "In the root frame",
+          "title": "Delta Xyz M"
+        },
+        "distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distance M"
+        },
+        "angle_rad": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Angle Rad"
+        },
+        "relative_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relative To"
+        },
+        "relative_delta_xyz_m": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of the frame's pose in relative_to, in relative_to's axes",
+          "title": "Relative Delta Xyz M"
+        },
+        "relative_distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relative Distance M"
+        },
+        "relative_angle_rad": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relative Angle Rad"
+        },
+        "attributed_to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attribution"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "diagnostics": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          },
+          "title": "Diagnostics",
+          "type": "array"
+        }
+      },
+      "required": [
+        "configuration",
+        "joints",
+        "frame",
+        "status"
+      ],
+      "title": "PoseImpact",
+      "type": "object"
+    },
+    "Tolerances": {
+      "additionalProperties": false,
+      "description": "Differences up to these count as none. Each is in the unit of its name.",
+      "properties": {
+        "position_m": {
+          "default": 1e-06,
+          "minimum": 0,
+          "title": "Position M",
+          "type": "number"
+        },
+        "angle_rad": {
+          "default": 1e-06,
+          "minimum": 0,
+          "title": "Angle Rad",
+          "type": "number"
+        },
+        "mass_kg": {
+          "default": 1e-06,
+          "minimum": 0,
+          "title": "Mass Kg",
+          "type": "number"
+        },
+        "inertia_kg_m2": {
+          "default": 1e-09,
+          "minimum": 0,
+          "title": "Inertia Kg M2",
+          "type": "number"
+        },
+        "limit": {
+          "default": 1e-06,
+          "description": "rad or m, rad/s or m/s, N m or N",
+          "minimum": 0,
+          "title": "Limit",
+          "type": "number"
+        },
+        "scale": {
+          "default": 1e-09,
+          "description": "Of a mesh scale, no unit",
+          "minimum": 0,
+          "title": "Scale",
+          "type": "number"
+        },
+        "ratio": {
+          "default": 1e-09,
+          "description": "Of a mimic multiplier, no unit",
+          "minimum": 0,
+          "title": "Ratio",
+          "type": "number"
+        }
+      },
+      "title": "Tolerances",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "rdsa.model-diff",
+      "default": "rdsa.model-diff",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "title": "Version",
+      "type": "string"
+    },
+    "before": {
+      "$ref": "#/$defs/Identity"
+    },
+    "after": {
+      "$ref": "#/$defs/Identity"
+    },
+    "tolerances": {
+      "$ref": "#/$defs/Tolerances"
+    },
+    "status": {
+      "description": "equivalent: no physical or visual change and nothing unknown. changed: at least one. unknown: none found, but not everything could be compared",
+      "enum": [
+        "equivalent",
+        "changed",
+        "unknown"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "complete": {
+      "description": "False if a mapping, a mesh or a pose could not be compared",
+      "title": "Complete",
+      "type": "boolean"
+    },
+    "counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "Changes by category",
+      "title": "Counts",
+      "type": "object"
+    },
+    "matches": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Match"
+      },
+      "title": "Matches",
+      "type": "array"
+    },
+    "changes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Change"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "poses": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PoseImpact"
+      },
+      "title": "Poses",
+      "type": "array"
+    },
+    "diagnostics": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "title": "Diagnostics",
+      "type": "array"
+    },
+    "digest": {
+      "description": "Of everything above: the same inputs give the same digest",
+      "title": "Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "before",
+    "after",
+    "tolerances",
+    "status",
+    "complete",
+    "counts",
+    "digest"
+  ],
+  "title": "ModelDiff",
+  "type": "object"
+}
