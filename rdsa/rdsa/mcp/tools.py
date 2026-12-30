@@ -16,18 +16,19 @@ answers; the envelope is for everything a well-formed call can lead to.
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import shutil
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
-from rdsa.contracts.diagnostics import Diagnostic
+from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import VerificationReport
 from rdsa.inspection.report import InspectionReport
 from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
@@ -35,6 +36,7 @@ from rdsa.service.parts import DescribeQuery, Description, PartQuery, SearchResu
 from rdsa.service.resolved import ResolveInput, Summary
 from rdsa.service.resolved import summary as summarize
 
+log = logging.getLogger("rdsa.mcp")
 SERVER = "rdsa"
 VERSION = "0.1.0"  # of the tools: a tool whose answer changes meaning gets a new version
 SUMMARY = 300  # characters of a summary at most
@@ -351,27 +353,36 @@ register(Tool(
 
 
 
-def resolve_assembly(context: Context, args: ResolveInput) -> Envelope:
-    from rdsa.contracts.diagnostics import Check, DiagnosticError
+def with_payload(args: ResolveInput) -> dict[str, Any] | Needs:
+    """The spec with the load the user named in its task, or the question to ask first.
+    TASK_CONFLICT where the spec's task already says otherwise."""
+    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.rules.payload import Question, meaning_of
 
     spec = dict(args.spec)
-    if args.payload_kg is not None:
-        meant = meaning_of(args.payload_kg, args.payload_meaning)
-        if isinstance(meant, Question):
-            return Envelope[Summary](
-                status="needs_input", summary=short(meant.question),
-                needs=Needs(field=meant.field, question=meant.question,
-                            options=list(meant.options)))
-        task = dict(spec.get("task") or {})
-        for key, value in meant.items():
-            if task.get(key) not in (None, value):
-                raise DiagnosticError([Diagnostic(
-                    code="TASK_CONFLICT", path=f"task.{key}", observed=value,
-                    expected=task[key], message=f"payload_kg says {key} {value:g}, the spec's "
-                    f"task says {task[key]}", next_action="Keep one of them.")])
-            task[key] = value
-        spec["task"] = task
+    if args.payload_kg is None:
+        return spec
+    meant = meaning_of(args.payload_kg, args.payload_meaning)
+    if isinstance(meant, Question):
+        return Needs(field=meant.field, question=meant.question, options=list(meant.options))
+    task = dict(spec.get("task") or {})
+    for key, value in meant.items():
+        if task.get(key) not in (None, value):
+            raise DiagnosticError([Diagnostic(
+                code="TASK_CONFLICT", path=f"task.{key}", observed=value,
+                expected=task[key], message=f"payload_kg says {key} {value:g}, the spec's "
+                f"task says {task[key]}", next_action="Keep one of them.")])
+        task[key] = value
+    spec["task"] = task
+    return spec
+
+
+def resolve_assembly(context: Context, args: ResolveInput) -> Envelope:
+    from rdsa.contracts.diagnostics import Check
+
+    spec = with_payload(args)
+    if isinstance(spec, Needs):
+        return Envelope[Summary](status="needs_input", summary=short(spec.question), needs=spec)
     service = context.service()
     resolution = service.resolution(spec)
     blocking = resolution.task.blocking
@@ -570,6 +581,55 @@ register(Tool(
     "metadata. Returns an InspectionReport with each check, every file read with its digest, "
     "and what was not tested.",
     input=InspectInput, output=InspectionReport, run=inspect_description, slow=True))
+
+
+# Calling a tool, for every adapter (the MCP server, rdsa.api, the CLI) ----------------------------
+
+def failure(status: str, diagnostics: Sequence[Diagnostic]) -> Envelope:
+    first = diagnostics[0] if diagnostics else None
+    return Envelope(status=status,  # type: ignore[arg-type]
+                    summary=short(f"{first.code}: {first.message}" if first else status),
+                    diagnostics=list(diagnostics))
+
+
+def call(context: Context, tool: Tool, arguments: dict[str, Any] | None) -> Envelope:
+    """One call, without any transport: what every adapter answers for these arguments."""
+    try:
+        args = tool.input.model_validate(arguments or {})
+    except ValidationError as error:
+        return failure("error", [Diagnostic(
+            code="ARGUMENT_INVALID", path=".".join(map(str, item["loc"])) or None,
+            message=item["msg"], observed=item.get("input") if isinstance(
+                item.get("input"), (str, int, float, bool)) else None,
+            next_action="Correct the argument; tools/list has the schema.")
+            for item in error.errors()])
+    try:
+        return tool.run(context, args)
+    except DiagnosticError as error:
+        blocked = any(d.category in ("input", "policy") for d in error.diagnostics)
+        return failure("blocked" if blocked else "error", error.diagnostics)
+    except Exception as error:
+        log.exception("the tool %s broke", tool.name)
+        return failure("error", [Diagnostic(
+            code="INTERNAL_TOOL_ERROR", category="internal", entity=tool.name,
+            message=f"{type(error).__name__}: {str(error)[:300]}",
+            next_action="Report this; the server keeps running and other calls work.")])
+
+
+def load_catalog(files: Sequence[Path]) -> Any:
+    """The catalog of these catalog.yaml files, or of the sourced ROS packages."""
+    from rdsa.catalog import Catalog, read_file
+
+    if files:
+        brands, parts = [], []
+        for path in files:
+            new_brands, new_parts = read_file(path, package=path.parent.name)
+            brands += new_brands
+            parts += new_parts
+        catalog = Catalog(brands, parts)
+        catalog.source = ", ".join(map(str, files))  # type: ignore[attr-defined]
+        return catalog
+    return Catalog.installed()
 
 
 # import_part, list_local_parts and dispose_local_part (#249) ----------------------------------
