@@ -219,6 +219,9 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
   background: var(--surface);
 }
 .app-header > :last-child { justify-self: end; }
+.header-tools { position: relative; display: flex; align-items: center; gap: 8px; }
+.header-tools .button svg { width: 16px; height: 16px; }
+.copied { position: absolute; top: calc(100% + 6px); right: 0; color: var(--ink-2); font-size: 0.82rem; white-space: nowrap; }
 .home-button { display: flex; padding: 0; border: 0; border-radius: 6px; background: none; }
 .app-logo { display: block; }
 .home-button .app-logo { height: 58px; margin-left: -13px; }
