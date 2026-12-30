@@ -47,7 +47,8 @@ jobs:
                   sys.exit(f"{name}: {error}")'
           pipx run --spec actionlint-py==1.7.12.25 actionlint
 
-  # Text and pictures cannot break the app, so a pull request with nothing else skips the build.
+  # Text and pictures cannot break the app, so a change of nothing else skips the build.
+  # tools/ci_changes.py has the list of such paths. Manual runs, tags and weekly runs build.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -55,17 +56,41 @@ jobs:
       docs_only: ${{ steps.files.outputs.docs_only }}
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name == 'pull_request'
+        if: >-
+          github.event_name == 'pull_request'
+          || (github.event_name == 'push' && github.ref == 'refs/heads/master')
         with:
           fetch-depth: 2 # the merge commit and its parents
 
       - id: files
-        if: github.event_name == 'pull_request'
+        if: >-
+          github.event_name == 'pull_request'
+          || (github.event_name == 'push' && github.ref == 'refs/heads/master')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/files"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The merge commit against the base branch as it is now.
+            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/files"
+          else
+            # A push to master skips only when CI passed on the commit before, with its own
+            # build or a skip of the same kind. Else a text change after a failed one would
+            # make master green, and release.yml could release what never passed.
+            if ! git fetch --depth=1 origin "$BEFORE" 2> /dev/null; then
+              echo "The commit before ($BEFORE) is not there: build."; exit 0
+            fi
+            passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$BEFORE&event=push&branch=master&per_page=100" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success")] | length' || true)"
+            if ! [ "${passed:-0}" -gt 0 ] 2> /dev/null; then
+              echo "CI has not passed on the commit before ($BEFORE): build."; exit 0
+            fi
+            git diff --name-only --no-renames "$BEFORE" HEAD > "$RUNNER_TEMP/files"
+          fi
           cat "$RUNNER_TEMP/files"
-          if [ -s "$RUNNER_TEMP/files" ] && ! grep -qvE '^docs/|\.md$' "$RUNNER_TEMP/files"; then
+          if python3 tools/ci_changes.py < "$RUNNER_TEMP/files"; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "Only text and pictures changed: no build."
           fi
 
   build-and-test:
