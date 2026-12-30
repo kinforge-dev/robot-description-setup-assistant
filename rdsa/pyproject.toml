@@ -23,6 +23,7 @@ web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
 
 [project.scripts]
 rdsa-mcp = "rdsa.mcp.__main__:run"
+rdsa = "rdsa.cli:console"
 
 [project.urls]
 Source = "https://github.com/sshaizkhan/robot-description-setup-assistant"

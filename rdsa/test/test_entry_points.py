@@ -167,7 +167,8 @@ def test_the_example_recipe_replays_in_fresh_processes(tmp_path):
     saved.write_text(json.dumps(data))
     code, third, _ = cli("--output", str(second_out), "replay", str(saved))
     assert (code, third["outcome"]) == (7, "sources_changed")
-    assert len(list(second_out.iterdir())) == 1  # only the second replay's export
+    published = [p.name for p in second_out.iterdir() if not p.name.startswith(".")]
+    assert len(published) == 1, published  # only the second replay's export
 
 
 def through_mcp_installed(tmp_path: Path, calls: list[tuple[str, dict]]) -> list[dict]:

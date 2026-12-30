@@ -243,5 +243,10 @@ def main(argv: Sequence[str] | None = None, client: Any = None) -> int:
     return int(document["exit_code"])
 
 
+def console() -> int:
+    """The console script rdsa (rdsa/pyproject.toml)."""
+    return main()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(console())
