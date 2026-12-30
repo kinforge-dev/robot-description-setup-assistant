@@ -67,6 +67,77 @@ only into the zip the browser writes, never to the server or the website.
 A program that reads `assembly.json` must read `version` first. A later version may add keys; it
 changes the meaning of a key only with a new version number.
 
+## AssemblySpec, the request (#234)
+
+`assembly.json` describes a result. An AssemblySpec describes what a user or an agent asks for,
+before any model exists. The MCP server, the HTTP API, the CLI and CI read the same one.
+[`schemas/assembly-spec-1.schema.json`](../schemas/assembly-spec-1.schema.json) is its JSON Schema,
+written from `rdsa/rdsa/contracts/spec.py`; `frontend/src/assemblySpec.ts` checks the same in the
+browser.
+
+```json
+{
+  "schema": "rdsa.assembly-spec", "version": "1.0", "id": "ur10e_cell",
+  "instances": [
+    {"id": "pedestal", "source": {"kind": "catalog", "part": "pedestal_large"},
+     "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}},
+    {"id": "arm", "source": {"kind": "catalog", "part": "ur10e"},
+     "parent": {"instance": "pedestal", "frame": "flange"},
+     "transform": {"translation_m": [0.1, 0, 0], "rpy_rad": [0, 0, 1.5707963267948966]}},
+    {"id": "gripper", "source": {"kind": "catalog", "part": "robotiq_2f85"},
+     "parent": {"instance": "arm", "frame": "flange"},
+     "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}}
+  ],
+  "task": {"min_rated_payload_kg": 10, "min_reach_mm": 1300},
+  "outputs": [{"profile": "ros2_description", "options": {"ros_distro": "jazzy"}}]
+}
+```
+
+- **Instances** have their own ids, so two of one arm can be told apart. A `source` is a catalog part
+  (`part`, and `revision`, the commit of its package, if pinned) or a `local` asset handle (#249).
+- **Frames.** Every part has `mount`, where it is held. A catalog part with a flange has `flange`
+  (with its `flange_rpy`), a gripper with a tool point has `tcp`. `frames` declares more, from the
+  mount frame. An instance without `parent` is placed in `world`.
+- **Transform** is the pose of the child's mount frame in the parent's frame: `translation_m` in
+  metres, and `rpy_rad`, roll, pitch, yaw in radians about the fixed X, then Y, then Z axes, as
+  URDF has them, or `quaternion_xyzw`, x, y, z, w of unit length. Both may be given if they are
+  the same rotation. Nothing is assumed: a transform is written out even when it is zero.
+- **`task`** says what the assembly must do: rated payload, reach, the mass of a workpiece. It never
+  moves a part. **`outputs`** names exporters and their options.
+- **Refused, with a field path and a next step:** an unknown key (such as `offset_mm`), a number that
+  is not finite, two rotations that differ, two instances of one id, an unknown parent, a frame the
+  parent does not have, a loop, another major version. With the catalog, unknown parts too.
+- **Version policy.** A reader takes every `1.x` and refuses another major version. A minor
+  version only adds optional keys.
+
+The catalog assembly keeps its rules: one chain from `world`, base, arm and end-effector, one of
+each, each on the `flange` of the one below, at most 10 m from it.
+
+### From and to `assembly.json` v1
+
+One placement of v1 is one URDF origin: `translation_m = offset[0:3] / 1000` and
+`rpy_rad = radians(roll, pitch, turn_degrees)`. The turn is the yaw and is used exactly once. Back
+in v1, angles are from -180 up to 180 degrees, as the page shows them; a round trip keeps the pose.
+
+`rdsa.contracts.manifest_v1.import_manifest_v1` (and `importManifestV1` in the browser) reads a
+manifest and keeps it apart, as it was, from the request it recovers:
+
+| Status | When | What it gives |
+| --- | --- | --- |
+| `complete` | every part is in the catalog and placed | a valid AssemblySpec |
+| `partial` | a part of the user's own, or a placement left out | the spec with `null` where an input is missing, and `missing` with what to give |
+| `rejected` | not version 1, or not one robot | why |
+
+The manifest's `revision` names a model, not a source, so it stays `model_revision`. A package
+whose commit is not known gives no pin, and a `SOURCE_UNPINNED` note says so. Nothing is
+invented: no handle or frames for a part of the user's own, no zero for a placement that is
+not written, no editable macro of an expanded URDF.
+
+`frontend/src/__tests__/specCases.json` holds the request, invalid specs with their codes and
+paths, the manifests of the four paths and the unit mappings. `rdsa/test/test_spec.py` writes it
+(with `RDSA_WRITE_CASES=1`), and `frontend/src/__tests__/assemblySpec.test.ts` reads it, so the
+browser converts to the last bit as Python does.
+
 ## How the tests keep the paths the same
 
 `rdsa/rdsa/assembly/semantics.py` and `frontend/src/semantics.ts` read a URDF the same way: the
