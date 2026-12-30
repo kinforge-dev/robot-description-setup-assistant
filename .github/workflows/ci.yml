@@ -423,7 +423,7 @@ jobs:
           /opt/rdsa/bin/rdsa-mcp --help > /dev/null
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
-            -- /opt/rdsa/bin/rdsa-mcp --input {input} --output {output}
+            -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
