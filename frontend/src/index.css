@@ -614,6 +614,18 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .diagnostic-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .diagnostic-group.blocker h4 { color: var(--warn); }
 .diagnostic-group.unavailable p { font-size: 0.84rem; color: var(--ink-2); }
+/* Handing a draft to and from an agent (#304) */
+.diagnostic-group.exchange li.answered .diagnostic-code { color: var(--accent); }
+.diagnostic-group.exchange .diagnostic-code svg { vertical-align: -2px; }
+.diagnostic-group.exchange .diagnostic-next.mono { overflow-wrap: anywhere; }
+.answer-source { display: grid; gap: 2px; margin: 4px 0 6px 10px; font-size: 0.8rem; color: var(--ink-2); }
+.answer-source input { width: 100%; }
+.relink { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.84rem; }
+.relink .designer-meta { flex: 1 1 140px; }
+.conflicts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.conflicts fieldset { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 0.86rem; }
+.conflicts legend { padding: 0 4px; }
+.conflicts code { word-break: break-all; }
 .diagnostic { display: grid; gap: 1px; width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper); text-align: left; font-size: 0.85rem; }
 .diagnostic:hover:not(:disabled) { border-color: var(--ink-2); }
 .diagnostic-group.blocker .diagnostic { border-left: 3px solid var(--warn); }

@@ -878,3 +878,6 @@ def load_catalog(files: Sequence[Path]) -> Any:
 
 # The authoring tools (#298) register themselves with the tools above.
 from rdsa.mcp import authoring_tools as _authoring_tools  # noqa: E402,F401
+
+# The Robot Designer change files (#304) register after them.
+from rdsa.mcp import exchange_tools as _exchange_tools  # noqa: E402,F401

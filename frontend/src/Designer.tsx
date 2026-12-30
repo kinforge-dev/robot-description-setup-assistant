@@ -13,6 +13,7 @@ import {
   Crosshair,
   Eye,
   EyeOff,
+  FileUp,
   FolderOpen,
   Link2,
   ListTree,
@@ -29,6 +30,21 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Dialog } from "./DesignerDialog";
+import { AgentQuestions, IncomingDialog, MissingFiles, RelinkDialog, type Incoming } from "./DesignerExchange";
+import {
+  checkRelink,
+  ExchangeError,
+  makeChange,
+  missingAssets,
+  originOf,
+  rebase,
+  resolve,
+  withSource,
+  type MissingAsset,
+  type ProjectOrigin,
+  type Relink,
+} from "./draftExchange";
 import { DesignerInspector, show, unitOf, type Units } from "./DesignerInspector";
 import {
   addFrame,
@@ -52,6 +68,7 @@ import {
   select,
   setField,
   start,
+  targetOf,
   undo,
   type DeletePlan,
   type Finding,
@@ -71,6 +88,9 @@ import { PROFILES, SCHEMA, type RobotDefinition } from "./robotDefinition";
 export const RUNS_WHERE: { what: string; where: string }[] = [
   { what: "Open, edit, undo, check and save a definition file", where: "This page, also on the website without a service" },
   { what: "Open a project ZIP and see its meshes", where: "This page" },
+  { what: "Answer a draft's questions and write a change file for the agent", where: "This page, with no connection to the agent" },
+  { what: "Apply a change file to a draft, refusing one made on an old revision", where: "Local service or an MCP client (apply_draft_change)" },
+  { what: "Approve a draft and use it in Assembly Builder", where: "Local service or an MCP client (finalize_draft)" },
   { what: "Save into a project folder with revisions", where: "Local service (rdsa project, #294)" },
   { what: "Build a ROS 2 package, run simulators and Robot Doctor runtime checks", where: "Local service or an MCP client" },
 ];
@@ -106,37 +126,6 @@ function download(name: string, text: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/** A small dialog in the page: focus goes in, Escape closes, focus comes back. */
-function Dialog({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("input, select, button.primary, button")?.focus();
-    return () => before?.focus();
-  }, []);
-  return (
-    <div className="designer-dialog-backdrop">
-      <div
-        ref={ref}
-        className="designer-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            onClose();
-          }
-        }}
-      >
-        <h3>{title}</h3>
-        {children}
-        <div className="button-row">{actions}</div>
-      </div>
-    </div>
-  );
 }
 
 interface DrawerProps {
@@ -186,9 +175,9 @@ function afterDelete(d: RobotDefinition, id: string): string {
   return (d.joints ?? []).find((j) => j.child === id)?.parent ?? COMPONENT;
 }
 
-type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string };
+type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string; origin?: ProjectOrigin };
 
-async function readFile(file: File): Promise<Opened[]> {
+async function readFile(file: File, profile: string): Promise<Opened[]> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     const archive = await openArchive(bytes);
@@ -196,7 +185,7 @@ async function readFile(file: File): Promise<Opened[]> {
     const note = archive.diagnostics.map((d) => d.message).join(" ");
     return Object.values(archive.components)
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map((definition) => ({ definition, revision: archive.head.number, meshes, note }));
+      .map((definition) => ({ definition, revision: archive.head.number, meshes, note, origin: originOf(archive, definition.id, profile) }));
   }
   let data: unknown;
   try {
@@ -217,6 +206,11 @@ export function Designer() {
   );
   const [baseline, setBaseline] = useState<string | null>(restored?.baseline ?? null);
   const [revision, setRevision] = useState<number | null>(restored?.revision ?? null);
+  // The draft project this came from (#304): what a change file is made against.
+  const [origin, setOrigin] = useState<ProjectOrigin | null>(restored?.project ?? null);
+  const [incoming, setIncoming] = useState<(Incoming & { opened: Opened }) | null>(null);
+  const [relinked, setRelinked] = useState<Record<string, Relink["status"]>>({});
+  const [relinking, setRelinking] = useState<{ asset: MissingAsset; result: Relink; bytes: Uint8Array } | null>(null);
   const [meshes, setMeshes] = useState<Map<string, Uint8Array>>(() => new Map());
   const [notice, setNotice] = useState<string>(() =>
     restored && restored.baseline !== JSON.stringify(restored.definition) ? "Your unsaved changes in this tab were restored." : "",
@@ -270,8 +264,8 @@ export function Designer() {
 
   // The draft is kept in this tab as it changes, and as the page goes.
   useEffect(() => {
-    saveDraft(d && history ? { definition: d, baseline, revision, selection: selected, history } : null);
-  }, [d, baseline, revision, selected, history]);
+    saveDraft(d && history ? { definition: d, baseline, revision, selection: selected, history, project: origin } : null);
+  }, [d, baseline, revision, selected, history, origin]);
 
   useEffect(() => {
     if (!notice) return;
@@ -279,11 +273,26 @@ export function Designer() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const open = (o: Opened) => {
+  const open = (o: Opened, force = false) => {
+    // Another revision of the draft I am changing: nothing of mine goes without a choice.
+    const mine = origin && d && JSON.stringify(d) !== origin.base;
+    if (!force && mine && o.origin && o.origin.projectId === origin.projectId && o.origin.component === origin.component) {
+      const base = JSON.parse(origin.base) as RobotDefinition;
+      if (o.origin.revision > origin.revision) {
+        try {
+          setIncoming({ kind: "newer", origin: o.origin, theirs: o.definition, result: rebase(origin.component, base, d, o.definition), opened: o });
+        } catch (e) {
+          setNotice(e instanceof ExchangeError ? `${e.diagnostic.code}: ${e.diagnostic.message}. ${e.diagnostic.next_action ?? ""}` : (e as Error).message);
+        }
+      } else setIncoming({ kind: "older", origin: o.origin, theirs: o.definition, opened: o });
+      return;
+    }
     const json = JSON.stringify(o.definition);
     setHistory(start(o.definition));
     setBaseline(json);
     setRevision(o.revision);
+    setOrigin(o.origin ?? null);
+    setRelinked({});
     setMeshes(o.meshes);
     setHidden(new Set());
     setIsolated(null);
@@ -296,7 +305,7 @@ export function Designer() {
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const found = await readFile(file);
+      const found = await readFile(file, profile);
       if (!found.length) setNotice("This project holds no component yet.");
       else if (found.length === 1) open(found[0]);
       else setChoosing(found);
@@ -405,6 +414,50 @@ export function Designer() {
     download(`${d.id}.json`, text);
     setBaseline(JSON.stringify(d));
     setNotice(`Saved ${d.id}.json to your downloads. Nothing was sent anywhere.`);
+  };
+
+  // Handing the draft back to the agent (#304) ------------------------------------------------
+  const exportChange = async () => {
+    if (!d || !origin) return;
+    if (!canSave(findings)) {
+      setNotice("Fix the problems under Blocks saving first.");
+      return;
+    }
+    try {
+      const file = await makeChange(origin, d, profile);
+      const name = `${origin.projectId}-r${origin.revision}-change.json`;
+      download(name, `${JSON.stringify(file, null, 2)}\n`);
+      setNotice(
+        `Saved ${name}: ${file.edits.length} ${file.edits.length === 1 ? "edit" : "edits"} on revision ${origin.revision}, ${file.answers.length} ${file.answers.length === 1 ? "answer" : "answers"}. Put it in the agent's input folder and ask it to run apply_draft_change. Nothing was sent anywhere.`,
+      );
+    } catch (e) {
+      setNotice(e instanceof ExchangeError ? `${e.diagnostic.message}. ${e.diagnostic.next_action ?? ""}` : (e as Error).message);
+    }
+  };
+
+  const takeIncoming = (choices: Record<string, "mine" | "theirs"> | null) => {
+    if (!incoming) return;
+    const { opened } = incoming;
+    setIncoming(null);
+    open(opened, true);
+    if (choices && incoming.kind === "newer") {
+      const merged = resolve(incoming.origin.component, incoming.result, choices);
+      setHistory((h) => (h ? commit(h, merged, h.present.selection, `changes made again on revision ${incoming.origin.revision}`) : h));
+      setNotice(`Opened revision ${incoming.origin.revision} with your changes made again on it. Undo shows it without them.`);
+    }
+  };
+
+  const relink = async (asset: MissingAsset, file: File) => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const result = await checkRelink(asset, bytes);
+    if (result.status === "match") takeRelinked(asset, bytes, result);
+    else setRelinking({ asset, result, bytes });
+  };
+  const takeRelinked = (asset: MissingAsset, bytes: Uint8Array, result: Relink) => {
+    setMeshes((m) => new Map(m).set(asset.path, bytes));
+    setRelinked((r) => ({ ...r, [asset.path]: result.status }));
+    setRelinking(null);
+    setNotice(`${asset.path} is drawn from the file you picked. It stays in this page.`);
   };
 
   const doUndo = () => setHistory((h) => (h ? undo(h) : h));
@@ -547,6 +600,7 @@ export function Designer() {
   const undoLabel = history.past.length ? `Undo ${history.present.label}` : "Nothing to undo";
   const redoLabel = history.future.length ? `Redo ${history.future[0].label}` : "Nothing to redo";
   const blockers = findings.filter((f) => f.level === "blocker").length;
+  const missing = missingAssets(d, meshes, origin?.assets);
 
   const tree = (
     <Panel id="designer-tree" title="Parts" narrow={narrow} open={drawer === "tree"} onClose={closeDrawer} className="designer-tree">
@@ -677,7 +731,8 @@ export function Designer() {
         <div className="designer-title">
           <h2>{d.name || d.id}</h2>
           <span className="designer-meta">
-            <code>{d.id}</code> · {revision != null ? `revision ${revision}` : "not in a project"} ·{" "}
+            <code>{d.id}</code> ·{" "}
+            {origin ? `project ${origin.title || origin.projectId}, revision ${origin.revision} · files only, no agent connection` : revision != null ? `revision ${revision}` : "not in a project"} ·{" "}
             {dirty ? <strong className="unsaved">Unsaved changes</strong> : <span>Saved</span>}
           </span>
         </div>
@@ -714,6 +769,17 @@ export function Designer() {
           <button type="button" className="button small primary" onClick={save} disabled={!!blockers} title={blockers ? "Fix the problems under Blocks saving first" : "Save the definition as a JSON file (Ctrl+S)"}>
             <Save aria-hidden /> Save
           </button>
+          {origin && (
+            <button
+              type="button"
+              className="button small"
+              onClick={() => void exportChange()}
+              disabled={!!blockers}
+              title={`Write the changes since revision ${origin.revision} as a file for the agent's apply_draft_change`}
+            >
+              <FileUp aria-hidden /> Export change
+            </button>
+          )}
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         </div>
       </div>
@@ -810,6 +876,19 @@ export function Designer() {
               </div>
             );
           })}
+          {origin && (
+            <AgentQuestions
+              origin={origin}
+              d={d}
+              profile={profile}
+              onReveal={(q) => {
+                const target = targetOf(d, q.at);
+                if (target) reveal({ code: q.code, severity: "info", message: q.message, level: "question", target });
+              }}
+              onSource={(key, source) => change("source of an answer", (now) => ({ definition: withSource(now, key, source) }))}
+            />
+          )}
+          <MissingFiles missing={missing} relinked={relinked} onPick={(asset, file) => void relink(asset, file)} />
           {!findings.length && <p className="diagnostic-ok">Nothing is missing for the {profile} profile, as far as this page can check.</p>}
           <div className="diagnostic-group unavailable">
             <h4>Not run here</h4>
@@ -896,6 +975,13 @@ export function Designer() {
       )}
 
       {adding && <AddDialog d={d} adding={adding} onClose={() => setAdding(null)} onAdd={(label, make) => change(label, make)} />}
+
+      {incoming && origin && (
+        <IncomingDialog incoming={incoming} current={origin} onMerge={(choices) => takeIncoming(choices)} onReplace={() => takeIncoming(null)} onClose={() => setIncoming(null)} />
+      )}
+      {relinking && (
+        <RelinkDialog asset={relinking.asset} result={relinking.result} onUse={() => takeRelinked(relinking.asset, relinking.bytes, relinking.result)} onClose={() => setRelinking(null)} />
+      )}
 
       {choosing && (
         <Dialog title="Which component?" onClose={() => setChoosing(null)} actions={<button type="button" className="button" onClick={() => setChoosing(null)}>Cancel</button>}>

@@ -65,7 +65,7 @@ function refuse(code: string, message: string, entity?: string): never {
   throw new ArchiveError({ code, severity: "error", message, entity: entity ?? null });
 }
 
-async function sha256(data: Uint8Array): Promise<string> {
+export async function sha256(data: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", data as BufferSource);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

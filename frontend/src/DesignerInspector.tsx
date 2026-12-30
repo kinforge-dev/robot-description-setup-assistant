@@ -267,7 +267,10 @@ interface InspectorProps extends FieldEvents {
 /** What the definition says about where a value comes from. */
 function sourceText(d: RobotDefinition, kind: EntityKind, id: string, field: string, value: unknown): string {
   if (value === undefined) return "Unknown: not given yet";
-  const trace = d.provenance?.[provenanceKey(kind, id, field)] as Record<string, string> | undefined;
+  // A trace of the whole value (frames.tool.transform) also says where each part came from.
+  const key = provenanceKey(kind, id, field).split(".");
+  let trace: Record<string, string> | undefined;
+  for (let n = key.length; n > 2 && !trace; n--) trace = d.provenance?.[key.slice(0, n).join(".")] as Record<string, string> | undefined;
   if (!trace) return "No source recorded";
   const parts = [trace.provenance === "user" ? "Given by a user" : `${trace.provenance[0].toUpperCase()}${trace.provenance.slice(1)}`];
   if (trace.source) parts.push(`from ${trace.source.replace(/^source:/, "")}`);

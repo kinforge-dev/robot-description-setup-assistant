@@ -67,6 +67,46 @@ frame of the parent link (URDF convention), are ever written.
 - Nothing is placed without a user action: a new joint or frame still starts with no origin, axis or
   transform, and every applied value is traced to the user.
 
+## Handing a draft to and from an agent (#304)
+
+An agent may stop on a question it cannot answer, such as where a TCP is. The engineer answers it in
+the page, and the agent goes on with the same draft. The two exchange files; there is no connection
+between them, so the page works the same offline and on the website.
+
+1. The agent exports its draft (a #294 project) with `export_draft`, which writes a new ZIP in its
+   output folder (in Python: `rdsa.project.archive.export_archive`).
+2. **Open** the ZIP. The bar shows the project and the revision, and the diagnostics tray lists:
+   - **Questions from revision N**: what the draft lacked at that revision, with the entity path
+     `draft_questions` gives. A question focuses its field. Once answered it shows a **Source of the
+     answer** field (a drawing, a datasheet), written into the value's trace.
+   - **Files to relink**: meshes the draft names but the ZIP does not hold. **Relink** takes a file you
+     pick. If the project recorded its SHA-256 and it matches, it is used. Otherwise the page asks
+     first, and the file is used to view only.
+3. **Export change** downloads `<project>-r<N>-change.json` (`rdsa.draft-change` 1.0): the edits since
+   revision N as entity paths, the questions answered, and an idempotency key. It holds no file bytes
+   and no absolute path. Fields the page does not know, such as `extensions`, are not written, so they
+   stay as they are in the draft. A change that cannot be written as edits without losing a value is
+   refused (`DESIGNER_CHANGE_LOSSY`); so is one with nothing in it.
+4. The agent runs `apply_draft_change` with the file in its input folder. If the draft moved on since
+   revision N, the answer is `PROJECT_REVISION_CONFLICT` and nothing is written: an old file never
+   replaces newer agent edits. The same file twice gives the first revision again.
+5. When the agent's newer ZIP is opened over unsaved work on an older revision, the page shows how many
+   of your changes it can make again on the newer one, and lists each entity both sides changed. Every
+   conflict needs a side (yours or the revision's) before anything is applied; undo shows the newer
+   revision as the agent left it. An older or equal revision does not replace unsaved work unless you
+   say so.
+6. `finalize_draft` approves the component and adds it as a part of your own, which Assembly Builder
+   and a new MCP session use through a fresh handle. Approval is never part of a change file.
+
+| | Offline page (website) | Page with the local service | MCP client |
+|---|---|---|---|
+| Open a project ZIP, answer questions, relink files | Yes | Yes | No (no page) |
+| Write a change file | Yes | Yes | It edits with `edit_draft` instead |
+| Apply a change, refuse a stale one | No | No | `apply_draft_change` |
+| Create and export a draft | No | Python (`rdsa.project`) | `create_draft`, `edit_draft`, `export_draft` |
+| Approve and use in Assembly Builder | No | Through MCP or `rdsa.api.Client` | `finalize_draft`, then `resolve_assembly` |
+| Run scripts found in a project | Never | Never | Never |
+
 ## Keyboard
 
 | Key | Where | Does |
@@ -100,6 +140,9 @@ one and focus goes back to its button; the selection stays.
 |---|---|
 | Open, edit, undo, check and save a definition file | This page, also on the website without a service |
 | Open a project ZIP and see its meshes | This page |
+| Answer a draft's questions and write a change file for the agent | This page, with no connection to the agent |
+| Apply a change file to a draft, refusing one made on an old revision | Local service or an MCP client (`apply_draft_change`) |
+| Approve a draft and use it in Assembly Builder | Local service or an MCP client (`finalize_draft`) |
 | Save into a project folder with revisions | Local service (`rdsa` project store, #294) |
 | Build a ROS 2 package, run simulators and Robot Doctor runtime checks | Local service or an MCP client |
 
@@ -116,11 +159,14 @@ claim that the robot loads in a simulator or matches the hardware.
 - `frontend/src/designerSession.ts`: the draft in sessionStorage.
 - `frontend/src/frameEdit.ts`, `DesignerPlacement.tsx`: the placement math (bases, picking, axes,
   limits) and its inspector section.
+- `frontend/src/draftExchange.ts`, `DesignerExchange.tsx`: change files, rebasing on a newer revision,
+  missing files (#304). The service side is `rdsa/rdsa/authoring/exchange.py` and the MCP tool
+  `rdsa/rdsa/mcp/exchange_tools.py`.
 - `frontend/src/designerExample.json`: the two-link fixture of #292
   (`schemas/examples/robot-definition/two_link_arm.normalized.json`; a test keeps them equal).
 
 ## Not yet
 
-- Saving a project ZIP from the page, review of an agent's questions and handing a draft to Assembly
-  Builder and MCP: #304.
+- Writing a whole project ZIP from the page, and approving a draft from the page without an MCP
+  client (#304 sends changes as files; approval stays a call of its own).
 - Physical properties, contact roles and gripper behaviour: #303.

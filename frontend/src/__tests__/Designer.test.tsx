@@ -272,7 +272,7 @@ describe("Robot Designer", () => {
     const project = Uint8Array.from(atob(cases.archive_base64), (c) => c.charCodeAt(0));
     await act(async () => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file(project, "demo.zip")] } }));
     expect(await screen.findByRole("heading", { name: "Two-link test arm" })).toBeInTheDocument();
-    expect(document.querySelector(".designer-meta")).toHaveTextContent("two_link_arm · revision 3 · Saved");
+    expect(document.querySelector(".designer-meta")).toHaveTextContent("two_link_arm · project Demo cell, revision 3 · files only, no agent connection · Saved");
     expect(screen.getByRole("status")).toHaveTextContent("Opened Two-link test arm, revision 3. It stays in this browser.");
     expect(screen.getByText(/link1\/body: no length unit/)).toBeInTheDocument();
   });
