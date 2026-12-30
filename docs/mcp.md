@@ -68,6 +68,8 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `import_part` | #249 | Reads a URDF, package folder, ZIP or one mesh under `--input` and copies its meshes into a private folder of this session. Writes nothing in your folders. |
 | `list_local_parts` | #249 | The parts imported in this session. |
 | `dispose_local_part` | #249 | Removes an imported part and its copies. |
+| `plan_repair` | #250 | Reads a URDF or package folder under `--input` and proposes edits with a diff. Writes nothing. |
+| `apply_repair` | #250 | **Writes** a repaired copy under `--output`, never the original, and checks it again. |
 
 ### inspect_description
 
@@ -91,6 +93,12 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   choices; nothing is guessed.
 - `blocked`: the files are refused, with inspection's diagnostics or `LOCAL_PART_*` codes.
 - `dispose_local_part` removes the copies; models that use the part become `HANDLE_STALE`.
+
+### plan_repair, apply_repair
+
+See docs/repair.md. `plan_repair` answers `ok` with a `repair_…` handle when the plan has
+edits, or `needs_input` with the first question when it has only questions. `apply_repair`
+takes the handle once, with `decision` `apply` (and a new `output_name`) or `reject`.
 
 ### search_parts
 

@@ -74,6 +74,7 @@ class Context:
     handles: Any = None  # rdsa.workspace.handles.HandleRegistry of resolutions and artifacts
     exported: dict[str, str] = field(default_factory=dict)  # export request -> artifact handle
     local: Any = None  # rdsa.local.LocalStore: parts of the user's own, for this session
+    repairs: dict[str, int] = field(default_factory=dict)  # input path -> repairs applied
     _service: Any = None
     _catalog_error: Diagnostic | None = None
 
@@ -720,3 +721,96 @@ register(Tool(
     description="Removes an imported part and its copied files from this session. Models that "
                 "use it go stale; artifacts already exported stay.",
     input=DisposeInput, output=Disposed, run=dispose_local_part, read_only=False))
+
+
+# plan_repair and apply_repair (#250) -------------------------------------------------------------
+
+class PlanOut(Model):
+    handle: str | None = Field(description="For apply_repair; None when there is nothing to "
+                               "apply yet")
+    plan: Any = Field(description="rdsa.repair-plan/1: edits, needs, diff, bindings")
+    inspection_status: str
+
+
+def plan_repair(context: Context, args: Any) -> Envelope:
+    from rdsa.repair import plan as make
+
+    found, report = make(context.folders(write=False), args)
+    if found is None:
+        options = list(report.entry_points)
+        if report.needs_choice:
+            question = f"{args.path} holds {len(options)} descriptions; which one?"
+            return Envelope[PlanOut](status="needs_input", summary=short(question), needs=Needs(
+                field="entry", question=question, options=options), result=PlanOut(
+                handle=None, plan=None, inspection_status=report.status))
+        return Envelope[PlanOut](status="blocked", summary="no expanded URDF to repair here",
+                                 diagnostics=[Diagnostic(
+                                     code="REPAIR_NO_URDF", entity=args.path,
+                                     message="only an expanded URDF can be repaired",
+                                     next_action="Expand the xacro yourself and plan again.")],
+                                 result=PlanOut(handle=None, plan=None,
+                                                inspection_status=report.status))
+    handle = context.handles.issue("repair", found, session=context.session,
+                                   workspace=context.workspace) if found.edits else None
+    first = found.needs[0] if found.needs else None
+    needs = Needs(field=first.field, question=first.question, options=list(first.options)) \
+        if first else None
+    summary = (f"{len(found.edits)} edits, {len(found.needs)} questions, "
+               f"{len(found.unaddressed)} findings not addressed; nothing was written")
+    status: Status = "needs_input" if not found.edits and found.needs else "ok"
+    return Envelope[PlanOut](status=status, summary=short(summary), needs=needs,
+                             result=PlanOut(handle=handle, plan=found.model_dump(mode="json"),
+                                            inspection_status=report.status))
+
+
+def apply_repair(context: Context, args: Any) -> Envelope:
+    from rdsa.repair import apply
+
+    found = context.handles.resolve(args.plan, "repair", session=context.session,
+                                    workspace=context.workspace)
+    if args.decision == "reject":
+        context.handles.revoke(args.plan)
+        result = apply(context.folders(write=False), found, args)
+        return Envelope[Any](status="ok", summary="the plan was rejected; nothing was written",
+                             result=result)
+    workspace = context.folders()
+    done = context.repairs.get(found.input, 0)
+    result = apply(workspace, found, args, stop_requested(), done)
+    context.repairs[found.input] = done + 1
+    context.handles.revoke(args.plan)  # a plan is applied once; plan again for more
+    residual = [f"{f.code}" for f in (*result.new, *result.remaining)][:3]
+    summary = (f"{result.status}: wrote {result.path}; removed {len(result.removed)} findings"
+               + (f", still {', '.join(residual)}" if residual else "")
+               + ("; runtime checks not run" if result.verification == "incomplete" else ""))
+    diagnostics = [Diagnostic(code="REPAIR_INEFFECTIVE", severity="warning",
+                              observed=result.not_removed,
+                              message="an applied edit did not remove the finding it planned to",
+                              next_action="Read the new findings of the copy.")] \
+        if result.not_removed else []
+    return Envelope[Any](status="ok", summary=short(summary), diagnostics=diagnostics,
+                         result=result)
+
+
+def _repair_models() -> tuple[type[BaseModel], type[BaseModel], type[BaseModel]]:
+    from rdsa.repair import ApplyInput, PlanInput, RepairResult
+
+    return PlanInput, ApplyInput, RepairResult
+
+
+_PLAN_IN, _APPLY_IN, _RESULT = _repair_models()
+register(Tool(
+    name="plan_repair", title="Plan repairs of a robot description",
+    description="Inspects a URDF or package folder under the input folder and proposes exact "
+    "edits for what can be repaired without guessing: a missing mesh mapped to the one file "
+    "with the same folder and name, or to the file the user names in mappings; an inertial the "
+    "user gives in inertials. Everything else is a question (needs) or stays unaddressed. "
+    "Returns the plan with its diff, bound to the input digest. Writes nothing.",
+    input=_PLAN_IN, output=PlanOut, run=plan_repair, slow=True))
+register(Tool(
+    name="apply_repair", title="Apply a repair plan to a copy",
+    description="WRITES a new folder under the output folder, never the original: with "
+    "decision apply, copies the input, makes the chosen edits, inspects the copy again and "
+    "compares its links and joints with the original's. A plan whose files changed is stale; "
+    "an unplanned difference publishes nothing. Returns removed, remaining and new findings. "
+    "decision reject drops the plan.",
+    input=_APPLY_IN, output=_RESULT, run=apply_repair, read_only=False, slow=True))
