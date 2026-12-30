@@ -132,6 +132,23 @@ describe("App", () => {
     expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
   });
 
+  it("searches once typing pauses, not for every letter (#200)", async () => {
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+    vi.mocked(filterRobotsPage).mockResolvedValue({ items: robots, total: robots.length });
+    render(<App />);
+    enterCatalog();
+    await waitFor(() => expect(screen.getByText("UR5")).toBeInTheDocument());
+    const box = screen.getByPlaceholderText("Search robots...");
+    for (const text of ["u", "ur", "ur3"]) fireEvent.change(box, { target: { value: text } });
+
+    await waitFor(() =>
+      expect(filterRobotsPage).toHaveBeenCalledWith({ search_text: "ur3" }, 0, 48),
+    );
+    const searched = vi.mocked(filterRobotsPage).mock.calls.map(([f]) => f.search_text);
+    expect(searched).not.toContain("u");
+    expect(searched).not.toContain("ur");
+  });
+
   it("re-queries the catalog when a filter changes", async () => {
     vi.mocked(fetchCategories).mockResolvedValue([]);
     vi.mocked(filterRobotsPage).mockImplementation(async (f) =>
@@ -458,6 +475,10 @@ describe("the filters and the kind of part", () => {
       target: { value: "kr" },
     });
     expect(await screen.findByText(/no robots match/i)).toBeInTheDocument();
+    expect(vi.mocked(filterRobotsPage).mock.lastCall?.[0]).toEqual({
+      type: "base",
+      search_text: "kr",
+    });
   });
 
   it("starts at the first page, also when more is asked for meanwhile", async () => {
@@ -539,7 +560,9 @@ describe("brands that do not load", () => {
     fireEvent.change(screen.getByPlaceholderText("Search robots..."), {
       target: { value: "ur" },
     });
-    await act(async () => {});
+    await waitFor(() =>
+      expect(filterRobotsPage).toHaveBeenLastCalledWith({ search_text: "ur" }, 0, 48),
+    );
     expectOnlyBrandsMissing();
 
     vi.mocked(fetchCategories).mockResolvedValueOnce(brands);

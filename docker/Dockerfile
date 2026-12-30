@@ -1,7 +1,7 @@
 # The whole app in one image. Build it with docker/image.sh build, which gets the submodules and
 # the meshes for the browser first. The build context is the root of the repository.
 
-FROM node:20-slim AS page
+FROM node:24-slim AS page
 WORKDIR /page
 COPY frontend/package*.json ./
 RUN npm ci

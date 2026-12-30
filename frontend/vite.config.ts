@@ -22,5 +22,13 @@ export default defineConfig(({ mode }) => ({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
+    // npm run test:coverage, in CI too. A floor a little below what the tests reach (#204).
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/__tests__/**", "src/test-setup.ts", "src/**/*.d.ts"],
+      reporter: ["text-summary", "html"],
+      thresholds: { statements: 77, branches: 74, functions: 78, lines: 79 },
+    },
   },
 }));

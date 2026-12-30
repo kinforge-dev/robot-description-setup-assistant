@@ -9,6 +9,8 @@ interface RobotGridProps {
   onSelect: (id: string) => void;
   total: number;
   onLoadMore: () => void;
+  // The list is still the one of an earlier filter, or not there yet.
+  searching?: boolean;
 }
 
 const GAP = 16; // must match the row gap below
@@ -40,6 +42,7 @@ export function RobotGrid({
   onSelect,
   total,
   onLoadMore,
+  searching = false,
 }: RobotGridProps) {
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
   const cols = useColumns(grid);
@@ -86,7 +89,9 @@ export function RobotGrid({
           : `${total} ${total === 1 ? "result" : "results"}`}
       </p>
       {robots.length === 0 ? (
-        <p className="empty-state">No robots match these filters.</p>
+        <p className="empty-state">
+          {searching ? "Searching…" : "No robots match these filters."}
+        </p>
       ) : (
         <>
           <div ref={setGrid} className="robot-grid-virt">

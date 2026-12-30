@@ -23,6 +23,13 @@ import { StartScreen } from "./StartScreen";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
 const PAGE_SIZE = 48;
+// The catalog is searched once typing pauses this long, not for every letter.
+const SEARCH_DELAY_MS = 250;
+
+/** The filter apart from its search text, to see whether only that changed. */
+function withoutSearch(filter: string): string {
+  return JSON.stringify({ ...JSON.parse(filter), search_text: undefined });
+}
 
 const TYPE_TABS: { value: PartType | ""; label: string }[] = [
   { value: "", label: "All" },
@@ -140,7 +147,15 @@ export function App() {
     ...buildRobotFilter(formFor(filter, typeFilter, categories)),
     ...(typeFilter && { type: typeFilter }),
   });
-  const effectiveFilter = useMemo<RobotFilter>(() => JSON.parse(wanted), [wanted]);
+  // What the list is loaded for: a changed search text only after a pause, the rest at once.
+  const [asked, setAsked] = useState(wanted);
+  if (wanted !== asked && withoutSearch(wanted) !== withoutSearch(asked)) setAsked(wanted);
+  useEffect(() => {
+    if (wanted === asked) return;
+    const timer = setTimeout(() => setAsked(wanted), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [wanted, asked]);
+  const effectiveFilter = useMemo<RobotFilter>(() => JSON.parse(asked), [asked]);
 
   const loadPage = useCallback(
     (offset: number) => {
@@ -302,6 +317,7 @@ export function App() {
                 }
                 total={total}
                 onLoadMore={loadMore}
+                searching={foundWith !== effectiveFilter}
               />
             )}
           </main>

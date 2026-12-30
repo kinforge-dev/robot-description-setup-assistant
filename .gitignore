@@ -12,6 +12,8 @@ __pycache__/
 node_modules/
 /frontend/dist/
 /frontend/dist-hosted/
+/frontend/coverage/
+.coverage
 /site/
 *.tsbuildinfo
 
