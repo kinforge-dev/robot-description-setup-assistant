@@ -429,3 +429,46 @@ def test_the_web_app_fixture_is_what_the_server_sends():
     if os.environ.get("RDSA_WRITE_CASES"):
         fixture.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
     assert json.loads(fixture.read_text()) == data
+
+
+# Real runtime gate reports of #316 -------------------------------------------------------
+
+GATES = Path(__file__).resolve().parent / "fixtures" / "readiness"
+
+
+def real_gate(name: str) -> dict[str, Any]:
+    return json.loads((GATES / f"gate-{name}.json").read_text())
+
+
+@pytest.mark.parametrize("name,target,expected", [
+    ("ok", "mjcf", {"runtime": "unknown", "paired_runtime": "not_run",
+                    "gripper.motion": "unknown"}),
+    ("ok", "ros2_description", {"runtime": "not_run", "paired_runtime": "not_run",
+                                "gripper.motion": "not_run"}),
+    ("yaw", "mjcf", {"runtime": "fail", "paired_runtime": "fail"}),
+    ("yaw", "ros2_description", {"paired_runtime": "fail"}),
+])
+def test_real_gate_reports(doctor, name, target, expected):
+    """TF was withheld, so nothing about TF passes; MuJoCo's own checks pass without a fault,
+    yet runtime stays unknown until the source's kinematics pass too."""
+    matrix = from_reports(target, [("gate.json", real_gate(name))])
+    assert {k: v for k, v in rows(matrix).items() if k in expected} == expected, text(matrix)
+    with_kinematics = from_reports(target, [("clean.json", doctor["doctor_clean_arm"]),
+                                            ("gate.json", real_gate(name))])
+    if (name, target) == ("ok", "mjcf"):
+        assert row(with_kinematics, "runtime").status == "pass"
+        assert row(with_kinematics, "gripper.motion").status == "pass"
+
+
+def test_a_real_gate_report_is_current_for_its_export_digest():
+    """subject.artifacts names the export folder; MuJoCo's artifact is the folder inside it.
+    Either one, as the current subject, keeps the evidence current."""
+    data = real_gate("ok")
+    exported = data["subject"]["artifacts"]["mjcf"]
+    loaded = next(s for s in data["runtimes"] if s["runtime"] == "mujoco")["artifact"]["digest"]
+    assert exported != loaded
+    for current in (exported, loaded):
+        matrix = from_reports("mjcf", [("gate.json", data)], current={"subjects": [current]})
+        assert row(matrix, "runtime").freshness == "current"
+    stale = from_reports("mjcf", [("gate.json", data)], current={"subjects": [OTHER]})
+    assert row(stale, "runtime").freshness == "stale"

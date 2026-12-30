@@ -114,6 +114,9 @@ def _physical(data: Mapping[str, Any], label: str) -> list[Evidence]:
         for c in _checks(data.get("checks"), label)]
 
 
+GATE_TARGETS = {"tf": "ros2_description", "mujoco": "mjcf"}  # runtime -> export it loads
+
+
 def _gate(data: Mapping[str, Any], label: str) -> list[Evidence]:
     if str(data.get("version", "")).split(".")[0] != "1":
         raise _invalid(label, f"runtime gate report version {data.get('version')} is not 1.x")
@@ -130,8 +133,11 @@ def _gate(data: Mapping[str, Any], label: str) -> list[Evidence]:
         versions = {v["name"]: v.get("version") for v in section.get("versions") or ()
                     if isinstance(v, Mapping) and "name" in v}
         identity = section.get("artifact") or {}
-        own = (identity["digest"],) if isinstance(identity, Mapping) and \
-            identity.get("digest") else subjects
+        # The runtime's own identity is of the folder it loaded, subject.artifacts of the
+        # export it came from (one level up for MuJoCo): both name the same bytes.
+        exported = artifacts.get(GATE_TARGETS.get(str(section.get("runtime")), ""))
+        own = tuple(sorted({d for d in (identity.get("digest") if isinstance(
+            identity, Mapping) else None, exported) if isinstance(d, str) and d})) or subjects
         loaded += own
         for c in _checks(section.get("checks"), label):
             found.append(Evidence(
