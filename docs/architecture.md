@@ -35,6 +35,43 @@ flowchart LR
 - **The server has no robot logic.** It turns an address into a call of the other parts, and the result into an answer.
 - **Generated files are not in git.** The meshes for the browser are attached to releases.
 
+## One service for every caller (#237)
+
+`rdsa.service.Service` holds the operations: find a part, put parts together, expand the model,
+write its package, read and resolve an AssemblySpec. The HTTP server, the MCP server, the CLI
+and the tests call it, and only turn its answers into their own: an HTTP status, an MCP tool
+error, an exit code. None of them puts parts together or checks a request itself.
+
+```mermaid
+flowchart LR
+    HTTP["server (FastAPI)"] --> Service
+    MCP["mcp (stdio)"] --> Service
+    CLI["cli"] --> Service
+    Service --> Contracts["contracts: spec, model, diagnostics, evidence"]
+    Service --> Assembly["assembly, resolve, export"]
+    Assembly --> Catalog["catalog"]
+```
+
+Arrows point from a caller to what it uses; nothing points back. `rdsa.service`, `rdsa.resolve`
+and `rdsa.contracts` import neither FastAPI nor the MCP SDK nor any runtime (a test checks it).
+A problem is a `DiagnosticError`; the server answers 404 for `PART_NOT_FOUND`, 409 for
+`REVISION_CONFLICT` and 422 for the others, with the same messages as before.
+
+```python
+from rdsa.catalog import Catalog
+from rdsa.service import Service
+
+service = Service(Catalog.installed())
+assembly = service.assembly({"arm": "ur10e", "end_effector": "robotiq_2f85",
+                             "base": "pedestal_large"}, turns={"arm": 90})
+model = service.model(assembly)            # the URDF after xacro, and its revision
+name, data, _ = service.package(assembly, wanted=model.revision)
+resolved, _ = service.resolve(spec)        # an AssemblySpec, at full precision
+```
+
+The catalog, xacro (`expand`), the revision, the sources and the targets are passed in, so a test
+gives a catalog read from a file and a URDF in place of xacro, and needs no ROS or web server.
+
 ## From click to picture
 
 1. The page asks for `/api/assembly/urdf?arm=ur3&end_effector=robotiq_2f85&base=pedestal_small`.

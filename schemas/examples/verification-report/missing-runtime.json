@@ -1,0 +1,107 @@
+{
+  "schema": "rdsa.verification-report",
+  "version": "1.0",
+  "level": "build",
+  "subject": {
+    "artifact": {
+      "kind": "directory",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "files": 3,
+      "bytes": 120
+    },
+    "model_revision": null,
+    "recipe_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "assets_sha256": null
+  },
+  "producer": {
+    "target": "ros2_description",
+    "target_version": "jazzy",
+    "exporter": "rdsa.export/1",
+    "options": {
+      "prefix": ""
+    },
+    "options_sha256": "sha256:07a8c76bdd9a11603b5535d4af9ef1b69a7258e238b8b61416a94cbf1a7f14a8"
+  },
+  "runtimes": [
+    {
+      "name": "ros2",
+      "version": null,
+      "detail": null
+    }
+  ],
+  "required": [
+    "inventory",
+    "urdf_parses",
+    "one_tree",
+    "meshes_present",
+    "colcon_build"
+  ],
+  "checks": [
+    {
+      "id": "inventory",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "urdf_parses",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "one_tree",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "meshes_present",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "colcon_build",
+      "status": "not_run",
+      "required": true,
+      "summary": "",
+      "diagnostics": [
+        {
+          "code": "RUNTIME_UNAVAILABLE",
+          "severity": "error",
+          "message": "ROS 2 Jazzy is not installed here, so the package was not built",
+          "path": null,
+          "entity": "ros2",
+          "role": null,
+          "category": "environment",
+          "expected": "jazzy",
+          "observed": null,
+          "unit": null,
+          "evidence": null,
+          "next_action": "Run verify_artifact at level build where ROS 2 Jazzy is installed."
+        }
+      ]
+    }
+  ],
+  "status": "not_run",
+  "blocking": {
+    "code": "RUNTIME_UNAVAILABLE",
+    "severity": "error",
+    "message": "ROS 2 Jazzy is not installed here, so the package was not built",
+    "path": null,
+    "entity": "ros2",
+    "role": null,
+    "category": "environment",
+    "expected": "jazzy",
+    "observed": null,
+    "unit": null,
+    "evidence": null,
+    "next_action": "Run verify_artifact at level build where ROS 2 Jazzy is installed."
+  },
+  "binding": "sha256:f6bb3a5999ad2d39c50a3168d39a074a3e6c86b2c03dccaefe13a0edc56d35c2"
+}

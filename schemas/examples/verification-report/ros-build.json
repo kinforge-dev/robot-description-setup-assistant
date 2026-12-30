@@ -1,0 +1,84 @@
+{
+  "schema": "rdsa.verification-report",
+  "version": "1.0",
+  "level": "build",
+  "subject": {
+    "artifact": {
+      "kind": "directory",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "files": 3,
+      "bytes": 120
+    },
+    "model_revision": null,
+    "recipe_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "assets_sha256": null
+  },
+  "producer": {
+    "target": "ros2_description",
+    "target_version": "jazzy",
+    "exporter": "rdsa.export/1",
+    "options": {
+      "prefix": ""
+    },
+    "options_sha256": "sha256:07a8c76bdd9a11603b5535d4af9ef1b69a7258e238b8b61416a94cbf1a7f14a8"
+  },
+  "runtimes": [
+    {
+      "name": "ros2",
+      "version": "jazzy",
+      "detail": null
+    },
+    {
+      "name": "colcon",
+      "version": "0.18.4",
+      "detail": null
+    }
+  ],
+  "required": [
+    "inventory",
+    "urdf_parses",
+    "one_tree",
+    "meshes_present",
+    "colcon_build"
+  ],
+  "checks": [
+    {
+      "id": "inventory",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "urdf_parses",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "one_tree",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "meshes_present",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    },
+    {
+      "id": "colcon_build",
+      "status": "pass",
+      "required": true,
+      "summary": "",
+      "diagnostics": []
+    }
+  ],
+  "status": "pass",
+  "blocking": null,
+  "binding": "sha256:e06c023e4e3b1a039a6ad6d17276185ef935f8e217f0e41f6bf78722c0b6b819"
+}

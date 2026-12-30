@@ -1,0 +1,62 @@
+"""The targets RDSA has itself. Each imports what it needs only when it runs."""
+from __future__ import annotations
+
+from typing import Literal
+
+from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
+
+from . import ExportJob, ExportOutput, Options, Registry, Support, Target
+
+# URDF holds all of these as they are: a ROS 2 package writes the model's own URDF and xacro.
+URDF_SUPPORT: dict[str, Support] = {
+    "joint.*": "preserved",
+    "inertial": "preserved",
+    "geometry.*": "preserved",
+    "material": "preserved",
+    "frame.tcp": "preserved",
+    "extension.*": "preserved",
+    "kinematic.closed_loop": "unsupported",
+}
+
+
+class Ros2Options(Options):
+    ros_distro: Literal["jazzy", "humble"] = "jazzy"
+
+
+def export_ros2(job: ExportJob) -> ExportOutput:
+    """The package the app downloads, as files: rdsa.export.package_files, unchanged."""
+    from rdsa.export import package_files, package_name
+
+    source = job.source
+    if source is None or not hasattr(source, "assembly"):
+        raise DiagnosticError([Diagnostic(
+            code="TARGET_SOURCE_MISSING", category="internal",
+            message="a ROS 2 package is written from the catalog assembly and its URDF",
+            next_action="Export a model resolved from catalog parts.")])
+    name = package_name(source.assembly)
+    written = []
+    for path, content in package_files(source.assembly, source.urdf).items():
+        file = job.destination / name / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content, encoding="utf-8")
+        written.append(f"{name}/{path}")
+    return ExportOutput(files=tuple(sorted(written)), entry=name, assumptions=(
+        "The xacro and URDF print the placement joints with 6 significant digits "
+        "(1.5708 for pi/2); the model keeps full precision.",
+        "Package sources are pinned in dependencies.repos where their commit is known.",
+        f"Built for ROS 2 {job.options.ros_distro}"  # type: ignore[attr-defined]
+        " only when a build check says so."))
+
+
+def ros2_description() -> Target:
+    return Target(
+        id="ros2_description", format="ROS 2 package", title="ROS 2 description package",
+        version="rdsa.export/1", target_version="jazzy", options=Ros2Options,
+        support=URDF_SUPPORT, export=export_ros2,
+        notes={"kinematic.closed_loop": "URDF is a tree"})
+
+
+def default_registry() -> Registry:
+    registry = Registry()
+    registry.register(ros2_description())
+    return registry
