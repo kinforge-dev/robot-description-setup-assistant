@@ -874,3 +874,7 @@ def load_catalog(files: Sequence[Path]) -> Any:
         catalog.source = ", ".join(map(str, files))  # type: ignore[attr-defined]
         return catalog
     return Catalog.installed()
+
+
+# The authoring tools (#298) register themselves with the tools above.
+from rdsa.mcp import authoring_tools as _authoring_tools  # noqa: E402,F401
