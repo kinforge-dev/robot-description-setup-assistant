@@ -188,6 +188,34 @@ def create_app(
                                                       for d in error.diagnostics]}) from error
         return Response(report.model_dump_json(), media_type="application/json")
 
+    @app.get("/api/guidance")
+    def guidance_search(q: str = "", kind: str | None = None, cursor: str | None = None,
+                        limit: int = 20) -> Response:
+        """search_guidance of MCP (#325): a page of the guidance index of this server."""
+        from rdsa.guidance import build, default_installation
+
+        if len(q) > 200 or (cursor is not None and len(cursor) > 40):
+            raise HTTPException(400, "the query or cursor is too long")
+        try:
+            page = build(default_installation()).search(q, kind, False, cursor, limit)
+        except DiagnosticError as error:
+            raise HTTPException(400, {"diagnostics": [d.model_dump(mode="json",
+                                                                   exclude_none=True)
+                                                      for d in error.diagnostics]}) from error
+        return Response(page.model_dump_json(by_alias=True), media_type="application/json")
+
+    @app.get("/api/guidance/{entry_id}")
+    def guidance_entry(entry_id: str) -> Response:
+        """get_guidance of MCP (#325): one entry, or 404 with the nearest ids."""
+        from rdsa.guidance import build, default_installation
+
+        index = build(default_installation())
+        entry = index.get(entry_id[:120])
+        if entry is None:
+            raise HTTPException(404, {"code": "GUIDANCE_NOT_FOUND",
+                                      "expected": index.near(entry_id[:120])})
+        return Response(entry.model_dump_json(), media_type="application/json")
+
     @app.get("/api/categories", response_model=list[BrandOut])
     def categories() -> list[dict]:
         return brands_json(catalog)

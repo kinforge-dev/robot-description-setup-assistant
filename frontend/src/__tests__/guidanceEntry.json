@@ -1,0 +1,58 @@
+{
+  "applies": {
+    "gpu": false,
+    "profiles": [],
+    "runtimes": {},
+    "targets": [],
+    "tools": []
+  },
+  "availability": {
+    "reasons": [],
+    "status": "available"
+  },
+  "category": "artifact",
+  "emitted_by": [
+    "rdsa.inspection.inspect",
+    "rdsa.service.resolved"
+  ],
+  "examples": [
+    "example:inspect-missing-collision-mesh"
+  ],
+  "facts": {},
+  "id": "diagnostic:MESH_MISSING",
+  "kind": "diagnostic",
+  "losses": [],
+  "next_calls": [
+    {
+      "arguments": {},
+      "fill": {
+        "path": "the URDF, package folder or ZIP, relative to the input folder"
+      },
+      "sample": {
+        "path": "my_robot_description"
+      },
+      "tool": "diagnose_description",
+      "why": "Diagnose again after the fix; the finding id stays the same while the fault does."
+    }
+  ],
+  "recovery": [
+    "Find the file the URI meant: the same name in another folder of the package, or another extension (.STL, .dae).",
+    "Correct the filename in the URDF, or add the file at that path.",
+    "With Robot Doctor, finding.repair names plan_repair inputs (set_mesh) where that tool is installed."
+  ],
+  "related": [
+    "diagnostic:MESH_URI_EMPTY",
+    "diagnostic:PACKAGE_NOT_IN_WORKSPACE",
+    "diagnostic:MESH_NOT_RESOLVED"
+  ],
+  "severity": null,
+  "source": "curated",
+  "source_revision": "rdsa 1.0.0 curated a5ad6097c74d",
+  "summary": "A <mesh filename> of a visual or collision points to a file that is not there: in the inspected folder, or, with ros_lookup, in the installed package. role says which one (collision mesh or visual mesh). A missing collision mesh makes collision checking and planning wrong even where the robot looks right in RViz.",
+  "title": "A mesh file does not exist",
+  "units": [],
+  "verify": [
+    "rdsa-doctor <path>  (exit 0 when every required check passes)"
+  ],
+  "version": 1
+}

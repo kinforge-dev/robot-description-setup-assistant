@@ -174,6 +174,8 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
 | `diagnose_description` | #311 | Robot Doctor: the same reads, grouped findings with stable ids and repair kinds. Starts a runtime only for a named `profiles` entry, on a staged copy. See [doctor.md](doctor.md). |
+| `search_guidance` | #325 | Reads nothing of yours. Pages of RDSA's reviewed guidance: diagnostic codes, questions, what each target keeps, profiles, frames, example calls. See [guidance.md](guidance.md). |
+| `get_guidance` | #325 | Reads nothing of yours. One entry: meaning, units, recovery, next calls that fit the schemas here, verification commands, and why it is unavailable here if it is. |
 
 ### inspect_description
 
@@ -195,6 +197,17 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   every required check passed. A selected profile is required, so a runtime that is not
   installed leaves it `not_run`. The probable primary faults are repeated as diagnostics.
 - A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### search_guidance and get_guidance
+
+- `search_guidance`: `query` (words), `kind` (`diagnostic`, `question`, `feature`, `target`,
+  `profile`, `frame`, `example`), `available_only`, `limit` (at most 50) and `cursor` (the
+  `next_cursor` of the page before). A cursor of another index revision is
+  `GUIDANCE_CURSOR_STALE`.
+- `get_guidance`: `id`, such as `diagnostic:MESH_MISSING`, `feature:joint.mimic` or a bare
+  code. An id that does not exist is `error` with `GUIDANCE_NOT_FOUND` and the nearest ids in
+  `expected`; nothing is made up for a code without curated text.
+- Both are offline and read no files. See [guidance.md](guidance.md).
 
 ### search_parts
 

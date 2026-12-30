@@ -426,6 +426,9 @@ jobs:
           /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_clean_arm"
           status=0; /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" || status=$?
           if [ "$status" != 1 ]; then echo "::error::rdsa-doctor exited $status, not 1"; exit 1; fi
+          # Guidance (#325): the shipped examples still fit the installed tools, and run.
+          /opt/rdsa/bin/rdsa-guide check --run --repo "$GITHUB_WORKSPACE"
+          /opt/rdsa/bin/rdsa-guide show MESH_MISSING > /dev/null
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'

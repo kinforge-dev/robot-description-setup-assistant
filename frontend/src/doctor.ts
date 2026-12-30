@@ -7,14 +7,31 @@
 
 export type CheckStatus = "pass" | "fail" | "unknown" | "not_run";
 export type Severity = "error" | "warning" | "info";
-export type Group = "structure" | "resources" | "kinematics" | "physical" | "target";
+export type Group =
+  "structure" | "resources" | "kinematics" | "physical" | "target";
 
 export const GROUPS: { id: Group; label: string; what: string }[] = [
-  { id: "structure", label: "Structure", what: "Files found, XML and the link tree" },
-  { id: "resources", label: "Resources", what: "Mesh files, package references and scale" },
-  { id: "kinematics", label: "Kinematics", what: "Joints, axes, limits and mimics" },
+  {
+    id: "structure",
+    label: "Structure",
+    what: "Files found, XML and the link tree",
+  },
+  {
+    id: "resources",
+    label: "Resources",
+    what: "Mesh files, package references and scale",
+  },
+  {
+    id: "kinematics",
+    label: "Kinematics",
+    what: "Joints, axes, limits and mimics",
+  },
   { id: "physical", label: "Physical", what: "Masses and inertias" },
-  { id: "target", label: "Target readiness", what: "Xacro expansion and runtimes" },
+  {
+    id: "target",
+    label: "Target readiness",
+    what: "Xacro expansion and runtimes",
+  },
 ];
 
 export interface Finding {
@@ -37,7 +54,12 @@ export interface Finding {
   next_action: string | null;
   primary: boolean;
   caused_by: string[];
-  repair: { tool: string; kind: string; needs: string; inspection_id: string } | null;
+  repair: {
+    tool: string;
+    kind: string;
+    needs: string;
+    inspection_id: string;
+  } | null;
 }
 
 export interface GroupSummary {
@@ -80,7 +102,9 @@ export const STATUS_LABEL: Record<CheckStatus, string> = {
 
 /** The upload's name as the server takes it: a plain .urdf or .zip file name. */
 export function uploadName(name: string): string | null {
-  const plain = name.replace(/[^A-Za-z0-9._ -]/g, "_").replace(/^[^A-Za-z0-9]+/, "");
+  const plain = name
+    .replace(/[^A-Za-z0-9._ -]/g, "_")
+    .replace(/^[^A-Za-z0-9]+/, "");
   return /\.(urdf|zip)$/i.test(plain) && plain.length <= 125
     ? plain.replace(/\.(urdf|zip)$/i, (m) => m.toLowerCase())
     : null;
@@ -105,12 +129,17 @@ export async function diagnoseFile(
     let message = `The server answered ${response.status}.`;
     try {
       const body = (await response.json()) as {
-        detail?: string | { diagnostics?: { message: string; next_action?: string }[] };
+        detail?:
+          | string
+          | { diagnostics?: { message: string; next_action?: string }[] };
       };
       const detail = body.detail;
       if (typeof detail === "string") message = detail;
       else if (detail?.diagnostics?.length)
-        message = [detail.diagnostics[0].message, detail.diagnostics[0].next_action]
+        message = [
+          detail.diagnostics[0].message,
+          detail.diagnostics[0].next_action,
+        ]
           .filter(Boolean)
           .join(". ");
     } catch {
@@ -128,6 +157,41 @@ export function shownFindings(
   errorsOnly: boolean,
 ): Finding[] {
   return report.findings.filter(
-    (f) => (groups.size === 0 || groups.has(f.group)) && (!errorsOnly || f.severity === "error"),
+    (f) =>
+      (groups.size === 0 || groups.has(f.group)) &&
+      (!errorsOnly || f.severity === "error"),
   );
+}
+
+/** One entry of the guidance index (#325), as GET /api/guidance/<id> answers. */
+export interface Guidance {
+  id: string;
+  kind: string;
+  version: number;
+  title: string;
+  summary: string;
+  units: string[];
+  recovery: string[];
+  verify: string[];
+  related: string[];
+  examples: string[];
+  source: "curated" | "declared";
+  source_revision: string;
+  availability: {
+    status: "available" | "unavailable";
+    reasons: { message: string }[];
+  };
+}
+
+/** The reviewed guidance for a diagnostic code, or null when there is none for it yet. */
+export async function fetchGuidance(
+  code: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Guidance | null> {
+  const response = await fetchImpl(
+    `/api/guidance/${encodeURIComponent(`diagnostic:${code}`)}`,
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+  return (await response.json()) as Guidance;
 }
