@@ -1053,6 +1053,271 @@
       }
     },
     {
+      "name": "closed chain kept",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {
+          "rdsa.closed_chain": [
+            {
+              "id": "j9",
+              "type": "revolute",
+              "parent": "base_link",
+              "child": "link1"
+            }
+          ]
+        },
+        "notes": ""
+      },
+      "readiness": {
+        "kinematic": [
+          [
+            "DEFINITION_CLOSED_CHAIN",
+            "extensions.rdsa.closed_chain"
+          ]
+        ],
+        "geometry": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "urdf": [
+          [
+            "DEFINITION_CLOSED_CHAIN",
+            "extensions.rdsa.closed_chain"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "planning": [
+          [
+            "DEFINITION_CLOSED_CHAIN",
+            "extensions.rdsa.closed_chain"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "dynamic": [
+          [
+            "DEFINITION_CLOSED_CHAIN",
+            "extensions.rdsa.closed_chain"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ],
+          [
+            "DEFINITION_MISSING_MASS",
+            "links[1].inertial.mass_kg"
+          ],
+          [
+            "DEFINITION_MISSING_CENTER_OF_MASS",
+            "links[1].inertial.center_of_mass"
+          ],
+          [
+            "DEFINITION_MISSING_INERTIA",
+            "links[1].inertial.inertia"
+          ]
+        ]
+      }
+    },
+    {
       "name": "no tcp",
       "definition": {
         "schema": "rdsa.robot-definition",

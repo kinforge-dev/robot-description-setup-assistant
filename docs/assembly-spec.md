@@ -95,7 +95,8 @@ components, the definition says what one of them is.
 ```
 
 - **Instances** have their own ids, so two of one arm can be told apart. A `source` is a catalog part
-  (`part`, and `revision`, the commit of its package, if pinned) or a `local` asset handle (#249).
+  (`part`, and `revision`, the commit of its package, if pinned) or a `local` asset handle from
+  `import_part` ([local-parts.md](local-parts.md), #249).
 - **Frames.** Every part has `mount`, where it is held. A catalog part with a flange has `flange`
   (with its `flange_rpy`), a gripper with a tool point has `tcp`. `frames` declares more, from the
   mount frame. An instance without `parent` is placed in `world`.

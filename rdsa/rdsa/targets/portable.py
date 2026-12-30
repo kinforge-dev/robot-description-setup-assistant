@@ -83,7 +83,10 @@ def export_bundle(job: ExportJob) -> ExportOutput:
 
     source = _source(job, "a URDF bundle")
     name = _name(job, source)
-    bundle = portable_bundle(source.urdf, name, revision=getattr(source, "revision", None))
+    where = {key: getattr(source, key) for key in ("resolve", "licenses")
+             if callable(getattr(source, key, None))}  # a model with parts of the user's own
+    bundle = portable_bundle(source.urdf, name, revision=getattr(source, "revision", None),
+                             **where)
     if not bundle.complete and not job.options.allow_incomplete:  # type: ignore[attr-defined]
         raise DiagnosticError([d.model_copy(update={"next_action": (
             d.next_action or "") + " Or allow an incomplete bundle with allow_incomplete."})

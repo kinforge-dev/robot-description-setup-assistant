@@ -21,11 +21,20 @@ import anyio
 import mcp_types as types
 from mcp.server.lowlevel import Server
 from mcp.shared.exceptions import MCPError
-from pydantic import ValidationError
 
-from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
-
-from .tools import SERVER, TOOLS, VERSION, Context, Envelope, Tool, run_with_stop, short
+from .tools import (  # noqa: F401  (call and _failure: for the tests and older callers)
+    SERVER,
+    TOOLS,
+    VERSION,
+    Context,
+    Envelope,
+    Tool,
+    call,
+    load_catalog,
+    run_with_stop,
+    short,
+)
+from .tools import failure as _failure  # noqa: F401
 
 log = logging.getLogger("rdsa.mcp")
 LOG_LINE = 2000  # characters of one log line at most
@@ -64,37 +73,6 @@ def _result(envelope: Envelope) -> types.CallToolResult:
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=envelope.summary)],
         structured_content=data, is_error=envelope.status in ("blocked", "error"))
-
-
-def _failure(status: str, diagnostics: Sequence[Diagnostic]) -> Envelope:
-    first = diagnostics[0] if diagnostics else None
-    return Envelope(status=status,  # type: ignore[arg-type]
-                    summary=short(f"{first.code}: {first.message}" if first else status),
-                    diagnostics=list(diagnostics))
-
-
-def call(context: Context, tool: Tool, arguments: dict[str, Any] | None) -> Envelope:
-    """One call, without the SDK: what the server answers for these arguments."""
-    try:
-        args = tool.input.model_validate(arguments or {})
-    except ValidationError as error:
-        return _failure("error", [Diagnostic(
-            code="ARGUMENT_INVALID", path=".".join(map(str, item["loc"])) or None,
-            message=item["msg"], observed=item.get("input") if isinstance(
-                item.get("input"), (str, int, float, bool)) else None,
-            next_action="Correct the argument; tools/list has the schema.")
-            for item in error.errors()])
-    try:
-        return tool.run(context, args)
-    except DiagnosticError as error:
-        blocked = any(d.category in ("input", "policy") for d in error.diagnostics)
-        return _failure("blocked" if blocked else "error", error.diagnostics)
-    except Exception as error:
-        log.exception("the tool %s broke", tool.name)
-        return _failure("error", [Diagnostic(
-            code="INTERNAL_TOOL_ERROR", category="internal", entity=tool.name,
-            message=f"{type(error).__name__}: {str(error)[:300]}",
-            next_action="Report this; the server keeps running and other calls work.")])
 
 
 _busy: set[threading.Event] = set()  # slow calls whose worker thread has not returned
@@ -153,21 +131,8 @@ async def serve(context: Context) -> None:
     finally:  # the client went away: stop what still runs
         for stop in list(running):
             stop.set()
-
-
-def load_catalog(files: Sequence[Path]) -> Any:
-    from rdsa.catalog import Catalog, read_file
-
-    if files:
-        brands, parts = [], []
-        for path in files:
-            new_brands, new_parts = read_file(path, package=path.parent.name)
-            brands += new_brands
-            parts += new_parts
-        catalog = Catalog(brands, parts)
-        catalog.source = ", ".join(map(str, files))  # type: ignore[attr-defined]
-        return catalog
-    return Catalog.installed()
+        if context.local is not None:  # and the parts of this session go with it
+            context.local.close()
 
 
 def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
