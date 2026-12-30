@@ -51,9 +51,11 @@ python3 -m venv .cache/browser
 
 On Humble, whose Python 3.10 is too old for Pillow 13, install with `sed 's/^pillow==.*/pillow<13/' tests/requirements-browser.txt > /tmp/browser.txt` and `-r /tmp/browser.txt`, as CI does.
 
+CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.devcontainer) for VS Code is included.
+
 ### Acceptance checks of exported packages
 
-[`tests/acceptance/`](../tests/acceptance) has the checks of #246, #247 and #266, which CI runs in the job
+[`tests/acceptance/`](../tests/acceptance) has the checks of #246, #247 and #266, which CI runs on Jazzy in the job
 `clean-workspace`. With the description packages sourced and `rdsa/` on the Python path:
 
 ```bash
@@ -67,8 +69,6 @@ The expected poses of `ur10e_robotiq_2f85_pedestal_large.json` come from `expect
 the Denavit-Hartenberg table of Universal Robots and never reads a URDF. `ros_acceptance.py` checks that a package
 without the pin of a repository fails whatever was built before it, and that a reversed turn fails on its poses even
 though every frame name is there.
-
-CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.devcontainer) for VS Code is included.
 
 A change of only text and pictures, such as `docs/`, `README.md` or the issue forms, skips the build: the list of such
 paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skips only when CI passed on the commit
