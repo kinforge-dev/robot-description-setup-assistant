@@ -173,6 +173,11 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
+| `import_part` | #249 | Reads a URDF, package folder, ZIP or one mesh under `--input` and copies its meshes into a private folder of this session. Writes nothing in your folders. |
+| `list_local_parts` | #249 | The parts imported in this session. |
+| `dispose_local_part` | #249 | Removes an imported part and its copies. |
+| `plan_repair` | #250 | Reads a URDF or package folder under `--input` and proposes edits with a diff. Writes nothing. |
+| `apply_repair` | #250 | **Writes** a repaired copy under `--output`, never the original, and checks it again. |
 
 ### inspect_description
 
@@ -184,6 +189,24 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   `status` says whether the description passed; the failed required checks' diagnostics are
   repeated in the envelope.
 - A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### import_part, list_local_parts, dispose_local_part
+
+- Input: `path` and `kind` (`arm`, `end_effector`, `base`), and what the files cannot say:
+  `entry`, `flange`, `tcp` for a URDF; `unit`, `frame_xyz_m`, `frame_rpy_rad`, `mass_kg` for one
+  mesh. See docs/local-parts.md.
+- `ok`: a `local_…` handle for `{"kind": "local", "handle": …}` in an AssemblySpec, the part's
+  frames with who chose each, its links and joints, and every file read with its sha256.
+- `needs_input`: the one field to give (`entry`, `flange`, `unit` or `frame_xyz_m`) with the
+  choices; nothing is guessed.
+- `blocked`: the files are refused, with inspection's diagnostics or `LOCAL_PART_*` codes.
+- `dispose_local_part` removes the copies; models that use the part become `HANDLE_STALE`.
+
+### plan_repair, apply_repair
+
+See docs/repair.md. `plan_repair` answers `ok` with a `repair_…` handle when the plan has
+edits, or `needs_input` with the first question when it has only questions. `apply_repair`
+takes the handle once, with `decision` `apply` (and a new `output_name`) or `reject`.
 
 ### search_parts
 
@@ -224,8 +247,8 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   session, with the model's revisions, the parts in order with their transforms at full
   precision, every named frame in world (`<instance>.mount`, `.flange`, `.tcp`), counts, the
   payload and mounting checks (docs/payload.md), unknowns and what is not checked.
-- `blocked`: the spec is refused (`SPEC_*`, `PART_NOT_FOUND`, `LOCAL_PART_NEEDS_BROWSER`,
-  `TASK_CONFLICT`) with no result, or the task fails (`GRIPPER_PAYLOAD_EXCEEDED`,
+- `blocked`: the spec is refused (`SPEC_*`, `PART_NOT_FOUND`, `PART_NAME_CONFLICT`, a
+  local handle that is not of this session, `TASK_CONFLICT`) with no result, or the task fails (`GRIPPER_PAYLOAD_EXCEEDED`,
   `ARM_PAYLOAD_EXCEEDED`, `ARM_RATED_PAYLOAD_BELOW_TASK`): then the candidate is shown, to
   inspect, but has no handle.
 - `error` with `MESH_MISSING` (and its role, such as collision mesh of a link): the model is
@@ -266,6 +289,12 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   only a report whose required checks all pass is `pass`. Messages are cut at 1,000 characters
   and secrets and the home folder are redacted.
 - A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.
+
+## Without a chat
+
+The same tools are a Python API (`rdsa.api.Client`) and a command line (`rdsa`), and a job can
+be saved as a recipe and replayed in another session with its sources checked:
+[replay.md](replay.md).
 
 ## Cancelling and disconnecting
 
