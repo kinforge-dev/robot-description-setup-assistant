@@ -1,0 +1,294 @@
+"""The MCP server over a real stdio connection (#240): what an agent's client sees."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("mcp")
+anyio = pytest.importorskip("anyio")
+
+from mcp import Client  # noqa: E402
+from mcp.client.stdio import StdioServerParameters  # noqa: E402
+from mcp.shared.exceptions import MCPError  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent  # rdsa/, where the rdsa module is
+CATALOG = ROOT.parent / "rdsa_parts" / "catalog.yaml"
+FAKE = HERE / "mcp_fake_server.py"
+
+
+def server(*extra: str, module: bool = True) -> StdioServerParameters:
+    args = ["-m", "rdsa.mcp"] if module else [str(FAKE)]
+    return StdioServerParameters(command=sys.executable, args=[*args, *extra], cwd=str(ROOT),
+                                 env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin"})
+
+
+def run(main):
+    return anyio.run(main)
+
+
+def test_lists_tools_and_answers_capabilities():
+    async def main():
+        async with Client(server("--catalog-file", str(CATALOG))) as client:
+            names = [tool.name for tool in (await client.list_tools()).tools]
+            result = await client.call_tool("get_capabilities", {})
+            return names, result
+
+    names, result = run(main)
+    assert "get_capabilities" in names
+    assert not result.is_error
+    data = result.structured_content
+    assert data["status"] == "ok"
+    assert data["result"]["catalog"]["parts"] > 100
+    assert data["result"]["catalog"]["revision"]
+    assert data["result"]["workspace"]["writable"] is False
+    assert "ros2_description" in [t["id"] for t in data["result"]["targets"]]
+
+
+def test_without_a_catalog_it_says_so_and_keeps_serving():
+    async def main():
+        async with Client(server("--catalog-file", "/nonexistent/catalog.yaml")) as client:
+            first = await client.call_tool("get_capabilities", {})
+            second = await client.call_tool("get_capabilities", {})
+            return first, second
+
+    first, second = run(main)
+    for result in (first, second):
+        assert not result.is_error  # capabilities are what is missing, not a failure
+        codes = [d["code"] for d in result.structured_content["diagnostics"]]
+        assert "RUNTIME_CATALOG_UNAVAILABLE" in codes
+
+
+def test_invalid_then_valid_call_and_unknown_tool():
+    async def main():
+        async with Client(server("--catalog-file", str(CATALOG))) as client:
+            bad = await client.call_tool("get_capabilities", {"surprise": 1})
+            with pytest.raises(MCPError) as unknown:
+                await client.call_tool("no_such_tool", {})
+            good = await client.call_tool("get_capabilities", {})
+            return bad, unknown.value, good
+
+    bad, unknown, good = run(main)
+    assert bad.is_error
+    assert bad.structured_content["status"] == "error"
+    assert bad.structured_content["diagnostics"][0]["code"] == "ARGUMENT_INVALID"
+    assert bad.structured_content["diagnostics"][0]["path"] == "surprise"
+    assert "no_such_tool" in str(unknown)  # a protocol error, not a tool result
+    assert not good.is_error
+
+
+def test_a_broken_tool_is_an_error_result_and_the_server_lives():
+    async def main():
+        async with Client(server("--catalog-file", str(CATALOG), module=False)) as client:
+            broken = await client.call_tool("test_broken", {})
+            after = await client.call_tool("get_capabilities", {})
+            return broken, after
+
+    broken, after = run(main)
+    assert broken.is_error
+    assert broken.structured_content["diagnostics"][0]["code"] == "INTERNAL_TOOL_ERROR"
+    assert broken.structured_content["diagnostics"][0]["category"] == "internal"
+    assert not after.is_error
+
+
+def test_stray_prints_do_not_reach_the_protocol_stream():
+    # The slow tool prints to stdout; the client would fail to parse that line.
+    async def main():
+        async with Client(server(module=False)) as client:
+            return await client.call_tool("test_slow", {"seconds": 0})
+
+    assert run(main).structured_content["summary"] == "slept"
+
+
+def raw(process: subprocess.Popen, message: dict) -> None:
+    assert process.stdin
+    process.stdin.write((json.dumps(message) + "\n").encode())
+    process.stdin.flush()
+
+
+def start_raw(tmp_path: Path) -> subprocess.Popen:
+    params = server(module=False)
+    process = subprocess.Popen([params.command, *params.args], cwd=params.cwd, env=params.env,
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=open(tmp_path / "stderr.log", "wb"))
+    raw(process, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {},
+        "clientInfo": {"name": "test", "version": "0"}}})
+    assert process.stdout
+    reply = json.loads(process.stdout.readline())
+    assert reply["id"] == 1 and "result" in reply
+    raw(process, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+    return process
+
+
+def wait_for(path: Path, present: bool, seconds: float = 10) -> None:
+    end = time.monotonic() + seconds
+    while path.exists() != present:
+        assert time.monotonic() < end, f"{path} {'never appeared' if present else 'stayed'}"
+        time.sleep(0.05)
+
+
+def test_end_of_input_during_a_slow_call_stops_the_server(tmp_path):
+    process = start_raw(tmp_path)
+    marker = tmp_path / "running"
+    raw(process, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+        "name": "test_slow", "arguments": {"seconds": 60, "marker": str(marker)}}})
+    wait_for(marker, True)
+    assert process.stdin
+    process.stdin.close()  # the client went away
+    assert process.wait(timeout=10) == 0
+    assert not marker.exists()  # the tool was told to stop and cleaned up
+    assert process.stdout
+    for line in process.stdout.read().splitlines():  # only protocol messages, no stray print
+        assert json.loads(line)["jsonrpc"] == "2.0"
+    assert "STRAY OUTPUT" in (tmp_path / "stderr.log").read_text()
+
+
+def test_a_tool_that_ignores_stop_does_not_keep_the_server_alive(tmp_path):
+    process = start_raw(tmp_path)
+    raw(process, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+        "name": "test_stubborn", "arguments": {}}})
+    time.sleep(0.5)
+    process.stdin.close()  # type: ignore[union-attr]
+    assert process.wait(timeout=15) == 0
+    assert "did not stop" in (tmp_path / "stderr.log").read_text()
+
+
+def test_cancelling_a_slow_call_answers_the_next_one(tmp_path):
+    process = start_raw(tmp_path)
+    marker = tmp_path / "running"
+    raw(process, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+        "name": "test_slow", "arguments": {"seconds": 60, "marker": str(marker)}}})
+    wait_for(marker, True)
+    raw(process, {"jsonrpc": "2.0", "method": "notifications/cancelled",
+                  "params": {"requestId": 2, "reason": "user stopped it"}})
+    raw(process, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+        "name": "test_slow", "arguments": {"seconds": 0}}})
+    assert process.stdout
+    reply = json.loads(process.stdout.readline())
+    assert reply["id"] == 3  # no answer to the cancelled call comes first
+    assert reply["result"]["structuredContent"]["status"] == "ok"
+    wait_for(marker, False)  # the cancelled call stopped and cleaned up
+    process.stdin.close()  # type: ignore[union-attr]
+    assert process.wait(timeout=10) == 0
+
+
+# In the test process, without a connection: the same answers, counted by coverage. -------------
+
+from rdsa.mcp import server as mcp_server  # noqa: E402
+from rdsa.mcp.tools import TOOLS, Context, run_with_stop, stop_requested  # noqa: E402
+
+
+def context(tmp_path: Path | None = None, catalog: Path = CATALOG) -> Context:
+    options = mcp_server.arguments(["--catalog-file", str(catalog)]
+                                   + (["--output", str(tmp_path)] if tmp_path else []))
+    return mcp_server.context_of(options)
+
+
+def test_call_in_process(tmp_path):
+    answer = mcp_server.call(context(tmp_path), TOOLS["get_capabilities"], None)
+    assert answer.status == "ok"
+    assert answer.result.workspace.writable  # type: ignore[union-attr]
+    assert "WORKSPACE_READ_ONLY" not in [d.code for d in answer.diagnostics]
+    assert answer.result.catalog.source == str(CATALOG)  # type: ignore[union-attr]
+
+    bad = mcp_server.call(context(), TOOLS["get_capabilities"], {"surprise": 1})
+    assert bad.status == "error" and bad.diagnostics[0].code == "ARGUMENT_INVALID"
+
+    missing = context(catalog=tmp_path / "none.yaml")
+    with pytest.raises(Exception) as first:
+        missing.service()
+    with pytest.raises(Exception) as again:  # remembered, not loaded twice
+        missing.service()
+    assert first.value.diagnostics[0].code == "RUNTIME_CATALOG_UNAVAILABLE"  # type: ignore
+    assert again.value.diagnostics == first.value.diagnostics  # type: ignore
+
+
+def test_refusals_are_blocked_and_bugs_are_errors():
+    from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
+    from rdsa.mcp.tools import Model, Tool
+
+    def refuse(_c, _a):
+        raise DiagnosticError([Diagnostic(code="GRIPPER_PAYLOAD_EXCEEDED", message="too heavy")])
+
+    def fail(_c, _a):
+        raise DiagnosticError([Diagnostic(code="RUNTIME_XACRO_FAILED", message="xacro broke")])
+
+    def bug(_c, _a):
+        raise KeyError("x")
+
+    def answer(run):
+        return mcp_server.call(context(), Tool("t", "t", "t", Model, Model, run), {})
+
+    assert answer(refuse).status == "blocked"
+    assert answer(fail).status == "error"
+    broken = answer(bug)
+    assert broken.status == "error" and broken.diagnostics[0].code == "INTERNAL_TOOL_ERROR"
+    assert mcp_server._result(answer(refuse)).is_error
+
+
+def test_listing_publishes_schemas_and_hints():
+    listing = mcp_server._listing(TOOLS["get_capabilities"])
+    assert listing.input_schema["type"] == "object"
+    assert set(listing.output_schema["properties"]) >= {"status", "summary", "diagnostics"}
+    assert listing.annotations.read_only_hint  # type: ignore[union-attr]
+    with pytest.raises(ValueError):
+        from rdsa.mcp.tools import register
+        register(TOOLS["get_capabilities"])
+
+
+def test_stop_event_reaches_the_tool():
+    import threading
+
+    assert not stop_requested().is_set()  # outside a call: never set
+    stop = threading.Event()
+    stop.set()
+    assert run_with_stop(stop, lambda: stop_requested().is_set())
+    assert not stop_requested().is_set()
+
+
+def test_log_lines_are_bounded():
+    import logging
+
+    record = logging.LogRecord("rdsa.mcp", logging.WARNING, __file__, 1, "x" * 5000 + "\nnext",
+                               None, None)
+    line = mcp_server._Bounded("%(message)s").format(record)
+    assert len(line) <= mcp_server.LOG_LINE + 2 and "\n" not in line
+
+
+def test_web_install_needs_no_mcp_sdk():
+    code = ("import sys; sys.modules['mcp'] = None; sys.modules['mcp_types'] = None\n"
+            "import rdsa.mcp.tools, rdsa.service\n"
+            "import runpy\n"
+            "try:\n    runpy.run_module('rdsa.mcp', run_name='__main__')\n"
+            "except SystemExit as e:\n    sys.exit(e.code)\n")
+    done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, check=False,
+                          text=True, env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin"})
+    assert done.returncode == 2, done.stderr
+    assert "pip install -r rdsa/requirements-mcp.txt" in done.stderr
+
+
+def test_in_memory_client_runs_the_handlers(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mcp_fake_server", FAKE)
+    assert spec and spec.loader
+    if "test_slow" not in TOOLS:
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
+
+    async def main():
+        async with Client(mcp_server.build(context())) as client:
+            names = [t.name for t in (await client.list_tools()).tools]
+            slow = await client.call_tool("test_slow", {"seconds": 0})
+            with pytest.raises(MCPError):
+                await client.call_tool("nope", {})
+            return names, slow
+
+    names, slow = run(main)
+    assert "get_capabilities" in names
+    assert slow.structured_content["summary"] == "slept"

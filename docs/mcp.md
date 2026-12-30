@@ -1,0 +1,87 @@
+# RDSA as an MCP server
+
+`rdsa-mcp` lets a coding agent (Claude Code, Cursor, Codex and other MCP clients) use RDSA's
+catalog, resolver, exporters and verifiers as tools. It runs on your computer and talks MCP over
+stdio. The web app does not need it: its install has no MCP SDK.
+
+## Start it
+
+```bash
+pip install -r rdsa/requirements.txt -r rdsa/requirements-mcp.txt
+source /opt/ros/jazzy/setup.bash && source ~/rdsa_ws/install/setup.bash   # the robot packages
+python3 -m rdsa.mcp --output ~/rdsa-out
+```
+
+| Option | What it does |
+| --- | --- |
+| `--catalog-file <catalog.yaml>` | Read the catalog from this file instead of the sourced ROS packages. May be given more than once. |
+| `--input <folder>` | The only folder the tools read your files from. |
+| `--output <folder>` | The only folder exports are published in. Without it the server is read-only. |
+| `--log-level <level>` | Diagnostics on stderr (default `WARNING`). Each line is cut at 2,000 characters. |
+
+A Claude Code project registers it with:
+
+```bash
+claude mcp add rdsa -- python3 -m rdsa.mcp --output ~/rdsa-out
+```
+
+Without a sourced ROS workspace or `--catalog-file`, the server still starts: `get_capabilities`
+reports `RUNTIME_CATALOG_UNAVAILABLE`, and the tools that need no catalog keep working.
+
+## What every tool answers
+
+Each tool has a JSON Schema for its input and for its output, both in `tools/list`. Every result
+has the same envelope:
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `ok`, `needs_input`, `blocked` or `error` |
+| `summary` | one line, at most 300 characters, also sent as the text content |
+| `diagnostics` | `code`, `severity`, `category`, `message`, `path`, `expected`, `observed`, `unit`, `next_action`, … |
+| `needs` | for `needs_input`: the one field to give next, the question and the choices |
+| `result` | the tool's answer, for `ok` |
+
+- `needs_input` is not a failure. The request can be read more than one way, such as "a 10 kg
+  arm" (rated capacity or workpiece mass?). Ask the user and call again with the named field.
+- `blocked` is a refusal of a well-understood request, such as a workpiece heavier than the
+  gripper can hold. Nothing was written. The result has `isError: true`.
+- `error` covers wrong arguments (`ARGUMENT_INVALID`, with the argument's `path`), a missing
+  runtime (`RUNTIME_*`) and bugs (`INTERNAL_TOOL_ERROR`). The server keeps serving after each.
+- A tool that does not exist, or a message that is not MCP, is a protocol error from the SDK,
+  not a tool result.
+
+A diagnostic's `category` says who can fix it: `input` (the request), `environment` (install
+or source something), `artifact` (the files themselves), `policy` (a folder or permission) or
+`internal` (report it).
+
+## Tools
+
+| Tool | Since | Reads or writes |
+| --- | --- | --- |
+| `get_capabilities` | #240 | Reads nothing. Catalog size and revision, ROS distro, xacro and colcon on the PATH, targets and what each needs, the input and output folders. Call it first. |
+
+The other tools arrive with their issues: `search_parts` and `describe_part` (#241),
+`resolve_assembly` (#243), `inspect_description` (#248), `export_model` and `verify_artifact`
+(#245).
+
+## Cancelling and disconnecting
+
+Slow tools run in a worker thread. When the client cancels a call (`notifications/cancelled`) or
+closes the connection, the server sets the call's stop event (`rdsa.cancel.stop_requested()`):
+the tool stops the processes it started and removes what it staged. No answer is sent for a
+cancelled call. After the input ends, a tool gets 5 seconds to stop; then the server exits
+anyway.
+
+## stdout carries only protocol
+
+While it serves, the MCP SDK points file descriptor 1 at stderr, so a stray `print` or a child
+process's output goes to stderr and cannot corrupt the protocol stream. The server flushes
+Python's own buffer before the stream closes and sends anything printed later to stderr too.
+
+## Tests
+
+`rdsa/test/test_mcp.py` starts the server as a real process and talks to it with the SDK's
+client and with raw JSON-RPC lines: listing and calling, an invalid call followed by a valid
+one, an unknown tool, a broken tool, a missing catalog, a stray print, cancelling a slow call,
+closing the input during a slow call and a tool that ignores the stop.
+`rdsa/test/mcp_fake_server.py` adds the slow and broken tools for those tests only.

@@ -1,0 +1,216 @@
+"""The MCP tools of RDSA, without the MCP SDK.
+
+Every tool answers with the same envelope: a ``status``, a one-line ``summary``, the
+``diagnostics`` and the tool's own ``result``:
+
+- ``ok``: done; ``result`` holds the answer.
+- ``needs_input``: the request is ambiguous; ``needs`` names the one field to give next and why.
+  Not a failure: nothing was refused.
+- ``blocked``: the request is understood and refused, such as a gripper too weak for the
+  workpiece; the diagnostics say why and what to do. No artifact was made.
+- ``error``: the arguments are wrong, a runtime is missing or RDSA broke.
+
+A tool that does not exist or a request that is not MCP is a protocol error, which the SDK
+answers; the envelope is for everything a well-formed call can lead to.
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import os
+import shutil
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Generic, Literal, TypeVar
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
+from rdsa.contracts.diagnostics import Diagnostic
+
+SERVER = "rdsa"
+VERSION = "0.1.0"  # of the tools: a tool whose answer changes meaning gets a new version
+SUMMARY = 300  # characters of a summary at most
+Status = Literal["ok", "needs_input", "blocked", "error"]
+T = TypeVar("T")
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class Needs(Model):
+    field: str  # the field of the input to give next, such as task.workpiece_mass_kg
+    question: str
+    options: list[str] = Field(default_factory=list)
+
+
+class Envelope(Model, Generic[T]):
+    status: Status
+    summary: str
+    diagnostics: list[Diagnostic] = Field(default_factory=list)
+    needs: Needs | None = None
+    result: T | None = None
+
+
+@dataclass
+class Context:
+    """What the tools work with. The catalog is loaded once, when a tool first needs it."""
+
+    load_catalog: Callable[[], Any]
+    registry: Any = None
+    inputs: Path | None = None  # read-only input root, or none
+    outputs: Path | None = None  # where exports may be published, or none: read-only
+    session: str = field(default_factory=lambda: uuid.uuid4().hex)
+    expand: Callable[[Any], str] | None = None
+    _service: Any = None
+    _catalog_error: Diagnostic | None = None
+
+    def service(self) -> Any:
+        """rdsa.service.Service, or a DiagnosticError that says why there is no catalog."""
+        from rdsa.contracts.diagnostics import DiagnosticError
+        from rdsa.service import Service
+
+        if self._service is None and self._catalog_error is None:
+            try:
+                catalog = self.load_catalog()
+            except Exception as error:  # a missing ROS overlay is not a crash
+                self._catalog_error = Diagnostic(
+                    code="RUNTIME_CATALOG_UNAVAILABLE", category="environment",
+                    message=f"the catalog could not be loaded: {type(error).__name__}: "
+                            f"{str(error)[:200]}",
+                    next_action="Source a ROS 2 workspace with the robot packages, or start "
+                                "rdsa-mcp with --catalog-file; inspection works without it.")
+            else:
+                kwargs = {"expand": self.expand} if self.expand else {}
+                self._service = Service(catalog, targets=self.registry, **kwargs)
+        if self._service is None:
+            assert self._catalog_error is not None
+            raise DiagnosticError([self._catalog_error])
+        return self._service
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    title: str
+    description: str
+    input: type[Model]
+    output: type[BaseModel]  # the result inside the envelope
+    run: Callable[[Context, Any], Envelope]
+    read_only: bool = True
+    slow: bool = False  # runs in a worker thread and can be cancelled
+
+
+def short(text: str) -> str:
+    return text if len(text) <= SUMMARY else text[: SUMMARY - 1] + "…"
+
+
+# get_capabilities ----------------------------------------------------------------------------
+
+
+class CapabilitiesInput(Model):
+    pass
+
+
+class CatalogState(Model):
+    available: bool
+    parts: int = 0
+    revision: str | None = None  # of the part ids and their packages, so a change is seen
+    source: str
+
+
+class RosState(Model):
+    distro: str | None  # from ROS_DISTRO, as the sourced setup file sets it
+    ament_index: bool
+    xacro: bool
+    colcon: bool
+
+
+class WorkspaceState(Model):
+    inputs: str | None
+    outputs: str | None
+    writable: bool
+
+
+class Capabilities(Model):
+    server: dict[str, Any]
+    catalog: CatalogState
+    ros: RosState
+    readable: list[str]
+    targets: list[dict[str, Any]]
+    workspace: WorkspaceState
+    tools: list[str]
+
+
+def catalog_revision(parts: list[Any]) -> str:
+    text = "\n".join(f"{p.id} {p.package} {p.xacro}" for p in parts)
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
+    """What this server can do here, without starting anything."""
+    from rdsa.contracts.diagnostics import DiagnosticError
+
+    missing: list[Diagnostic] = []
+    try:
+        service = context.service()
+        parts = list(service.catalog.parts)
+        catalog = CatalogState(available=True, parts=len(parts),
+                               revision=catalog_revision(parts),
+                               source=getattr(service.catalog, "source", "installed packages"))
+    except DiagnosticError as error:
+        missing += error.diagnostics
+        catalog = CatalogState(available=False, source="none")
+    ros = RosState(distro=os.environ.get("ROS_DISTRO") or None,
+                   ament_index=importlib.util.find_spec("ament_index_python") is not None,
+                   xacro=shutil.which("xacro") is not None,
+                   colcon=shutil.which("colcon") is not None)
+    if not ros.xacro:
+        missing.append(Diagnostic(
+            code="RUNTIME_XACRO_UNAVAILABLE", severity="warning", category="environment",
+            message="xacro is not on the PATH, so catalog parts cannot be expanded here",
+            next_action="Source ROS 2 (Jazzy or Humble) and the robot packages."))
+    targets = context.registry.capabilities() if context.registry is not None else []
+    for target in targets:
+        for problem in target["export"]["missing"]:
+            missing.append(Diagnostic.model_validate(problem))
+    workspace = WorkspaceState(
+        inputs=str(context.inputs) if context.inputs else None,
+        outputs=str(context.outputs) if context.outputs else None,
+        writable=context.outputs is not None)
+    if context.outputs is None:
+        missing.append(Diagnostic(
+            code="WORKSPACE_READ_ONLY", severity="info", category="policy",
+            message="no output folder was given, so nothing can be exported",
+            next_action="Start rdsa-mcp with --output <folder> to allow exports there."))
+    result = Capabilities(
+        server={"name": SERVER, "version": VERSION, "session": context.session},
+        catalog=catalog, ros=ros,
+        readable=["assembly-spec 1.x", "assembly.json 1", "URDF", "ROS 2 package folder"],
+        targets=targets, workspace=workspace, tools=sorted(TOOLS))
+    summary = (f"{catalog.parts} catalog parts" if catalog.available else "no catalog") + \
+        f", ROS {ros.distro or 'not sourced'}, {len(targets)} targets, " + \
+        ("exports allowed" if workspace.writable else "read-only")
+    return Envelope[Capabilities](status="ok", summary=short(summary), diagnostics=missing,
+                                  result=result)
+
+
+TOOLS: dict[str, Tool] = {}
+
+
+def register(tool: Tool) -> Tool:
+    if tool.name in TOOLS:
+        raise ValueError(f"the tool {tool.name} is registered already")
+    TOOLS[tool.name] = tool
+    return tool
+
+
+register(Tool(
+    name="get_capabilities", title="What RDSA can do here",
+    description="List the catalog, the sourced ROS 2 distribution, the formats RDSA reads, the "
+                "targets it can write and verify, the workspace folders and what is missing. "
+                "Starts no simulator and scans no folders. Call it first.",
+    input=CapabilitiesInput, output=Capabilities, run=get_capabilities))
