@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSoc
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.websockets import WebSocketState
 
 from rdsa.assembly import Assembly
@@ -76,6 +77,23 @@ STATUS = {"PART_NOT_FOUND": 404, "REVISION_CONFLICT": 409}
 def http_error(error: DiagnosticError) -> HTTPException:
     first = error.diagnostics[0]
     return HTTPException(STATUS.get(first.code, 422), first.message)
+
+
+MAX_URDF = 8 << 20  # characters of one URDF text the page may send
+
+
+class CompareIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    before: str = Field(max_length=MAX_URDF, description="URDF text of the baseline")
+    after: str = Field(max_length=MAX_URDF, description="URDF text of the candidate")
+    before_meshes: dict[str, str | None] = Field(default_factory=dict,
+                                                 description="Mesh address to sha256")
+    after_meshes: dict[str, str | None] = Field(default_factory=dict)
+    rename: dict[str, str] = Field(default_factory=dict)
+    configurations: dict[str, dict[str, float]] | None = None
+    frames: list[str] | None = None
+    relative_to: str | None = None
 
 
 def create_app(
@@ -201,6 +219,23 @@ def create_app(
         offsets = {"arm": arm_offset, "end_effector": end_effector_offset, "base": base_offset}
         return zip_response(
             assemble(turns, offsets, arm=arm, end_effector=end_effector, base=base), revision)
+
+    @app.post("/api/compare")
+    def compare(wanted: CompareIn) -> dict:
+        """The mechanical difference between two URDF texts (#312, #313). Nothing is run, and no
+        mesh is sent: the page gives the sha256 of each mesh it has, and a mesh without one is
+        reported as unread."""
+        from rdsa.changes import compare_urdf
+
+        try:
+            diff = compare_urdf(wanted.before, wanted.after,
+                                before_digests=wanted.before_meshes,
+                                after_digests=wanted.after_meshes, rename=wanted.rename,
+                                configurations=wanted.configurations, frames=wanted.frames,
+                                relative_to=wanted.relative_to)
+        except DiagnosticError as error:
+            raise http_error(error) from error
+        return diff.model_dump(mode="json", by_alias=True)
 
     @app.get("/meshes/{name}/{relative:path}")
     def mesh(name: str, relative: str, request: Request) -> Response:
