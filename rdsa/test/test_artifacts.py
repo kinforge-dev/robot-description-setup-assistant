@@ -1,0 +1,277 @@
+"""export_model and verify_artifact (#245) without ROS: a test target that copies a mesh, a
+verifier with a long level, and the stand-in URDF of test_resolve."""
+from __future__ import annotations
+
+import json
+import threading
+from pathlib import Path
+
+import pytest
+from rdsa.cancel import stop_requested
+from rdsa.contracts.diagnostics import Check, Diagnostic, DiagnosticError
+from rdsa.mcp import server
+from rdsa.mcp.tools import TOOLS, Context
+from rdsa.service import Service
+from rdsa.targets import ExportOutput, Options, Probe, Registry, Target, Verifier
+from rdsa.workspace.handles import HandleRegistry
+from test_resolve import DIGESTS, EXPANDED
+from test_service import fake_expand, revision
+from test_spec import REQUEST
+
+VISUAL = "package://ur_description/meshes/ur10e/visual/base.dae"
+
+
+class Files(Options):
+    pass
+
+
+class Hooks:
+    """What the test target does while it writes, set by each test."""
+
+    during: object = None
+    fail_files: bool = False
+    runtime_missing: bool = False
+
+
+def export_files(job):
+    (job.destination / "model.urdf").write_text(job.source.urdf)
+    mesh = job.destination / "meshes" / "ur10e" / "visual" / "base.dae"
+    mesh.parent.mkdir(parents=True)
+    mesh.write_bytes(Hooks.mesh_bytes)  # type: ignore[attr-defined]
+    if callable(Hooks.during):
+        Hooks.during()
+    return ExportOutput(files=("model.urdf", "meshes/ur10e/visual/base.dae"),
+                        entry="model.urdf", assumptions=("a test target",))
+
+
+def verify_files(path: Path, level: str, _options) -> list[Check]:
+    if level == "long":
+        stopped = stop_requested().wait(30)
+        return [Check(id="long", status="pass" if not stopped else "unknown")]
+    if Hooks.runtime_missing:
+        return [Check(id="files", status="not_run", diagnostics=(Diagnostic(
+            code="RUNTIME_MISSING", message="no runtime here"),))]
+    ok = (path / "model.urdf").is_file() and not Hooks.fail_files
+    return [Check(id="files", status="pass" if ok else "fail", diagnostics=() if ok else (
+        Diagnostic(code="ARTIFACT_FILE_MISSING", message="model.urdf " + "x" * 5000),))]
+
+
+def registry(with_verifier: bool = True) -> Registry:
+    found = Registry()
+    found.register(Target(
+        id="files", format="files", title="test files", version="test/1", target_version="1",
+        options=Files, support={"*": "preserved"}, export=export_files,
+        verifier=Verifier(levels={"generated": ("files",), "long": ("long",),
+                                  "build": ("files",)}, verify=verify_files,
+                          probe=lambda _level: Probe(available=True)) if with_verifier
+        else None))
+    return found
+
+
+@pytest.fixture
+def digests():
+    return dict(DIGESTS)
+
+
+@pytest.fixture
+def context(parts_catalog, digests, tmp_path) -> Context:
+    import hashlib
+
+    Hooks.during, Hooks.fail_files, Hooks.runtime_missing = None, False, False
+    Hooks.mesh_bytes = b"visual mesh"  # type: ignore[attr-defined]
+    digests[VISUAL] = hashlib.sha256(b"visual mesh").hexdigest()
+    fresh = {"urdf": EXPANDED}
+    service = Service(parts_catalog, expand=fake_expand, revision=revision,
+                      expand_fresh=lambda _a: fresh["urdf"],
+                      digests=lambda _urdf: dict(digests), installed=lambda _p: None,
+                      targets=registry())
+    (tmp_path / "in").mkdir()
+    (tmp_path / "out").mkdir()
+    found = Context(load_catalog=lambda: parts_catalog, registry=service.targets,
+                    inputs=tmp_path / "in", outputs=tmp_path / "out", handles=HandleRegistry())
+    found._service = service
+    found.fresh = fresh  # type: ignore[attr-defined]
+    return found
+
+
+def call(context: Context, tool: str, **arguments):
+    return server.call(context, TOOLS[tool], arguments)
+
+
+def model(context: Context) -> str:
+    answer = call(context, "resolve_assembly", spec=REQUEST)
+    assert answer.status == "ok", answer.diagnostics
+    return answer.result.handle
+
+
+def staging_empty(context: Context) -> bool:
+    staging = context.outputs / ".rdsa-staging"  # type: ignore[operator]
+    return not staging.exists() or not any(staging.iterdir())
+
+
+def test_export_then_verify(context):
+    handle = model(context)
+    revision_seen = call(context, "resolve_assembly", spec=REQUEST).result.model_revision
+    written = call(context, "export_model", model=handle, target="files",
+                   expected_revision=revision_seen)
+    assert written.status == "ok", written.diagnostics
+    result = written.result
+    assert result.path.endswith("-files-" + revision_seen[:8])
+    assert (context.outputs / result.path / "model.urdf").read_text() == EXPANDED
+    assert {f.path for f in result.inventory} == {"model.urdf", "meshes/ur10e/visual/base.dae"}
+    assert result.digest.startswith("sha256:") and not result.reused
+    assert "not verified yet" in result.unresolved[-1]
+    assert any(item.startswith("not checked: moments") for item in result.unresolved)
+    report = call(context, "verify_artifact", artifact=result.artifact, level="generated")
+    assert report.status == "ok"
+    assert report.result.status == "pass"
+    assert report.result.subject.artifact.digest == result.digest
+    assert report.result.subject.model_revision == revision_seen
+    again = call(context, "verify_artifact", artifact=result.artifact, level="generated")
+    assert again.result is not report.result  # a new report for each attempt
+
+
+def test_the_same_request_is_the_same_artifact_and_names_are_never_reused(context):
+    handle = model(context)
+    first = call(context, "export_model", model=handle, target="files", output_name="cell")
+    second = call(context, "export_model", model=handle, target="files", output_name="cell")
+    assert second.result.reused and second.result.artifact == first.result.artifact
+    other = call(context, "export_model", model=handle, target="files", output_name="cell",
+                 options={})
+    assert other.result.reused  # same request in other words
+    (context.outputs / "taken").mkdir()
+    taken = call(context, "export_model", model=handle, target="files", output_name="taken")
+    assert (taken.status, taken.diagnostics[0].code) == ("blocked", "OUTPUT_EXISTS")
+    assert not any((context.outputs / "taken").iterdir())
+
+
+def test_a_changed_mesh_after_preview_is_refused(context, digests):
+    handle = model(context)
+    digests[VISUAL] = "f" * 64
+    refused = call(context, "export_model", model=handle, target="files")
+    assert refused.status == "blocked" and refused.diagnostics[0].code == "HANDLE_STALE"
+    assert [p.name for p in context.outputs.iterdir() if p.name != ".rdsa-staging"] == []
+
+
+def test_a_changed_included_macro_is_a_revision_conflict(context):
+    handle = model(context)
+    # Same length, other bytes: what a size-and-time cache would miss.
+    context.fresh["urdf"] = EXPANDED.replace('0.1807', '0.1808')  # type: ignore[attr-defined]
+    refused = call(context, "export_model", model=handle, target="files")
+    assert refused.diagnostics[0].code == "REVISION_CONFLICT"
+    assert refused.status == "blocked"
+
+
+def test_a_wrong_expected_revision(context):
+    refused = call(context, "export_model", model=model(context), target="files",
+                   expected_revision="0" * 16)
+    assert refused.diagnostics[0].code == "REVISION_CONFLICT"
+
+
+def test_a_change_during_staging_publishes_nothing(context, digests):
+    handle = model(context)
+
+    def change():
+        digests[VISUAL] = "e" * 64
+    Hooks.during = change
+    refused = call(context, "export_model", model=handle, target="files", output_name="x")
+    assert refused.diagnostics[0].code == "HANDLE_STALE"
+    assert not (context.outputs / "x").exists() and staging_empty(context)
+
+
+def test_a_staged_copy_that_differs_publishes_nothing(context):
+    handle = model(context)
+    Hooks.mesh_bytes = b"other mesh!"  # type: ignore[attr-defined]
+    refused = call(context, "export_model", model=handle, target="files", output_name="x")
+    assert refused.diagnostics[0].code == "REVISION_CONFLICT"
+    assert refused.diagnostics[0].role == "mesh"
+    assert not (context.outputs / "x").exists() and staging_empty(context)
+
+
+def test_cancel_cleans_up_and_keeps_earlier_artifacts(context):
+    handle = model(context)
+    kept = call(context, "export_model", model=handle, target="files", output_name="kept")
+    stop = threading.Event()
+    Hooks.during = stop.set
+
+    from rdsa.cancel import run_with_stop
+
+    cancelled = run_with_stop(stop, lambda: call(context, "export_model", model=handle,
+                                                 target="files", output_name="cancelled"))
+    assert cancelled.diagnostics[0].code == "JOB_CANCELLED"
+    assert not (context.outputs / "cancelled").exists() and staging_empty(context)
+    Hooks.during = None
+    check = call(context, "verify_artifact", artifact=kept.result.artifact, level="generated")
+    assert check.result.status == "pass"
+    # a long verification, cancelled: no report
+    stop = threading.Event()
+    timer = threading.Timer(0.2, stop.set)
+    timer.start()
+    stopped = run_with_stop(stop, lambda: call(context, "verify_artifact",
+                                               artifact=kept.result.artifact, level="long"))
+    assert stopped.diagnostics[0].code == "JOB_CANCELLED"
+
+
+def test_verification_outcomes(context):
+    written = call(context, "export_model", model=model(context), target="files").result
+    Hooks.runtime_missing = True
+    missing = call(context, "verify_artifact", artifact=written.artifact, level="generated")
+    assert missing.result.status == "not_run"
+    Hooks.runtime_missing, Hooks.fail_files = False, True
+    failed = call(context, "verify_artifact", artifact=written.artifact, level="generated")
+    assert failed.result.status == "fail" and failed.diagnostics
+    assert len(failed.result.checks[0].diagnostics[0].message) <= 1000  # bounded
+    network = call(context, "verify_artifact", artifact=written.artifact, level="build")
+    assert network.diagnostics[0].code == "NETWORK_NOT_ALLOWED"
+    unknown_level = call(context, "verify_artifact", artifact=written.artifact, level="sim")
+    assert unknown_level.diagnostics[0].code == "ARGUMENT_INVALID"
+    Hooks.fail_files = False
+    (context.outputs / written.path / "model.urdf").write_text("changed")
+    changed = call(context, "verify_artifact", artifact=written.artifact, level="generated")
+    assert changed.diagnostics[0].code == "ARTIFACT_CHANGED"
+    assert changed.result is None  # earlier success is not carried over
+
+
+def test_a_target_without_verifier(context):
+    context.service().targets = registry(with_verifier=False)
+    written = call(context, "export_model", model=model(context), target="files").result
+    refused = call(context, "verify_artifact", artifact=written.artifact, level="generated")
+    assert refused.diagnostics[0].code == "VERIFIER_MISSING"
+
+
+def test_after_a_restart_only_path_and_digest_work(context, parts_catalog):
+    written = call(context, "export_model", model=model(context), target="files").result
+    restarted = Context(load_catalog=lambda: parts_catalog, registry=context.registry,
+                        inputs=context.inputs, outputs=context.outputs)
+    restarted._service = context.service()
+    old = call(restarted, "verify_artifact", artifact=written.artifact, level="generated")
+    assert old.diagnostics[0].code == "HANDLE_UNKNOWN"
+    fresh = call(restarted, "verify_artifact", path=written.path, target="files",
+                 expected_digest=written.digest, level="generated")
+    assert fresh.result.status == "pass"
+    assert fresh.result.subject.artifact.digest == written.digest
+    wrong = call(restarted, "verify_artifact", path=written.path, target="files",
+                 expected_digest="sha256:" + "0" * 64, level="generated")
+    assert wrong.diagnostics[0].code == "ARTIFACT_CHANGED" and wrong.result is None
+    nowhere = call(restarted, "verify_artifact", path="../etc", target="files",
+                   expected_digest=written.digest, level="generated")
+    assert nowhere.status in ("blocked", "error")
+    neither = call(restarted, "verify_artifact", level="generated")
+    assert neither.diagnostics[0].code == "ARGUMENT_INVALID"
+
+
+def test_read_only_server_exports_nothing(context):
+    handle = model(context)
+    context.outputs = None
+    refused = call(context, "export_model", model=handle, target="files")
+    assert refused.diagnostics[0].code == "WORKSPACE_READ_ONLY"
+
+
+def test_listing_names_the_side_effects():
+    listing = {t.name: server._listing(t) for t in TOOLS.values()}
+    assert listing["export_model"].description.startswith("WRITES")
+    assert listing["export_model"].annotations.read_only_hint is False
+    assert "allow_network" in listing["verify_artifact"].description
+    assert json.dumps(listing["verify_artifact"].output_schema)
+    with pytest.raises(DiagnosticError):
+        registry().get("nope")

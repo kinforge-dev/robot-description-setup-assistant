@@ -28,6 +28,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
 from rdsa.contracts.diagnostics import Diagnostic
+from rdsa.contracts.evidence import VerificationReport
+from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
 from rdsa.service.parts import DescribeQuery, Description, PartQuery, SearchResult
 from rdsa.service.resolved import ResolveInput, Summary
 from rdsa.service.resolved import summary as summarize
@@ -68,7 +70,8 @@ class Context:
     outputs: Path | None = None  # where exports may be published, or none: read-only
     session: str = field(default_factory=lambda: uuid.uuid4().hex)
     expand: Callable[[Any], str] | None = None
-    handles: Any = None  # rdsa.workspace.handles.HandleRegistry of resolutions
+    handles: Any = None  # rdsa.workspace.handles.HandleRegistry of resolutions and artifacts
+    exported: dict[str, str] = field(default_factory=dict)  # export request -> artifact handle
     _service: Any = None
     _catalog_error: Diagnostic | None = None
 
@@ -81,6 +84,22 @@ class Context:
     @property
     def workspace(self) -> str:
         return str(self.outputs) if self.outputs else "read-only"
+
+    def folders(self) -> Any:
+        """rdsa.workspace.Workspace of the input and output folders; exports need one."""
+        import tempfile
+
+        from rdsa.contracts.diagnostics import DiagnosticError
+        from rdsa.workspace.roots import Workspace
+
+        if self.outputs is None:
+            raise DiagnosticError([Diagnostic(
+                code="WORKSPACE_READ_ONLY", message="this server was started without an output "
+                "folder, so it writes nothing",
+                next_action="Restart rdsa-mcp with --output <folder>.")])
+        if self.inputs is None:  # nothing to read: an empty folder of its own
+            self.inputs = Path(tempfile.mkdtemp(prefix="rdsa-mcp-input-"))
+        return Workspace(self.inputs, self.outputs)
 
     def resolution(self, handle: str) -> Any:
         """The resolution behind a handle of this session, checked again: a mesh or source
@@ -366,3 +385,116 @@ register(Tool(
     "no handle. Give a load the user named as payload_kg with payload_meaning, or leave the "
     "meaning unspecified to get the question to ask.",
     input=ResolveInput, output=Summary, run=resolve_assembly, slow=True))
+
+
+# export_model and verify_artifact (#245) -------------------------------------------------------
+
+def export_model(context: Context, args: ExportInput) -> Envelope:
+    from rdsa.service.artifacts import answer, export, request_key
+
+    workspace = context.folders()
+    resolution = context.resolution(args.model)
+    name_hint = args.output_name
+    service = context.service()
+    if name_hint is None:
+        revision = resolution.model.identity.model_revision or "unpinned"
+        name_hint = f"{resolution.model.name}-{args.target}-{revision[:8]}"
+    key = request_key(resolution, args, name_hint)
+    earlier = context.exported.get(key)
+    if earlier is not None:  # the same request again: the same artifact, if it is unchanged
+        from rdsa.contracts.diagnostics import DiagnosticError
+        from rdsa.contracts.evidence import identify
+
+        try:
+            held = context.handles.resolve(earlier, "artifact", session=context.session,
+                                           workspace=context.workspace)
+            if identify(held.path).digest == held.identity.digest:
+                result = answer(held, earlier, held.output, held.preflight, resolution, True)
+                return Envelope[ArtifactOut](status="ok", summary=short(
+                    f"already written: {result.path} ({result.digest[:19]}…)"), result=result)
+        except (DiagnosticError, OSError, ValueError):
+            pass
+    artifact, output, preflight = export(service, workspace, resolution,
+                                         args.model_copy(update={"output_name": name_hint}),
+                                         stop_requested())
+    artifact.output, artifact.preflight = output, preflight  # type: ignore[attr-defined]
+    handle = context.handles.issue("artifact", artifact, session=context.session,
+                                   workspace=context.workspace)
+    context.exported[key] = handle
+    result = answer(artifact, handle, output, preflight, resolution, False)
+    return Envelope[ArtifactOut](status="ok", summary=short(
+        f"wrote {result.path}: {result.files} files, {result.digest[:19]}…; not verified yet"),
+        result=result)
+
+
+def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.service.artifacts import verify
+
+    if args.artifact:
+        artifact = context.handles.resolve(args.artifact, "artifact", session=context.session,
+                                           workspace=context.workspace)
+    elif args.path and args.expected_digest and args.target:
+        artifact = _retained(context, args)
+    else:
+        raise DiagnosticError([Diagnostic(
+            code="ARGUMENT_INVALID", path="artifact",
+            message="give an artifact handle, or path, expected_digest and target",
+            next_action="Use the handle export_model gave; after a restart, the path and digest "
+                        "it reported.")])
+    found = verify(context.service().targets, artifact, args.level, args.allow_network,
+                   stop_requested())
+    blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
+    summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
+    return Envelope[VerificationReport](
+        status="ok", summary=short(summary), result=found,
+        diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+
+
+def _retained(context: Context, args: VerifyInput) -> Any:
+    """An artifact of an earlier session, named by its path and the digest it had."""
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.contracts.evidence import identify, producer
+    from rdsa.service.artifacts import Artifact
+    from rdsa.workspace.roots import relative_parts
+
+    workspace = context.folders()
+    path = workspace.output_root.joinpath(*relative_parts(args.path or "", "artifact path"))
+    if path.is_symlink() or not path.exists():
+        raise DiagnosticError([Diagnostic(code="ARTIFACT_NOT_FOUND", entity=args.path,
+                                          message="nothing is at this path in the output folder",
+                                          next_action="Give the path export_model reported.")])
+    registry = context.service().targets
+    target = registry.get(args.target or "")
+    options = registry.options(target.id, args.options)
+    identity = identify(path)
+    if identity.digest != args.expected_digest:
+        raise DiagnosticError([Diagnostic(
+            code="ARTIFACT_CHANGED", entity=args.path, expected=args.expected_digest,
+            observed=identity.digest, message="these bytes are not the ones you named; no "
+            "earlier result applies to them", next_action="Export again.")])
+    made_by = producer(target.id, getattr(options, "ros_distro", None) or target.target_version,
+                       target.version, options.model_dump(mode="json"))
+    return Artifact(path=path, relative=args.path or "", target=target.id, options=options,
+                    made_by=made_by, identity=identity, model_revision=None,
+                    recipe_sha256=None, assets_sha256=None, request="retained")
+
+
+register(Tool(
+    name="export_model", title="Export a resolved model",
+    description="WRITES a new folder under the output folder, never over anything: the model "
+    "of a resolve_assembly handle as a target (ros2_description, urdf, urdf_bundle, xacro). "
+    "Checks first that meshes, sources and xacro output are still those resolved "
+    "(REVISION_CONFLICT, HANDLE_STALE otherwise) and that the target holds every feature. "
+    "Returns an artifact handle, digest, inventory, assumptions, losses and what is unresolved. "
+    "The same request again returns the same artifact.",
+    input=ExportInput, output=ArtifactOut, run=export_model, read_only=False, slow=True))
+register(Tool(
+    name="verify_artifact", title="Verify an exported artifact",
+    description="Runs one level of the target's checks on the artifact's bytes as they are now "
+    "and returns a new VerificationReport bound to their digest. Writes only in a temporary "
+    "folder. generated and static read files; build and runtime fetch the pinned sources and "
+    "run colcon and the launch file, and need allow_network. A missing runtime gives not_run, "
+    "changed bytes ARTIFACT_CHANGED.",
+    input=VerifyInput, output=VerificationReport, run=verify_artifact, read_only=False,
+    slow=True))

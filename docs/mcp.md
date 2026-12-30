@@ -62,9 +62,10 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `search_parts` | #241 | The catalog. Kind, brand, rated payload, reach, axes, collaborative and words; pages. |
 | `describe_part` | #241 | The catalog and, with ROS, the part's own xacro and meshes. |
 | `resolve_assembly` | #243 | Runs xacro on the catalog parts and reads their meshes. Writes nothing. |
+| `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
+| `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 
-The other tools arrive with their issues: `inspect_description` (#248), `export_model` and
-`verify_artifact` (#245).
+`inspect_description` (#248) arrives with its issue.
 
 ### search_parts
 
@@ -117,6 +118,36 @@ The other tools arrive with their issues: `inspect_description` (#248), `export_
   resolve again. A model is never refreshed silently.
 - The answer stays small: no URDF text and no mesh bytes, at most 50 frames and 50 unknowns
   (`omitted` counts the rest). The model itself is written by `export_model`.
+
+### export_model
+
+- Input: the `model` handle, the `expected_revision` you reviewed, a `target` and its
+  `options`, an optional `output_name`, `strict` and `allow_approximations`.
+- Before writing: the handle is checked again, meshes and source commits (`HANDLE_STALE`), and
+  xacro runs again past its size-and-time cache (`REVISION_CONFLICT` if the URDF differs, such
+  as after an included macro changed); the target's preflight (`TARGET_FEATURE_UNSUPPORTED`,
+  `TARGET_APPROXIMATION_NEEDS_CONSENT`).
+- The exporter writes into a staging folder. Then the inputs are confirmed again and each
+  copied mesh is compared with the resolved bytes; only then is the folder moved into place
+  under a name nothing has (`OUTPUT_EXISTS` otherwise). A failure, a change during staging or
+  a cancel (`JOB_CANCELLED`) publishes nothing and leaves earlier artifacts alone.
+- The answer: an `artifact` handle, its path, digest (`sha256:` of the inventory, see
+  docs/evidence.md), inventory (first 200 files), assumptions, losses and what is unresolved.
+  The same request again returns the same artifact (`reused: true`) while its bytes are
+  unchanged.
+
+### verify_artifact
+
+- Input: an `artifact` handle and a `level` (the target's levels are in `get_capabilities`).
+  After a restart, handles are gone: give `path`, `expected_digest` and `target` instead.
+- The bytes are identified before and after: bytes that differ from the artifact's are
+  `ARTIFACT_CHANGED`, and no earlier report applies to them. Each call makes a new
+  VerificationReport (docs/evidence.md) bound to the digest, the producer and the runtimes.
+- `build` and `runtime` need `allow_network: true` (`NETWORK_NOT_ALLOWED` otherwise): ask the
+  user. A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
+  only a report whose required checks all pass is `pass`. Messages are cut at 1,000 characters
+  and secrets and the home folder are redacted.
+- A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.
 
 ## Cancelling and disconnecting
 
