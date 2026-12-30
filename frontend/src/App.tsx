@@ -7,13 +7,15 @@ import {
   type RobotConfig,
   type RobotFilter,
 } from "./api";
-import { Builder, type AssemblyParts } from "./Builder";
+import { Builder, type AssemblyParts, type Turns } from "./Builder";
+import { customParts } from "./customStore";
 import { FilterPanel } from "./FilterPanel";
 import { Logo } from "./Logo";
 import type { SavedPose } from "./pose";
-import { buildRobotFilter, EMPTY_FORM, formFor, type FilterForm } from "./robotFilter";
+import { buildRobotFilter, formFor, type FilterForm } from "./robotFilter";
 import { RobotGrid } from "./RobotGrid";
 import { RobotView } from "./RobotView";
+import { loadSession, saveSession, type View } from "./session";
 import { StartScreen } from "./StartScreen";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
@@ -26,8 +28,6 @@ const TYPE_TABS: { value: PartType | ""; label: string }[] = [
   { value: "base", label: "Bases" },
 ];
 
-type View = "start" | "catalog" | "builder";
-
 function initialTheme(): Theme {
   try {
     return localStorage.getItem("rdsa-theme") === "dark" ? "dark" : "light";
@@ -37,6 +37,8 @@ function initialTheme(): Theme {
 }
 
 export function App() {
+  // Where the user was before a reload of the page, in this tab.
+  const [restored] = useState(loadSession);
   const [{ robots, total, foundWith }, setList] = useState<{
     robots: RobotConfig[];
     total: number;
@@ -44,8 +46,8 @@ export function App() {
   }>({ robots: [], total: 0, foundWith: null });
   // Of the whole catalog, for the start screen.
   const [catalogSize, setCatalogSize] = useState(0);
-  const [filter, setFilter] = useState<FilterForm>(EMPTY_FORM);
-  const [typeFilter, setTypeFilter] = useState<PartType | "">("");
+  const [filter, setFilter] = useState<FilterForm>(restored.filter);
+  const [typeFilter, setTypeFilter] = useState<PartType | "">(restored.typeFilter);
   const listReq = useRef(0);
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
   const brandsReq = useRef(0);
@@ -54,10 +56,33 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<RobotConfig | null>(null);
   // Here, and not in the builder, so that a look at the catalog does not lose them.
-  const [assembly, setAssembly] = useState<AssemblyParts>({});
-  const assemblyPose = useRef<SavedPose | null>(null);
+  const [assembly, setAssembly] = useState<AssemblyParts>(restored.assembly);
+  const [turns, setTurns] = useState<Turns>(restored.turns);
+  const assemblyPose = useRef<SavedPose | null>(restored.pose);
   const [theme, setTheme] = useState<Theme>(initialTheme);
-  const [view, setView] = useState<View>("start");
+  const [view, setView] = useState<View>(restored.view);
+
+  // A custom part that this browser no longer has, removed in another tab, cannot be shown.
+  useEffect(() => {
+    if (!Object.values(restored.assembly).some((part) => part?.custom)) return;
+    void customParts().then((own) =>
+      setAssembly((parts) => {
+        const kept = Object.fromEntries(
+          Object.entries(parts).filter(([, part]) => !part?.custom || own.has(part.id)),
+        ) as AssemblyParts;
+        return Object.keys(kept).length === Object.keys(parts).length ? parts : kept;
+      }),
+    );
+  }, [restored]);
+
+  // Kept as it changes. The pose is only in a ref, so it is also kept as the page goes.
+  useEffect(() => {
+    const save = () =>
+      saveSession({ view, filter, typeFilter, assembly, turns, pose: assemblyPose.current });
+    save();
+    window.addEventListener("pagehide", save);
+    return () => window.removeEventListener("pagehide", save);
+  }, [view, filter, typeFilter, assembly, turns]);
 
   const loadBrands = useCallback(() => {
     const token = ++brandsReq.current;
@@ -181,6 +206,8 @@ export function App() {
           parts={assembly}
           onChange={changeAssembly}
           savedPose={assemblyPose}
+          turns={turns}
+          onTurnsChange={setTurns}
         />
       ) : (
         <div className="catalog">
