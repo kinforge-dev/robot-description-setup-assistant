@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from typing import Any
 
 TOPIC = "/joint_states"
 MOST_TOPICS = 8  # followed at the same time, each with a node of its own
@@ -35,8 +36,9 @@ class JointStateRelay:
         self._description: str | None = None
         self._lock = threading.Lock()
         self._start_lock = threading.Lock()
-        self._node = None
-        self._executor = None
+        # rclpy is imported only when a relay starts, so these have no type of rclpy here.
+        self._node: Any = None
+        self._executor: Any = None
         self._thread: threading.Thread | None = None
         self._started = False
         # Asked in the thread of the relay, so that a slow ROS graph never holds up the server.
