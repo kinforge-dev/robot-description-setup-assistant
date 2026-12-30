@@ -104,7 +104,6 @@ for the job interface of #269 and needs the user's approval for each artifact.
 - Any run in Isaac Sim: the runner has never executed.
 - The offset sign: the importer writes `+offset`, which by the schema formula gives
   `q = multiplier q_ref - offset`. RDSA copies the importer; the runtime mimic check measures it.
-  Every catalog gripper so far has offset 0.
 - Whether `update_articulations_kinematic` exists in 6.2; the runner falls back to one step.
 - Whether Isaac Sim 6.2 with PhysX also authors `NewtonMimicAPI` (6.0's importer does), which
   would put two constraints on a follower.
