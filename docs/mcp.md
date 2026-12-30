@@ -4,13 +4,65 @@
 catalog, resolver, exporters and verifiers as tools. It runs on your computer and talks MCP over
 stdio. The web app does not need it: its install has no MCP SDK.
 
-## Start it
+## Install it
+
+rdsa-mcp needs Python 3.10 or newer and nothing else to start. What it can do depends on what it
+finds:
+
+| Setup | Tested | What works |
+| --- | --- | --- |
+| `pip install './rdsa[mcp]'`, no ROS | CI job `mcp-install`, Python 3.10 and 3.12 | `get_capabilities`, `inspect_description` of URDFs and packages with plain files. Catalog tools answer `RUNTIME_CATALOG_UNAVAILABLE` |
+| the same, in a terminal with ROS 2 Jazzy or Humble and the robot packages sourced | Jazzy: `rdsa/test`; Humble: weekly CI | every tool |
+| the Docker image, `docker run -i --rm rdsa rdsa-mcp` | CI job `docker` | every tool, with the image's robot packages |
+
+No simulator, GPU or network is needed for any of them. Installing starts nothing: the server
+runs only while an MCP client keeps it open, and it has no network endpoint.
+
+### Without ROS
 
 ```bash
-pip install -r rdsa/requirements.txt -r rdsa/requirements-mcp.txt
-source /opt/ros/jazzy/setup.bash && source ~/rdsa_ws/install/setup.bash   # the robot packages
-python3 -m rdsa.mcp --output ~/rdsa-out
+git clone https://github.com/sshaizkhan/robot-description-setup-assistant.git
+python3 -m venv ~/.rdsa-mcp
+~/.rdsa-mcp/bin/pip install './robot-description-setup-assistant/rdsa[mcp]'
+~/.rdsa-mcp/bin/rdsa-mcp --help
 ```
+
+The image's exact versions are in `rdsa/requirements-image.txt`; add
+`-c robot-description-setup-assistant/rdsa/requirements-image.txt` to install those on Python
+3.12. The web app's install (`rdsa/requirements.txt`) stays as it was and has no MCP SDK.
+
+### With ROS
+
+Start the server from a terminal where the robot packages are sourced, or from a client that
+starts it with them:
+
+```bash
+source /opt/ros/jazzy/setup.bash && source ~/rdsa_ws/install/setup.bash
+~/.rdsa-mcp/bin/rdsa-mcp --output ~/rdsa-out
+```
+
+`python3 -m rdsa.mcp` in a checkout does the same after
+`pip install -r rdsa/requirements.txt -r rdsa/requirements-mcp.txt`.
+
+### In the Docker image
+
+```bash
+mkdir -p ~/rdsa-out
+docker run -i --rm --network none --user "$(id -u):$(id -g)" \
+  -v ~/rdsa-out:/out rdsa \
+  rdsa-mcp --output /out
+```
+
+`rdsa` is the image of `docker/image.sh build`. Released images
+(`ghcr.io/sshaizkhan/robot-description-setup-assistant`) have `rdsa-mcp` from the first release
+after #265.
+
+- `-i` without `-t`: stdio is the protocol, and a TTY would change it.
+- `--user` makes the exported files yours. Without it they belong to the image's user `rdsa`.
+- Only `/out` is written. `--rm` removes the container when the client ends the session, and the
+  files in `~/rdsa-out` stay. Add `-v ~/robots:/in:ro` and `--input /in` to inspect your files.
+- The client ends the server by closing stdin; Docker then stops the container.
+- `--network none`: the tools need no network.
 
 | Option | What it does |
 | --- | --- |
@@ -19,14 +71,70 @@ python3 -m rdsa.mcp --output ~/rdsa-out
 | `--output <folder>` | The only folder exports are published in. Without it the server is read-only. |
 | `--log-level <level>` | Diagnostics on stderr (default `WARNING`). Each line is cut at 2,000 characters. |
 
-A Claude Code project registers it with:
-
-```bash
-claude mcp add rdsa -- python3 -m rdsa.mcp --output ~/rdsa-out
-```
+stdout carries only MCP messages. Everything else, including what the ROS setup files print in
+the image, goes to stderr.
 
 Without a sourced ROS workspace or `--catalog-file`, the server still starts: `get_capabilities`
 reports `RUNTIME_CATALOG_UNAVAILABLE`, and the tools that need no catalog keep working.
+
+## Connect a client
+
+Start with a read-only session: no `--output`, so nothing can be written. Name an output folder
+only when you want exports.
+
+**Claude Code** (tested: 2.1.358 lists the server as connected, installed without ROS, with a
+space in the output path):
+
+```bash
+claude mcp add rdsa -- ~/.rdsa-mcp/bin/rdsa-mcp                        # read-only
+claude mcp add rdsa -- ~/.rdsa-mcp/bin/rdsa-mcp --output ~/rdsa-out    # writes exports there
+claude mcp get rdsa                                                    # Status: Connected
+```
+
+With ROS, start it through a shell that sources the robot packages:
+
+```bash
+claude mcp add rdsa -- bash -c 'source /opt/ros/jazzy/setup.bash >&2 && \
+  source ~/rdsa_ws/install/setup.bash >&2 && exec ~/.rdsa-mcp/bin/rdsa-mcp --output ~/rdsa-out'
+```
+
+**Codex** (not tested: no Codex CLI was available; this follows its documented
+`~/.codex/config.toml` format):
+
+```toml
+[mcp_servers.rdsa]
+command = "/home/you/.rdsa-mcp/bin/rdsa-mcp"
+args = ["--output", "/home/you/rdsa-out"]
+```
+
+**Any MCP client**: `tests/mcp_smoke.py` is the client CI uses (MCP Python SDK). It writes what
+it sent and got, with your folders replaced by `<input>` and `<output>`:
+
+```bash
+python3 tests/mcp_smoke.py --ros-free --transcript calls.jsonl -- \
+  ~/.rdsa-mcp/bin/rdsa-mcp --input {input} --output {output}
+```
+
+## When it does not work
+
+| You see | Why, and what to do |
+| --- | --- |
+| `rdsa-mcp needs the MCP SDK` | Installed without `[mcp]`: `pip install './rdsa[mcp]'`. |
+| `RUNTIME_CATALOG_UNAVAILABLE` | No robot packages: the client started the server without a sourced ROS workspace. Start it through `bash -c 'source … && exec rdsa-mcp'`, or pass `--catalog-file`. |
+| `catalog.parts` is 0 | The packages are sourced but none of the catalog's are built: build `rdsa_parts` and the vendor packages (docs/development.md). |
+| `RUNTIME_XACRO_UNAVAILABLE` | xacro is not installed: `sudo apt install ros-jazzy-xacro`. |
+| `WORKSPACE_READ_ONLY` | The server has no `--output`: add one to export. |
+| `WORKSPACE_NO_INPUT` | `inspect_description` needs `--input`. |
+| Permission denied writing exports in Docker | The mounted folder is not writable by `--user`: run with your own id as above. |
+| A path with spaces is cut | Give it as one argument: quoted in a shell, one list item in JSON or TOML. |
+| `isaac_usd` and other targets missing | They are optional and arrive with their own issues; `get_capabilities` lists what this server has. |
+
+## Turn it off
+
+`claude mcp remove rdsa` (or delete the `[mcp_servers.rdsa]` table for Codex), then
+`rm -rf ~/.rdsa-mcp`. The server keeps nothing between sessions: handles live only in its
+memory, exports are built in a `.rdsa-staging` folder inside the output folder, which may stay there empty in the
+output folder, and your exports stay where you put them.
 
 ## What every tool answers
 
