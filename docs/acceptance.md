@@ -17,6 +17,7 @@ Universal Robots and never reads a URDF.
 | --- | --- | --- |
 | All seven tools through a real stdio client, with the real catalog | `rdsa/test/test_acceptance_mcp.py` | `build-and-test` (artifact `mcp-acceptance-jazzy`) |
 | One revision gives a ROS 2 package and a URDF bundle | same | `build-and-test` |
+| Both are verified over MCP (`generated` for the package, `static` for the bundle) and pass |  same | `build-and-test` |
 | A report is bound to the digest of the files it checked | same, and `test_artifacts.py` | `build-and-test` |
 | An unclear "10 kg" asks; a 10 kg workpiece is `GRIPPER_PAYLOAD_EXCEEDED` with no handle; an unknown part is `PART_NOT_FOUND` | `test_acceptance_mcp.py`, `test_resolve_assembly.py` | `build-and-test` |
 | An existing destination is `OUTPUT_EXISTS`; an unknown handle is `HANDLE_UNKNOWN`; a broken package is inspected, not run, and left unchanged | `test_acceptance_mcp.py`, `test_inspect_tool.py` | `build-and-test` |
@@ -38,7 +39,6 @@ the sourced ones, which skip without `ament_index_python`.
 - Simulators: MuJoCo (#253), USD (#255) and Isaac Sim (#256) come later. Isaac Sim needs an NVIDIA
   GPU and stays `not_run` until a supported machine runs it.
 - The comparison across runtimes (#252) and scheduled heavy jobs (#269).
-- `urdf_bundle` has no verifier level over MCP yet: `check_bundle.py` checks the bundle.
 
 ## Run it yourself
 

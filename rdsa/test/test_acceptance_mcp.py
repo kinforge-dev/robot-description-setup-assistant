@@ -148,8 +148,7 @@ def test_one_revision_gives_a_ros_package_and_a_bundle(run):
 
 
 def test_reports_are_bound_to_the_exported_files(run):
-    # urdf_bundle has no verifier over MCP yet: tests/acceptance/check_bundle.py opens it.
-    assert "ros" in run["verify"]
+    assert set(run["verify"]) == {"ros", "bundle"}  # generated and static: no network
     for name in run["verify"]:
         assert run["verify"][name]["status"] == "ok", run["verify"][name]["diagnostics"]
         report = run["verify"][name]["result"]
@@ -157,6 +156,7 @@ def test_reports_are_bound_to_the_exported_files(run):
         required = [c for c in report["checks"] if c.get("required", True)]
         if any(c["status"] in ("fail", "error") for c in required):
             assert report["status"] != "pass"  # a failed prerequisite is never green
+        assert report["status"] == "pass", report["checks"]
 
 
 def test_refusals_have_their_own_codes_and_change_nothing(run):
