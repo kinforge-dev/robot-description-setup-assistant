@@ -143,9 +143,8 @@ def _elements(component: Component, prefix: str, parent: str, origin: Transform 
             block = ET.SubElement(node, "inertial")
             _origin(block, inertial.center_of_mass)
             ET.SubElement(block, "mass", value=_num(inertial.mass_kg))
-            ET.SubElement(block, "inertia", **{k: _num(getattr(inertial.inertia, k))
-                                               for k in ("ixx", "ixy", "ixz", "iyy", "iyz",
-                                                         "izz")})
+            ET.SubElement(block, "inertia", {k: _num(getattr(inertial.inertia, k))
+                                             for k in ("ixx", "ixy", "ixz", "iyy", "iyz", "izz")})
         elif inertial is not None and inertial.mass_kg is not None:
             notes.append(f"{link.id}: a mass without centre of mass and inertia is not written")
         for geometry in link.geometry:
@@ -158,8 +157,9 @@ def _elements(component: Component, prefix: str, parent: str, origin: Transform 
                 if geometry.shape == "mesh":
                     assert geometry.mesh is not None and geometry.mesh.unit is not None
                     s = SCALE[geometry.mesh.unit]
-                    ET.SubElement(shape, "mesh", filename=mesh_uri(definition, link.id, geometry),
-                                  **({} if s == 1.0 else {"scale": _vec((s, s, s))}))
+                    ET.SubElement(shape, "mesh", {
+                        "filename": mesh_uri(definition, link.id, geometry),
+                        **({} if s == 1.0 else {"scale": _vec((s, s, s))})})
                 elif geometry.shape == "box":
                     ET.SubElement(shape, "box", size=_vec(geometry.size_m))
                 elif geometry.shape == "cylinder":
@@ -184,7 +184,7 @@ def _elements(component: Component, prefix: str, parent: str, origin: Transform 
             values = {k: _num(v) for k in ("lower", "upper", "effort", "velocity")
                       if (v := getattr(limit, k)) is not None}
             if values:
-                ET.SubElement(node, "limit", **values)
+                ET.SubElement(node, "limit", values)
         if joint.coupling is not None:
             ET.SubElement(node, "mimic", joint=n.joints[joint.coupling.joint],
                           multiplier=_num(joint.coupling.multiplier),
@@ -264,7 +264,7 @@ def xacro_entry(component: Component, macro_file: str, *, prefix: str = "",
     root = ET.Element("robot", name=robot or component.definition.id)
     ET.SubElement(root, f"{{{XACRO_NS}}}include", filename=macro_file)
     ET.SubElement(root, "link", name=parent)
-    use = ET.SubElement(root, f"{{{XACRO_NS}}}{component.definition.id}", parent=parent,
-                        prefix=prefix)
+    use = ET.SubElement(root, f"{{{XACRO_NS}}}{component.definition.id}",
+                        {"parent": parent, "prefix": prefix})
     _origin(use, origin)
     return _text(root)
