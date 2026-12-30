@@ -220,6 +220,13 @@ def test_verification_outcomes(context):
     Hooks.runtime_missing, Hooks.fail_files = False, True
     failed = call(context, "verify_artifact", artifact=written.artifact, level="generated")
     assert failed.result.status == "fail" and failed.diagnostics
+    # What a client gets must match the tool's output schema: the report's "schema" field is
+    # an alias, so the answer is written by alias, as the schema is.
+    jsonschema = pytest.importorskip("jsonschema")
+    listing = server._listing(TOOLS["verify_artifact"])
+    sent = server._result(failed).structured_content
+    jsonschema.validate(sent, listing.output_schema)
+    assert sent["result"]["schema"] == "rdsa.verification-report"
     assert len(failed.result.checks[0].diagnostics[0].message) <= 1000  # bounded
     network = call(context, "verify_artifact", artifact=written.artifact, level="build")
     assert network.diagnostics[0].code == "NETWORK_NOT_ALLOWED"
