@@ -1,0 +1,22 @@
+{
+  "about": "One URDF and the files of its packages, and the folder that both frontend/src/urdfFiles.ts and rdsa/rdsa/export/portable.py must write from them (#247). Same file names in two packages, visual and collision files of the same name, a space, a DAE in millimetres with a texture, and a package:// in a comment, which stays.",
+  "name": "two_tools",
+  "urdf": "<?xml version=\"1.0\"?>\n<!-- package://in_a_comment/is/left.stl -->\n<robot name=\"two_tools\">\n  <link name=\"world\"/>\n  <link name=\"arm\">\n    <visual><geometry><mesh filename=\"package://pkg_a/meshes/visual/link.stl\"/></geometry></visual>\n    <collision><geometry><mesh filename=\"package://pkg_a/meshes/collision/link.stl\"/></geometry></collision>\n  </link>\n  <link name=\"hand\">\n    <visual><geometry><mesh filename=\"package://pkg_b/meshes/visual/link.stl\" scale=\"0.001 0.001 0.001\"/></geometry></visual>\n    <collision><geometry><mesh filename=\"package://pkg_b/meshes/collision/my link.stl\"/></geometry></collision>\n  </link>\n  <link name=\"skin\">\n    <visual><geometry><mesh filename=\"package://pkg_a/meshes/visual/skin.dae\"/></geometry></visual>\n    <collision><geometry><mesh filename=\"package://pkg_a/meshes/collision/link.stl\"/></geometry></collision>\n  </link>\n  <joint name=\"a\" type=\"fixed\"><parent link=\"world\"/><child link=\"arm\"/></joint>\n  <joint name=\"b\" type=\"fixed\"><parent link=\"arm\"/><child link=\"hand\"/></joint>\n  <joint name=\"c\" type=\"fixed\"><parent link=\"hand\"/><child link=\"skin\"/></joint>\n</robot>\n",
+  "packageFiles": {
+    "pkg_a/meshes/visual/link.stl": "solid visual of pkg_a",
+    "pkg_a/meshes/collision/link.stl": "solid collision of pkg_a",
+    "pkg_a/meshes/visual/skin.dae": "<?xml version=\"1.0\"?>\n<COLLADA><asset><unit name=\"millimeter\" meter=\"0.001\"/></asset>\n<library_images><image id=\"i\"><init_from>textures/steel.png</init_from></image></library_images></COLLADA>\n",
+    "pkg_a/meshes/visual/textures/steel.png": "PNG of pkg_a",
+    "pkg_b/meshes/visual/link.stl": "solid visual of pkg_b",
+    "pkg_b/meshes/collision/my link.stl": "solid collision of pkg_b"
+  },
+  "bundle": {
+    "two_tools/meshes/pkg_a/meshes/collision/link.stl": "solid collision of pkg_a",
+    "two_tools/meshes/pkg_a/meshes/visual/link.stl": "solid visual of pkg_a",
+    "two_tools/meshes/pkg_a/meshes/visual/skin.dae": "<?xml version=\"1.0\"?>\n<COLLADA><asset><unit name=\"millimeter\" meter=\"0.001\"/></asset>\n<library_images><image id=\"i\"><init_from>textures/steel.png</init_from></image></library_images></COLLADA>\n",
+    "two_tools/meshes/pkg_a/meshes/visual/textures/steel.png": "PNG of pkg_a",
+    "two_tools/meshes/pkg_b/meshes/collision/my link.stl": "solid collision of pkg_b",
+    "two_tools/meshes/pkg_b/meshes/visual/link.stl": "solid visual of pkg_b",
+    "two_tools/two_tools.urdf": "<?xml version=\"1.0\"?>\n<!-- package://in_a_comment/is/left.stl -->\n<robot name=\"two_tools\">\n  <link name=\"world\"/>\n  <link name=\"arm\">\n    <visual><geometry><mesh filename=\"meshes/pkg_a/meshes/visual/link.stl\"/></geometry></visual>\n    <collision><geometry><mesh filename=\"meshes/pkg_a/meshes/collision/link.stl\"/></geometry></collision>\n  </link>\n  <link name=\"hand\">\n    <visual><geometry><mesh filename=\"meshes/pkg_b/meshes/visual/link.stl\" scale=\"0.001 0.001 0.001\"/></geometry></visual>\n    <collision><geometry><mesh filename=\"meshes/pkg_b/meshes/collision/my link.stl\"/></geometry></collision>\n  </link>\n  <link name=\"skin\">\n    <visual><geometry><mesh filename=\"meshes/pkg_a/meshes/visual/skin.dae\"/></geometry></visual>\n    <collision><geometry><mesh filename=\"meshes/pkg_a/meshes/collision/link.stl\"/></geometry></collision>\n  </link>\n  <joint name=\"a\" type=\"fixed\"><parent link=\"world\"/><child link=\"arm\"/></joint>\n  <joint name=\"b\" type=\"fixed\"><parent link=\"arm\"/><child link=\"hand\"/></joint>\n  <joint name=\"c\" type=\"fixed\"><parent link=\"hand\"/><child link=\"skin\"/></joint>\n</robot>\n"
+  }
+}
