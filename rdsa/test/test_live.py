@@ -6,7 +6,6 @@ from contextlib import ExitStack
 from types import SimpleNamespace
 
 import pytest
-
 from rdsa.live import MOST_TOPICS, JointStateRelay, Relays
 
 

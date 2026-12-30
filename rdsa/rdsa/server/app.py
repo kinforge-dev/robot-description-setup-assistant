@@ -202,9 +202,9 @@ def create_app(
             asyncio.to_thread(following.enter_context, relays.follow(topic)))
         try:
             relay = await asyncio.shield(entering)
-            known = None
+            known: str | None = None
             while True:
-                message = {**relay.latest(), "topics": relay.topics()}
+                message: dict[str, object] = {**relay.latest(), "topics": relay.topics()}
                 description = relay.description()
                 if description != known:
                     message["description"] = known = description

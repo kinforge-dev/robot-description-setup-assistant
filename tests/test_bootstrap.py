@@ -60,7 +60,7 @@ def robots(tmp_path, git) -> Path:
 
 def bootstrap(robots: Path) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", "bootstrap.sh"], cwd=robots.parents[1], text=True,
-                          capture_output=True, env={**os.environ, "BUILD": "0"})
+                          capture_output=True, env={**os.environ, "BUILD": "0"}, check=False)
 
 
 def test_unpacks_only_what_nobody_changed(robots, git):

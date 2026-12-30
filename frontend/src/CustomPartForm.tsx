@@ -334,6 +334,10 @@ function ArmForm({ onAdd, onCancel }: FormProps) {
         setArm(null);
         setError(e instanceof CustomPartError ? e.message : String(e));
       }
+    }, (e: unknown) => {
+      if (!current) return;
+      setArm(null);
+      setError(`the URDF file cannot be read: ${String(e)}`);
     });
     return () => {
       current = false;

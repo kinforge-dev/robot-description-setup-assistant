@@ -8,20 +8,19 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("httpx")
-from conftest import ARM, add_package  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
-from rdsa.assembly import Assembly, AssemblyError  # noqa: E402
-from rdsa.catalog import Catalog  # noqa: E402
-from rdsa.hosted import write_site  # noqa: E402
-from rdsa.server import create_app  # noqa: E402
+from conftest import ARM, add_package
+from fastapi.testclient import TestClient
+from rdsa.assembly import Assembly, AssemblyError
+from rdsa.catalog import Catalog
+from rdsa.hosted import write_site
+from rdsa.server import create_app
 
 LINK = '<link name="${prefix}base_link"/>'
 WITH_MESHES = """<link name="${prefix}base_link">
       <visual><geometry><mesh filename="package://acme_descriptions/meshes/a.dae"/></geometry></visual>
       <!-- <mesh filename="package://acme_descriptions/meshes/visual/old.dae"/> -->
       <collision><geometry><mesh filename="package://acme_descriptions/meshes/base.stl"/></geometry>
-      </collision></link>"""  # noqa: E501
+      </collision></link>"""
 
 
 @pytest.fixture

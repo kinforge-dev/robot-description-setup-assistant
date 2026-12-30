@@ -28,7 +28,7 @@ def part_json(part: Part) -> dict:
 
 
 def brands_json(catalog: Catalog) -> list[dict]:
-    types = {brand.id: set() for brand in catalog.brands}
+    types: dict[str, set[str]] = {brand.id: set() for brand in catalog.brands}
     for part in catalog.parts:
         types[part.brand].add(part.type)
     return [{"id": brand.id, "display_name": brand.name, "website": brand.website,

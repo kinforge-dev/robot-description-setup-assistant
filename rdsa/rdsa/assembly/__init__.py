@@ -50,7 +50,7 @@ class Assembly:
     turns: tuple[tuple[str, float], ...] = ()
 
     @classmethod
-    def of(cls, *parts: Part, turns: dict[str, float] | None = None) -> "Assembly":
+    def of(cls, *parts: Part, turns: dict[str, float] | None = None) -> Assembly:
         kinds = [part.type for part in parts]
         if not parts:
             raise AssemblyError("choose at least one part")
@@ -201,7 +201,7 @@ def expand(text: str) -> str:
 
 def _stamps(paths: list[str]) -> tuple:
     """What tells whether these files have changed."""
-    stamps = []
+    stamps: list[tuple[str, int | None, int | None]] = []
     for path in paths:
         try:
             info = os.stat(path)

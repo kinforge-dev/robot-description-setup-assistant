@@ -100,3 +100,13 @@ describe("the snap and the result (#205)", () => {
     expect(onCancel).toHaveBeenCalled();
   });
 });
+
+describe("the form of your own arm", () => {
+  it("says so when the URDF file cannot be read (#206)", async () => {
+    render(<CustomPartForm type="arm" onAdd={vi.fn()} onCancel={vi.fn()} />);
+    const broken = new File([""], "robot.urdf");
+    Object.assign(broken, { text: () => Promise.reject(new Error("the disk is gone")) });
+    fireEvent.change(screen.getByLabelText("URDF and mesh files"), { target: { files: [broken] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/cannot be read.*the disk is gone/);
+  });
+});

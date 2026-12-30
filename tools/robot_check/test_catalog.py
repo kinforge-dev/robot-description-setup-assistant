@@ -3,7 +3,6 @@ import xml.etree.ElementTree as ET
 
 import pytest
 from models import MODELS, PACKAGE, ROOT, expand
-
 from rdsa.assembly import Assembly
 from rdsa.catalog import read_file
 

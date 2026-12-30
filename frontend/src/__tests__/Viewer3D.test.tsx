@@ -71,7 +71,7 @@ describe("a new scene", () => {
       render(<Viewer3D urdfXml={robot(mesh)} meshBase="/meshes" />);
       await act(async () => {}); // the manifest
       expect(meshes).toHaveLength(1);
-      act(() => vi.advanceTimersByTime(15001));
+      act(() => void vi.advanceTimersByTime(15001));
       const stage = stages[stages.length - 1];
       expect(stage.fit).toHaveBeenCalledTimes(1);
 

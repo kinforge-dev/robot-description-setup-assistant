@@ -43,7 +43,7 @@ def vendor_dae(meshes, per_geometry: bool) -> str:
 
     def geometry(name, parts):
         pos = np.concatenate([p for _, p in parts])
-        nums = " ".join("%.6g" % v for v in pos.reshape(-1))
+        nums = " ".join(f"{v:.6g}" for v in pos.reshape(-1))
         norm = " ".join(["0 0 1"] * len(pos))
         params = "".join(f'<param name="{a}" type="float"/>' for a in "XYZ")
         out = f'<geometry id="{name}" name="{name}"><mesh>'
@@ -157,7 +157,7 @@ def test_gzipped_input_stays_gzipped_and_reproducible(dae):
     assert results[0] == results[1]
     # Byte-identical to the filter's clean command, or git sees a modified file.
     slim = gzip.decompress(results[0])
-    clean = subprocess.run(["gzip", "-n", "-9"], input=slim, stdout=subprocess.PIPE)
+    clean = subprocess.run(["gzip", "-n", "-9"], input=slim, stdout=subprocess.PIPE, check=False)
     assert results[0] == clean.stdout
 
 

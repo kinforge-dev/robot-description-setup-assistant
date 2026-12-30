@@ -100,7 +100,7 @@ def _known(node: object, allowed: set[str], where: str) -> dict:
     unknown = sorted(map(str, set(_mapping(node, where)) - allowed))
     if unknown:
         raise CatalogError(f"{where}: unknown key {', '.join(unknown)}")
-    return node
+    return node  # type: ignore[return-value]  # _mapping checked it
 
 
 def _model(node: dict, where: str) -> None:

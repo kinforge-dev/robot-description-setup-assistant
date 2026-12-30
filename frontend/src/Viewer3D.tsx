@@ -236,8 +236,8 @@ export function Viewer3D({
           }
           settle(mesh, err);
         });
-      // Prefer the pre-optimized GLB when the manifest lists one.
-      loadManifest().then(() => {
+      // Prefer the pre-optimized GLB when the manifest lists one. The manifest never fails.
+      void loadManifest().then(() => {
         const glb = optGlbUrl(path);
         if (!glb) return fromSource();
         keptMesh(glb, (url) => getGltfLoader().loadAsync(url).then((gltf) => gltf.scene)).then(

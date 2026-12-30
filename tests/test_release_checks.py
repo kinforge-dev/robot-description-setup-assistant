@@ -37,7 +37,7 @@ def build(checkout: Path, **env: str) -> subprocess.CompletedProcess:
     env = {**{k: v for k, v in os.environ.items() if k != "REQUIRE_BUNDLE"},
            "PATH": f"{checkout / 'bin'}:{os.environ['PATH']}", **env}
     return subprocess.run(["bash", str(checkout / "docker/image.sh"), "build"],
-                          capture_output=True, text=True, env=env)
+                          capture_output=True, text=True, env=env, check=False)
 
 
 def test_a_build_on_your_computer_goes_on_without_the_bundle(checkout):

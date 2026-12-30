@@ -8,14 +8,13 @@ import zipfile
 import pytest
 
 pytest.importorskip("httpx")
-from conftest import ARM  # noqa: E402
-from fastapi import WebSocketDisconnect  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
-from rdsa.assembly import expand  # noqa: E402
-from rdsa.catalog import Catalog  # noqa: E402
-from rdsa.live import Relays  # noqa: E402
-from rdsa.server import create_app  # noqa: E402
+from conftest import ARM
+from fastapi import WebSocketDisconnect
+from fastapi.testclient import TestClient
+from rdsa.assembly import expand
+from rdsa.catalog import Catalog
+from rdsa.live import Relays
+from rdsa.server import create_app
 
 
 def on_loop(expected: bool) -> None:

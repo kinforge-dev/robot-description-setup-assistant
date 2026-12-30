@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 from conftest import add_package
-
 from rdsa.catalog import Catalog, CatalogError, Filter, find_files, read_file
 from rdsa.catalog.answers import part_json
 
