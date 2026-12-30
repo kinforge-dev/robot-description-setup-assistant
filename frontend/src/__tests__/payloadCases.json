@@ -1,0 +1,332 @@
+[
+  {
+    "name": "10 kg rating asked, no object: UR10 fits the search and nothing more",
+    "terms": {
+      "arm": "ur10",
+      "arm_rated_payload_kg": 10,
+      "gripper": "robotiq_2f85",
+      "gripper_rated_payload_kg": 5,
+      "tool_mass_kg": 0.9,
+      "required_rated_payload_kg": 10
+    },
+    "expected": {
+      "checks": {
+        "rated_payload": [
+          "pass",
+          []
+        ],
+        "gripper_payload": [
+          "not_run",
+          []
+        ],
+        "arm_payload": [
+          "unknown",
+          [
+            "PAYLOAD_TERMS_MISSING"
+          ]
+        ]
+      },
+      "carried_lower_bound_kg": 0.9,
+      "missing_terms": [
+        "mass of the workpiece"
+      ]
+    }
+  },
+  {
+    "name": "10 kg workpiece on a UR10: 10.9 kg before adapters, and too much for the 2F-85",
+    "terms": {
+      "arm": "ur10",
+      "arm_rated_payload_kg": 10,
+      "gripper": "robotiq_2f85",
+      "gripper_rated_payload_kg": 5,
+      "tool_mass_kg": 0.9,
+      "workpiece_mass_kg": 10
+    },
+    "expected": {
+      "checks": {
+        "gripper_payload": [
+          "fail",
+          [
+            "GRIPPER_PAYLOAD_EXCEEDED"
+          ]
+        ],
+        "arm_payload": [
+          "fail",
+          [
+            "ARM_PAYLOAD_EXCEEDED"
+          ]
+        ]
+      },
+      "carried_lower_bound_kg": 10.9,
+      "missing_terms": []
+    }
+  },
+  {
+    "name": "10 kg workpiece on a UR10e: the arm can, the gripper still cannot",
+    "terms": {
+      "arm": "ur10e",
+      "arm_rated_payload_kg": 12.5,
+      "gripper": "robotiq_2f85",
+      "gripper_rated_payload_kg": 5,
+      "tool_mass_kg": 0.9,
+      "workpiece_mass_kg": 10
+    },
+    "expected": {
+      "checks": {
+        "gripper_payload": [
+          "fail",
+          [
+            "GRIPPER_PAYLOAD_EXCEEDED"
+          ]
+        ],
+        "arm_payload": [
+          "pass",
+          []
+        ]
+      },
+      "carried_lower_bound_kg": 10.9,
+      "missing_terms": []
+    }
+  },
+  {
+    "name": "equal to the ratings passes",
+    "terms": {
+      "arm": "ur10",
+      "arm_rated_payload_kg": 5.9,
+      "gripper": "robotiq_2f85",
+      "gripper_rated_payload_kg": 5,
+      "tool_mass_kg": 0.9,
+      "workpiece_mass_kg": 5
+    },
+    "expected": {
+      "checks": {
+        "gripper_payload": [
+          "pass",
+          []
+        ],
+        "arm_payload": [
+          "pass",
+          []
+        ]
+      },
+      "carried_lower_bound_kg": 5.9,
+      "missing_terms": []
+    }
+  },
+  {
+    "name": "a gram over fails",
+    "terms": {
+      "arm": "ur10",
+      "arm_rated_payload_kg": 10,
+      "gripper": "robotiq_2f85",
+      "gripper_rated_payload_kg": 5,
+      "tool_mass_kg": 0.9,
+      "workpiece_mass_kg": 5.001
+    },
+    "expected": {
+      "checks": {
+        "gripper_payload": [
+          "fail",
+          [
+            "GRIPPER_PAYLOAD_EXCEEDED"
+          ]
+        ],
+        "arm_payload": [
+          "pass",
+          []
+        ]
+      },
+      "carried_lower_bound_kg": 5.901,
+      "missing_terms": []
+    }
+  },
+  {
+    "name": "unknown tool mass is a missing term, not zero",
+    "terms": {
+      "arm": "ur10",
+      "arm_rated_payload_kg": 10,
+      "gripper": "robotiq_2f85",
+      "gripper_rated_payload_kg": 5,
+      "tool_mass_kg": null,
+      "workpiece_mass_kg": 4
+    },
+    "expected": {
+      "checks": {
+        "gripper_payload": [
+          "pass",
+          []
+        ],
+        "arm_payload": [
+          "unknown",
+          [
+            "PAYLOAD_TERMS_MISSING"
+          ]
+        ]
+      },
+      "carried_lower_bound_kg": 4,
+      "missing_terms": [
+        "mass of robotiq_2f85"
+      ]
+    }
+  },
+  {
+    "name": "the lower bound fails even with a term missing",
+    "terms": {
+      "arm": "ur10",
+      "arm_rated_payload_kg": 3,
+      "gripper": "robotiq_2f85",
+      "gripper_rated_payload_kg": 5,
+      "tool_mass_kg": null,
+      "workpiece_mass_kg": 4
+    },
+    "expected": {
+      "checks": {
+        "gripper_payload": [
+          "pass",
+          []
+        ],
+        "arm_payload": [
+          "fail",
+          [
+            "ARM_PAYLOAD_EXCEEDED"
+          ]
+        ]
+      },
+      "carried_lower_bound_kg": 4,
+      "missing_terms": [
+        "mass of robotiq_2f85"
+      ]
+    }
+  },
+  {
+    "name": "an adapter counts against the arm",
+    "terms": {
+      "arm": "ur10",
+      "arm_rated_payload_kg": 10,
+      "gripper": "robotiq_2f85",
+      "gripper_rated_payload_kg": 5,
+      "tool_mass_kg": 0.9,
+      "workpiece_mass_kg": 4.5,
+      "adapters": [
+        {
+          "id": "plate",
+          "mass_kg": 4.7
+        }
+      ]
+    },
+    "expected": {
+      "checks": {
+        "gripper_payload": [
+          "pass",
+          []
+        ],
+        "arm_payload": [
+          "fail",
+          [
+            "ARM_PAYLOAD_EXCEEDED"
+          ]
+        ]
+      },
+      "carried_lower_bound_kg": 10.1,
+      "missing_terms": []
+    }
+  },
+  {
+    "name": "an adapter of unknown mass",
+    "terms": {
+      "arm": "ur10",
+      "arm_rated_payload_kg": 10,
+      "gripper": "robotiq_2f85",
+      "gripper_rated_payload_kg": 5,
+      "tool_mass_kg": 0.9,
+      "workpiece_mass_kg": 1,
+      "adapters": [
+        {
+          "id": "changer"
+        }
+      ]
+    },
+    "expected": {
+      "checks": {
+        "gripper_payload": [
+          "pass",
+          []
+        ],
+        "arm_payload": [
+          "unknown",
+          [
+            "PAYLOAD_TERMS_MISSING"
+          ]
+        ]
+      },
+      "carried_lower_bound_kg": 1.9,
+      "missing_terms": [
+        "mass of changer"
+      ]
+    }
+  },
+  {
+    "name": "unknown ratings stay unknown",
+    "terms": {
+      "arm": "x",
+      "gripper": "y",
+      "tool_mass_kg": 1,
+      "workpiece_mass_kg": 1,
+      "required_rated_payload_kg": 5
+    },
+    "expected": {
+      "checks": {
+        "rated_payload": [
+          "unknown",
+          []
+        ],
+        "gripper_payload": [
+          "unknown",
+          [
+            "GRIPPER_PAYLOAD_UNKNOWN"
+          ]
+        ],
+        "arm_payload": [
+          "unknown",
+          [
+            "ARM_PAYLOAD_UNKNOWN"
+          ]
+        ]
+      },
+      "carried_lower_bound_kg": 2,
+      "missing_terms": []
+    }
+  },
+  {
+    "name": "an arm below the asked rating",
+    "terms": {
+      "arm": "ur10",
+      "arm_rated_payload_kg": 10,
+      "required_rated_payload_kg": 10.9
+    },
+    "expected": {
+      "checks": {
+        "rated_payload": [
+          "fail",
+          [
+            "ARM_RATED_PAYLOAD_BELOW_TASK"
+          ]
+        ],
+        "gripper_payload": [
+          "not_run",
+          []
+        ],
+        "arm_payload": [
+          "unknown",
+          [
+            "PAYLOAD_TERMS_MISSING"
+          ]
+        ]
+      },
+      "carried_lower_bound_kg": 0,
+      "missing_terms": [
+        "mass of the workpiece"
+      ]
+    }
+  }
+]

@@ -193,6 +193,58 @@ class Service:
             raise DiagnosticError(found)
         return self._of(parts, turns, offsets)
 
+    def payload_terms(self, spec: AssemblySpec) -> Any:
+        """The masses and ratings of a spec's parts, as rdsa.rules.payload reads them. A local
+        part's values are unknown; an instance between arm and gripper is an adapter."""
+        from rdsa.rules.payload import Adapter, Terms
+
+        parts = {i.id: self.catalog.get(i.source.part) if i.source.kind == "catalog" else None
+                 for i in spec.instances}
+        kind = {k: (p.type if p else None) for k, p in parts.items()}
+        arm = next((k for k, v in kind.items() if v == "arm"), None)
+        gripper = next((k for k, v in kind.items() if v == "end_effector"), None)
+        parent = {i.id: i.parent.instance if i.parent else None for i in spec.instances}
+
+        def above(instance: str | None) -> list[str]:
+            chain = []
+            while instance is not None and instance not in chain:
+                chain.append(instance)
+                instance = parent.get(instance)
+            return chain
+
+        between = [k for k in above(parent.get(gripper)) if k != arm and arm in above(k)] \
+            if gripper and arm else []
+
+        def value(instance: str | None, read: str) -> float | None:
+            part = parts.get(instance or "")
+            return (getattr(part.specifications, read) or None) if part else None
+
+        def name(instance: str | None) -> str | None:
+            part = parts.get(instance or "")
+            return part.id if part else instance
+
+        task = spec.task
+        return Terms(
+            arm=name(arm),
+            arm_rated_payload_kg=value(arm, "payload_kg"),
+            gripper=name(gripper),
+            gripper_rated_payload_kg=value(gripper, "payload_kg"),
+            tool_mass_kg=value(gripper, "weight_kg"),
+            adapters=tuple(Adapter(id=k, mass_kg=value(k, "weight_kg"))
+                           for k in reversed(between)),
+            workpiece_mass_kg=task.workpiece_mass_kg if task else None,
+            required_rated_payload_kg=task.min_rated_payload_kg if task else None)
+
+    def check_task(self, data: Mapping[str, Any] | AssemblySpec) -> Any:
+        """The payload rules and the evidence of each mounting, before anything is written."""
+        from rdsa.rules.payload import TaskCheck, attachments, check
+
+        spec = self.spec(data)
+        terms = self.payload_terms(spec)
+        kinds = {i.id: (getattr(self.catalog.get(i.source.part), "type", None)
+                        if i.source.kind == "catalog" else None) for i in spec.instances}
+        return TaskCheck(terms=terms, payload=check(terms), mounting=attachments(spec, kinds))
+
     def resolve(self, data: Mapping[str, Any] | AssemblySpec) -> tuple[ResolvedModel, Model]:
         """The full-precision model of a spec, and the URDF it was read from."""
         from rdsa.resolve import resolve

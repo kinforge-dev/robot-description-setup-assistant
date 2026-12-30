@@ -25,6 +25,7 @@ CATEGORIES: tuple[tuple[str, Category], ...] = (
     ("SPEC_", "input"), ("MANIFEST_", "input"), ("PART_", "input"), ("TASK_", "input"),
     ("PAYLOAD_", "input"), ("GRIPPER_", "input"), ("ARM_", "input"), ("FRAME_", "input"),
     ("LOCAL_PART_", "input"), ("ARGUMENT_", "input"), ("CLARIFICATION_", "input"),
+    ("ATTACHMENT_", "input"),
     ("RUNTIME_", "environment"), ("JOB_", "environment"), ("NETWORK_", "policy"),
     ("TOOL_", "environment"), ("VERIFIER_", "environment"),
     ("WORKSPACE_", "policy"), ("OUTPUT_", "policy"), ("HANDLE_", "policy"),
