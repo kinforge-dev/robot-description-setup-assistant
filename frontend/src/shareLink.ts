@@ -1,0 +1,125 @@
+/**
+ * The address of what the page shows, after the # (#214): so that a link shows a colleague the
+ * same robot or assembly, and Back and Forward work. After the #, because the website is a
+ * folder of files on GitHub Pages, with its own base path.
+ *
+ *   #/catalog?type=arm&q=ur&sort=reach   the catalog with its filters
+ *   #/robot/ur5e?type=arm&q=ur           one robot, over the catalog
+ *   #/build?arm=ur5e&end_effector=robotiq_2f85&turn.robotiq_2f85=90
+ *
+ * The user's own parts are only in their browser, so a link does not name them.
+ */
+import type { PartIds, PartType } from "./api";
+import { ID_ORDER, isMoved, type Offset, type Offsets } from "./parts";
+import { EMPTY_FORM, type FilterForm } from "./robotFilter";
+
+export type LinkState =
+  | { view: "start" }
+  | { view: "catalog"; typeFilter: PartType | ""; filter: FilterForm; robot?: string }
+  | {
+      view: "builder";
+      assembly: PartIds;
+      turns: Record<string, number>;
+      offsets?: Offsets; // by part id (#218)
+    };
+
+// The text fields of the form, by their name in the address.
+const TEXT: [string, keyof FilterForm][] = [
+  ["q", "searchText"],
+  ["brand", "category"],
+  ["min_payload", "minPayload"],
+  ["max_payload", "maxPayload"],
+  ["min_reach", "minReach"],
+  ["max_reach", "maxReach"],
+  ["axes", "dof"],
+];
+const SORTS = ["payload", "reach"] as const;
+const ID = /^[a-z][a-z0-9_]*$/;
+
+function filterQuery(typeFilter: PartType | "", filter: FilterForm): URLSearchParams {
+  const query = new URLSearchParams();
+  if (typeFilter) query.set("type", typeFilter);
+  for (const [name, key] of TEXT) {
+    const value = filter[key];
+    if (typeof value === "string" && value.trim()) query.set(name, value.trim());
+  }
+  if (filter.collaborativeOnly) query.set("cobot", "1");
+  if (filter.sort) query.set("sort", filter.sort);
+  return query;
+}
+
+const withQuery = (path: string, query: URLSearchParams) => {
+  const text = query.toString();
+  return text ? `#/${path}?${text}` : `#/${path}`;
+};
+
+export function linkOf(state: LinkState): string {
+  if (state.view === "start") return "#/";
+  if (state.view === "catalog") {
+    const query = filterQuery(state.typeFilter, state.filter);
+    return withQuery(state.robot ? `robot/${state.robot}` : "catalog", query);
+  }
+  const query = new URLSearchParams();
+  for (const type of ID_ORDER) {
+    const id = state.assembly[type];
+    if (id) query.set(type, id);
+  }
+  for (const type of ID_ORDER) {
+    const id = state.assembly[type];
+    const degrees = id ? state.turns[id] : undefined;
+    if (id && degrees) query.set(`turn.${id}`, String(degrees));
+  }
+  for (const type of ID_ORDER) {
+    const id = state.assembly[type];
+    const offset = id ? state.offsets?.[id] : undefined;
+    if (id && isMoved(offset)) query.set(`at.${id}`, offset!.join(","));
+  }
+  return withQuery("build", query);
+}
+
+/** What an address shows, or null if it is no address of the page, such as no # at all. */
+export function readLink(hash: string): LinkState | null {
+  const match = /^#\/([^?]*)(?:\?(.*))?$/.exec(hash);
+  if (!match) return null;
+  const [, path, search = ""] = match;
+  const query = new URLSearchParams(search);
+  if (path === "") return { view: "start" };
+  if (path === "build") {
+    const assembly: PartIds = {};
+    for (const type of ID_ORDER) {
+      const id = query.get(type);
+      if (id && ID.test(id)) assembly[type] = id;
+    }
+    const turns: Record<string, number> = {};
+    for (const id of Object.values(assembly)) {
+      const degrees = Number(query.get(`turn.${id}`));
+      if (query.has(`turn.${id}`) && Number.isFinite(degrees) && degrees) turns[id] = degrees;
+    }
+    const offsets: Record<string, Offset> = {};
+    for (const id of Object.values(assembly)) {
+      const values = (query.get(`at.${id}`) ?? "").split(",").map(Number);
+      const finite = values.length === 5 && values.every(Number.isFinite);
+      if (finite && isMoved(values as unknown as Offset)) offsets[id] = values as unknown as Offset;
+    }
+    return { view: "builder", assembly, turns, ...(Object.keys(offsets).length && { offsets }) };
+  }
+  const robot = /^robot\/([a-z][a-z0-9_]*)$/.exec(path)?.[1];
+  if (path !== "catalog" && !robot) return null;
+  const type = query.get("type");
+  const sort = query.get("sort");
+  const filter: FilterForm = {
+    ...EMPTY_FORM,
+    ...Object.fromEntries(TEXT.flatMap(([name, key]) => {
+      const value = query.get(name);
+      return value ? [[key, value]] : [];
+    })),
+    collaborativeOnly: query.get("cobot") === "1",
+    sort: SORTS.find((s) => s === sort) ?? "",
+  };
+  return {
+    view: "catalog",
+    typeFilter: ID_ORDER.find((t) => t === type) ?? "",
+    filter,
+    ...(robot && { robot }),
+  };
+}

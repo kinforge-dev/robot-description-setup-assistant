@@ -2,13 +2,16 @@ import { Search, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import type { CategoryInfo, PartType } from "./api";
 import {
+  BRAND_GROUPS,
   brandsFor,
-  buildRobotFilter,
   EMPTY_FORM,
   formFor,
   hasField,
+  isFiltered,
+  sortsFor,
   type FilterForm,
 } from "./robotFilter";
+import { REPOSITORY } from "./site";
 
 interface FilterPanelProps {
   categories: CategoryInfo[];
@@ -25,27 +28,52 @@ interface ChoiceProps {
   onChange: (value: string) => void;
 }
 
-function Choice({ label, value, options, onChange }: ChoiceProps) {
+interface Group {
+  label: string;
+  options: { value: string; label: string }[];
+}
+
+function Choice({
+  label,
+  value,
+  options,
+  onChange,
+  groups,
+}: ChoiceProps & { groups?: Group[] }) {
+  const buttons = (list: { value: string; label: string }[]) =>
+    list.map((option) => (
+      <button
+        key={option.value}
+        type="button"
+        aria-pressed={option.value === value}
+        onClick={() => onChange(option.value)}
+      >
+        {option.label}
+      </button>
+    ));
   return (
     <fieldset className="choice">
       <legend>{label}</legend>
-      <div>
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={option.value === value}
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <div>{buttons(options)}</div>
+      {groups?.map((group) => (
+        <div
+          key={group.label}
+          role="group"
+          aria-label={group.label}
+          className="choice-group"
+        >
+          <span>{group.label}</span>
+          {buttons(group.options)}
+        </div>
+      ))}
     </fieldset>
   );
 }
 
-const AXES = ["", "4", "5", "6", "7"].map((n) => ({ value: n, label: n || "Any" }));
+const AXES = ["", "4", "5", "6", "7"].map((n) => ({
+  value: n,
+  label: n || "Any",
+}));
 
 export function FilterPanel({
   categories,
@@ -57,7 +85,8 @@ export function FilterPanel({
   // Only matters on narrow screens, where the filters are folded away.
   const [open, setOpen] = useState(false);
 
-  const update = (patch: Partial<FilterForm>) => onChange({ ...form, ...patch });
+  const update = (patch: Partial<FilterForm>) =>
+    onChange({ ...form, ...patch });
 
   const range = (
     label: string,
@@ -82,10 +111,25 @@ export function FilterPanel({
     </fieldset>
   );
 
-  const filtered = Object.keys(buildRobotFilter(formFor(form, type, categories))).length > 0;
+  const filtered = isFiltered(formFor(form, type, categories));
+  const brandOptions = (types: PartType | "") =>
+    brandsFor(types, categories).map((c) => ({
+      value: c.id,
+      label: c.display_name,
+    }));
+  // With all kinds, the brands of grippers and bases are not among those of the arms (#222).
+  const groups = type
+    ? undefined
+    : BRAND_GROUPS.map(({ type: kind, label }) => ({
+        label,
+        options: brandOptions(kind),
+      })).filter((group) => group.options.length > 0);
 
   return (
-    <aside className={`filter-panel${open ? " open" : ""}`} aria-label="Filters">
+    <aside
+      className={`filter-panel${open ? " open" : ""}`}
+      aria-label="Filters"
+    >
       <div className="search-row">
         <label className="search">
           <Search aria-hidden />
@@ -110,7 +154,9 @@ export function FilterPanel({
         {brandsFailed && categories.length === 0 ? (
           <fieldset className="choice">
             <legend>Brand</legend>
-            <p className="pose-note">Not available, because the brands could not be loaded.</p>
+            <p className="pose-note">
+              Not available, because the brands could not be loaded.
+            </p>
           </fieldset>
         ) : (
           <Choice
@@ -118,11 +164,9 @@ export function FilterPanel({
             value={formFor(form, type, categories).category}
             options={[
               { value: "", label: "All" },
-              ...brandsFor(type, categories).map((c) => ({
-                value: c.id,
-                label: c.display_name,
-              })),
+              ...(groups ? [] : brandOptions(type)),
             ]}
+            groups={groups}
             onChange={(category) => update({ category })}
           />
         )}
@@ -134,8 +178,10 @@ export function FilterPanel({
             onChange={(dof) => update({ dof })}
           />
         )}
-        {hasField(type, "minPayload") && range("Payload (kg)", "minPayload", "maxPayload")}
-        {hasField(type, "minReach") && range("Reach (mm)", "minReach", "maxReach")}
+        {hasField(type, "minPayload") &&
+          range("Payload (kg)", "minPayload", "maxPayload")}
+        {hasField(type, "minReach") &&
+          range("Reach (mm)", "minReach", "maxReach")}
         {hasField(type, "collaborativeOnly") && (
           <label className="switch">
             <input
@@ -146,14 +192,39 @@ export function FilterPanel({
             Collaborative only
           </label>
         )}
+        {sortsFor(type).length > 1 && (
+          <label className="sort">
+            <span>Sort by</span>
+            <select
+              value={formFor(form, type, categories).sort}
+              onChange={(e) =>
+                update({ sort: e.target.value as FilterForm["sort"] })
+              }
+            >
+              {sortsFor(type).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           type="button"
           className="button"
           disabled={!filtered}
-          onClick={() => update(EMPTY_FORM)}
+          onClick={() => update({ ...EMPTY_FORM, sort: form.sort })}
         >
           Clear filters
         </button>
+        <a
+          className="request-robot"
+          href={`${REPOSITORY}/issues/new?template=robot.yml`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Missing one? Ask for a robot
+        </a>
       </div>
     </aside>
   );

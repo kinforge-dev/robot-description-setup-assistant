@@ -54,9 +54,21 @@ export interface Turn {
   id: string; // of the part
   degrees: number;
   links: Set<string>; // of the part alone
+  offset?: readonly number[]; // x, y, z in mm, roll and pitch in degrees (#218)
 }
 
-const live = (turns: Turn[]) => turns.filter((t) => normalDegrees(t.degrees) !== 0);
+const moved = (turn: Turn) => (turn.offset ?? []).some((v) => v !== 0);
+const live = (turns: Turn[]) => turns.filter((t) => normalDegrees(t.degrees) !== 0 || moved(t));
+
+/** The origin of the link <part>_turn, as Assembly.xacro writes it. */
+function originOf(turn: Turn): { xyz: string; rpy: string } {
+  const [x = 0, y = 0, z = 0, roll = 0, pitch = 0] = turn.offset ?? [];
+  const angle = (degrees: number) => pythonG(normalDegrees(degrees) * (Math.PI / 180) + 0);
+  return {
+    xyz: [x, y, z].map((v) => pythonG(v / 1000 + 0)).join(" "),
+    rpy: [angle(roll), angle(pitch), yawOf(turn.degrees)].join(" "),
+  };
+}
 
 /** The URDF with these parts turned. "parent" is the flange below each, in the URDF. */
 export function turnUrdf(urdf: string, turns: Turn[]): { urdf: string; parents: string[] } {
@@ -78,7 +90,7 @@ export function turnUrdf(urdf: string, turns: Turn[]): { urdf: string; parents: 
     for (const [tag, attributes] of [
       ["parent", { link: parent }],
       ["child", { link: turned }],
-      ["origin", { xyz: "0 0 0", rpy: `0 0 ${yawOf(turn.degrees)}` }],
+      ["origin", originOf(turn)],
     ] as const) {
       const element = doc.createElement(tag);
       for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
@@ -123,16 +135,22 @@ export function turnXacro(xacro: string, turns: Turn[], parents: string[]): stri
       `  <joint name="${turned}_joint" type="fixed">`,
       `    <parent link="${parent}"/>`,
       `    <child link="${turned}"/>`,
-      `    <origin xyz="0 0 0" rpy="0 0 ${yawOf(turn.degrees)}"/>`,
+      `    <origin xyz="${originOf(turn).xyz}" rpy="${originOf(turn).rpy}"/>`,
       "  </joint>",
     );
   });
   return lines.join("\n");
 }
 
+/** As assembly.json of the app has it: roll and pitch from -180 up to 180 degrees. */
+function offsetOf(turn: Turn): number[] {
+  const [x = 0, y = 0, z = 0, roll = 0, pitch = 0] = turn.offset ?? [];
+  return [x, y, z, normalDegrees(roll), normalDegrees(pitch)].map((v) => v + 0);
+}
+
 interface Recipe {
   revision: string | null;
-  parts: { id: string; turn_degrees: number }[];
+  parts: { id: string; turn_degrees: number; offset?: number[] }[];
   checks: { links: number; joints: number };
 }
 
@@ -161,12 +179,17 @@ export async function turnPackage(
   out[xacroName] = turnXacro(text(xacroName), turns, parents);
   const count = live(turns).length;
   const degrees = new Map(live(turns).map((t) => [t.id, normalDegrees(t.degrees)]));
+  const offsets = new Map(live(turns).map((t) => [t.id, offsetOf(t)]));
   out[recipeName] =
     JSON.stringify(
       {
         ...recipe,
         revision: null,
-        parts: recipe.parts.map((part) => ({ ...part, turn_degrees: degrees.get(part.id) ?? 0 })),
+        parts: recipe.parts.map((part) => ({
+          ...part,
+          turn_degrees: degrees.get(part.id) ?? 0,
+          offset: offsets.get(part.id) ?? [0, 0, 0, 0, 0],
+        })),
         checks: {
           ...recipe.checks,
           links: recipe.checks.links + count,

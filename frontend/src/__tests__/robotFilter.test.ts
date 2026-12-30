@@ -18,6 +18,7 @@ describe("buildRobotFilter", () => {
       maxReach: "",
       dof: "6",
       collaborativeOnly: true,
+      sort: "payload",
     };
     expect(buildRobotFilter(form)).toEqual({
       search_text: "ur",
@@ -25,6 +26,7 @@ describe("buildRobotFilter", () => {
       min_payload: 5,
       degrees_of_freedom: 6,
       collaborative_only: true,
+      sort_by: "payload",
     });
   });
 
@@ -49,6 +51,7 @@ describe("formFor", () => {
     maxReach: "900",
     dof: "6",
     collaborativeOnly: true,
+    sort: "reach",
   };
 
   it("keeps every filter for arms and for all kinds", () => {
@@ -64,6 +67,10 @@ describe("formFor", () => {
       maxPayload: "9",
     });
     expect(formFor(full, "base", brands)).toEqual({ ...EMPTY_FORM, searchText: "x" });
+  });
+
+  it("keeps a sort by payload for grippers, but not one by reach (#222)", () => {
+    expect(formFor({ ...full, sort: "payload" }, "end_effector", brands).sort).toBe("payload");
   });
 
   it("keeps a brand that has the kind", () => {

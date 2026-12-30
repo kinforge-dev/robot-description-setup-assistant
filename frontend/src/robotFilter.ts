@@ -1,4 +1,4 @@
-import type { CategoryInfo, PartType, RobotFilter } from "./api";
+import type { CategoryInfo, PartType, RobotFilter, SortBy } from "./api";
 
 export interface FilterForm {
   searchText: string;
@@ -9,6 +9,7 @@ export interface FilterForm {
   maxReach: string;
   dof: string;
   collaborativeOnly: boolean;
+  sort: SortBy | ""; // not a filter: the order of what is found (#222)
 }
 
 export const EMPTY_FORM: FilterForm = {
@@ -20,6 +21,7 @@ export const EMPTY_FORM: FilterForm = {
   maxReach: "",
   dof: "",
   collaborativeOnly: false,
+  sort: "",
 };
 
 type Kind = PartType | ""; // "" is all kinds
@@ -28,7 +30,7 @@ type Kind = PartType | ""; // "" is all kinds
 const FIELDS: Record<Kind, readonly (keyof FilterForm)[]> = {
   "": Object.keys(EMPTY_FORM) as (keyof FilterForm)[],
   arm: Object.keys(EMPTY_FORM) as (keyof FilterForm)[],
-  end_effector: ["searchText", "category", "minPayload", "maxPayload"],
+  end_effector: ["searchText", "category", "minPayload", "maxPayload", "sort"],
   base: ["searchText", "category"],
 };
 
@@ -49,6 +51,7 @@ export function formFor(
     ...EMPTY_FORM,
     ...Object.fromEntries(FIELDS[type].map((field) => [field, form[field]])),
     category: fits ? form.category : "",
+    sort: sortsFor(type).some((s) => s.value === form.sort) ? form.sort : "",
   };
 }
 
@@ -73,5 +76,27 @@ export function buildRobotFilter(form: FilterForm): RobotFilter {
   const dof = num(form.dof);
   if (dof !== undefined) f.degrees_of_freedom = dof;
   if (form.collaborativeOnly) f.collaborative_only = true;
+  if (form.sort) f.sort_by = form.sort;
   return f;
 }
+
+/** The ways that this kind of part can be sorted: by what it has. */
+export function sortsFor(type: Kind): { value: SortBy | ""; label: string }[] {
+  return [
+    { value: "", label: "Brand and model" },
+    ...(hasField(type, "minPayload") ? [{ value: "payload" as const, label: "Payload" }] : []),
+    ...(hasField(type, "minReach") ? [{ value: "reach" as const, label: "Reach" }] : []),
+  ];
+}
+
+/** Whether a filter is set, which Clear filters clears. The order is no filter. */
+export function isFiltered(form: FilterForm): boolean {
+  return Object.keys(buildRobotFilter({ ...form, sort: "" })).length > 0;
+}
+
+/** The brands of each kind of part, for the page with all kinds (#222). */
+export const BRAND_GROUPS: { type: PartType; label: string }[] = [
+  { type: "arm", label: "Arms" },
+  { type: "end_effector", label: "Grippers and tools" },
+  { type: "base", label: "Bases" },
+];

@@ -13,7 +13,7 @@ import {
   type Piece,
 } from "./custom";
 import { customParts } from "./customStore";
-import { assemblyName, FLOOR_UP, type AssemblyParts, type Turns } from "./parts";
+import { assemblyName, FLOOR_UP, type AssemblyParts, type Offsets, type Turns } from "./parts";
 import { BASE, HOSTED } from "./site";
 import { poseYaml } from "./packagePose";
 import type { Pose } from "./pose";
@@ -38,6 +38,7 @@ export async function composeModel(
   turns: Turns = {},
   fetchImpl: typeof fetch = fetch,
   custom: ReadonlyMap<string, CustomPart> | null = null,
+  offsets: Offsets = {},
 ): Promise<UrdfResponse> {
   custom ??= await customParts();
   let meshBase = HOSTED ? `${BASE}meshes` : "/meshes";
@@ -53,6 +54,7 @@ export async function composeModel(
         urdf: customUrdf(part),
         flange: flangeOf(part),
         yaw: (turns[part.id] ?? 0) * (Math.PI / 180),
+        offset: offsets[part.id],
       });
       continue;
     }
@@ -65,6 +67,7 @@ export async function composeModel(
       flange: robot.flange,
       flangeRpy: robot.flange_rpy,
       yaw: (turns[robot.id] ?? 0) * (Math.PI / 180),
+      offset: offsets[robot.id],
     });
   }
   const name = assemblyName(Object.fromEntries(FLOOR_UP.map((t) => [t, parts[t]?.id])));

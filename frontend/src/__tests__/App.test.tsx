@@ -67,8 +67,11 @@ function enterCatalog() {
   fireEvent.click(screen.getByRole("button", { name: /browse robots/i }));
 }
 
-// Each test has a catalog of its own (#211).
-beforeEach(() => forgetCatalog());
+// Each test has a catalog of its own (#211), and starts at an address without a #.
+beforeEach(() => {
+  forgetCatalog();
+  window.history.replaceState(null, "", "/");
+});
 
 describe("App", () => {
   it("renders the catalog on load", async () => {
@@ -353,6 +356,7 @@ describe("the assembly draft", () => {
     await build();
     cleanup();
     sessionStorage.clear(); // a new tab has its own
+    window.history.replaceState(null, "", "/"); // and the bare address, not a link
     render(<App />);
     expect(screen.getByRole("button", { name: "Build an assembly" })).toBeInTheDocument();
   });
@@ -609,5 +613,75 @@ describe("brands that do not load", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("UR3")).toBeInTheDocument();
     expect(fetchCategories).toHaveBeenCalledOnce();
+  });
+});
+
+describe("links to what the page shows (#214)", () => {
+  const lists: Record<string, RobotConfig[]> = {
+    arm: robots.map((r) => ({ ...r, type: "arm" })),
+    end_effector: [
+      part({ id: "grip", display_name: "Grip", category: "grippers", type: "end_effector" }),
+    ],
+    base: [],
+  };
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.mocked(filterRobotsPage).mockResolvedValue({ items: lists.arm, total: 2 });
+    vi.mocked(filterRobots).mockImplementation(async (f) => lists[f?.type ?? ""] ?? []);
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+    vi.mocked(fetchUrdf).mockResolvedValue({ urdf_xml: "<robot/>", mesh_base: "/meshes" });
+  });
+
+  const back = (hash: string) =>
+    act(() => {
+      window.history.replaceState(null, "", hash);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+
+  it("puts the robot and the filters in the address, and Back closes the robot", async () => {
+    render(<App />);
+    enterCatalog();
+    await screen.findByText("UR3");
+    expect(window.location.hash).toBe("#/catalog");
+    fireEvent.click(screen.getByRole("tab", { name: "Arms" }));
+    expect(window.location.hash).toBe("#/catalog?type=arm");
+    const before = window.history.length;
+    fireEvent.click(screen.getByText("UR3"));
+    await screen.findByTestId("viewer");
+    expect(window.location.hash).toBe("#/robot/ur3?type=arm");
+    expect(window.history.length).toBe(before + 1); // a step that Back undoes
+    back("#/catalog?type=arm");
+    expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Arms" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens the robot of a link in a new tab", async () => {
+    window.history.replaceState(null, "", "#/robot/ur5?q=ur");
+    render(<App />);
+    await screen.findByTestId("viewer");
+    expect(fetchUrdf).toHaveBeenCalledWith({ arm: "ur5" });
+    expect(screen.getByRole("searchbox", { name: "Search robots" })).toHaveValue("ur");
+  });
+
+  it("builds the assembly of a link, with its turns", async () => {
+    window.history.replaceState(null, "", "#/build?arm=ur3&end_effector=grip&turn.grip=90");
+    render(<App />);
+    expect(await screen.findByRole("tab", { name: "End-effector Grip" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Arm UR3" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Turn of Grip/)).toHaveValue(90);
+    expect(window.location.hash).toBe("#/build?arm=ur3&end_effector=grip&turn.grip=90");
+  });
+
+  it("copies the link of the page", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<App />);
+    enterCatalog();
+    await screen.findByText("UR3");
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(writeText).toHaveBeenCalledWith(window.location.href);
+    expect(window.location.href).toMatch(/#\/catalog$/);
+    expect(await screen.findByText("Link copied")).toBeInTheDocument();
   });
 });

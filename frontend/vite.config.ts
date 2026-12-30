@@ -22,6 +22,9 @@ export default defineConfig(({ mode }) => ({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
+    // The App tests click through the whole page. With coverage on a CI runner they take three
+    // or four times as long as here: a step through every kind of part took 5.3 s there.
+    testTimeout: 15_000,
     // npm run test:coverage, in CI too. A floor a little below what the tests reach (#204).
     coverage: {
       provider: "v8",

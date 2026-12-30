@@ -14,7 +14,7 @@
 </p>
 
 **Find an industrial robot, look at it in 3D in your browser, and download a ROS 2 package that starts it.** The catalog
-holds 206 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers and 5 bases. The
+holds 206 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers, 2 simple tools and 5 bases. The
 [website](https://sshaizkhan.github.io/robot-description-setup-assistant/) has 204 of the arms: the license of the UR20
 and UR30 meshes does not allow it, so they are only in the app on your computer.
 
@@ -26,12 +26,14 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
 
 ## What it does
 
-- **Browse.** Search the catalog, or filter it by type, brand, number of axes, payload and reach.
+- **Browse.** Search the catalog, filter it by type, brand, number of axes, payload and reach, and sort it by payload or reach.
 - **Look closely.** Turn the robot in 3D, move each joint with a slider, and show its collision shapes over the picture.
   *Randomize pose* gives a random pose for a look at the robot.
 - **Combine.** Put an arm on a base and a gripper on its flange. The result is one robot model, with one URDF.
 - **Bring your own parts.** Add a gripper or a base from one STL, DAE or OBJ file, or an arm from its URDF and meshes, and
   combine them with the catalog. The files stay in your browser. See [docs/custom-parts.md](docs/custom-parts.md).
+- **Share it.** The address names the robot or the assembly with its turns, so **Copy link** shows a colleague the
+  same thing, and Back and Forward work. Your own parts stay in your browser and are not in a link.
 - **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`, or the topic and joint prefix you choose.
 - **Export.** Download the robot or the whole assembly as a ROS 2 package. Its launch file opens the robot in RViz, with
   one slider per joint, which start in the pose you left the joints in. It holds the same model that the 3D view shows.
@@ -176,6 +178,7 @@ switched on, the robot in the browser follows the sliders too.
 | ABB | 26 | [abb_robot_descriptions](https://github.com/sshaizkhan/abb_robot_descriptions) |
 | Universal Robots | 9 (7 on the website) | [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) |
 | Robotiq grippers | 2 | [ros2_robotiq_gripper](https://github.com/PickNikRobotics/ros2_robotiq_gripper) (2F-85, 2F-140) |
+| Tools | 2 | This repository: vacuum cup, adapter plate |
 | Bases | 5 | This repository: floor plate, small and large pedestal, workbench mount, mobile base |
 
 `abb_robot_descriptions` and `kuka_extra_descriptions` also work on their own, without this app. They hold only models under an open license.
@@ -223,7 +226,7 @@ and the meshes for the browser.
 |---|---|
 | `rdsa/` | Python package: `catalog`, `assembly`, `export`, `live`, `server`, `hosted` (writes the website) and `sources` (the commits of the robot packages) |
 | `frontend/` | The web page |
-| `rdsa_parts/` | Bases, and the catalog data of Universal Robots and Robotiq |
+| `rdsa_parts/` | Bases and tools, and the catalog data of Universal Robots and Robotiq |
 | `vendor/` | Submodules: the robot packages |
 | `tools/` | Meshes for the browser, pictures, and the check of the robot packages |
 | `tests/` | Tests that use the running app, and unit tests of `tools/`, `bootstrap.sh` and the CI scripts |
@@ -239,8 +242,8 @@ and the meshes for the browser.
   seem to overlap the least, estimated from boxes around the links. *Collision shapes* only shows what the URDF contains.
 - **The assembly builder compares only the mass of the gripper with the payload of the arm**, and warns if it is more. No
   warning does not mean that they go together: the adapter, the workpiece, the mounting and the speed count too.
-- **An assembly has one arm, one gripper and one base**, joined at their flanges without an offset. Only your own
-  gripper or base can have one: the frame where the next part goes.
+- **An assembly has one arm, one gripper and one base.** Each sits on the flange below it, turned and moved by an
+  offset if you like, such as an arm off the middle of a table or on a wall. A cell with two arms is not possible yet.
 - **Your own arm must be a URDF.** The browser cannot run `xacro`, so expand a xacro file first.
 - **Delta robots are left out.** Their arms form closed loops, which a URDF cannot describe.
 - **Some models have known inaccuracies**, for example where a balancer moves beside the arm. Read the README of the robot

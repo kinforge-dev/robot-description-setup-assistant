@@ -92,9 +92,12 @@ describe("the download of a model", () => {
       end_effector: part({ id: "t", display_name: "T", category: "c", type: "end_effector" }),
     };
     render(<ModelView ids={{ arm: "a", end_effector: "t" }} parts={parts} turns={{ t: 90 }} />);
-    expect(fetchUrdf).toHaveBeenLastCalledWith({ arm: "a", end_effector: "t" }, fetch, {
-      end_effector: 90,
-    });
+    expect(fetchUrdf).toHaveBeenLastCalledWith(
+      { arm: "a", end_effector: "t" },
+      fetch,
+      { end_effector: 90 },
+      {}, // no offsets (#218)
+    );
     await good("a+t");
     expect(link()).toHaveAttribute(
       "href",

@@ -219,6 +219,9 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
   background: var(--surface);
 }
 .app-header > :last-child { justify-self: end; }
+.header-tools { position: relative; display: flex; align-items: center; gap: 8px; }
+.header-tools .button svg { width: 16px; height: 16px; }
+.copied { position: absolute; top: calc(100% + 6px); right: 0; color: var(--ink-2); font-size: 0.82rem; white-space: nowrap; }
 .home-button { display: flex; padding: 0; border: 0; border-radius: 6px; background: none; }
 .app-logo { display: block; }
 .home-button .app-logo { height: 58px; margin-left: -13px; }
@@ -251,6 +254,22 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .choice button:hover { border-color: var(--ink-2); }
 .choice [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .range > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.choice-group > span { flex-basis: 100%; color: var(--ink-2); font-size: 0.8rem; }
+.sort, .builder-order label { display: grid; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.sort select, .builder-order select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+.request-robot { color: var(--ink-2); font-size: 0.86rem; }
+.builder-order { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: none; }
+.builder-order label { font-size: 0.82rem; }
 
 .robot-count { margin: 16px 0 12px; color: var(--ink-2); font-size: 0.92rem; }
 .robot-row { display: grid; }
@@ -515,6 +534,12 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .mounting-controls label { display: flex; flex: 1; align-items: center; gap: 4px; }
 .mounting-controls input { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-family: var(--mono); }
 .mounting-controls .button.small.icon { width: 34px; padding: 0; }
+.offset-toggle { justify-self: start; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 0.84rem; cursor: pointer; }
+.offset-toggle::before { content: "▸ "; }
+.offset-toggle[aria-expanded="true"]::before { content: "▾ "; }
+.offset-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.offset-fields label { display: grid; gap: 2px; color: var(--ink-2); font-size: 0.78rem; }
+.offset-fields input { width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-family: var(--mono); }
 .builder-view { flex: 1; display: flex; flex-direction: column; }
 .builder-view > .notice { border-radius: 0; }
 

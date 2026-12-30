@@ -1,5 +1,5 @@
 import { brand } from "./fixtures";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { CategoryInfo, PartType } from "../api";
 import { FilterPanel } from "../FilterPanel";
@@ -66,5 +66,43 @@ describe("FilterPanel", () => {
   it("does not offer to clear what does not apply here", () => {
     show({ ...EMPTY_FORM, dof: "6" }, "base");
     expect(screen.getByRole("button", { name: "Clear filters" })).toBeDisabled();
+  });
+
+  it("groups the brands by kind when all kinds are shown (#222)", () => {
+    show(EMPTY_FORM, "");
+    const groups = screen.getAllByRole("group", { name: /Arms|Grippers and tools|Bases/ });
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Arms",
+      "Grippers and tools",
+      "Bases",
+    ]);
+  });
+
+  it("sorts by payload or reach, and keeps the sort when the filters are cleared (#222)", () => {
+    const onChange = show({ ...EMPTY_FORM, dof: "6" });
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "reach" } });
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FORM, dof: "6", sort: "reach" });
+    onChange.mockClear();
+    cleanup();
+    const again = show({ ...EMPTY_FORM, dof: "6", sort: "payload" });
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(again).toHaveBeenCalledWith({ ...EMPTY_FORM, sort: "payload" });
+  });
+
+  it("has nothing to clear when only the order is chosen", () => {
+    show({ ...EMPTY_FORM, sort: "payload" });
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeDisabled();
+  });
+
+  it("offers no sort by reach for a gripper", () => {
+    show(EMPTY_FORM, "end_effector");
+    const options = [...(screen.getByLabelText("Sort by") as HTMLSelectElement).options];
+    expect(options.map((o) => o.text)).toEqual(["Brand and model", "Payload"]);
+  });
+
+  it("links to the form that asks for a robot (#222)", () => {
+    show();
+    const link = screen.getByRole("link", { name: /ask for a robot/i });
+    expect(link.getAttribute("href")).toMatch(/issues\/new\?template=robot\.yml$/);
   });
 });

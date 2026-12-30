@@ -254,3 +254,13 @@ brands:
       pedestal_large: {name: Pedestal (Large), description: "Floor pedestal for large arms, 0.6 m high"}
       table_mount: {name: Workbench Mount, description: "Bench with an arm on top, 0.76 m high"}
       mobile_base: {name: Mobile Base, description: "Platform on wheels, 0.32 m high"}
+
+  # End-effectors of simple shapes, drawn for this catalog, so that an arm can have a tool other
+  # than a Robotiq gripper. Values are typical, not of a product.
+  tools:
+    name: Tools
+    repository: https://github.com/sshaizkhan/robot-description-setup-assistant
+    type: end_effector
+    parts:
+      vacuum_cup: {name: Vacuum Cup, description: "Suction cup of 40 mm on a short body, for flat parts", tcp: 0 0 0.088, payload_kg: 2, weight_kg: 0.35}
+      adapter_plate: {name: Adapter Plate, description: "Plain plate of 15 mm to mount a tool of your own", tcp: 0 0 0.015, weight_kg: 0.2}

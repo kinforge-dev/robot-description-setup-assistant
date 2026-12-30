@@ -5,13 +5,15 @@
 import type {
   PackageSource,
   PartIds,
+  PartOffsets,
   PartTurns,
   RobotConfig,
   RobotFilter,
+  SortBy,
   UrdfResponse,
 } from "./api";
 import { partLinks, turnPackage, turnUrdf, type Turn } from "./hostedTurns";
-import { assemblyName, FLOOR_UP } from "./parts";
+import { assemblyName, FLOOR_UP, isMoved } from "./parts";
 import { BASE } from "./site";
 import { zipFiles } from "./zip";
 
@@ -31,7 +33,7 @@ export async function findRobots(
 ): Promise<RobotConfig[]> {
   catalog ??= load(fetchImpl);
   try {
-    return (await catalog).filter((robot) => matches(robot, filter));
+    return sortParts((await catalog).filter((robot) => matches(robot, filter)), filter.sort_by);
   } catch (error) {
     catalog = null; // "Try again" loads it again
     throw error;
@@ -61,12 +63,23 @@ export function sources(fetchImpl: typeof fetch): Promise<Record<string, Package
 const urdfUrl = (ids: PartIds) => `${BASE}data/models/${assemblyId(ids)}.urdf`;
 
 /** The parts turned, each with its links, from the file of the part alone. */
-async function turnsOf(ids: PartIds, turns: PartTurns, fetchImpl: typeof fetch): Promise<Turn[]> {
-  const kinds = FLOOR_UP.filter((t) => ids[t] && turns[t]);
+async function turnsOf(
+  ids: PartIds,
+  turns: PartTurns,
+  fetchImpl: typeof fetch,
+  offsets: PartOffsets = {},
+): Promise<Turn[]> {
+  const kinds = FLOOR_UP.filter((t) => ids[t] && (turns[t] || isMoved(offsets[t])));
   return Promise.all(
     kinds.map(async (type) => {
       const alone = await (await file(urdfUrl({ [type]: ids[type] }), fetchImpl)).text();
-      return { id: ids[type]!, degrees: turns[type]!, links: partLinks(alone) };
+      const offset = offsets[type];
+      return {
+        id: ids[type]!,
+        degrees: turns[type] ?? 0,
+        links: partLinks(alone),
+        ...(isMoved(offset) && { offset }),
+      };
     }),
   );
 }
@@ -76,9 +89,10 @@ export async function fetchUrdf(
   ids: PartIds,
   fetchImpl: typeof fetch = fetch,
   turns: PartTurns = {},
+  offsets: PartOffsets = {},
 ): Promise<UrdfResponse> {
   const urdf = await (await file(urdfUrl(ids), fetchImpl)).text();
-  const turned = await turnsOf(ids, turns, fetchImpl);
+  const turned = await turnsOf(ids, turns, fetchImpl, offsets);
   return {
     urdf_xml: turned.length ? turnUrdf(urdf, turned).urdf : urdf,
     mesh_base: `${BASE}meshes`,
@@ -89,19 +103,20 @@ export const packageUrl = (ids: PartIds) =>
   `${BASE}data/models/${assemblyId(ids)}_bringup.zip`;
 
 /** Whether the package is a file of the website as it is, or one this page changes. */
-export const turnsAny = (ids: PartIds, turns: PartTurns) =>
-  FLOOR_UP.some((t) => ids[t] && turns[t]);
+export const turnsAny = (ids: PartIds, turns: PartTurns, offsets: PartOffsets = {}) =>
+  FLOOR_UP.some((t) => ids[t] && (turns[t] || isMoved(offsets[t])));
 
 /** The package of the website, with the parts turned in its xacro file and URDF. */
 export async function turnedPackage(
   ids: PartIds,
   turns: PartTurns,
   fetchImpl: typeof fetch = fetch,
+  offsets: PartOffsets = {},
 ): Promise<{ name: string; zip: Blob }> {
   const url = packageUrl(ids);
   const zip = new Uint8Array(await (await file(url, fetchImpl)).arrayBuffer());
   const name = url.slice(url.lastIndexOf("/") + 1);
-  return { name, zip: zipFiles(await turnPackage(zip, await turnsOf(ids, turns, fetchImpl))) };
+  return { name, zip: zipFiles(await turnPackage(zip, await turnsOf(ids, turns, fetchImpl, offsets))) };
 }
 
 export const imageUrl = (id: string) => `${BASE}data/robots/${id}/image.webp`;
@@ -116,6 +131,18 @@ function within(value: number, low?: number, high?: number): boolean {
 }
 
 /** The same as Filter in rdsa/rdsa/catalog. Both are tested with filterCases.json. */
+const SORTED = { payload: "payload_kg", reach: "reach_mm" } as const;
+
+/**
+ * As the server sorts (rdsa/rdsa/catalog Catalog.find): the largest first, the unknown (zero)
+ * last, and equal values in the order of the catalog (#222).
+ */
+export function sortParts(parts: RobotConfig[], sortBy: SortBy | "" | undefined): RobotConfig[] {
+  if (!sortBy) return parts;
+  const field = SORTED[sortBy];
+  return [...parts].sort((a, b) => b.specifications[field] - a.specifications[field]);
+}
+
 export function matches(robot: RobotConfig, filter: RobotFilter): boolean {
   const specs = robot.specifications;
   const text = [robot.display_name, robot.id, robot.category, robot.description]

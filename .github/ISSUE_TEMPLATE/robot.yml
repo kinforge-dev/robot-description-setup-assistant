@@ -1,0 +1,29 @@
+name: Request a robot
+description: An arm, gripper, tool or base that the catalog does not have yet
+title: "Add "
+labels: [enhancement]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: Maker and model, such as "OnRobot RG2" or "ABB IRB 1200-5/0.9".
+    validations:
+      required: true
+  - type: input
+    id: description
+    attributes:
+      label: Description package
+      description: Where its URDF or xacro files are, such as a GitHub repository. The catalog needs a package with an open license (BSD, Apache, MIT) or one that the maker publishes.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What do you want to build or simulate with it?
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: A picture or a link to its data sheet, if you have one.

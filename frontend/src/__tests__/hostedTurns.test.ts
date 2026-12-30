@@ -58,18 +58,24 @@ function shape(urdf: string) {
     links: [...robot.children].filter((e) => e.tagName === "link").map((e) => e.getAttribute("name")).sort(),
     joints: [...robot.children]
       .filter((e) => e.tagName === "joint")
-      .map((e) => [e.getAttribute("name"), of(e, "parent", "link"), of(e, "child", "link"), of(e, "origin", "rpy")].join(" "))
+      .map((e) => [e.getAttribute("name"), of(e, "parent", "link"), of(e, "child", "link"), of(e, "origin", "rpy"), of(e, "origin", "xyz")].join(" "))
       .sort(),
   };
 }
 
 const ids: Record<Kind, string> = { base: "stand", arm: "m_10ia", end_effector: "hand" };
-const turnsOf = (turns: Partial<Record<Kind, number>>) =>
-  (Object.entries(turns) as [Kind, number][]).map(([kind, degrees]) => ({
-    id: ids[kind],
-    degrees,
-    links: partLinks(website.alone[kind]),
-  }));
+const turnsOf = (
+  turns: Partial<Record<Kind, number>>,
+  offsets: Partial<Record<Kind, number[]>> = {},
+) =>
+  (["base", "arm", "end_effector"] as Kind[])
+    .filter((kind) => kind in turns || kind in offsets)
+    .map((kind) => ({
+      id: ids[kind],
+      degrees: turns[kind] ?? 0,
+      links: partLinks(website.alone[kind]),
+      ...(offsets[kind] && { offset: offsets[kind] }),
+    }));
 
 describe("parts turned on the website", () => {
   it("write numbers as the app does", () => {
@@ -91,12 +97,12 @@ describe("parts turned on the website", () => {
     );
   });
 
-  it.each(website.cases)("turn the package as the app would, case %#", async ({ turns, xacro, urdf }) => {
+  it.each(website.cases)("turn the package as the app would, case %#", async ({ turns, offsets, xacro, urdf }) => {
     const prefix = "m_10ia_hand_stand_bringup/";
     const zip = await deflatedZip(
       Object.fromEntries(Object.entries(website.files).map(([path, text]) => [prefix + path, text])),
     );
-    const files = await turnPackage(zip, turnsOf(turns));
+    const files = await turnPackage(zip, turnsOf(turns, offsets));
     const text = (path: string) => {
       const content = files[prefix + path];
       return typeof content === "string" ? content : new TextDecoder().decode(content);
@@ -109,14 +115,17 @@ describe("parts turned on the website", () => {
       const kind = (Object.keys(ids) as Kind[]).find((k) => ids[k] === part.id)!;
       const degrees = (turns as Partial<Record<Kind, number>>)[kind] ?? 0;
       expect(part.turn_degrees).toBeCloseTo(degrees === 180 ? -180 : degrees, 9); // as Python
+      const [x, y, z, roll, pitch] = (offsets as Partial<Record<Kind, number[]>>)[kind] ?? [0, 0, 0, 0, 0];
+      expect(part.offset).toEqual([x, y, z, roll === 190 ? -170 : roll, pitch]); // as Python
     }
     expect(recipe.checks.links).toBe(shape(urdf).links.length);
     expect(recipe.checks.joints).toBe(shape(urdf).joints.length);
   });
 
   it("show the model as the app would", () => {
-    for (const { turns, urdf } of website.cases) {
-      expect(shape(turnUrdf(website.files["urdf/m_10ia_hand_stand.urdf"], turnsOf(turns)).urdf)).toEqual(
+    for (const { turns, offsets, urdf } of website.cases) {
+      const turned = turnsOf(turns, offsets);
+      expect(shape(turnUrdf(website.files["urdf/m_10ia_hand_stand.urdf"], turned).urdf)).toEqual(
         shape(urdf),
       );
     }

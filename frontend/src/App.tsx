@@ -1,3 +1,4 @@
+import { Link } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchCategories,
@@ -9,6 +10,7 @@ import {
   reason,
 } from "./api";
 import { Builder, type AssemblyParts, type Turns } from "./Builder";
+import type { Offsets } from "./parts";
 import { partsOfType } from "./catalogStore";
 import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
@@ -18,7 +20,8 @@ import type { SavedPose } from "./pose";
 import { buildRobotFilter, formFor, type FilterForm } from "./robotFilter";
 import { RobotGrid } from "./RobotGrid";
 import { RobotView } from "./RobotView";
-import { loadSession, saveSession, type View } from "./session";
+import { loadSession, saveSession, type Session, type View } from "./session";
+import { linkOf, readLink, type LinkState } from "./shareLink";
 import { StartScreen } from "./StartScreen";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
@@ -38,6 +41,65 @@ const TYPE_TABS: { value: PartType | ""; label: string }[] = [
   { value: "base", label: "Bases" },
 ];
 
+/** A part that a link names, until the catalog says what it is. */
+const named = (id: string, type: PartType) =>
+  ({ id, display_name: id, type }) as RobotConfig;
+
+/**
+ * Where the page starts: at the address of a link if it has one (#214), else where this tab
+ * was before a reload. The pose of the arm stays if the link names the same arm.
+ */
+function startOf(): { session: Session; robot: string | null } {
+  const session = loadSession();
+  const link = readLink(window.location.hash);
+  if (!link) return { session, robot: null };
+  if (link.view === "start")
+    return { session: { ...session, view: "start" }, robot: null };
+  if (link.view === "catalog") {
+    const { filter, typeFilter } = link;
+    return {
+      session: { ...session, view: "catalog", filter, typeFilter },
+      robot: link.robot ?? null,
+    };
+  }
+  const assembly: AssemblyParts = {};
+  for (const [type, id] of Object.entries(link.assembly) as [
+    PartType,
+    string,
+  ][]) {
+    const saved = session.assembly[type];
+    assembly[type] = saved?.id === id ? saved : named(id, type);
+  }
+  const sameArm = session.assembly.arm?.id === assembly.arm?.id;
+  return {
+    session: {
+      ...session,
+      view: "builder",
+      assembly,
+      turns: link.turns,
+      offsets: link.offsets ?? {},
+      pose: sameArm ? session.pose : null,
+    },
+    robot: null,
+  };
+}
+
+/** A part of the catalog by its id, of any kind. */
+async function findPart(
+  id: string,
+  shown: RobotConfig[],
+): Promise<RobotConfig | null> {
+  const here = shown.find((robot) => robot.id === id);
+  if (here) return here;
+  for (const type of ["arm", "end_effector", "base"] as PartType[]) {
+    const found = (await partsOfType(type).catch(() => [])).find(
+      (robot) => robot.id === id,
+    );
+    if (found) return found;
+  }
+  return null;
+}
+
 function initialTheme(): Theme {
   try {
     return localStorage.getItem("rdsa-theme") === "dark" ? "dark" : "light";
@@ -47,8 +109,8 @@ function initialTheme(): Theme {
 }
 
 export function App() {
-  // Where the user was before a reload of the page, in this tab.
-  const [restored] = useState(loadSession);
+  // Where the user was before a reload of the page, in this tab, or where a link points.
+  const [{ session: restored, robot: linkedRobot }] = useState(startOf);
   const [{ robots, total, foundWith }, setList] = useState<{
     robots: RobotConfig[];
     total: number;
@@ -57,7 +119,9 @@ export function App() {
   // Of the whole catalog, for the start screen.
   const [catalogSize, setCatalogSize] = useState(0);
   const [filter, setFilter] = useState<FilterForm>(restored.filter);
-  const [typeFilter, setTypeFilter] = useState<PartType | "">(restored.typeFilter);
+  const [typeFilter, setTypeFilter] = useState<PartType | "">(
+    restored.typeFilter,
+  );
   const listReq = useRef(0);
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
   const brandsReq = useRef(0);
@@ -65,11 +129,16 @@ export function App() {
   const [brandsError, setBrandsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<RobotConfig | null>(null);
+  // The id of a robot that a link names, until the catalog has given it.
+  const [wantedRobot, setWantedRobot] = useState<string | null>(linkedRobot);
   // Here, and not in the builder, so that a look at the catalog does not lose them.
   const [assembly, setAssembly] = useState<AssemblyParts>({});
   // Whether the saved assembly has been read again; until then, it is what is kept.
-  const [settled, setSettled] = useState(() => !Object.keys(restored.assembly).length);
+  const [settled, setSettled] = useState(
+    () => !Object.keys(restored.assembly).length,
+  );
   const [turns, setTurns] = useState<Turns>(restored.turns);
+  const [offsets, setOffsets] = useState<Offsets>(restored.offsets ?? {});
   const assemblyPose = useRef<SavedPose | null>(restored.pose);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [view, setView] = useState<View>(restored.view);
@@ -83,7 +152,9 @@ export function App() {
     if (!types.length) return;
     let current = true;
     void (async () => {
-      const own = types.some((t) => saved[t]?.custom) ? await customParts() : null;
+      const own = types.some((t) => saved[t]?.custom)
+        ? await customParts()
+        : null;
       const fresh: AssemblyParts = {};
       for (const type of types) {
         const part = saved[type]!;
@@ -95,7 +166,8 @@ export function App() {
           continue;
         }
         const now = await partsOfType(type).catch(() => null);
-        if (now === null) fresh[type] = part; // the catalog cannot be read: as saved
+        if (now === null)
+          fresh[type] = part; // the catalog cannot be read: as saved
         else {
           const found = now.find((robot) => robot.id === part.id);
           if (found) fresh[type] = found;
@@ -120,12 +192,113 @@ export function App() {
         typeFilter,
         assembly: settled ? assembly : restored.assembly,
         turns,
+        offsets,
         pose: assemblyPose.current,
       });
     save();
     window.addEventListener("pagehide", save);
     return () => window.removeEventListener("pagehide", save);
-  }, [view, filter, typeFilter, assembly, turns, settled, restored]);
+  }, [view, filter, typeFilter, assembly, turns, offsets, settled, restored]);
+
+  // The robot of a link, once the catalog has it. A robot that is not there is left out.
+  useEffect(() => {
+    if (!wantedRobot) return;
+    let current = true;
+    void findPart(wantedRobot, []).then((found) => {
+      if (!current) return;
+      setSelected(found);
+      setWantedRobot(null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [wantedRobot]);
+
+  // The address shows what the page shows (#214). A new page, robot or assembly is a step that
+  // Back undoes; a changed filter or turn only changes the address.
+  const link = linkOf(
+    view === "builder"
+      ? {
+          view,
+          assembly: Object.fromEntries(
+            (Object.entries(assembly) as [PartType, RobotConfig | undefined][])
+              .filter(([, p]) => p && !p.custom)
+              .map(([type, p]) => [type, p!.id]),
+          ),
+          turns,
+          offsets,
+        }
+      : view === "catalog"
+        ? { view, typeFilter, filter, ...(selected && { robot: selected.id }) }
+        : { view },
+  );
+  const linkReady = settled && !wantedRobot;
+  useEffect(() => {
+    if (!linkReady || window.location.hash === link) return;
+    const step = (hash: string) =>
+      hash.startsWith("#/build")
+        ? hash.replace(/&?(turn|at)\.[^&]*/g, "")
+        : hash.split("?")[0];
+    const now = window.location.hash;
+    if (now && step(now) !== step(link))
+      window.history.pushState(null, "", link);
+    else window.history.replaceState(null, "", link);
+  }, [link, linkReady]);
+
+  // Back and Forward: show what the address says.
+  const shown = useRef({ robots, assembly });
+  shown.current = { robots, assembly };
+  useEffect(() => {
+    const follow = () => {
+      const to: LinkState | null = readLink(window.location.hash);
+      if (!to) return;
+      setView(to.view);
+      if (to.view !== "catalog") setSelected(null);
+      if (to.view === "catalog") {
+        setFilter(to.filter);
+        setTypeFilter(to.typeFilter);
+        if (!to.robot) setSelected(null);
+        else if (to.robot !== selectedId.current) setWantedRobot(to.robot);
+      }
+      if (to.view === "builder") {
+        setTurns(to.turns);
+        setOffsets(to.offsets ?? {});
+        const now = shown.current.assembly;
+        const types = new Set([
+          ...Object.keys(now),
+          ...Object.keys(to.assembly),
+        ]) as Set<PartType>;
+        if ([...types].some((t) => now[t]?.id !== to.assembly[t])) {
+          void Promise.all(
+            Object.entries(to.assembly).map(
+              async ([type, id]) => [type, await findPart(id, [])] as const,
+            ),
+          ).then((found) => {
+            setAssembly(
+              Object.fromEntries(found.filter(([, p]) => p)) as AssemblyParts,
+            );
+          });
+        }
+      }
+    };
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
+  }, []);
+  const selectedId = useRef<string | null>(null);
+  selectedId.current = selected?.id ?? null;
+
+  const [copied, setCopied] = useState("");
+  const copyLink = () => {
+    navigator.clipboard
+      .writeText(window.location.href)
+      .then(() => setCopied("Link copied"))
+      .catch(() => setCopied("The browser did not copy the link"));
+  };
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(""), 2500);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const loadBrands = useCallback(() => {
     const token = ++brandsReq.current;
@@ -149,13 +322,17 @@ export function App() {
   });
   // What the list is loaded for: a changed search text only after a pause, the rest at once.
   const [asked, setAsked] = useState(wanted);
-  if (wanted !== asked && withoutSearch(wanted) !== withoutSearch(asked)) setAsked(wanted);
+  if (wanted !== asked && withoutSearch(wanted) !== withoutSearch(asked))
+    setAsked(wanted);
   useEffect(() => {
     if (wanted === asked) return;
     const timer = setTimeout(() => setAsked(wanted), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [wanted, asked]);
-  const effectiveFilter = useMemo<RobotFilter>(() => JSON.parse(asked), [asked]);
+  const effectiveFilter = useMemo<RobotFilter>(
+    () => JSON.parse(asked),
+    [asked],
+  );
 
   const loadPage = useCallback(
     (offset: number) => {
@@ -249,7 +426,20 @@ export function App() {
             Assembly Builder
           </button>
         </nav>
-        <ThemeToggle theme={theme} onToggle={themeToggle} />
+        <div className="header-tools">
+          <button
+            type="button"
+            className="button small"
+            onClick={copyLink}
+            title="Copy the address of this page"
+          >
+            <Link aria-hidden /> Copy link
+          </button>
+          <span className="copied" role="status">
+            {copied}
+          </span>
+          <ThemeToggle theme={theme} onToggle={themeToggle} />
+        </div>
       </header>
 
       {view === "builder" ? (
@@ -259,6 +449,9 @@ export function App() {
           savedPose={assemblyPose}
           turns={turns}
           onTurnsChange={setTurns}
+          offsets={offsets}
+          onOffsetsChange={setOffsets}
+          brands={categories}
         />
       ) : (
         <div className="catalog">
@@ -270,7 +463,11 @@ export function App() {
             onChange={setFilter}
           />
           <main>
-            <div className="segmented" role="tablist" aria-label="Component type">
+            <div
+              className="segmented"
+              role="tablist"
+              aria-label="Component type"
+            >
               {TYPE_TABS.map((t) => (
                 <button
                   key={t.value}

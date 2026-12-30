@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- A suction cup of 40 mm on a short body with an ISO 9409-1-50 flange. Simple shapes, drawn
+       for this catalog. Its tool point (catalog.yaml) is the face of the cup. -->
+  <xacro:macro name="vacuum_cup" params="prefix parent *origin">
+    <material name="${prefix}vacuum_cup_body"><color rgba="0.25 0.27 0.3 1"/></material>
+    <material name="${prefix}vacuum_cup_rubber"><color rgba="0.08 0.08 0.09 1"/></material>
+
+    <joint name="${prefix}vacuum_cup_joint" type="fixed">
+      <xacro:insert_block name="origin"/>
+      <parent link="${parent}"/>
+      <child link="${prefix}vacuum_cup"/>
+    </joint>
+
+    <link name="${prefix}vacuum_cup">
+      <!-- Nominal: 0.35 kg. Set your own. -->
+      <inertial>
+        <origin xyz="0 0 0.04" rpy="0 0 0"/>
+        <mass value="0.35"/>
+        <inertia ixx="0.00025" ixy="0" ixz="0" iyy="0.00025" iyz="0" izz="0.00011"/>
+      </inertial>
+      <!-- Flange plate -->
+      <visual>
+        <origin xyz="0 0 0.006" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.032" length="0.012"/></geometry>
+        <material name="${prefix}vacuum_cup_body"/>
+      </visual>
+      <!-- Body with the valve -->
+      <visual>
+        <origin xyz="0 0 0.042" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.014" length="0.06"/></geometry>
+        <material name="${prefix}vacuum_cup_body"/>
+      </visual>
+      <!-- Hose fitting -->
+      <visual>
+        <origin xyz="0.02 0 0.03" rpy="0 1.5708 0"/>
+        <geometry><cylinder radius="0.005" length="0.02"/></geometry>
+        <material name="${prefix}vacuum_cup_body"/>
+      </visual>
+      <!-- Cup -->
+      <visual>
+        <origin xyz="0 0 0.08" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.02" length="0.016"/></geometry>
+        <material name="${prefix}vacuum_cup_rubber"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0.044" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.032" length="0.088"/></geometry>
+      </collision>
+    </link>
+  </xacro:macro>
+</robot>

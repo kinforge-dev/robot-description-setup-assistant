@@ -31,6 +31,8 @@ ID_ORDER = ("arm", "end_effector", "base")
 # At most this many xacro programs run at once; more requests wait (#199). Each takes memory.
 XACRO_JOBS = 4
 XACRO_SECONDS = 30
+# An offset is at most this far from the flange, in mm (#218).
+REACH_MM = 10_000
 # The results of this many models are kept, as long as the files they include do not change.
 KEEP = 64
 
@@ -48,9 +50,12 @@ class Assembly:
     parts: tuple[Part, ...]  # from the floor up
     # Degrees by part id: how far a part is turned about the z axis of the flange below it.
     turns: tuple[tuple[str, float], ...] = ()
+    # By part id: x, y, z in mm and roll, pitch in degrees, from the flange below it (#218).
+    offsets: tuple[tuple[str, tuple[float, ...]], ...] = ()
 
     @classmethod
-    def of(cls, *parts: Part, turns: dict[str, float] | None = None) -> Assembly:
+    def of(cls, *parts: Part, turns: dict[str, float] | None = None,
+           offsets: dict[str, tuple[float, ...]] | None = None) -> Assembly:
         kinds = [part.type for part in parts]
         if not parts:
             raise AssemblyError("choose at least one part")
@@ -68,8 +73,21 @@ class Assembly:
             degrees = (degrees + 180) % 360 - 180  # as the page shows it
             if degrees:
                 kept.append((part_id, degrees))
+        moved = []
+        for part_id, offset in (offsets or {}).items():
+            if part_id not in ids:
+                raise AssemblyError(f"{part_id} is not a part of the assembly")
+            values = tuple(float(v) for v in offset)
+            if len(values) != 5 or not all(map(math.isfinite, values)) or any(
+                    abs(v) > REACH_MM for v in values[:3]):
+                raise AssemblyError(f"the offset of {part_id} must be x, y, z in mm up to "
+                                    f"{REACH_MM} and roll and pitch in degrees")
+            values = (*values[:3], *((v + 180) % 360 - 180 for v in values[3:]))
+            values = tuple(v + 0.0 for v in values)  # no -0
+            if any(values):
+                moved.append((part_id, values))
         return cls(tuple(sorted(parts, key=lambda part: ORDER.index(part.type))),
-                   tuple(sorted(kept)))
+                   tuple(sorted(kept)), tuple(sorted(moved)))
 
     @property
     def id(self) -> str:
@@ -107,20 +125,23 @@ class Assembly:
             '  <link name="world"/>',
         ]
         parent = "world"
-        turns = dict(self.turns)
+        turns, offsets = dict(self.turns), dict(self.offsets)
         for part in self.parts:
-            if part.id in turns:
+            if part.id in turns or part.id in offsets:
                 # A link of its own, so that the turn is about the flange whatever the part's
                 # own origin. As frontend/src/custom.ts joinWithFrames does.
                 turned = f"$(arg prefix){part.id}_turn"
-                yaw = f"0 0 {math.radians(turns[part.id]):.6g}"
+                x, y, z, roll, pitch = offsets.get(part.id, (0.0,) * 5)
+                xyz = " ".join(f"{v / 1000:.6g}" for v in (x, y, z))
+                rpy = " ".join(f"{math.radians(v):.6g}"
+                               for v in (roll, pitch, turns.get(part.id, 0.0)))
                 lines += [
                     "",
                     f"  <link name={quoteattr(turned)}/>",
                     f"  <joint name={quoteattr(f'{turned}_joint')} type=\"fixed\">",
                     f"    <parent link={quoteattr(parent)}/>",
                     f"    <child link={quoteattr(turned)}/>",
-                    f"    <origin xyz=\"0 0 0\" rpy={quoteattr(yaw)}/>",
+                    f"    <origin xyz={quoteattr(xyz)} rpy={quoteattr(rpy)}/>",
                     "  </joint>",
                 ]
                 parent = turned
