@@ -108,8 +108,13 @@ def check_pose(package: str, robot: ET.Element, prefix: str) -> int:
         end = time.monotonic() + SECONDS
         while set(wanted) - set(heard) and time.monotonic() < end:
             rclpy.spin_once(node, timeout_sec=0.2)
+        # The sliders of joint_state_publisher_gui have 10000 steps over the range of a joint,
+        # so a value is off by up to one step: 0.0013 rad for a range of 4 pi.
+        spans = {prefix + joint.get("name"): float(limit.get("upper", 0)) -
+                 float(limit.get("lower", 0))
+                 for joint in robot.iter("joint") if (limit := joint.find("limit")) is not None}
         wrong = {j: (v, heard.get(j)) for j, v in wanted.items()
-                 if heard.get(j) is None or abs(heard[j] - v) > 1e-3}
+                 if heard.get(j) is None or abs(heard[j] - v) > max(1e-3, 2 * spans[j] / 10000)}
         assert not wrong, f"not in the pose of pose.yaml (wanted, heard): {wrong}"
     finally:
         stop(process)
