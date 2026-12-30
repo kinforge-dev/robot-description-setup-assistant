@@ -1,3 +1,4 @@
+import { part } from "./fixtures";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,31 +50,31 @@ vi.mock("../Viewer3D", () => ({
 }));
 
 const arms: RobotConfig[] = [
-  { id: "ur3", display_name: "UR3", category: "universal_robots", type: "arm" },
-  { id: "ur5", display_name: "UR5", category: "universal_robots", type: "arm" },
-  {
+  part({ id: "ur3", display_name: "UR3", category: "universal_robots", type: "arm" }),
+  part({ id: "ur5", display_name: "UR5", category: "universal_robots", type: "arm" }),
+  part({
     id: "crx10ia",
     display_name: "CRX-10iA",
     category: "fanuc",
     type: "arm",
     description: "FANUC collaborative arm, für Werkbänke",
-  },
+  }),
 ];
 const ees: RobotConfig[] = [
-  {
+  part({
     id: "robotiq_2f85",
     display_name: "Robotiq 2F-85",
     category: "grippers",
     type: "end_effector",
-  },
+  }),
 ];
 const bases: RobotConfig[] = [
-  {
+  part({
     id: "pedestal_large",
     display_name: "Pedestal (Large)",
     category: "bases",
     type: "base",
-  },
+  }),
 ];
 
 beforeEach(() => {

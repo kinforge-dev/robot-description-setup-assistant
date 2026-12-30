@@ -13,7 +13,7 @@ import {
   type Piece,
 } from "./custom";
 import { customParts } from "./customStore";
-import { assemblyName, FLANGES, FLOOR_UP, type AssemblyParts, type Turns } from "./parts";
+import { assemblyName, FLOOR_UP, type AssemblyParts, type Turns } from "./parts";
 import { BASE, HOSTED } from "./site";
 import { zipFiles } from "./zip";
 
@@ -60,7 +60,7 @@ export async function composeModel(
     pieces.push({
       id: robot.id,
       urdf: alone.urdf_xml,
-      flange: robot.flange ?? FLANGES[type],
+      flange: robot.flange,
       flangeRpy: robot.flange_rpy,
       yaw: (turns[robot.id] ?? 0) * (Math.PI / 180),
     });

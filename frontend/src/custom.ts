@@ -68,6 +68,8 @@ export function customConfig(part: CustomPart): RobotConfig {
       repeatability_mm: 0,
       collaborative: false,
     },
+    flange: flangeOf(part),
+    flange_rpy: "0 0 0",
     custom: true,
   };
 }

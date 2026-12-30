@@ -44,7 +44,7 @@ function catalogFrames(parts: AssemblyParts): Frame[] {
   const order = FLOOR_UP.filter((t) => parts[t]);
   return order.slice(0, -1).flatMap((type) => {
     const part = parts[type]!;
-    const turned = (part.flange_rpy ?? "0 0 0").split(/\s+/).some((v) => Number(v) !== 0);
+    const turned = part.flange_rpy.split(/\s+/).some((v) => Number(v) !== 0);
     const link = turned ? `${part.id}_flange` : part.flange;
     return link ? [{ link, kind: "flange" as const }] : [];
   });

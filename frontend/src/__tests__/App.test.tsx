@@ -1,3 +1,4 @@
+import { brand, part } from "./fixtures";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { MutableRefObject, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,8 +59,8 @@ vi.mock("../jointSocket", () => ({
 }));
 
 const robots = [
-  { id: "ur3", display_name: "UR3", category: "universal_robots" },
-  { id: "ur5", display_name: "UR5", category: "universal_robots" },
+  part({ id: "ur3", display_name: "UR3", category: "universal_robots" }),
+  part({ id: "ur5", display_name: "UR5", category: "universal_robots" }),
 ];
 
 function enterCatalog() {
@@ -73,7 +74,7 @@ describe("App", () => {
   it("renders the catalog on load", async () => {
     vi.mocked(filterRobotsPage).mockResolvedValue({ items: robots, total: robots.length });
     vi.mocked(fetchCategories).mockResolvedValue([
-      { id: "universal_robots", display_name: "Universal Robots", types: ["arm"] },
+      brand({ id: "universal_robots", display_name: "Universal Robots", types: ["arm"] }),
     ]);
 
     render(<App />);
@@ -252,9 +253,9 @@ describe("the assembly draft", () => {
   const lists: Record<string, RobotConfig[]> = {
     arm: robots.map((r) => ({ ...r, type: "arm" })),
     end_effector: [
-      { id: "grip", display_name: "Grip", category: "grippers", type: "end_effector" },
+      part({ id: "grip", display_name: "Grip", category: "grippers", type: "end_effector" }),
     ],
-    base: [{ id: "table", display_name: "Table", category: "bases", type: "base" }],
+    base: [part({ id: "table", display_name: "Table", category: "bases", type: "base" })],
   };
 
   beforeEach(() => {
@@ -324,7 +325,7 @@ describe("the assembly draft", () => {
     await build();
     const old = lists.end_effector;
     lists.end_effector = [
-      { id: "grip", display_name: "Grip Mk2", category: "grippers", type: "end_effector" },
+      part({ id: "grip", display_name: "Grip Mk2", category: "grippers", type: "end_effector" }),
     ];
     lists.base = [];
     try {
@@ -333,7 +334,7 @@ describe("the assembly draft", () => {
       expect(screen.queryByRole("tab", { name: "Base Table" })).toBeNull(); // no longer there
     } finally {
       lists.end_effector = old;
-      lists.base = [{ id: "table", display_name: "Table", category: "bases", type: "base" }];
+      lists.base = [part({ id: "table", display_name: "Table", category: "bases", type: "base" })];
     }
   });
 
@@ -403,21 +404,18 @@ describe("the assembly draft", () => {
 
 describe("the filters and the kind of part", () => {
   const catalog: RobotConfig[] = [
-    ...Array.from({ length: 60 }, (_, n) => ({
-      id: `kr${n}`,
-      display_name: `KR ${n}`,
-      category: "kuka",
-      type: "arm" as const,
-    })),
-    { id: "grip", display_name: "Grip", category: "robotiq", type: "end_effector" },
-    { id: "table", display_name: "Table", category: "bases", type: "base" },
+    ...Array.from({ length: 60 }, (_, n) =>
+      part({ id: `kr${n}`, display_name: `KR ${n}`, category: "kuka", type: "arm" }),
+    ),
+    part({ id: "grip", display_name: "Grip", category: "robotiq", type: "end_effector" }),
+    part({ id: "table", display_name: "Table", category: "bases", type: "base" }),
   ];
 
   beforeEach(() => {
     vi.mocked(fetchCategories).mockResolvedValue([
-      { id: "kuka", display_name: "KUKA", types: ["arm"] },
-      { id: "robotiq", display_name: "Robotiq", types: ["end_effector"] },
-      { id: "bases", display_name: "Bases", types: ["base"] },
+      brand({ id: "kuka", display_name: "KUKA", types: ["arm"] }),
+      brand({ id: "robotiq", display_name: "Robotiq", types: ["end_effector"] }),
+      brand({ id: "bases", display_name: "Bases", types: ["base"] }),
     ]);
     // Like the server: a gripper has no axes, and only the arms are KUKA.
     vi.mocked(filterRobotsPage).mockReset();
@@ -510,7 +508,7 @@ describe("a catalog that does not load", () => {
 
     vi.mocked(filterRobotsPage).mockResolvedValue({ items: robots, total: 2 });
     vi.mocked(fetchCategories).mockResolvedValue([
-      { id: "universal_robots", display_name: "Universal Robots", types: ["arm"] },
+      brand({ id: "universal_robots", display_name: "Universal Robots", types: ["arm"] }),
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("UR3")).toBeInTheDocument();
@@ -524,8 +522,8 @@ describe("a catalog that does not load", () => {
 
 describe("brands that do not load", () => {
   const brands: CategoryInfo[] = [
-    { id: "kuka", display_name: "KUKA", types: ["arm"] },
-    { id: "ur", display_name: "Universal Robots", types: ["arm"] },
+    brand({ id: "kuka", display_name: "KUKA", types: ["arm"] }),
+    brand({ id: "ur", display_name: "Universal Robots", types: ["arm"] }),
   ];
   /** Requests that the test answers when and in the order it wants. */
   function deferred<T>() {

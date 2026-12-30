@@ -1,3 +1,4 @@
+import { part } from "./fixtures";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,9 +82,9 @@ describe("the download of a model", () => {
 
   it("of a turned catalog part is the package of the app, turned there", async () => {
     const parts = {
-      arm: { id: "a", display_name: "A" },
-      end_effector: { id: "t", display_name: "T" },
-    } as unknown as Parameters<typeof ModelView>[0]["parts"];
+      arm: part({ id: "a", display_name: "A", category: "c" }),
+      end_effector: part({ id: "t", display_name: "T", category: "c", type: "end_effector" }),
+    };
     render(<ModelView ids={{ arm: "a", end_effector: "t" }} parts={parts} turns={{ t: 90 }} />);
     expect(fetchUrdf).toHaveBeenLastCalledWith({ arm: "a", end_effector: "t" }, fetch, {
       end_effector: 90,

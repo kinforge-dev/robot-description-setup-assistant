@@ -485,3 +485,13 @@ def test_meshes_that_were_all_found_say_so(client):
     with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
         checks = json.loads(archive.read("cobot_bringup/assembly.json"))["checks"]
     assert checks["all_meshes_exist"] is True and checks["unchecked_meshes"] == []
+
+
+def test_api_says_what_it_sends(client):
+    """The schema of /openapi.json names the answers, for programs that read it (#210)."""
+    schema = client.get("/openapi.json").json()
+    assert {"PartOut", "BrandOut", "UrdfOut", "SpecificationsOut"} <= set(
+        schema["components"]["schemas"])
+    answer = schema["paths"]["/api/robots/{part_id}"]["get"]["responses"]["200"]
+    assert answer["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/PartOut"}

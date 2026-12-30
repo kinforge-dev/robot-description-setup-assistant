@@ -1,3 +1,4 @@
+import { brand } from "./fixtures";
 import { describe, expect, it } from "vitest";
 import type { CategoryInfo } from "../api";
 import { brandsFor, buildRobotFilter, EMPTY_FORM, formFor, type FilterForm } from "../robotFilter";
@@ -35,9 +36,9 @@ describe("buildRobotFilter", () => {
 
 describe("formFor", () => {
   const brands: CategoryInfo[] = [
-    { id: "kuka", display_name: "KUKA", types: ["arm"] },
-    { id: "robotiq", display_name: "Robotiq", types: ["end_effector"] },
-    { id: "both", display_name: "Both", types: ["arm", "base"] },
+    brand({ id: "kuka", display_name: "KUKA", types: ["arm"] }),
+    brand({ id: "robotiq", display_name: "Robotiq", types: ["end_effector"] }),
+    brand({ id: "both", display_name: "Both", types: ["arm", "base"] }),
   ];
   const full: FilterForm = {
     searchText: "x",

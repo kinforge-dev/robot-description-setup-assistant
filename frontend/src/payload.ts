@@ -17,8 +17,8 @@ export function payloadAdvice(
   gripper?: RobotConfig,
 ): PayloadAdvice | null {
   if (!arm || !gripper) return null;
-  const payload = known(arm.specifications?.payload_kg);
-  const mass = known(gripper.specifications?.weight_kg);
+  const payload = known(arm.specifications.payload_kg);
+  const mass = known(gripper.specifications.weight_kg);
   if (mass === null) {
     return {
       kind: "unknown",

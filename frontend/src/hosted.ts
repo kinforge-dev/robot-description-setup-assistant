@@ -100,7 +100,7 @@ function within(value: number, low?: number, high?: number): boolean {
 /** The same as Filter in rdsa/rdsa/catalog. Both are tested with filterCases.json. */
 export function matches(robot: RobotConfig, filter: RobotFilter): boolean {
   const specs = robot.specifications;
-  const text = [robot.display_name, robot.id, robot.category, robot.description ?? ""]
+  const text = [robot.display_name, robot.id, robot.category, robot.description]
     .map(plain)
     .join("\n");
   return (

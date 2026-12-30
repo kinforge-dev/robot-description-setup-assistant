@@ -17,19 +17,18 @@ export interface RobotConfig {
   id: string;
   display_name: string;
   category: string;
-  // Optional so that tests can leave them out; the API always sends them.
-  type?: PartType;
-  description?: string;
-  specifications?: RobotSpecifications;
-  flange?: string; // the link that the next part goes on
-  flange_rpy?: string; // turns the next part, if the z axis of the flange does not point out
+  type: PartType;
+  description: string;
+  specifications: RobotSpecifications;
+  flange: string; // the link that the next part goes on
+  flange_rpy: string; // turns the next part, if the z axis of the flange does not point out
   custom?: boolean; // the user's own part, which only this browser has
 }
 
 export interface CategoryInfo {
   id: string;
   display_name: string;
-  website?: string;
+  website: string;
   types: PartType[]; // what the brand has in the catalog
 }
 
@@ -40,7 +39,7 @@ export type PartIds = Partial<Record<PartType, string>>;
 export type PartTurns = Partial<Record<PartType, number>>;
 
 export interface RobotFilter {
-  type?: string;
+  type?: PartType;
   category?: string;
   min_payload?: number;
   max_payload?: number;

@@ -147,6 +147,11 @@ downloaded package: its launch file starts `robot_state_publisher`, `joint_state
 
 `http://127.0.0.1:8000/docs` lists them too, with a form to try each one.
 
+The answers have models in `rdsa/rdsa/catalog/answers.py` (`PartOut`, `BrandOut`, `UrdfOut`), which
+`/openapi.json` names. `frontend/src/api.ts` writes the same types by hand, with their comments, and
+`rdsa/test/test_answers.py` fails when a field or whether it may be left out differs. Tests of the page
+build whole answers with `part()` and `brand()` of `frontend/src/__tests__/fixtures.ts`.
+
 ## Meshes for the browser
 
 The robot packages hold COLLADA and STL meshes (`.dae`, `.stl`), which are slow to load in a browser. CI converts them once to
