@@ -104,3 +104,12 @@ def workspace(tmp_path, monkeypatch) -> Path:
     add_package(prefix, "other_tools", {"urdf/all_tools.xacro": TOOL})
     monkeypatch.setenv("AMENT_PREFIX_PATH", str(prefix))
     return prefix
+
+
+@pytest.fixture(scope="session")
+def parts_catalog():
+    """The catalog of rdsa_parts/catalog.yaml, read without ROS: UR, Robotiq, bases and more."""
+    from rdsa.catalog import Catalog, read_file
+
+    root = Path(__file__).resolve().parents[2]
+    return Catalog(*read_file(root / "rdsa_parts" / "catalog.yaml", "rdsa_parts"))
