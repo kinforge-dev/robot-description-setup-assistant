@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { MutableRefObject, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -284,6 +284,37 @@ describe("the assembly draft", () => {
     page("Home");
     page("Build an assembly");
     await expectDraft("ur3", '{"joint_1":0.5}');
+  });
+
+  const reload = () => {
+    window.dispatchEvent(new Event("pagehide")); // the browser, as the page goes
+    cleanup();
+    render(<App />);
+  };
+
+  it("comes back whole after a reload of the page", async () => {
+    await build();
+    reload();
+    await expectDraft("ur3", '{"joint_1":0.5}');
+  });
+
+  it("keeps the turns of the parts over a reload", async () => {
+    await build();
+    page("Turn Grip by +90°");
+    reload();
+    expect(
+      await screen.findByRole("spinbutton", {
+        name: "Turn of Grip about the flange, in degrees",
+      }),
+    ).toHaveValue(90);
+  });
+
+  it("starts at the start screen in a new tab", async () => {
+    await build();
+    cleanup();
+    sessionStorage.clear(); // a new tab has its own
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Build an assembly" })).toBeInTheDocument();
   });
 
   it("closes the live connection when the page changes", async () => {

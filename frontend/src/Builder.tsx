@@ -8,6 +8,7 @@ import { ModelView } from "./ModelView";
 import { payloadAdvice } from "./payload";
 import type { SavedPose } from "./pose";
 import { RobotCard } from "./RobotCard";
+import type { AssemblyParts } from "./session";
 import { ViewerFrame } from "./ViewerFrame";
 
 const PARTS: { value: PartType; label: string; empty: string; own: string }[] = [
@@ -19,12 +20,18 @@ const PARTS: { value: PartType; label: string; empty: string; own: string }[] = 
 /** Only letters and digits count in a search, so "m10ia" finds "M-10iA". */
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-export type AssemblyParts = Partial<Record<PartType, RobotConfig>>;
+export type { AssemblyParts };
+
+/** Degrees by part id: how far a part is turned about the flange below it. */
+export type Turns = Record<string, number>;
 
 interface BuilderProps {
   parts: AssemblyParts;
   onChange: (parts: AssemblyParts) => void;
   savedPose?: MutableRefObject<SavedPose | null>;
+  // Kept by the builder itself if left out.
+  turns?: Turns;
+  onTurnsChange?: (turns: Turns) => void;
 }
 
 /** Turns each part about the flange below it: the arm on its base, the gripper on the arm. */
@@ -90,17 +97,26 @@ function Mounting({
 }
 
 /** Combine an arm, an end-effector and a base, and see the result while choosing. */
-export function Builder({ parts: picked, onChange, savedPose }: BuilderProps) {
+export function Builder({
+  parts: picked,
+  onChange,
+  savedPose,
+  turns: givenTurns,
+  onTurnsChange,
+}: BuilderProps) {
   const [lists, setLists] = useState<Partial<Record<PartType, RobotConfig[]>>>({});
   const [part, setPart] = useState<PartType>(picked.arm ? "end_effector" : "arm");
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [own, setOwn] = useState<CustomPart[]>([]);
   const [adding, setAdding] = useState(false);
-  // Degrees by part id: how far a part is turned about the flange below it.
-  const [turns, setTurns] = useState<Record<string, number>>({});
-  const turn = (id: string, degrees: number) =>
-    setTurns((old) => ({ ...old, [id]: ((((degrees + 180) % 360) + 360) % 360) - 180 }));
+  const [ownTurns, setOwnTurns] = useState<Turns>({});
+  const turns = givenTurns ?? ownTurns;
+  const turn = (id: string, degrees: number) => {
+    const next = { ...turns, [id]: ((((degrees + 180) % 360) + 360) % 360) - 180 };
+    if (onTurnsChange) onTurnsChange(next);
+    else setOwnTurns(next);
+  };
 
   useEffect(() => {
     customParts().then((parts) => setOwn([...parts.values()]));
