@@ -1,0 +1,406 @@
+{
+ "cases": [
+  {
+   "frames": {
+    "base_link": {
+     "quat_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "xyz_m": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "dh_2": {
+     "xyz_m": [
+      0.3,
+      0.0,
+      0.25
+     ]
+    },
+    "flange": {
+     "quat_xyzw": [
+      0.707106781186548,
+      0.0,
+      0.0,
+      0.707106781186548
+     ],
+     "xyz_m": [
+      0.5,
+      0.0,
+      0.25
+     ]
+    }
+   },
+   "joints": {
+    "analytic_arm_j1": 0.0,
+    "analytic_arm_j2": 0.0,
+    "analytic_arm_j3": 0.0
+   },
+   "label": "neutral"
+  },
+  {
+   "frames": {
+    "base_link": {
+     "quat_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "xyz_m": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "dh_2": {
+     "xyz_m": [
+      0.131511344036723,
+      0.26963821388975,
+      0.25
+     ]
+    },
+    "flange": {
+     "quat_xyzw": [
+      0.59966055956455,
+      0.374709505220685,
+      0.374709505220685,
+      0.59966055956455
+     ],
+     "xyz_m": [
+      0.219185573394539,
+      0.449397023149584,
+      0.25
+     ]
+    }
+   },
+   "joints": {
+    "analytic_arm_j1": 1.117010721276371,
+    "analytic_arm_j2": 0.0,
+    "analytic_arm_j3": 0.0
+   },
+   "label": "only analytic_arm_j1 +"
+  },
+  {
+   "frames": {
+    "base_link": {
+     "quat_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "xyz_m": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "dh_2": {
+     "xyz_m": [
+      0.131511344036723,
+      -0.26963821388975,
+      0.25
+     ]
+    },
+    "flange": {
+     "quat_xyzw": [
+      0.59966055956455,
+      -0.374709505220685,
+      -0.374709505220685,
+      0.59966055956455
+     ],
+     "xyz_m": [
+      0.219185573394539,
+      -0.449397023149584,
+      0.25
+     ]
+    }
+   },
+   "joints": {
+    "analytic_arm_j1": -1.117010721276371,
+    "analytic_arm_j2": 0.0,
+    "analytic_arm_j3": 0.0
+   },
+   "label": "only analytic_arm_j1 -"
+  },
+  {
+   "frames": {
+    "base_link": {
+     "quat_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "xyz_m": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "dh_2": {
+     "xyz_m": [
+      0.229813332935693,
+      0.0,
+      0.442836282905962
+     ]
+    },
+    "flange": {
+     "quat_xyzw": [
+      0.664463024388675,
+      -0.241844762647975,
+      0.241844762647975,
+      0.664463024388675
+     ],
+     "xyz_m": [
+      0.383022221559489,
+      0.0,
+      0.57139380484327
+     ]
+    }
+   },
+   "joints": {
+    "analytic_arm_j1": 0.0,
+    "analytic_arm_j2": 0.6981317007977319,
+    "analytic_arm_j3": 0.0
+   },
+   "label": "only analytic_arm_j2 +"
+  },
+  {
+   "frames": {
+    "base_link": {
+     "quat_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "xyz_m": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "dh_2": {
+     "xyz_m": [
+      0.229813332935693,
+      0.0,
+      0.057163717094038
+     ]
+    },
+    "flange": {
+     "quat_xyzw": [
+      0.664463024388675,
+      0.241844762647975,
+      -0.241844762647975,
+      0.664463024388675
+     ],
+     "xyz_m": [
+      0.383022221559489,
+      0.0,
+      -0.07139380484327
+     ]
+    }
+   },
+   "joints": {
+    "analytic_arm_j1": 0.0,
+    "analytic_arm_j2": -0.6981317007977319,
+    "analytic_arm_j3": 0.0
+   },
+   "label": "only analytic_arm_j2 -"
+  },
+  {
+   "frames": {
+    "base_link": {
+     "quat_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "xyz_m": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "dh_2": {
+     "xyz_m": [
+      0.3,
+      0.0,
+      0.25
+     ]
+    },
+    "flange": {
+     "quat_xyzw": [
+      0.624338230342886,
+      -0.331966525620149,
+      0.331966525620149,
+      0.624338230342886
+     ],
+     "xyz_m": [
+      0.411838580694149,
+      0.0,
+      0.415807514511008
+     ]
+    }
+   },
+   "joints": {
+    "analytic_arm_j1": 0.0,
+    "analytic_arm_j2": 0.0,
+    "analytic_arm_j3": 0.9773843811168246
+   },
+   "label": "only analytic_arm_j3 +"
+  },
+  {
+   "frames": {
+    "base_link": {
+     "quat_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "xyz_m": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "dh_2": {
+     "xyz_m": [
+      0.3,
+      0.0,
+      0.25
+     ]
+    },
+    "flange": {
+     "quat_xyzw": [
+      0.624338230342886,
+      0.331966525620149,
+      -0.331966525620149,
+      0.624338230342886
+     ],
+     "xyz_m": [
+      0.411838580694149,
+      0.0,
+      0.084192485488992
+     ]
+    }
+   },
+   "joints": {
+    "analytic_arm_j1": 0.0,
+    "analytic_arm_j2": 0.0,
+    "analytic_arm_j3": -0.9773843811168246
+   },
+   "label": "only analytic_arm_j3 -"
+  },
+  {
+   "frames": {
+    "base_link": {
+     "quat_xyzw": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "xyz_m": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "dh_2": {
+     "xyz_m": [
+      0.201363649847687,
+      0.169606262514343,
+      0.393827661581261
+     ]
+    },
+    "flange": {
+     "quat_xyzw": [
+      0.602825870676097,
+      0.369595684016474,
+      0.105668716839936,
+      0.699166734249708
+     ],
+     "xyz_m": [
+      0.342256910902806,
+      0.288279019186621,
+      0.315943993119531
+     ]
+    }
+   },
+   "joints": {
+    "analytic_arm_j1": 0.7,
+    "analytic_arm_j2": 0.5,
+    "analytic_arm_j3": -0.9
+   },
+   "label": "combined"
+  }
+ ],
+ "digest": "sha256:4ed9ca6925b8c27fdcf235c784624cffb92a944876467f6a4a74722338f617b1",
+ "fixture": "analytic_arm",
+ "frames": {
+  "base_link": {
+   "mujoco": "analytic_arm_base_link",
+   "tf": "analytic_arm_base_link"
+  },
+  "dh_2": {
+   "mujoco": "analytic_arm_dh_2",
+   "tf": "analytic_arm_dh_2"
+  },
+  "flange": {
+   "mujoco": "analytic_arm_flange",
+   "tf": "analytic_arm_flange"
+  }
+ },
+ "joints": {
+  "analytic_arm_j1": {
+   "lower": -2.792526803191,
+   "type": "revolute",
+   "upper": 2.792526803191
+  },
+  "analytic_arm_j2": {
+   "lower": -1.745329251994,
+   "type": "revolute",
+   "upper": 1.745329251994
+  },
+  "analytic_arm_j3": {
+   "lower": -2.443460952792,
+   "type": "revolute",
+   "upper": 2.443460952792
+  }
+ },
+ "order": [
+  "base_link",
+  "dh_2",
+  "flange"
+ ],
+ "root": "base_link",
+ "root_frame": "world",
+ "schema": "rdsa.runtime-oracle",
+ "scope": "frame poses, joint limits and jaw opening; no dynamics, contact or hardware",
+ "source": "tests/runtime_gate/fixtures.py: analytic/arm/dh.csv",
+ "tolerance": {
+  "default": {
+   "angle_rad": 1e-06,
+   "position_m": 1e-06
+  },
+  "mujoco": {
+   "angle_rad": 1e-06,
+   "position_m": 1e-06
+  },
+  "tf": {
+   "angle_rad": 1e-06,
+   "position_m": 1e-06
+  }
+ },
+ "version": "1.0"
+}

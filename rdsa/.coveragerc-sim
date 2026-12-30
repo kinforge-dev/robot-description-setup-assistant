@@ -7,5 +7,6 @@ include =
     */rdsa/export/usd.py
     */rdsa/targets/simulators.py
     */rdsa/verify/mujoco_model.py
+    */rdsa/verify/mujoco_observe.py
     */rdsa/verify/poses.py
     */rdsa/verify/usd_stage.py

@@ -87,7 +87,10 @@ def _bundled(job: ExportJob, what: str, convert) -> ExportOutput:
 
     source = _source(job, what)
     name = _name(job, source)
-    bundle = portable_bundle(source.urdf, name, revision=getattr(source, "revision", None))
+    where = {key: getattr(source, key) for key in ("resolve", "licenses")
+             if callable(getattr(source, key, None))}  # a model with parts of the user's own
+    bundle = portable_bundle(source.urdf, name, revision=getattr(source, "revision", None),
+                             **where)
     if not bundle.complete:
         raise DiagnosticError(list(bundle.diagnostics) or [Diagnostic(
             code="ASSET_NOT_REDISTRIBUTABLE", category="policy",

@@ -601,6 +601,7 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           cd app/rdsa
           /tmp/sim/bin/python -m pytest test/test_simulators.py test/test_simulator_frames.py \
+            test/test_runtime_gate.py \
             --cov --cov-config=.coveragerc-sim --cov-report=term-missing --cov-fail-under=90
 
       - name: Export and check the acceptance assembly in MuJoCo and USD
@@ -618,6 +619,55 @@ jobs:
         if: always()
         with:
           name: reports-simulators
+          path: reports
+          if-no-files-found: ignore
+
+  # The paired-runtime gate (#316): the authored #300 robot and a closed-form arm, built as a
+  # Jazzy package in a fresh workspace (TF) and loaded as MJCF in MuJoCo, each against poses
+  # worked out without either exporter (tests/runtime_gate/oracles). Every failure mode of the
+  # matrix must fail its named checks; a withheld runtime must leave the gate not_run. A
+  # milestone of its own: it never blocks the ROS-only release of #266.
+  runtime-gate:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - name: Get xacro, robot_state_publisher, MuJoCo and the mesh readers
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv ros-jazzy-xacro \
+            ros-jazzy-robot-state-publisher ros-jazzy-tf2-ros-py
+          python3 -m venv --system-site-packages /tmp/sim
+          /tmp/sim/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt \
+            -r app/rdsa/requirements-sim.txt
+
+      - name: Run the failure-mode matrix in Jazzy and MuJoCo
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          python3 app/tests/runtime_gate/oracles.py --check
+          /tmp/sim/bin/python app/tests/runtime_gate/ci_matrix.py /tmp/gate
+          mkdir -p reports
+          cp /tmp/gate/matrix.json reports/
+          for case in /tmp/gate/[0-9]*; do
+            cp "$case/gate.json" "reports/$(basename "$case").json"
+          done
+          cp -r /tmp/gate/history-* reports/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-runtime-gate
           path: reports
           if-no-files-found: ignore
 
