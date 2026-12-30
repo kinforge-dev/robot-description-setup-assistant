@@ -231,3 +231,77 @@ register(Tool(
     "component that has every fact the profile needs, and adds it as a part of your own: the "
     "handle goes in an AssemblySpec as {\"kind\": \"local\", \"handle\": ...}.",
     input=FinalizeInput, output=FinalizeOut, run=finalize_draft, read_only=False, slow=True))
+
+
+# draft_generate (#300): a component from a DH table or gripper parameters -----------------------
+
+class Placement(Model):
+    translation_m: tuple[float, float, float]
+    rpy_rad: tuple[float, float, float]
+
+
+class GenerateInput(Model):
+    project: str
+    expected_revision: int
+    id: str = Field(description="Component id")
+    generator: Literal["dh_table", "parallel_jaws"]
+    file: str = Field(description="Input-relative CSV (dh_table) or YAML/JSON parameters "
+                      "(parallel_jaws: closed_gap_m, open_gap_m, pad_height_m, palm_to_tcp, ...)")
+    base: Placement | None = Field(default=None, description="dh_table: mount to joint 1's frame")
+    tool: Placement | None = Field(default=None, description="dh_table: flange to tool point")
+    idempotency_key: str | None = None
+
+
+def draft_generate(context: Context, args: GenerateInput) -> Envelope:
+    import yaml
+
+    from rdsa.authoring import dh as dh_
+    from rdsa.authoring import drafts, gripper
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.contracts.spec import Transform
+
+    text = context.folders(write=False).input_path(args.file).read_text(encoding="utf-8")
+    if args.generator == "dh_table":
+        table, found = dh_.read_csv(text)
+        if table is None:
+            raise DiagnosticError(found)
+        table = table.model_copy(update={
+            "base": Transform(**args.base.model_dump()) if args.base else None,
+            "tool": Transform(**args.tool.model_dump()) if args.tool else None,
+            "source": args.file})
+        definition, found = dh_.build(table, id=args.id)
+    else:
+        params = yaml.safe_load(text) or {}  # data only: no tags, no code
+        if not isinstance(params, dict):
+            raise DiagnosticError([Diagnostic(
+                code="ARGUMENT_INVALID", path="file", message="the parameters are a mapping",
+                next_action="Write closed_gap_m, open_gap_m, pad_height_m and palm_to_tcp.")])
+        for key in ("palm_to_tcp", "adapter"):
+            if isinstance(params.get(key), dict):
+                params[key] = Transform(**params[key])
+        try:
+            definition, found = gripper.parallel_jaws(args.id, **params)
+        except TypeError as error:
+            raise DiagnosticError([Diagnostic(
+                code="ARGUMENT_INVALID", path="file", message=str(error),
+                next_action="Use only the parameters of parallel_jaws.")]) from error
+    if definition is None:
+        raise DiagnosticError(found)
+    store = _store(context, write=True)
+    applied = drafts.edit(store, args.project, args.expected_revision, [
+        drafts.Edit("create", args.id, definition.dump())], key=args.idempotency_key,
+        message=f"{args.generator} {args.file}")
+    return Envelope[DraftOut](status="ok", summary=short(
+        f"{args.id} from {args.file}: revision {applied.revision}"),
+        diagnostics=[d for d in found if d.severity != "error"] + list(applied.warnings),
+        result=DraftOut(project=args.project, revision=applied.revision,
+                        components=list(applied.components), changed=list(applied.changed),
+                        reused=applied.reused))
+
+
+register(Tool(
+    name="draft_generate", title="Start a component from a DH table or gripper parameters",
+    description="WRITES one new revision with a component built from an input file: a DH "
+    "table (CSV that declares convention, length_unit and angle_unit) or the parameters of "
+    "two parallel jaws. Geometry and mass are added afterwards with edit_draft.",
+    input=GenerateInput, output=DraftOut, run=draft_generate, read_only=False))
