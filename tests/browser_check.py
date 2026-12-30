@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import sys
 import time
 import urllib.request
@@ -20,10 +21,13 @@ import zipfile
 from pathlib import Path
 
 from PIL import Image, ImageChops
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, expect, sync_playwright
 
 ROBOTS = ["irb_120_3_0_6", "crx10ia_l", "kr_10_r1420", "gp7", "ur3"]
 ASSEMBLY = {"Arm": "ur3", "End-effector": "robotiq_2f85", "Base": "pedestal_small"}
+# The model of an assembly, from the app or from the website.
+MODEL = re.compile(r"/api/assembly/urdf\?|/data/models/[^/]*\.urdf")
 # The software renderer of a CI machine is slow.
 TIMEOUT_MS = 90_000
 # The same "random" pose every time, well away from the one the robot starts in.
@@ -37,20 +41,29 @@ FIXED_RANDOM = """() => {
 def picture(page: Page, out: Path, name: str) -> Image.Image:
     """Wait for the 3D view to finish loading, and return a picture of it."""
     canvas = page.locator(".viewer-canvas canvas")
-    canvas.wait_for()
-    page.locator(".viewer-loading-overlay").wait_for(state="detached")
+    image = steady(page, lambda: canvas.screenshot())
     warnings = page.locator(".viewer-mesh-warning").all_inner_texts()
     assert not warnings, f"{name}: {warnings}"
-    image = steady(canvas.screenshot)
     image.save(out / f"{name}.png")
     return image
 
 
-def steady(shoot, every_ms: int = 250, tries: int = 120) -> Image.Image:
-    """The first picture that is the same as the one before it: the view is drawn."""
+def steady(page: Page, shoot, every_ms: int = 250, tries: int = 120) -> Image.Image:
+    """The first picture of a loaded view that is the same as the one before it.
+
+    A click may start a new model a moment later, with a new canvas: then it starts again.
+    """
     before = None
     for _ in range(tries):
-        data = shoot()
+        page.locator(".viewer-canvas canvas").wait_for()
+        page.locator(".viewer-loading-overlay").wait_for(state="detached")
+        try:
+            data = shoot()
+        except PlaywrightError as error:
+            if "not attached" not in str(error):
+                raise
+            before = None
+            continue
         if data == before:
             return Image.open(io.BytesIO(data)).convert("RGB")
         before = data
@@ -233,7 +246,9 @@ def main() -> int:
         last = None
         for part, robot in ASSEMBLY.items():
             page.get_by_role("tab", name=part).click()
-            page.locator(f'.robot-card:has(img[src*="/robots/{robot}/image"])').click()
+            # The new model has come before the picture is waited for.
+            with page.expect_response(MODEL):
+                page.locator(f'.robot-card:has(img[src*="/robots/{robot}/image"])').click()
             view = picture(page, args.out, f"assembly_{part}")
             if last is not None:
                 share = changed(last, view)
