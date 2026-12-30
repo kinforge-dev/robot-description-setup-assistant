@@ -15,6 +15,7 @@ describe("the pose study view", () => {
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
     // Both endpoints feasible, the approach blocked: the cycle fails.
     expect(screen.getByText("Fails")).toBeInTheDocument();
+    expect(screen.getByText(/approach to pick blocked at \d+% by post/)).toBeInTheDocument();
     expect(screen.getByText(/not a deployment recommendation/i)).toBeInTheDocument();
   });
 

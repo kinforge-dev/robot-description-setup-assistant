@@ -179,6 +179,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `plan_repair` | #250 | Reads a URDF or package folder under `--input` and proposes edits with a diff. Writes nothing. |
 | `apply_repair` | #250 | **Writes** a repaired copy under `--output`, never the original, and checks it again. |
 | `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
+| `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
 
 ### inspect_description
 

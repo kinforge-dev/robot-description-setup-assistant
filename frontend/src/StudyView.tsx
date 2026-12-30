@@ -107,6 +107,22 @@ export function StudyView({ study }: { study: PoseStudy }) {
             ))}
           </tr>
           <tr>
+            <th scope="row">Moves between waypoints</th>
+            {study.coverage.map((c) => {
+              const moves = study.transitions.filter((t) => t.base === c.base);
+              const blocked = moves.find((t) => t.status === "fail");
+              return (
+                <td key={c.base}>
+                  {!blocked && moves.some((t) => t.status === "not_run")
+                    ? "not checked: a waypoint has no configuration"
+                    : blocked
+                    ? `${blocked.start} to ${blocked.end} blocked at ${Math.round((blocked.blocked_at ?? 0) * 100)}% by ${blocked.contacts.join(", ")}`
+                    : `${moves.filter((t) => t.status === "pass").length} of ${moves.length} sampled clear`}
+                </td>
+              );
+            })}
+          </tr>
+          <tr>
             <th scope="row">Witness</th>
             {study.coverage.map((c) => {
               const w = witnessOf(study, c.base);
