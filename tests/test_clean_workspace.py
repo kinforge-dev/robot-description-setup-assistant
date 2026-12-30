@@ -126,11 +126,17 @@ def test_other_commits_unknown_sources_and_undeclared_packages(tmp_path):
     assert codes["DEPENDENCY_NOT_REPRODUCIBLE"]["severity"] == "warning"
 
 
-def test_the_readme_must_name_the_commands(tmp_path):
+def test_the_readme_must_name_exactly_the_commands(tmp_path):
     found = package(tmp_path, make_zip(tmp_path, readme="# Arm\n\n```bash\nmake\n```\n"))
     assert not found.check_readme()
     assert {d["code"] for d in by_id(found, "readme")["diagnostics"]} == {
-        "README_COMMAND_MISSING"}
+        "README_COMMAND_UNKNOWN"}
+    short = README.replace("colcon build --packages-up-to arm_bringup --parallel-workers 1\n", "")
+    (tmp_path / "other").mkdir()
+    found = package(tmp_path / "other", make_zip(tmp_path / "other", readme=short))
+    assert not found.check_readme()
+    assert [d["code"] for d in by_id(found, "readme")["diagnostics"]] == [
+        "README_COMMAND_MISSING"]
 
 
 def test_an_entry_outside_of_the_package_is_refused(tmp_path):

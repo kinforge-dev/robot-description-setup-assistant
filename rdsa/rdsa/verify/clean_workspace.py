@@ -245,18 +245,24 @@ class Package:
         return not errors
 
     def check_readme(self) -> bool:
-        """The README tells users the same commands as this test runs."""
+        """The README tells users exactly the commands that RDSA writes, and those that this
+        test runs (readme_commands.py beside this file)."""
         readme = (self.workspace / "src" / self.name / "README.md").read_text()
-        block = re.search(r"```bash\n(.*?)```", readme, re.S)
-        commands = block[1] if block else ""
+        found = []
+        try:
+            lines = _readme_commands().commands(readme, self.name)
+        except ValueError as error:
+            lines = []
+            found.append(problem("README_COMMAND_UNKNOWN", str(error),
+                                 next_action="Export the package again"))
+        text = "\n".join(lines)
         wanted = [f"vcs import src < src/{self.name}/dependencies.repos", "rosdep install",
                   f"colcon build --packages-up-to {self.name} --parallel-workers 1"]
-        missing = [command for command in wanted if command not in commands]
-        self.results.append(result("readme", "fail" if missing else "pass",
-                                   "the README names the commands of this test", [problem(
-                                       "README_COMMAND_MISSING", f"the README has no {c!r}")
-                                       for c in missing]))
-        return not missing
+        found += [problem("README_COMMAND_MISSING", f"the README has no {c!r}")
+                  for c in wanted if not found and c not in text]
+        self.results.append(result("readme", "fail" if found else "pass",
+                                   "the README names exactly the commands of this test", found))
+        return not found
 
     def acquire(self) -> bool:
         ok, output, seconds = self.run(
@@ -408,6 +414,17 @@ class Package:
             "status": status,
             "checks": self.results,
         }
+
+
+def _readme_commands():
+    """readme_commands.py beside this file, loaded by its path as this file may be."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("rdsa_readme_commands",
+                                                  HERE / "readme_commands.py")
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
 
 
 def ros_root() -> str:

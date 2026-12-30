@@ -94,8 +94,10 @@ def make_zip(tmp_path: Path, version: str, pinned: bool = True) -> Path:
         "package.xml": "<package><name>arm_bringup</name>"
                        "<exec_depend>ur_description</exec_depend></package>",
         "README.md": "```bash\nvcs import src < src/arm_bringup/dependencies.repos\n"
-                     "rosdep install\ncolcon build --packages-up-to arm_bringup "
-                     "--parallel-workers 1\n```\n",
+                     "rosdep update\nrosdep install -r -y --ignore-src --from-paths "
+                     "$(colcon list --packages-up-to arm_bringup --paths-only)\n"
+                     "colcon build --packages-up-to arm_bringup --parallel-workers 1\n"
+                     "source install/setup.bash\n```\n",
     }
     path = tmp_path / ("arm_bringup.zip" if pinned else "nopin/arm_bringup.zip")
     path.parent.mkdir(exist_ok=True)
