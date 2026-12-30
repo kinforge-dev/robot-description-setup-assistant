@@ -198,10 +198,14 @@ the robot moves too if **Live (ROS)** is switched on there (the website has no L
 `rviz:=false`, RViz stays closed. With `prefix:=left_`, every link and joint gets this prefix, apart
 from `world`.
 
+For MoveIt 2, start the MoveIt Setup Assistant on `urdf/{robot}.urdf.xacro`. See
+[what comes next][next].
+
 Before you share or release this package, put your name and address in place of
 `user@example.com` in `package.xml`, and a version of your own in `<version>`.
 
 [rdsa]: https://github.com/sshaizkhan/robot-description-setup-assistant
+[next]: https://github.com/sshaizkhan/robot-description-setup-assistant/blob/master/docs/next-steps.md
 """
 
 # Without it, git leaves the meshes compressed. Only for this command, not in the settings of git.

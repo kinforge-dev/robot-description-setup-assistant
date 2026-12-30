@@ -26,5 +26,7 @@ export function specLine(robot: RobotConfig): string {
     knownSpecs(robot).map(({ label, value }) => [label, value]),
   );
   const axes = specs.Axes && `${specs.Axes} ${specs.Axes === "1" ? "axis" : "axes"}`;
+  // A gripper has no axes or reach, and its kilograms alone could be its weight.
+  if (robot.type === "end_effector") return specs.Payload ? `payload ${specs.Payload}` : "";
   return [axes, specs.Payload, specs.Reach].filter(Boolean).join(" · ");
 }

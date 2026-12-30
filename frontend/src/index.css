@@ -181,6 +181,10 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .start-text .button { min-height: 48px; padding: 0 22px; font-size: 1rem; }
 .start-text .start-source { max-width: 48ch; font-size: 0.9rem; }
 .start-source a { color: inherit; }
+.start-steps { display: grid; gap: 6px; margin: 0; padding-left: 1.4em; color: var(--ink-2); font-size: 0.95rem; }
+.start-steps code { font-size: 0.9em; }
+.robot-report { font-size: 0.85rem; }
+.robot-report a { color: var(--ink-2); }
 /* In the bottom left corner, in the padding of .start-screen. */
 .start-version { position: absolute; bottom: 8px; left: max(24px, calc(50vw - 640px)); color: var(--ink-2); font-size: 0.85rem; }
 .start-logo { width: min(100%, 440px); margin-left: -28px; }

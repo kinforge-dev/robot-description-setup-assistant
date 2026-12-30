@@ -27,13 +27,24 @@ describe("StartScreen", () => {
     expect(screen.getByText(/458 robots/)).toBeInTheDocument();
   });
 
-  it("shows the version of the release, with a link to the repository", () => {
+  it("shows the version of the release, with a link to its notes (#223)", () => {
     show();
     const version = pkg.version;
     const link = screen.getByRole("link", { name: `Version ${version}` });
     expect(link).toHaveAttribute(
       "href",
-      "https://github.com/sshaizkhan/robot-description-setup-assistant",
+      `https://github.com/sshaizkhan/robot-description-setup-assistant/releases/tag/v${version}`,
+    );
+  });
+
+  it("says what comes after the download (#223)", () => {
+    show();
+    const steps = screen.getByRole("list", { name: /how it goes/i });
+    expect(steps).toHaveTextContent(/pick/i);
+    expect(steps).toHaveTextContent(/ros2 launch/);
+    expect(screen.getByRole("link", { name: /moveit/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("docs/next-steps.md"),
     );
   });
 

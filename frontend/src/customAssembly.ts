@@ -248,6 +248,9 @@ ros2 launch ${name} view.launch.py
 \`\`\`
 
 This opens the robot in RViz, and a window with one slider per joint. With \`rviz:=false\`, RViz stays closed.
+
+For MoveIt 2, start the MoveIt Setup Assistant on \`urdf/${robot}.urdf\`. See
+[what comes next](https://github.com/sshaizkhan/robot-description-setup-assistant/blob/master/docs/next-steps.md).
 `,
   };
   for (const type of FLOOR_UP) {

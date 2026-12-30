@@ -20,6 +20,10 @@ and UR30 meshes does not allow it, so they are only in the app on your computer.
 
 Normally you search for a URDF, build it and open RViz, just to see whether it is the right robot. Here you click on it.
 
+**[Try it in your browser](https://sshaizkhan.github.io/robot-description-setup-assistant/)**, with nothing to install.
+Install it on your computer, as below, for **Live** and the UR20 and UR30. After the download,
+[docs/next-steps.md](docs/next-steps.md) shows how to go on to MoveIt 2 and simulation.
+
 ## What it does
 
 - **Browse.** Search the catalog, or filter it by type, brand, number of axes, payload and reach.

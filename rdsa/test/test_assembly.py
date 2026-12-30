@@ -265,6 +265,8 @@ def test_the_package_readme_says_what_to_change_before_sharing_it(of):
     readme = package_files(assembly, assembly.urdf())["README.md"]
     assert "user@example.com" in readme and "<version>" in readme
     assert "app on your computer" in readme
+    # #217: where MoveIt comes in.
+    assert "MoveIt Setup Assistant on `urdf/" in readme and "docs/next-steps.md" in readme
 
 
 def xacro_runs(monkeypatch) -> list[list[str]]:

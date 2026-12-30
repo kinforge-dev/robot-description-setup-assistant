@@ -211,6 +211,8 @@ describe("the package of a custom assembly", () => {
     expect(meshPackages(own)).toEqual([name, "ur_description"]);
     expect(files[`${name}/package.xml`]).toContain("<exec_depend>ur_description</exec_depend>");
     expect(files[`${name}/launch/view.launch.py`]).toContain('"urdf", "ur3_hand_0001.urdf"');
+    // #217: where MoveIt comes in.
+    expect(files[`${name}/README.md`]).toContain("MoveIt Setup Assistant on `urdf/ur3_hand_0001.urdf`");
   });
 });
 
