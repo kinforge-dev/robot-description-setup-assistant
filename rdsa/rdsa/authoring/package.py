@@ -56,8 +56,13 @@ The macro files are generated: edit the definition and write the package again.
 Put this package in the folder `src` of a ROS 2 workspace, then in the workspace:
 
 ```bash
-colcon build --packages-select {name} --parallel-workers 1
+rosdep update
+rosdep install -r -y --ignore-src --from-paths $(colcon list --packages-up-to {name} --paths-only)
+colcon build --packages-up-to {name} --parallel-workers 1
 source install/setup.bash
+```
+
+```bash
 ros2 launch {name} view.launch.py
 ```
 

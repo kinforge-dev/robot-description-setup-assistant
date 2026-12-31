@@ -67,7 +67,7 @@ def test_the_demo_is_authored_with_one_question_and_delivered(demo):
     assert authoring["question"]["field"] == A.WITHHELD
     delivery = anyio.run(A.delivery, call)
     assert delivery["urdf_bundle"]["status"] == "pass"
-    assert delivery["ros2_description"]["status"] in ("pass", "not_run")  # pass with ROS
+    assert delivery["ros2_description"]["status"] == "pass"  # generated reads files only (#501)
     tcp = delivery["frames"]["gripper.tcp"]
     assert tcp == pytest.approx(R.poses([0.0] * 6, 0.0)["tcp"], abs=1e-12)
     assert digests(source) == before  # the inputs are never written

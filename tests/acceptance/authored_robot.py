@@ -183,4 +183,8 @@ if __name__ == "__main__":
     if len(args) < 1 or (len(args) > 1 and (args[1] != "--server" or len(args) < 3)):
         sys.exit(__doc__)
     result = main(Path(args[0]).resolve(), args[2:] or None)
-    print(json.dumps(outcome(result)))
+    found = outcome(result)
+    print(json.dumps(found))
+    # Both levels read files only, so anything but pass is a fault here, not a missing runtime.
+    sys.exit(0 if found["moved_bundle"] == "pass" and all(
+        status == "pass" for _, status in found["verified"].values()) else 1)
