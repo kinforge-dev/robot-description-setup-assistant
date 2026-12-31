@@ -443,8 +443,8 @@ def _write_sample(name: str, value: object) -> None:
 @pytest.fixture
 def counted(monkeypatch):
     """Counts full verifications; the racy window is off, so each one is cached at once."""
-    monkeypatch.setattr(store_module, "RACY_NS", 0)
-    monkeypatch.setattr(store_module, "RACY_FINE_NS", 0)
+    monkeypatch.setattr(store_module, "RACY_NS", -1)
+    monkeypatch.setattr(store_module, "RACY_FINE_NS", -1)
     store_module._VERIFIED.clear()
     store_module._RECENT.clear()
     calls: list[int] = []
@@ -502,15 +502,17 @@ def test_a_verified_revision_changed_later_is_still_damaged(store, counted, chan
 
 
 def test_a_revision_changed_within_the_racy_window_is_not_cached(store, monkeypatch):
+    # The windows are set before anything is read, and the cache is emptied before each
+    # check, so how long setup takes on the runner cannot matter (#416).
+    monkeypatch.setattr(store_module, "RACY_FINE_NS", 10**18)
+    monkeypatch.setattr(store_module, "RACY_NS", 10**18)
+    project(store)
     store_module._VERIFIED.clear()
     store_module._RECENT.clear()
-    project(store)
-    monkeypatch.setattr(store_module, "RACY_FINE_NS", 10**15)
-    monkeypatch.setattr(store_module, "RACY_NS", 10**15)
     store.open("demo")
     assert store_module._VERIFIED._held == {}
-    monkeypatch.setattr(store_module, "RACY_FINE_NS", 0)
-    monkeypatch.setattr(store_module, "RACY_NS", 0)
+    monkeypatch.setattr(store_module, "RACY_FINE_NS", -1)
+    monkeypatch.setattr(store_module, "RACY_NS", -1)
     store.open("demo")
     assert len(store_module._VERIFIED._held) == 3
     store_module._VERIFIED.clear()
