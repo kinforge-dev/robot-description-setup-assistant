@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>arm_a</name>
+  <version>0.1.0</version>
+  <description>Synthetic three-link arm of the Robot Doctor tests (#311). Not a real robot.</description>
+  <maintainer email="noreply@example.com">RDSA</maintainer>
+  <license>BSD-3-Clause</license>
+  <exec_depend>shared_tools</exec_depend>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

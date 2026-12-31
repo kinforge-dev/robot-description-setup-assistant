@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rdsa"
-version = "1.0.0"
+version = "1.1.0"
 description = "Robot Description Setup Assistant: industrial robot descriptions for ROS 2 and agents"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
@@ -23,10 +23,16 @@ web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
 
 [project.scripts]
 rdsa-mcp = "rdsa.mcp.__main__:run"
+rdsa-doctor = "rdsa.doctor.cli:run"
+rdsa-ci = "rdsa.ci.cli:run"
+rdsa-guide = "rdsa.guidance.cli:run_cli"
+rdsa = "rdsa.cli:console"
 rdsa-components = "rdsa.components.__main__:entry"
+rdsa-readiness = "rdsa.readiness.cli:run"
+rdsa-offline = "rdsa.offline.__main__:run"
 
 [project.urls]
-Source = "https://github.com/sshaizkhan/robot-description-setup-assistant"
+Source = "https://github.com/tinfoilmoon/robot-description-setup-assistant"
 
 [tool.setuptools.packages.find]
 include = ["rdsa", "rdsa.*"]

@@ -162,10 +162,12 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
     if resolution.task.blocking:  # a handle is only made without them; checked anyway
         raise DiagnosticError(resolution.task.blocking)
     target = registry.get(args.target)
-    from .mixed import is_mixed, target_allowed
+    from .mixed import authored_parts, is_mixed, target_allowed
 
-    if is_mixed(resolution.spec) and target_allowed(target.id):
-        raise DiagnosticError(target_allowed(target.id))
+    if is_mixed(resolution.spec):
+        refused = target_allowed(target.id, authored_parts(service, resolution.spec) is not None)
+        if refused:
+            raise DiagnosticError(refused)
     options = registry.options(args.target, args.options)
     preflight = registry.preflight(model, args.target, strict=args.strict,
                                    allow=tuple(args.allow_approximations))
@@ -238,7 +240,8 @@ def _bounded(check: Check) -> Check:
 
 def verify(registry: Any, artifact: Artifact, level: str, allow_network: bool,
            stop: threading.Event | None = None,
-           run: Callable[..., list[Check]] | None = None) -> VerificationReport:
+           run: Callable[..., list[Check]] | None = None,
+           offline: bool = False) -> VerificationReport:
     """One attempt at one level, on the bytes there are now."""
     target = registry.get(artifact.target)
     verifier = target.verifier
@@ -249,7 +252,7 @@ def verify(registry: Any, artifact: Artifact, level: str, allow_network: bool,
     if level not in verifier.levels:
         raise _error("ARGUMENT_INVALID", f"{target.id} has no level {level}", path="level",
                      observed=level, expected=list(verifier.levels))
-    if level in NETWORK_LEVELS and not allow_network:
+    if level in NETWORK_LEVELS and not allow_network and not offline:
         raise _error("NETWORK_NOT_ALLOWED", f"the level {level} fetches the pinned sources "
                      "from the network", path="allow_network",
                      next_action="Ask the user, then call again with allow_network true; the "

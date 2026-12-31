@@ -246,7 +246,7 @@ brands:
 
   bases:
     name: Bases & Mounts
-    repository: https://github.com/sshaizkhan/robot-description-setup-assistant
+    repository: https://github.com/tinfoilmoon/robot-description-setup-assistant
     type: base
     parts:
       floor_plate: {name: Floor Plate, description: Low plate to bolt an arm to the floor}
@@ -259,7 +259,7 @@ brands:
   # than a Robotiq gripper. Values are typical, not of a product.
   tools:
     name: Tools
-    repository: https://github.com/sshaizkhan/robot-description-setup-assistant
+    repository: https://github.com/tinfoilmoon/robot-description-setup-assistant
     type: end_effector
     parts:
       vacuum_cup: {name: Vacuum Cup, description: "Suction cup of 40 mm on a short body, for flat parts", tcp: 0 0 0.088, payload_kg: 2, weight_kg: 0.35}

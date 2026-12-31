@@ -3,6 +3,7 @@ import { Link } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchCategories,
+  filterRobots,
   filterRobotsPage,
   type CategoryInfo,
   type PartType,
@@ -15,7 +16,12 @@ import type { Offsets } from "./parts";
 import { partsOfType } from "./catalogStore";
 import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
+import { DoctorView } from "./DoctorView";
 import { FilterPanel } from "./FilterPanel";
+import { Designer } from "./lazy";
+import { screenTask } from "./pickPlace";
+import { TaskResults } from "./TaskResults";
+import { EMPTY_TASK, taskOf, type TaskForm } from "./taskForm";
 import { Logo } from "./Logo";
 import type { SavedPose } from "./pose";
 import { buildRobotFilter, formFor, type FilterForm } from "./robotFilter";
@@ -54,8 +60,8 @@ function startOf(): { session: Session; robot: string | null } {
   const session = loadSession();
   const link = readLink(window.location.hash);
   if (!link) return { session, robot: null };
-  if (link.view === "start")
-    return { session: { ...session, view: "start" }, robot: null };
+  if (link.view === "start" || link.view === "designer" || link.view === "doctor")
+    return { session: { ...session, view: link.view }, robot: null };
   if (link.view === "catalog") {
     const { filter, typeFilter } = link;
     return {
@@ -120,6 +126,29 @@ export function App() {
   // Of the whole catalog, for the start screen.
   const [catalogSize, setCatalogSize] = useState(0);
   const [filter, setFilter] = useState<FilterForm>(restored.filter);
+  // A pick-and-place task screens every arm of the catalog (#326).
+  const [taskForm, setTaskForm] = useState<TaskForm>(EMPTY_TASK);
+  const task = useMemo(() => taskOf(taskForm), [taskForm]);
+  const [allArms, setAllArms] = useState<RobotConfig[] | null>(null);
+  const [armsError, setArmsError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!task || allArms) return;
+    let current = true;
+    filterRobots({ type: "arm" })
+      .then((arms) => current && setAllArms(arms))
+      .catch((e) => current && setArmsError(reason(e)));
+    return () => {
+      current = false;
+    };
+  }, [task, allArms]);
+  const screen = useMemo(
+    () => (task && allArms ? screenTask(task, allArms) : null),
+    [task, allArms],
+  );
+  const armsById = useMemo(
+    () => new Map((allArms ?? []).map((r) => [r.id, r])),
+    [allArms],
+  );
   const [typeFilter, setTypeFilter] = useState<PartType | "">(
     restored.typeFilter,
   );
@@ -430,7 +459,21 @@ export function App() {
             aria-current={view === "builder" ? "page" : undefined}
             onClick={() => setView("builder")}
           >
-            Assembly Builder
+            <span className="nav-long">Assembly</span> Builder
+          </button>
+          <button
+            type="button"
+            aria-current={view === "designer" ? "page" : undefined}
+            onClick={() => setView("designer")}
+          >
+            <span className="nav-long">Robot</span> Designer
+          </button>
+          <button
+            type="button"
+            aria-current={view === "doctor" ? "page" : undefined}
+            onClick={() => setView("doctor")}
+          >
+            Robot Doctor
           </button>
         </nav>
         <div className="header-tools">
@@ -449,7 +492,11 @@ export function App() {
         </div>
       </header>
 
-      {view === "builder" ? (
+      {view === "designer" ? (
+        <Designer />
+      ) : view === "doctor" ? (
+        <DoctorView />
+      ) : view === "builder" ? (
         <Builder
           parts={assembly}
           onChange={changeAssembly}
@@ -468,6 +515,8 @@ export function App() {
             type={typeFilter}
             form={filter}
             onChange={setFilter}
+            task={taskForm}
+            onTaskChange={setTaskForm}
             profiles={profiles}
           />
           <main>
@@ -513,6 +562,14 @@ export function App() {
                   Try again
                 </button>
               </div>
+            ) : task && (typeFilter === "" || typeFilter === "arm") ? (
+              screen ? (
+                <TaskResults screen={screen} robots={armsById} onSelect={setSelected} />
+              ) : (
+                <p className="pose-note" role="status">
+                  {armsError ? `The arms could not be loaded. ${armsError}` : "Screening the arms…"}
+                </p>
+              )
             ) : (
               <RobotGrid
                 robots={robots}
