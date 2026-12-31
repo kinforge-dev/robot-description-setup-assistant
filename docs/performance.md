@@ -1,7 +1,7 @@
 # Performance measurement (#333)
 
-`tools/perf/` measures the RDSA service on generated projects, so that budgets can be set from
-measurements before CI enforces them. It has no budgets yet. #333 sets them once there are
+`tools/perf/` measures the RDSA service and the Robot Designer in a browser on generated
+projects, so that budgets can be set from measurements before CI enforces them. It has no budgets yet. #333 sets them once there are
 measurements from the reference low-memory machine.
 
 ## Fixtures
@@ -81,15 +81,72 @@ The `cycles` times include `tracemalloc`. Without it, one `open_draft` and `edit
 0.04 s at 6 revisions and about 0.9 s at 105 revisions. Each one reads and re-hashes every saved
 revision, so the time grows with the project's history. This is issue #403.
 
+## The Robot Designer in a browser
+
+```bash
+npm --prefix frontend run build
+python3 tools/perf/browser.py --level medium --samples 3 --out perf-out [--chromium PATH]
+```
+
+`tools/perf/browser.py` authors the level's demo robot over MCP as in #300, adds every mesh it
+names to the project as an embedded asset, and exports the project ZIP an agent hands to the
+Designer. It serves `frontend/dist` from 127.0.0.1 and drives Chromium with Playwright; nothing
+goes to the network. Each sample starts a new browser, opens `#/designer`, chooses the ZIP and
+answers "Which component?" with the arm.
+
+| Measure | What it is |
+|---|---|
+| `open_cold_s` | From choosing the ZIP to the parts tree and the 3D view with every readable mesh drawn (the viewport's `data-meshes-shown`), plus one painted frame. The first open in a new browser. |
+| `open_warm_s` | The same, in the same page, after `--warmup` opens that are not counted |
+| `select_ms` | A click on a row of the parts tree to the second animation frame after it: the first frame painted with the new selection |
+| `heap_open_bytes`, `heap_selected_bytes` | The JavaScript heap after a forced garbage collection, after opening and after the clicks |
+| `renderer_rss_bytes`, `gpu_rss_bytes` | Resident memory of the page's renderer and of the GPU process (Linux `/proc`). Mesh bytes are typed arrays and live there, not in the JavaScript heap. |
+| `growth_bytes_per_cycle` | The leak detector of `measure.py` over the heap after each counted open |
+
+The Designer's view draws STL and OBJ. The demo arm's two DAE links are listed as unreadable,
+so the arm shows five meshes: the base and links 1 and 2 (subdivided STL boxes) and links 3 and
+4 (OBJ, 12 triangles each). Memory on a graphics card is not readable from a page, so the report
+says `gpu_memory: not_run`.
+
+The heap grows by less on every open for about 60 opens while the page warms up (compiled code,
+caches). Measured over 80 opens of the small project, the median step fell from 29 KB in the
+first 20 to 0.5 KB in the last 20. Without the warm-up, 20 opens read as a leak of about 22 KB per
+open. So 20 opens are discarded first by default. `--inject-leak` keeps 256 KiB per open in the
+page as a plain array, which the heap counts; it is caught at about 269 KB per open.
+`rdsa/test/test_perf_browser.py` checks the project, the counts and the report without a
+browser and asserts no times.
+
+### First browser measurements
+
+Measured in the cloud container on 2026-12-31: Linux x86_64, 4 CPUs, 16 GB, Chromium 159 with
+the SwiftShader software renderer, a 1440×900 page. Small and medium: 3 samples, 20 selections,
+20 warm-up opens and 20 counted opens each. Stress: 2 samples, 10 selections, 10 and 10. With a
+software renderer every frame is drawn by the CPU, so these times describe this machine only.
+
+| Measure | small (60 triangles drawn) | medium (14,424) | stress (176,424) |
+|---|---|---|---|
+| ZIP size | 38.6 KB | 996 KB | 11.8 MB |
+| open, cold, median s | 2.27 | 2.36 | 2.42 |
+| open, warm, median s (p95) | 0.147 (0.180) | 0.164 (0.183) | 0.299 (0.336) |
+| selection, median ms (p95) | 63.9 (77.3) | 67.0 (104.5) | 126.1 (154.1) |
+| JS heap after the clicks, MB | 10.0 | 10.0 | 9.9 |
+| renderer RSS, MB | 287 | 290 | 324 |
+| GPU process RSS, MB | 223 | 227 | 263 |
+| heap growth per open, median B | 7,388 | 3,564 | 7,378 |
+| leak detector | pass | pass | pass |
+
+Selection time doubles from medium to stress. A click rebuilds the whole scene, and
+`designerScene.ts` parses every mesh's bytes again (`STLLoader`, `OBJLoader`) and uploads new
+buffers on each rebuild. Reusing parsed geometry by content is part of #333.
+
 ## Not measured yet
 
 These stay NOT_RUN until there is a harness for them:
 
-- the browser: time to the first usable view, selection latency, and GPU memory in the
-  Designer and the viewer;
+- the catalog's 3D viewer, and memory on a real graphics card;
 - shared geometry between instances;
 - cancelling an import and the cleanup after it;
 - stale workers.
 
-The stress level runs, but its numbers belong to the reference machine. No CI job enforces a
-budget yet.
+The numbers above belong to the cloud container, not to the reference low-memory machine. No CI
+job enforces a budget yet.
