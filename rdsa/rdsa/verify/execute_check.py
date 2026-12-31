@@ -43,6 +43,11 @@ NEEDED = ("moveit_ros_move_group", "moveit_kinematics", "moveit_planners_ompl",
 WAIT_S = 90
 LOG_TAIL = 4000
 SUCCESS = 1
+CONTROL_FAILED = -4
+# move_group checks per execution that it sees the controller's action server. Right after it
+# starts, DDS discovery may not have reached it yet, although the server runs: then it logs this.
+NOT_DISCOVERED = "action client not connected to action server"
+SETTLE_S = 3.0
 
 
 def versions():
@@ -103,6 +108,27 @@ def reached(node, latest, goal, prefix, tolerance, settle_s=1.0):
     return ok, errors
 
 
+def undiscovered(log_path, log):
+    log.flush()
+    return log_path.read_text(errors="replace").lower().count(NOT_DISCOVERED)
+
+
+def move_once_more(node, action, group, goal, prefix, cases, log_path, log):
+    """A motion; once more if move_group had not yet discovered the controller's action server
+    (a start-up race of DDS discovery, not a fault of the configuration). The retry is
+    reported."""
+    before = undiscovered(log_path, log)
+    outcome = move(node, action, group, goal, prefix, cases)
+    if outcome.get("error_code") != CONTROL_FAILED:
+        return outcome
+    spin_until(node, lambda: False, 1.0)  # launch writes the log line a little later
+    if undiscovered(log_path, log) > before:
+        spin_until(node, lambda: False, SETTLE_S)
+        outcome = {**move(node, action, group, goal, prefix, cases),
+                   "retried": "move_group had not yet discovered the controller's action server"}
+    return outcome
+
+
 def judge(outcome, ok, errors, label):
     timed = (outcome.get("duration_s") or 0) > 0
     worst = max((e for e in errors.values() if e is not None), default=None)
@@ -114,6 +140,7 @@ def judge(outcome, ok, errors, label):
 
 def one_prefix(prefix, cases, env, logs):
     import rclpy
+    from control_msgs.action import FollowJointTrajectory
     from controller_manager_msgs.srv import ListControllers, SwitchController
     from moveit_msgs.action import MoveGroup
     from rclpy.action import ActionClient
@@ -157,10 +184,14 @@ def one_prefix(prefix, cases, env, logs):
         if not active:
             return steps
         spin_until(node, lambda: all(prefix + n in latest for n in cases["arm"]["goal"]), 20)
+        for name in cases["controllers"]:
+            ActionClient(node, FollowJointTrajectory, f"/{name}/follow_joint_trajectory") \
+                .wait_for_server(timeout_sec=WAIT_S)
+        spin_until(node, lambda: False, SETTLE_S)
         runs = []
         for label in ("goal", "home"):
             goal = cases["arm"][label]
-            outcome = move(node, action, "arm", goal, prefix, cases)
+            outcome = move_once_more(node, action, "arm", goal, prefix, cases, log_path, log)
             ok, errors = reached(node, latest, goal, prefix, tolerance)
             status, summary = judge(outcome, ok, errors, f"arm to {label}")
             runs.append({"label": label, "status": status, "summary": summary,
@@ -172,7 +203,8 @@ def one_prefix(prefix, cases, env, logs):
         if not gripper:
             steps.append(step("gripper", "not_run", "the tool has no actuated joint"))
         else:
-            outcome = move(node, action, "gripper", gripper["goal"], prefix, cases)
+            outcome = move_once_more(node, action, "gripper", gripper["goal"], prefix, cases,
+                                     log_path, log)
             expected = dict(gripper["goal"])
             for follower, (leader, multiplier, offset) in gripper["mimic"].items():
                 expected[follower] = multiplier * expected[leader] + offset
