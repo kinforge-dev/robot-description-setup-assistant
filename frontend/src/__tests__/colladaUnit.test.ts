@@ -24,7 +24,7 @@ const dae = (unit: string) => `<?xml version="1.0"?>
 </COLLADA>`;
 
 const length = (text: string) => {
-  const scene = new ColladaLoader().parse(text, "").scene;
+  const scene = new ColladaLoader().parse(text, "")!.scene;
   scene.updateMatrixWorld(true);
   return new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).length();
 };
