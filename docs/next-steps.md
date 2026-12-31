@@ -43,6 +43,8 @@ fingers. Plan to it, or give it as the TCP of a tool that needs one. The Frames 
 - **Gazebo**: the model has no `<gazebo>` tags or `ros2_control` hardware. Add them to the xacro file.
   Many vendor models have no inertial data; Gazebo needs it. For a passive Gazebo model directory
   that keeps every frame, use the `sdf` export of RDSA's MCP server (docs/simulators.md).
+- **Webots**: the experimental `webots_proto` export of RDSA's MCP server writes a PROTO and a
+  test world for fixed-base robots without mimic joints (docs/simulators.md has what it holds).
 - **Isaac Sim, MuJoCo, PyBullet**: they read a URDF. Give them `urdf/<robot>.urdf` with the
   workspace sourced, or replace `package://` with the paths of the meshes.
 

@@ -1,12 +1,13 @@
-"""Simulator targets: MuJoCo MJCF (#253), OpenUSD stages (#255) and Gazebo SDF model
-directories (#254).
+"""Simulator targets: MuJoCo MJCF (#253), OpenUSD stages (#255), Gazebo SDF model
+directories (#254) and, experimental, Webots PROTOs (#262).
 
 Both start from the URDF bundle of the model (rdsa.export.portable), so that only files whose
 license allows it are copied, and convert from there: the licenses of the bundle go with the
 export. Each export carries physical.json, #251's record of where every inertial came from,
 because none of these formats can say it. MuJoCo, usd-core and the mesh readers are optional
 (rdsa/requirements-sim.txt); without them a target is listed as unavailable and its verifier
-answers not_run. The SDF writer needs nothing beyond rdsa; its verifier needs Gazebo Harmonic.
+answers not_run. The SDF and Webots writers need nothing beyond rdsa; their verifiers need
+Gazebo Harmonic and Webots R2025a.
 """
 from __future__ import annotations
 
@@ -60,6 +61,34 @@ SDF_NOTES = {
     "extension.*": "Gazebo, transmission and other URDF extensions are not carried",
     "kinematic.closed_loop": "written as a tree",
 }
+# Webots (#262), experimental: the supported subset of docs/simulators.md.
+WEBOTS_SUPPORT: dict[str, Support] = {
+    "joint.revolute": "mapped", "joint.continuous": "mapped", "joint.prismatic": "mapped",
+    "joint.fixed": "mapped", "joint.mimic": "unsupported", "joint.floating": "unsupported",
+    "joint.planar": "unsupported", "inertial": "mapped", "geometry.mesh.collision": "mapped",
+    "geometry.mesh.visual": "mapped", "geometry.*": "preserved", "material": "mapped",
+    "frame.tcp": "mapped", "extension.material": "mapped", "extension.*": "unsupported",
+    "kinematic.closed_loop": "unsupported",
+}
+WEBOTS_NOTES = {
+    "joint.revolute": "a HingeJoint, axis and anchor in the parent's frame, with a "
+                      "RotationalMotor (URDF limits, effort, velocity) and a PositionSensor",
+    "joint.continuous": "a HingeJoint without position limits",
+    "joint.prismatic": "a SliderJoint with a LinearMotor and a PositionSensor",
+    "joint.fixed": "the child Solid is nested in its parent",
+    "joint.mimic": "Webots has no joint coupling: strict export stops; non-strict export "
+                   "makes the joint independent",
+    "inertial": "Physics in the Solid's axes; links fixed to the root are static, without "
+                "Physics (physical.json keeps their mass)",
+    "geometry.mesh.collision": "a Mesh in the bounding object; a scaled STL is written as a "
+                               "scaled copy, other scaled formats are refused",
+    "geometry.mesh.visual": "a Mesh in a Shape, or a CadShape for DAE and OBJ without a URDF "
+                            "colour",
+    "material": "the base colour as a PBRAppearance",
+    "frame.tcp": "a Pose node on its link",
+    "extension.*": "Gazebo, transmission and other URDF extensions are not carried",
+    "kinematic.closed_loop": "not written",
+}
 NOTES = {
     "geometry.mesh.collision": "MuJoCo and PhysX collide with the convex hull of each mesh",
     "extension.material": "the colour of a named material is used",
@@ -81,6 +110,10 @@ class MjcfOptions(Options):
 
 class SdfOptions(Options):
     root: Literal["fixed", "floating"] = "fixed"
+
+
+class WebotsOptions(Options):
+    root: Literal["fixed"] = "fixed"  # a floating base is not in the supported subset
 
 
 class UsdOptions(Options):
@@ -125,7 +158,8 @@ def _physical(out: Path, model: ResolvedModel, manifest: str, files: list[str]) 
         path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-MANIFESTS = {".xml": "mujoco.json", ".usda": "names.json", ".sdf": "gazebo.json"}
+MANIFESTS = {".xml": "mujoco.json", ".usda": "names.json", ".sdf": "gazebo.json",
+             ".wbt": "webots.json"}
 
 
 def _bundled(job: ExportJob, what: str, convert) -> ExportOutput:
@@ -150,8 +184,9 @@ def _bundled(job: ExportJob, what: str, convert) -> ExportOutput:
         out = job.destination / name
         relocated = _relocated(job.model, paths)
         result = convert(relocated, folder, out, name, urdf)
-        entry = next(path for path in result.files
-                     if "/" not in path and path.endswith(tuple(MANIFESTS)))
+        entry = getattr(result, "entry", None) or next(
+            path for path in result.files
+            if "/" not in path and path.endswith(tuple(MANIFESTS)))
         _physical(out, relocated, MANIFESTS[Path(entry).suffix], result.files)
         if (folder / "licenses").is_dir():
             shutil.copytree(folder / "licenses", out / "licenses")
@@ -196,6 +231,17 @@ def export_sdf(job: ExportJob) -> ExportOutput:
                          root=job.options.root, reference=urdf)  # type: ignore[attr-defined]
 
     return _bundled(job, "a Gazebo model", convert)
+
+
+def export_webots(job: ExportJob) -> ExportOutput:
+    from rdsa.export import webots
+
+    def convert(model, folder, out, name, urdf):
+        # The registry's preflight has already stopped a strict export of a mimic joint.
+        return webots.write(model, folder, out, name, colors=colors_of(urdf), reference=urdf,
+                            strict=False)
+
+    return _bundled(job, "a Webots PROTO", convert)
 
 
 def _probe(modules: tuple[str, ...]) -> Probe:
@@ -262,3 +308,23 @@ def gazebo_sdf() -> Target:
         support=SDF_SUPPORT, notes=SDF_NOTES, export=export_sdf,
         verifier=Verifier(levels=gazebo_model.LEVELS, verify=verify, probe=probe,
                           runtime=gazebo_model.runtime))
+
+
+def webots_proto() -> Target:
+    from rdsa.verify import webots_model
+
+    def verify(path: Path, level: str, options: Options) -> list[Check]:
+        return webots_model.verify(path, level)
+
+    def probe(_level: str) -> Probe:
+        absent = webots_model.missing()
+        return Probe(available=not absent, runtimes=webots_model.runtime(),
+                     missing=tuple(absent))
+
+    return Target(
+        id="webots_proto", format="Webots PROTO (experimental)",
+        title="Webots PROTO and test world, experimental: fixed base, no mimic joints",
+        version="rdsa.webots/0", target_version="webots R2025a", options=WebotsOptions,
+        support=WEBOTS_SUPPORT, notes=WEBOTS_NOTES, export=export_webots,
+        verifier=Verifier(levels=webots_model.LEVELS, verify=verify, probe=probe,
+                          runtime=webots_model.runtime))
