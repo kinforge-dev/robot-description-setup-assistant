@@ -1,7 +1,8 @@
 """Parse XML from an unknown source: no DTD, no entities, no network, bounded size and depth.
 
-expat runs once on its own to refuse a document type declaration, which is where entities,
-external ones included, would be declared. Only then does ElementTree build the tree.
+expat refuses a document type declaration, which is where entities, external ones included,
+would be declared, and builds the ElementTree tree in the same pass: the text is never handed to
+a parser that would expand entities.
 """
 from __future__ import annotations
 
@@ -25,20 +26,29 @@ def parse_xml(data: bytes, limits: Limits | None = None, entity: str | None = No
         raise WorkspaceError("XML_TOO_LARGE", "the XML file is larger than allowed", entity=entity,
                              expected=limits.max_xml_bytes, observed=len(data), unit="byte",
                              next_action="Inspect a smaller file.")
-    parser = expat.ParserCreate()
+    # "}" as ElementTree's own parser uses it: a namespaced name becomes "{uri}name".
+    parser = expat.ParserCreate(namespace_separator="}")
     parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+    parser.buffer_text = True
+    parser.ordered_attributes = False
+    builder = ET.TreeBuilder()
     depth = [0, 0]  # now, elements so far
 
-    def start(_name: str, _attributes: dict[str, str]) -> None:
+    def fix(name: str) -> str:
+        return "{" + name if "}" in name else name
+
+    def start(name: str, attributes: dict[str, str]) -> None:
         depth[0] += 1
         depth[1] += 1
         if depth[0] > limits.max_xml_depth:
             raise _Refused("XML_TOO_DEEP", "the XML nests deeper than allowed", depth[0])
         if depth[1] > limits.max_xml_elements:
             raise _Refused("XML_TOO_LARGE", "the XML has more elements than allowed", depth[1])
+        builder.start(fix(name), {fix(k): v for k, v in attributes.items()})
 
-    def end(_name: str) -> None:
+    def end(name: str) -> None:
         depth[0] -= 1
+        builder.end(fix(name))
 
     def doctype(*_args: object) -> None:
         raise _Refused("XML_DOCTYPE_FORBIDDEN",
@@ -49,6 +59,7 @@ def parse_xml(data: bytes, limits: Limits | None = None, entity: str | None = No
 
     parser.StartElementHandler = start
     parser.EndElementHandler = end
+    parser.CharacterDataHandler = builder.data
     parser.StartDoctypeDeclHandler = doctype
     parser.EntityDeclHandler = doctype
     parser.ExternalEntityRefHandler = external
@@ -67,4 +78,4 @@ def parse_xml(data: bytes, limits: Limits | None = None, entity: str | None = No
                              f"not well-formed XML: {expat.ErrorString(error.code)}",
                              entity=entity, evidence=f"line {error.lineno}, column {error.offset}",
                              next_action="Fix the XML at that line.") from None
-    return ET.fromstring(data)
+    return builder.close()
