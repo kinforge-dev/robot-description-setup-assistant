@@ -354,3 +354,21 @@ def test_every_kind_of_value_refuses_a_path_below_it(leaf):
     assert [(d.code, d.path, d.observed) for d in found] == [
         ("DRAFT_INVALID_PATH", "edits[1]", "c/links/a/flag/value")]
     assert document == {"links": [{"id": "a", "flag": leaf}]}  # the input is untouched
+
+
+def test_finalizing_the_same_component_again_gives_the_same_handle(folders):
+    """#499: an agent that approved a gripper twice got LOCAL_PART_NAME_CONFLICT for its own
+    part and one more call to make. A changed component of that id is still a conflict."""
+    c = client(folders)
+    revision = answered(c)
+    args = {"project": "cell", "component": "two_link_arm", "folder": "arm"}
+    first = c.call("finalize_draft", args)
+    again = c.call("finalize_draft", args)
+    assert first.status == again.status == "ok", again.diagnostics
+    assert again.result.handle == first.result.handle
+    assert "already" in again.summary
+    changed = c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                    "edits": [{"op": "set", "path": UNIT, "value": "cm"}]})
+    assert changed.status == "ok", changed.diagnostics
+    other = c.call("finalize_draft", args)
+    assert [d.code for d in other.diagnostics] == ["LOCAL_PART_NAME_CONFLICT"]

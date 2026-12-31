@@ -291,7 +291,10 @@ def short(text: str) -> str:
 
 
 class CapabilitiesInput(Model):
-    pass
+    detail: bool = Field(
+        default=False, description="true: also each target's options schema and verification "
+        "levels with what they lack, and each geometry reader's operations. Leave it out to "
+        "start: the short answer names every target, tool and what works here.")
 
 
 class CatalogState(Model):
@@ -337,7 +340,19 @@ class Capabilities(Model):
     geometry: list[dict[str, Any]] | None = None  # each geometry reader and its operations (#310)
 
 
-def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
+def _short_target(target: dict[str, Any]) -> dict[str, Any]:
+    """A target without its options schema and with each verification level as available or
+    not: the whole of it is get_capabilities with detail true. An agent pays for every byte of
+    a reply in every later turn (#499)."""
+    keep = {k: target[k] for k in ("id", "title", "format", "version") if k in target}
+    keep["export"] = target["export"]
+    keep["verify"] = {level: state.get("available", False)
+                      for level, state in (target.get("verify") or {}).items()}
+    keep["options"] = sorted((target.get("options") or {}).get("properties", {}))
+    return keep
+
+
+def get_capabilities(context: Context, args: CapabilitiesInput) -> Envelope:
     """What this server can do here, without starting anything."""
     from rdsa.contracts.diagnostics import DiagnosticError
 
@@ -402,8 +417,11 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
         catalog=catalog, ros=ros, works=works,
         readable=["assembly-spec 1.x", "assembly.json 1", "URDF", "ROS 2 package folder",
                   "package ZIP", "STL, OBJ or COLLADA mesh of a part of your own"],
-        targets=targets, workspace=workspace, tools=sorted(TOOLS), execution=execution,
-        privacy=privacy, geometry=[r.model_dump(mode="json") for r in geometry_readers()])
+        targets=targets if args.detail else [_short_target(t) for t in targets],
+        workspace=workspace, tools=sorted(TOOLS), execution=execution, privacy=privacy,
+        geometry=[r.model_dump(mode="json") if args.detail else
+                  {k: v for k, v in r.model_dump(mode="json").items() if k != "operations"}
+                  for r in geometry_readers()])
     summary = (f"{catalog.parts} catalog parts" if catalog.available else "no catalog") + \
         f", ROS {ros.distro or 'not sourced'}, {len(targets)} targets, " + \
         ("exports allowed" if workspace.writable else "read-only")
