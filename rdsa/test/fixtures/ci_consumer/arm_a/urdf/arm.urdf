@@ -49,7 +49,7 @@
   <joint name="joint_2" type="revolute">
     <parent link="link_1"/>
     <child link="tool0"/>
-    <origin xyz="0 0 0.315" rpy="0 0 0"/>
+    <origin xyz="0 0 0.3" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit lower="-3.14159" upper="3.14159" effort="50" velocity="2"/>
   </joint>
