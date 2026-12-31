@@ -13,6 +13,15 @@ target ros2_description writes it, and <robot>_moveit_config on top of it
   MoveIt; without them those checks are not_run, never pass.
 
 Both levels end with the check ``execution`` not_run: the package is planning only.
+
+With the option ``execution: mock`` (#463), the export also writes the <robot>_control package
+of ros2_control_mock, and the MoveIt package executes on its controllers. That needs an
+acceleration limit on every planned joint (timed plans only); without them it is refused. The
+level ``execution`` then runs rdsa/rdsa/verify/execute_check.py: it starts execute.launch.py
+with and without a prefix, plans and moves the arm and the gripper through move_group, compares
+the joint states that the mock reached with each goal, checks that a single description and a
+single joint state publisher exist, and that an execution fails once the arm controller is
+deactivated. Real hardware stays not_run.
 """
 from __future__ import annotations
 
@@ -45,10 +54,13 @@ LEVELS: dict[str, tuple[str, ...]] = {
     "generated": ("files", "static"),
     "planning": ("files", "static", "build", "plugins", "load", "groups", "fk", "plan",
                  "unreachable", "collision"),
+    "execution": ("files", "static", "build", "plugins", "load", "controllers", "execute",
+                  "gripper", "publishers", "description", "inactive"),
 }
 MOVEIT_PACKAGES = ("moveit_ros_move_group", "moveit_kinematics", "moveit_planners_ompl",
                    "moveit_configs_utils", "moveit_simple_controller_manager")
 SCRIPT = Path(__file__).resolve().parents[1] / "verify" / "moveit_check.py"
+EXECUTE_SCRIPT = Path(__file__).resolve().parents[1] / "verify" / "execute_check.py"
 
 
 class CollisionPair(Options):
@@ -72,6 +84,10 @@ class MoveItOptions(Options):
     disable_collisions: tuple[CollisionPair, ...] = Field(
         default=(), description="Pairs you disable yourself, each with why it is safe, such "
         "as two bodies that overlap in every pose")
+    execution: Literal["off", "mock"] = Field(
+        default="off", description="off: planning only. mock: also write the ros2_control "
+        "package on mock hardware and execute plans on its controllers (execute.launch.py); "
+        "needs acceleration_limits for every planned joint")
 
 
 def export_moveit(job: ExportJob) -> ExportOutput:
@@ -88,6 +104,15 @@ def export_moveit(job: ExportJob) -> ExportOutput:
             message="the description package has no single urdf/*.urdf.xacro",
             next_action="Report this: ros2_description wrote an unexpected package.")])
     options: MoveItOptions = job.options  # type: ignore[assignment]
+    if options.execution == "mock" and not options.acceleration_limits:
+        # Before anything is written: only timed plans may be sent to controllers.
+        raise DiagnosticError([Diagnostic(
+            code="PLANNING_EXECUTION_UNTIMED", path="options.execution",
+            message="execution needs timed plans, and MoveIt times a plan only with an "
+                    "acceleration limit on every planned joint; none are given and RDSA "
+                    "makes none up",
+            next_action="Give acceleration_limits for every planned joint, from the robot's "
+                        "datasheet, or export with execution off (planning only).")])
     import xml.etree.ElementTree as ET
 
     urdf = (package / "urdf" / xacros[0].name.replace(".urdf.xacro", ".urdf")).read_text(
@@ -100,13 +125,21 @@ def export_moveit(job: ExportJob) -> ExportOutput:
                                       for p in options.disable_collisions),
                        accelerations=dict(options.acceleration_limits))
     written = list(description.files)
-    for path, content in files(setup).items():
-        file = job.destination / setup.package / path
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(content, encoding="utf-8")
-        written.append(f"{setup.package}/{path}")
+    execution = None
+    if options.execution == "mock":
+        from rdsa.export import control
+
+        layout = control.plan(setup, 100, ("arm", "gripper") if setup.gripper_joints
+                              else ("arm",))
+        name, control_files = control.files(setup, layout)
+        _write(job.destination / name, control_files, written)
+        execution = {"package": name, "xacro": f"{setup.robot}_control.urdf.xacro",
+                     "controllers": layout["controllers"]}
+    _write(job.destination / setup.package, files(setup, execution), written)
     assumptions = (
         *description.assumptions,
+        "Execution on mock hardware only (execute.launch.py); never connects to a robot. "
+        "Update rate 100 Hz, a setting of the controller manager." if execution else
         "Planning only: no controllers; move_group starts with trajectory execution off.",
         "IK is numeric (KDL) and may miss solutions that exist.",
         "Plans are timed with the accelerations you gave." if setup.timed else
@@ -116,6 +149,14 @@ def export_moveit(job: ExportJob) -> ExportOutput:
     )
     return ExportOutput(files=tuple(sorted(written)), entry=setup.package,
                         assumptions=assumptions)
+
+
+def _write(package: Path, contents: dict[str, str], written: list[str]) -> None:
+    for path, content in contents.items():
+        file = package / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content, encoding="utf-8")
+        written.append(f"{package.name}/{path}")
 
 
 # The verifier ------------------------------------------------------------------------------
@@ -136,7 +177,15 @@ def _folders(path: Path) -> tuple[Path, Path]:
 
 def _urdf(export: Path, manifest: dict) -> str:
     folder = export / manifest["description"] / "urdf"
-    return (folder / f"{manifest['robot']}.urdf").read_text(encoding="utf-8")
+    named = folder / f"{manifest['robot']}.urdf"
+    # A catalog assembly names its description after the parts, not after the model.
+    found = [named] if named.is_file() else sorted(folder.glob("*.urdf"))
+    if len(found) != 1:
+        raise DiagnosticError([Diagnostic(
+            code="ARTIFACT_NOT_FOUND", entity=manifest["description"],
+            message="the description package has no single urdf/*.urdf",
+            next_action="Give the folder that export_model wrote.")])
+    return found[0].read_text(encoding="utf-8")
 
 
 def _check(id_: str, problems: list[Diagnostic], summary: str) -> Check:
@@ -191,6 +240,50 @@ def cases_for(urdf: str, manifest: dict) -> dict:
     }
 
 
+def execution_cases(urdf: str, manifest: dict) -> dict:
+    """Cases of the level execution: the arm from home to the goal of cases_for and back, the
+    gripper leader to a quarter of its range, both through move_group onto the mock."""
+    base = cases_for(urdf, manifest)
+    gripper = {}
+    for name in manifest.get("groups", {}).get("gripper", {}).get("joints", []):
+        limit = manifest["limits"][name]
+        lower, upper = limit["lower"] or 0.0, limit["upper"] or 0.0
+        gripper[name] = lower + 0.25 * (upper - lower)
+    mimic = {}
+    import xml.etree.ElementTree as ET
+
+    for joint in ET.fromstring(urdf).iter("joint"):
+        found = joint.find("mimic")
+        if found is not None and joint.get("name") in manifest.get("groups", {}).get(
+                "gripper", {}).get("mimic", []):
+            mimic[joint.get("name")] = [found.get("joint"), float(found.get("multiplier", 1)),
+                                        float(found.get("offset", 0))]
+    return {"prefixes": base["prefixes"], "controllers": manifest["execution"]["controllers"],
+            "arm": {"home": {n: base["fk"][0]["joints"][n]
+                             for n in manifest["groups"]["arm"]["joints"]},
+                    "goal": {n: base["plan"]["goal_joints"][n]
+                             for n in manifest["groups"]["arm"]["joints"]}},
+            "gripper": {"goal": gripper, "mimic": mimic} if gripper else None,
+            "tolerance": {"position": 2e-3}, "velocity_scaling": 0.5,
+            "acceleration_scaling": 0.5}
+
+
+def run_execution(export: Path, cases: dict, workspace: Path | None = None) -> dict:
+    with tempfile.TemporaryDirectory(prefix="rdsa-execute-", dir=workspace) as root:
+        cases_file = Path(root) / "cases.json"
+        cases_file.write_text(json.dumps(cases), encoding="utf-8")
+        out = Path(root) / "report.json"
+        python = shutil.which("python3") or "python3"
+        done = subprocess.run([python, str(EXECUTE_SCRIPT), str(export), str(Path(root) / "ws"),
+                               str(cases_file), str(out)], capture_output=True, text=True,
+                              check=False, timeout=3600)
+        if not out.is_file():
+            return {"steps": [{"id": "build", "status": "fail",
+                               "summary": "execute_check.py wrote nothing",
+                               "log": (done.stdout + done.stderr)[-4000:]}], "versions": []}
+        return json.loads(out.read_text(encoding="utf-8"))
+
+
 def _roots(joints: dict) -> set[str]:
     children = {j.child for j in joints.values()}
     return {j.parent for j in joints.values() if j.parent not in children}
@@ -218,7 +311,7 @@ def as_checks(report: dict) -> list[Check]:
     order: list[str] = []
     merged: dict[str, list[dict]] = {}
     for found in report["steps"]:
-        if found["id"] in ("execution", "runtime"):
+        if found["id"] in ("execution", "runtime", "hardware"):
             continue
         if found["id"] not in merged:
             order.append(found["id"])
@@ -284,13 +377,43 @@ def verify(path: Path, level: str, options: Options) -> list[Check]:
         else:
             checks += as_checks(run_planning(export, cases_for(_urdf(export, manifest),
                                                                manifest)))
-    return [*checks, execution_check()]
+    if level != "execution":
+        return [*checks, execution_check()]
+    steps = [id_ for id_ in LEVELS["execution"] if id_ not in ("files", "static")]
+    if manifest.get("execution", {}).get("mode") != "mock":
+        off = Diagnostic(code="PLANNING_EXECUTION_OFF", category="input", entity=package.name,
+                         message="this package was exported with execution off",
+                         next_action="Export again with execution: mock and "
+                                     "acceleration_limits.")
+        return [*checks, *(Check(id=id_, status="not_run", summary="execution is off",
+                                 diagnostics=(off,)) for id_ in steps),
+                execution_check(), hardware_check()]
+    absent = ros_ready(getattr(options, "ros_distro", "jazzy")) + [
+        d for d in control_ready(getattr(options, "ros_distro", "jazzy"))
+        if d.entity in CONTROL_PACKAGES]
+    if absent:
+        ran = [Check(id=id_, status="not_run", summary="the runtime is missing",
+                     diagnostics=tuple(absent)) for id_ in steps]
+    else:
+        cases = execution_cases(_urdf(export, manifest), manifest)
+        ran = [c.model_copy(update={"required": False})
+               if c.id == "gripper" and cases["gripper"] is None else c
+               for c in as_checks(run_execution(export, cases))]
+    statuses = {c.status for c in ran if c.required}
+    status: CheckStatus = "fail" if "fail" in statuses else \
+        "not_run" if "not_run" in statuses or not ran else "pass"
+    executed = Check(id="execution", status=status, summary="plans executed on mock hardware "
+                     "and the joint states reached each goal" if status == "pass" else
+                     f"execution on mock hardware: {status}")
+    return [*checks, *ran, executed, hardware_check()]
 
 
 def probe(level: str) -> Probe:
     if level == "generated":
         return Probe(available=True)
     missing = ros_ready()
+    if level == "execution":
+        missing += [d for d in control_ready() if d.entity in CONTROL_PACKAGES]
     return Probe(available=not missing, missing=tuple(missing), runtimes=runtime())
 
 

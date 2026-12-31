@@ -365,3 +365,139 @@ def test_a_catalog_arm_with_a_coupled_gripper(parts_catalog):
     semantic = ET.fromstring(written[f"config/{model.name}.srdf.xacro"].replace(
         "$(arg prefix)", "r_"))
     assert semantic.find("group[@name='arm']/chain").get("tip_link") == "r_tool0"
+
+
+def test_the_linkage_of_a_2f85_is_proposed_as_coupled():
+    """#461: the 2F-85 tree of ros2_robotiq_gripper (robotiq_2f_85_macro.urdf.xacro). Its inner
+    knuckle and finger tip close a four-bar linkage that the URDF cannot express, so they touch
+    in every pose; every link of it moves with robotiq_85_left_knuckle_joint."""
+    from rdsa.contracts.model import (
+        Geometry,
+        InstanceRecord,
+        Joint,
+        Limit,
+        Link,
+        Mimic,
+        Origin,
+        ResolvedModel,
+        Trace,
+    )
+    from rdsa.export.moveit import collision_policy
+
+    trace = Trace(provenance="user")
+    box = Geometry(role="collision", shape="box", origin=Origin(), size={"size": (0.01,) * 3})
+    lead = "robotiq_85_left_knuckle_joint"
+
+    def joint(name, parent, child, mimic=None, multiplier=1.0):
+        moving = name != "base" and not name.endswith("_finger_joint")
+        return Joint(name=name, type="revolute" if moving else "fixed", parent=parent,
+                     child=child, origin=Origin(), axis=(1.0, 0.0, 0.0) if moving else None,
+                     limit=Limit(lower=0, upper=0.8, velocity=0.5) if moving else None,
+                     mimic=Mimic(joint=mimic, multiplier=multiplier) if mimic else None,
+                     trace=trace)
+
+    p = "robotiq_85_"
+    tree = [joint("base", "flange", p + "base_link"),
+            joint(lead, p + "base_link", p + "left_knuckle_link"),
+            joint(p + "right_knuckle_joint", p + "base_link", p + "right_knuckle_link", lead, -1),
+            joint(p + "left_finger_joint", p + "left_knuckle_link", p + "left_finger_link"),
+            joint(p + "right_finger_joint", p + "right_knuckle_link", p + "right_finger_link"),
+            joint(p + "left_inner_knuckle_joint", p + "base_link", p + "left_inner_knuckle_link",
+                  lead),
+            joint(p + "right_inner_knuckle_joint", p + "base_link",
+                  p + "right_inner_knuckle_link", lead, -1),
+            joint(p + "left_finger_tip_joint", p + "left_finger_link",
+                  p + "left_finger_tip_link", lead, -1),
+            joint(p + "right_finger_tip_joint", p + "right_finger_link",
+                  p + "right_finger_tip_link", lead)]
+    names = ["flange", *(j.child for j in tree)]
+    model = ResolvedModel(
+        name="g", root="flange", identity={"resolver": "test", "model_revision": None,
+                                           "recipe_sha256": "x", "urdf_sha256": "x",
+                                           "assets_sha256": "x"},
+        instances=(InstanceRecord(id="gripper", part=None, kind="end_effector", package=None,
+                                  repository=None, commit=None, license=None),),
+        links=tuple(Link(name=n, geometry=() if n == "flange" else (box,)) for n in names),
+        joints=tuple(tree))
+    applied, proposed = collision_policy(model)
+    coupled = {p.key(): p for p in proposed if p.reason == "Coupled"}
+    for side in ("left", "right"):
+        key = "|".join(sorted([f"{p}{side}_finger_tip_link", f"{p}{side}_inner_knuckle_link"]))
+        assert key in coupled, sorted(coupled)
+        assert lead in coupled[key].why
+    assert "|".join(sorted([p + "left_knuckle_link", p + "right_knuckle_link"])) in coupled
+    # A pair that one joint alone moves is a neighbour, applied, never proposed again.
+    adjacent = "|".join(sorted([p + "base_link", p + "left_knuckle_link"]))
+    assert adjacent in {e.key() for e in applied} and adjacent not in coupled
+
+
+def test_rviz_has_motion_planning_as_a_display_only(cell):
+    """#462: MotionPlanning is a display; as a panel RViz cannot load it."""
+    import yaml
+
+    path, _ = cell["export"]()
+    rviz = yaml.safe_load((package(path) / "config" / "moveit.rviz").read_text())
+    assert "moveit_rviz_plugin/MotionPlanning" not in [p["Class"] for p in rviz["Panels"]]
+    assert "moveit_rviz_plugin/MotionPlanning" in [
+        d["Class"] for d in rviz["Visualization Manager"]["Displays"]]
+
+
+def test_execution_needs_timed_plans(cell):
+    """#463: no acceleration limits, no execution; the refusal says what is missing."""
+    refused = cell["export"]({"execution": "mock"}, status="error")
+    found = refused["diagnostics"][0]
+    assert found["code"] == "PLANNING_EXECUTION_UNTIMED"
+    assert "acceleration_limits" in found["next_action"]
+    path, _ = cell["export"]()
+    assert manifest(path)["execution"] == {"mode": "off"}
+    assert not (package(path) / "launch" / "execute.launch.py").exists()
+    assert not list(path.glob("*_control"))
+
+
+def test_execution_on_mock_controllers_is_written(cell, tmp_path, monkeypatch):
+    """#463: the control package beside the MoveIt package, its controllers in
+    moveit_controllers.yaml, MoveIt loading the control xacro, and execute.launch.py."""
+    import yaml
+    from rdsa.targets.planning import MoveItOptions, verify
+
+    names = list(manifest(cell["export"]()[0])["limits"])
+    path, result = cell["export"]({"execution": "mock",
+                                   "acceleration_limits": {n: 2.0 for n in names}})
+    control = path / "demo_cell_control"
+    assert (control / "urdf" / "demo_cell_control.urdf.xacro").is_file()
+    data = manifest(path)
+    assert data["execution"]["mode"] == "mock"
+    assert data["execution"]["control_package"] == "demo_cell_control"
+    controllers = yaml.safe_load((control / "config" / "controllers.yaml").read_text())
+    moveit = yaml.safe_load((package(path) / "config" / "moveit_controllers.yaml").read_text())
+    manager = moveit["moveit_simple_controller_manager"]
+    assert manager["controller_names"] == ["arm_controller", "gripper_controller"]
+    for name in manager["controller_names"]:
+        assert manager[name]["type"] == "FollowJointTrajectory"
+        assert manager[name]["action_ns"] == "follow_joint_trajectory"
+        assert manager[name]["joints"] == controllers[name]["ros__parameters"]["joints"]
+    common = (package(path) / "launch" / "moveit_common.py").read_text()
+    assert 'DESCRIPTION = "demo_cell_control"' in common
+    assert 'XACRO = "demo_cell_control.urdf.xacro"' in common
+    launch = (package(path) / "launch" / "execute.launch.py").read_text()
+    assert '"allow_trajectory_execution": True' in launch
+    assert '"publish_robot_description": False' in launch
+    assert "mock.launch.py" in launch and "OnProcessExit" in launch
+    compile(launch, "execute.launch.py", "exec")
+    # The planning-only launch files stay planning only.
+    assert "PLANNING_ONLY" in (package(path) / "launch" / "move_group.launch.py").read_text()
+    depends = [e.text for e in ET.parse(package(path) / "package.xml").iter("exec_depend")]
+    assert "demo_cell_control" in depends
+    assert "launch/execute.launch.py" in data["generated"]
+    # Without ROS the level execution runs nothing and claims nothing.
+    monkeypatch.setenv("RDSA_ROS_ROOT", str(tmp_path / "no-ros"))
+    checks = {c.id: c for c in verify(path, "execution", MoveItOptions())}
+    assert checks["files"].status == checks["static"].status == "pass"
+    for id_ in ("build", "controllers", "execute", "gripper", "publishers", "inactive"):
+        assert checks[id_].status == "not_run", id_
+    assert checks["execution"].status == "not_run"
+    assert checks["hardware"].status == "not_run" and not checks["hardware"].required
+    # A planning-only package has nothing to execute.
+    plain, _ = cell["export"]()
+    checks = {c.id: c for c in verify(plain, "execution", MoveItOptions())}
+    assert checks["execute"].diagnostics[0].code == "PLANNING_EXECUTION_OFF"

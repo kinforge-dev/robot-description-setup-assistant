@@ -168,9 +168,12 @@ def author(source: Path, work: Path, turn: float):
             "model": model["result"]["handle"], "target": target,
             "output_name": f"demo_cell-{target}-{next(names)}",
             "options": {**options, **more}})["result"]
+        def verify_at(level: str) -> dict[str, Any]:
+            return call("verify_artifact", {"artifact": exported["artifact"],
+                                            "level": level})["result"]
+
         return {"path": work / exported["path"], "digest": exported["digest"],
-                "verify": call("verify_artifact", {"artifact": exported["artifact"],
-                                                   "level": "generated"})["result"]}
+                "verify": verify_at("generated"), "verify_at": verify_at}
 
     return export
 
