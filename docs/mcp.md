@@ -69,6 +69,7 @@ after #265.
 | `--catalog-file <catalog.yaml>` | Read the catalog from this file instead of the sourced ROS packages. May be given more than once. |
 | `--input <folder>` | The only folder the tools read your files from. |
 | `--output <folder>` | The only folder exports are published in. Without it the server is read-only. |
+| `--component-registry NAME=FOLDER` | A directory registry of components (#320). `NAME` is what locks record. May be given more than once. See [components.md](components.md). |
 | `--log-level <level>` | Diagnostics on stderr (default `WARNING`). Each line is cut at 2,000 characters. |
 
 stdout carries only MCP messages. Everything else, including what the ROS setup files print in
@@ -207,6 +208,10 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
 | `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
 | `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
+| `search_components` | #320 | The catalog and the `--component-registry` folders. Runs nothing from them. |
+| `lock_components` | #320 | **Writes** `rdsa-components.lock` in a workcell folder under `--output`. With `frozen`, it only checks the lock. |
+| `explain_component` | #320 | Reads the lock of a workcell folder under `--output`. |
+| `update_component` | #320 | Stages an update. **Writes** the lock only with `apply`, and needs `accept_review` for an identity change. |
 | `get_disclosure_policy` | #319 | Reads nothing. What replies may hold, grants, network and runners, data boundaries. |
 | `preflight_offline` | #322 | Reads the offline bundle and says what build and runtime would miss. Runs and fetches nothing. |
 | `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |

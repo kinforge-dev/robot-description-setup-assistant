@@ -268,6 +268,8 @@ output folder. Each edit batch is one immutable revision. The same operations ar
 | `edit_draft` | yes | Applies one batch of `create`, `set`, `add` and `remove` edits as one revision |
 | `draft_questions` | no | Answers `needs_input` with the first open question of a profile and the path to set |
 | `finalize_draft` | yes | Approves a component and adds it as a part of your own, which returns a `local` handle |
+| `export_draft` | yes | Writes the draft as a new project ZIP for the Robot Designer (#304) |
+| `apply_draft_change` | yes | Applies a Robot Designer change file (#304, [designer.md](designer.md)) with its `expected_revision` |
 
 Edits name fields by entity paths made of ids, not list positions. For example,
 `two_link_arm/links/link1/geometry/body/mesh/unit` and `two_link_arm/joints/j1/axis`. A number

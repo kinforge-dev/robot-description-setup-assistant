@@ -224,6 +224,9 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--runners", type=Path,
                         help="YAML of verification runners besides the local one, and the "
                              "artifacts approved for remote ones (docs/jobs.md)")
+    parser.add_argument("--component-registry", action="append", default=[],
+                        metavar="NAME=FOLDER", help="a directory registry of components; NAME "
+                        "is what locks record (#320); may be given more than once")
     parser.add_argument("--log-level", default="WARNING")
     privacy = parser.add_argument_group(
         "privacy (docs/privacy.md)", "Nothing here is stored: each start uses only the flags "
@@ -288,7 +291,8 @@ def context_of(options: argparse.Namespace) -> Context:
         offline = Offline(sources=bundle)
     context = Context(load_catalog=partial(load_catalog, options.catalog_file),
                       registry=default_registry(offline), inputs=inputs, outputs=outputs,
-                      jobs=jobs, offline=bundle)
+                      jobs=jobs, offline=bundle,
+                      components=_registries(options.component_registry))
     context.privacy = DisclosurePolicy.configured(
         release=options.release, private_terms=_terms(options), grants=options.grant,
         network=options.allow_network, execution=options.allow_build, runners=options.runner,
@@ -296,6 +300,17 @@ def context_of(options: argparse.Namespace) -> Context:
             inputs, outputs, [p.resolve().parent for p in options.catalog_file]
             + ([bundle] if bundle else []) + [Path.cwd()]))
     return context
+
+
+def _registries(entries: Sequence[str]) -> dict[str, Path]:
+    found = {}
+    for entry in entries:
+        name, _, folder = entry.partition("=")
+        if not name or not folder or name in found:
+            raise SystemExit(f"--component-registry takes NAME=FOLDER with distinct names, "
+                             f"not {entry!r}")
+        found[name] = Path(folder).resolve()
+    return found
 
 
 def main(argv: Sequence[str] | None = None) -> int:

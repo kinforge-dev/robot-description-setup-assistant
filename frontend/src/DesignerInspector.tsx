@@ -14,6 +14,9 @@ import {
   provenanceKey,
   type EntityKind,
 } from "./designerModel";
+import { GripperPanel, PhysicalFields, Replaced } from "./DesignerPhysical";
+import { DesignerPlacement, type PlacementProps } from "./DesignerPlacement";
+import { parentProblem } from "./frameEdit";
 import { MESH_UNITS, type RobotDefinition } from "./robotDefinition";
 
 export type LengthUnit = "m" | "mm";
@@ -22,10 +25,11 @@ export interface Units {
   length: LengthUnit;
   angle: AngleUnit;
 }
-type Quantity = "length" | "angle" | "mass" | "torque" | "force" | "angular_speed" | "speed" | "ratio";
+export type Quantity = "length" | "angle" | "mass" | "inertia" | "torque" | "force" | "angular_speed" | "speed" | "ratio";
 
 const FIXED: Record<string, string> = {
   mass: "kg",
+  inertia: "kg m²",
   torque: "N m",
   force: "N",
   angular_speed: "rad/s",
@@ -74,7 +78,7 @@ function Meta({ source, was, id }: { source: string; was?: string | null; id: st
   );
 }
 
-function NumberField({ label, field, source, was, value, q, units, onPreview, onCommit }: Common & FieldEvents & { value: number | undefined; q: Quantity; units: Units }) {
+export function NumberField({ label, field, source, was, value, q, units, onPreview, onCommit }: Common & FieldEvents & { value: number | undefined; q: Quantity; units: Units }) {
   const initial = value === undefined ? "" : show(value, q, units);
   const [text, setText] = useState(initial);
   const id = useId();
@@ -124,7 +128,7 @@ function NumberField({ label, field, source, was, value, q, units, onPreview, on
   );
 }
 
-function VectorField({ label, field, source, was, value, q, units, onPreview, onCommit }: Common & FieldEvents & { value: number[] | undefined; q: Quantity; units: Units }) {
+export function VectorField({ label, field, source, was, value, q, units, onPreview, onCommit }: Common & FieldEvents & { value: number[] | undefined; q: Quantity; units: Units }) {
   const initial = [0, 1, 2].map((i) => (value?.[i] === undefined ? "" : show(value[i], q, units)));
   const key = initial.join(" ");
   const [texts, setTexts] = useState(initial);
@@ -199,7 +203,7 @@ function VectorField({ label, field, source, was, value, q, units, onPreview, on
   );
 }
 
-function SelectField({ label, field, source, was, value, options, unknown, onCommit }: Common & Pick<FieldEvents, "onCommit"> & { value: string | undefined; options: { value: string; label: string }[]; unknown?: boolean }) {
+export function SelectField({ label, field, source, was, value, options, unknown, onCommit }: Common & Pick<FieldEvents, "onCommit"> & { value: string | undefined; options: { value: string; label: string }[]; unknown?: boolean }) {
   const id = useId();
   return (
     <label className="field">
@@ -251,17 +255,6 @@ function TextField({ label, field, value, source, onCommit }: Common & Pick<Fiel
   );
 }
 
-/** An orientation given as a quaternion: shown as given, not turned into angles that would round it. */
-function Quaternion({ value }: { value: number[] }) {
-  return (
-    <p className="field">
-      <span className="field-label">Orientation (quaternion x, y, z, w)</span>
-      <code>{value.join(", ")}</code>
-      <span className="field-meta">Given as a quaternion. This page edits roll, pitch and yaw only, so it leaves it as it is.</span>
-    </p>
-  );
-}
-
 interface InspectorProps extends FieldEvents {
   definition: RobotDefinition;
   baseline: RobotDefinition | null;
@@ -269,12 +262,24 @@ interface InspectorProps extends FieldEvents {
   units: Units;
   onUnits: (units: Units) => void;
   onSelect: (id: string) => void;
+  /** For placing joints and frames (#302). */
+  placement: Pick<PlacementProps, "basis" | "onBasis" | "picking" | "onPick" | "shownAt" | "onShowAt" | "handles" | "onHandles">;
+  /** Physical properties and the gripper (#303). */
+  physical?: {
+    onStatus: (key: string, status: string) => void;
+    onRevert: (key: string) => void;
+    command: number | null;
+    onCommand: (value: number | null) => void;
+  };
 }
 
 /** What the definition says about where a value comes from. */
 function sourceText(d: RobotDefinition, kind: EntityKind, id: string, field: string, value: unknown): string {
   if (value === undefined) return "Unknown: not given yet";
-  const trace = d.provenance?.[provenanceKey(kind, id, field)] as Record<string, string> | undefined;
+  // A trace of the whole value (frames.tool.transform) also says where each part came from.
+  const key = provenanceKey(kind, id, field).split(".");
+  let trace: Record<string, string> | undefined;
+  for (let n = key.length; n > 2 && !trace; n--) trace = d.provenance?.[key.slice(0, n).join(".")] as Record<string, string> | undefined;
   if (!trace) return "No source recorded";
   const parts = [trace.provenance === "user" ? "Given by a user" : `${trace.provenance[0].toUpperCase()}${trace.provenance.slice(1)}`];
   if (trace.source) parts.push(`from ${trace.source.replace(/^source:/, "")}`);
@@ -282,7 +287,7 @@ function sourceText(d: RobotDefinition, kind: EntityKind, id: string, field: str
   return parts.join(" ");
 }
 
-export function DesignerInspector({ definition: d, baseline, selected, units, onUnits, onSelect, onPreview, onCommit }: InspectorProps) {
+export function DesignerInspector({ definition: d, baseline, selected, units, onUnits, onSelect, onPreview, onCommit, placement, physical }: InspectorProps) {
   const found = selected === COMPONENT ? null : findEntity(d, selected);
   const was = (field: string, value: unknown, q?: Quantity): string | null => {
     if (!baseline) return null;
@@ -331,6 +336,8 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
           onCommit={onCommit}
         />
         <SelectField label="Root link" field="root" value={d.root} source={d.root ? "The link the kinematic tree starts at" : "Unknown: not given yet"} was={was("root", d.root)} options={linkOptions} unknown onCommit={onCommit} />
+        {physical && <GripperPanel d={d} units={units} command={physical.command} onCommand={physical.onCommand} />}
+        {physical && <Replaced d={d} prefix="" units={units} onRevert={physical.onRevert} />}
         {unitBar}
       </div>
     );
@@ -346,6 +353,7 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
         id <code>{item.id}</code>
       </p>
       {name}
+      {physical && <Replaced d={d} prefix={`${kind}s.${item.id}.`} units={units} onRevert={physical.onRevert} />}
     </>
   );
 
@@ -353,7 +361,11 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
     return (
       <div className="inspector-body">
         {head}
-        <NumberField label="Mass" field="inertial.mass_kg" q="mass" units={units} value={item.inertial?.mass_kg} source={src("inertial.mass_kg")} was={was("inertial.mass_kg", item.inertial?.mass_kg, "mass")} {...events} />
+        {physical ? (
+          <PhysicalFields d={d} link={item} index={(d.links ?? []).indexOf(item)} units={units} src={src} was={was} events={events} onStatus={physical.onStatus} />
+        ) : (
+          <NumberField label="Mass" field="inertial.mass_kg" q="mass" units={units} value={item.inertial?.mass_kg} source={src("inertial.mass_kg")} was={was("inertial.mass_kg", item.inertial?.mass_kg, "mass")} {...events} />
+        )}
         <h4>Geometry</h4>
         {(item.geometry ?? []).length === 0 && <p className="field-meta">None yet.</p>}
         {(item.geometry ?? []).map((g, i) => (
@@ -391,12 +403,7 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
         {head}
         <SelectField label="Role" field="role" value={item.role} source={src("role")} options={FRAME_ROLES.map((r) => ({ value: r, label: r }))} onCommit={onCommit} />
         <SelectField label="On link" field="link" value={item.link} source={src("link")} was={was("link", item.link)} options={linkOptions} onCommit={onCommit} />
-        <VectorField label="Position" field="transform.translation_m" q="length" units={units} value={item.transform?.translation_m} source={src("transform.translation_m")} was={was("transform.translation_m", item.transform?.translation_m, "length")} {...events} />
-        {item.transform?.quaternion_xyzw ? (
-          <Quaternion value={item.transform.quaternion_xyzw} />
-        ) : (
-          <VectorField label="Roll, pitch, yaw" field="transform.rpy_rad" q="angle" units={units} value={item.transform?.rpy_rad} source={src("transform.rpy_rad")} was={was("transform.rpy_rad", item.transform?.rpy_rad, "angle")} {...events} />
-        )}
+        <DesignerPlacement definition={d} id={item.id} units={units} source={src} was={was} {...placement} {...events} />
         {unitBar}
       </div>
     );
@@ -407,19 +414,14 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
     <div className="inspector-body">
       {head}
       <SelectField label="Type" field="type" value={item.type} source={src("type")} was={was("type", item.type)} options={JOINT_TYPES.map((t) => ({ value: t, label: t }))} onCommit={onCommit} />
-      <SelectField label="Parent link" field="parent" value={item.parent} source={src("parent")} was={was("parent", item.parent)} options={linkOptions.filter((o) => o.value !== item.child)} onCommit={onCommit} />
+      <SelectField label="Parent link" field="parent" value={item.parent} source={src("parent")} was={was("parent", item.parent)} options={linkOptions.filter((o) => !parentProblem(d, item.id, o.value))} onCommit={onCommit} />
       <p className="field">
         <span className="field-label">Child link</span>
         <button type="button" className="link-button" onClick={() => onSelect(item.child)}>
           {item.child}
         </button>
       </p>
-      <VectorField label="Origin position" field="origin.translation_m" q="length" units={units} value={item.origin?.translation_m} source={src("origin.translation_m")} was={was("origin.translation_m", item.origin?.translation_m, "length")} {...events} />
-      {item.origin?.quaternion_xyzw ? (
-        <Quaternion value={item.origin.quaternion_xyzw} />
-      ) : (
-        <VectorField label="Origin roll, pitch, yaw" field="origin.rpy_rad" q="angle" units={units} value={item.origin?.rpy_rad} source={src("origin.rpy_rad")} was={was("origin.rpy_rad", item.origin?.rpy_rad, "angle")} {...events} />
-      )}
+      <DesignerPlacement definition={d} id={item.id} units={units} source={src} was={was} {...placement} {...events} />
       {item.type !== "fixed" && (
         <VectorField label="Axis" field="axis" q="ratio" units={units} value={item.axis} source={src("axis")} was={was("axis", item.axis)} {...events} />
       )}
