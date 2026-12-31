@@ -465,8 +465,8 @@ def _works_here(context: Context, catalog: CatalogState,
         works.append("authoring a robot from raw geometry, DH tables and gripper parameters "
                      "(create_draft, draft_generate, edit_draft, draft_questions, "
                      "finalize_draft), then resolve_assembly with source.kind local, "
-                     "export_model and verify_artifact; search_guidance 'author a robot' has "
-                     "the steps")
+                     "export_model and verify_artifact, or all of it in one build_robot call; "
+                     "search_guidance 'author a robot' has the steps")
         if exports:
             works.append(f"exports to {', '.join(exports)}")
     else:
@@ -1850,6 +1850,7 @@ register(Tool(
 
 from . import authoring_tools as _authoring_tools  # noqa: E402,F401
 from . import axis_tools as _axis_tools  # noqa: E402,F401
+from . import build_tool as _build_tool  # noqa: E402,F401
 from . import datasheet_tools as _datasheet_tools  # noqa: E402,F401
 from . import exchange_tools as _exchange_tools  # noqa: E402,F401
 from . import jobs as _jobs  # noqa: E402,F401

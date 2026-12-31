@@ -50,7 +50,9 @@ EXAMPLES: list[dict[str, Any]] = [
                 "meshes (geometry) and mass properties (inertial, mass, inertia), "
                 "draft_questions for what is missing, finalize_draft, then "
                 "resolve_assembly with source.kind local, export_model to a URDF bundle or ROS "
-                "2 description package, and verify_artifact. Needs no catalog and no ROS.",
+                "2 description package, and verify_artifact. Needs no catalog and no ROS. "
+                "build_robot runs all of it in one call with the same checks, and stops at "
+                "the first question.",
      "tool": "create_draft", "arguments": {"project": "robot", "id": "robot"},
      "expect": {"status": "ok"},
      "shows": ["target:urdf_bundle", "target:ros2_description"],

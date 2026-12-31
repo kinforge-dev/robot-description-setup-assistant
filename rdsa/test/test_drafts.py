@@ -372,3 +372,60 @@ def test_finalizing_the_same_component_again_gives_the_same_handle(folders):
     assert changed.status == "ok", changed.diagnostics
     other = c.call("finalize_draft", args)
     assert [d.code for d in other.diagnostics] == ["LOCAL_PART_NAME_CONFLICT"]
+
+
+def test_build_robot_runs_the_authoring_route_and_continues_after_a_question(tmp_path):
+    """#500: the route of example:author-robot-from-dh-table in one call, stopping at the
+    question an edit_draft batch leaves open, and finishing when called again with its answer."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    sys.path.insert(0, str(ROOT / "tests" / "acceptance"))
+    import authored_robot
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    zero = authored_robot.ZERO
+    edits = authored_robot.binding_edits(source)  # link_1's unit is left out on purpose
+    args = {"project": "demo", "id": "demo", "targets": ["ros2_description", "urdf_bundle"],
+            "edits": edits, "components": [
+                {"id": "demo_arm", "generator": "dh_table", "file": "arm/dh.csv",
+                 "folder": "arm", "base": zero, "transform": zero},
+                {"id": "demo_jaws", "generator": "parallel_jaws", "file": "gripper/jaws.yaml",
+                 "folder": "gripper", "parent": {"component": "demo_arm"}, "transform": zero}]}
+    asked = server.call(context, TOOLS["build_robot"], args)
+    assert asked.status == "needs_input"
+    assert asked.result.stopped_at == "draft_questions"
+    assert asked.needs.field == authored_robot.WITHHELD
+    assert not asked.result.handles and not (work / "demo-urdf_bundle").exists()
+    args["edits"] = [*edits, {"op": "set", "path": asked.needs.field, "value": "mm"}]
+    built = server.call(context, TOOLS["build_robot"], args)
+    assert built.status == "ok", built.diagnostics
+    assert [s.tool for s in built.result.steps][:2] == ["open_draft", "edit_draft"]
+    assert "draft_generate" not in [s.tool for s in built.result.steps]
+    assert set(built.result.handles) == {"demo_arm", "demo_jaws"}
+    assert built.result.tcp_xyz_m == pytest.approx((0.62, 0.0, 0.75))
+    verified = {e.target: e.verified for e in built.result.exports}
+    assert verified["urdf_bundle"] == "static: pass"
+    assert all((work / e.path).is_dir() for e in built.result.exports)
+
+
+def test_build_robot_refuses_a_parent_outside_the_call(tmp_path):
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    context = server.context_of(server.arguments(["--output", str(tmp_path)]))
+    zero = {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}
+    answer = server.call(context, TOOLS["build_robot"], {
+        "project": "p", "id": "p", "components": [
+            {"id": "jaws", "generator": "parallel_jaws", "file": "j.yaml", "folder": ".",
+             "parent": {"component": "arm"}, "transform": zero}]})
+    assert answer.status == "blocked"
+    assert [d.code for d in answer.diagnostics] == ["SPEC_UNKNOWN_PARENT"]
+    assert not any(tmp_path.iterdir())  # nothing was written
