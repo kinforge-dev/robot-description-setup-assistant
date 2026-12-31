@@ -232,6 +232,43 @@ def _jsonable(value: Any) -> Any:
     return None  # a whole object would repeat the input
 
 
+# What an agent reads about each part of a spec in a tool's input schema, where it cannot open
+# schemas/assembly-spec-1.schema.json (#497).
+INPUT_HINTS = {
+    "Instance": "One part. transform is required, even when it is zero.",
+    "Transform": "translation_m in metres and the rotation as rpy_rad (roll, pitch, yaw in "
+                 "radians, as URDF origin rpy) or quaternion_xyzw. The pose of the part's "
+                 "mount frame in its parent's frame, or in world without a parent.",
+    "Attachment": "The parent instance and its named frame, such as flange.",
+    "LocalSource": "A part of the user's own: handle from finalize_draft or import_part.",
+    "CatalogSource": "A catalog part by id, from search_parts.",
+}
+
+
+def input_schema() -> dict[str, Any]:
+    """The JSON schema of an AssemblySpec with every $ref written out, for a tool's input."""
+    schema = AssemblySpec.model_json_schema()
+    defs = schema.pop("$defs", {})
+
+    def inline(node: Any) -> Any:
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith("#/$defs/"):
+                name = ref.rsplit("/", 1)[1]
+                found = inline(defs[name])
+                if name in INPUT_HINTS:
+                    found["description"] = INPUT_HINTS[name]
+                return found
+            # pydantic's titles repeat the names; its discriminator mapping points at $defs
+            return {k: inline(v) for k, v in node.items()
+                    if not (k == "title" and isinstance(v, str)) and k != "discriminator"}
+        if isinstance(node, list):
+            return [inline(v) for v in node]
+        return node
+
+    return inline(schema)
+
+
 def known_frames(instance: Instance, part: Any | None = None) -> set[str]:
     """The frames another instance can be attached to. ``part`` is the catalog Part, if known:
     then "flange" only where the part has one and "tcp" only where it has a tool point."""

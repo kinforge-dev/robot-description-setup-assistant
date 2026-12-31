@@ -19,15 +19,18 @@ EXAMPLES: list[dict[str, Any]] = [
      "requires": {"tools": ["inspect_description"]},
      "schema_digest":
          "sha256:d05bee8e5fa3177afd8fc9d01c23b3725f087e10ac6e4383977be15a13056dcc"},
-    {"id": "payload-meaning-question", "version": 1,
+    {"id": "payload-meaning-question", "version": 2,
      "title": "A load without its meaning gets the one question that decides it",
      "tool": "resolve_assembly",
-     "arguments": {"spec": {"instances": []}, "payload_kg": 10.0},
+     "arguments": {"spec": {"instances": [
+         {"id": "arm", "source": {"kind": "catalog", "part": "ur10e"},
+          "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}}]},
+         "payload_kg": 10.0},
      "expect": {"status": "needs_input", "needs_field": "payload_meaning"},
      "shows": ["question:payload_meaning"],
      "requires": {"tools": ["resolve_assembly"]},
      "schema_digest":
-         "sha256:778478e4f967b97306d73ea16f5b61b91dd7a79aa2125cfbbacd8fe383d7f841"},
+         "sha256:27412cee88ae4e911abcc7317e5ecbab52de5576e123526781e0cc90b67950dd"},
     {"id": "doctor-mujoco-profile", "version": 1,
      "title": "Diagnose a clean package and compile it with MuJoCo",
      "tool": "diagnose_description",
