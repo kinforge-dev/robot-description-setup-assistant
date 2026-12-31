@@ -54,7 +54,7 @@ jobs:
           REF: ${{ steps.ref.outputs.ref }}
         run: |
           # A release has its image: the website gets the same server and packages (#198).
-          # Releases made before the repository moved to kinforge-dev (#380) are under the
+          # Releases made before the repository moved to an organization (#380) are under the
           # old owner. Without either, the image is built here, which takes longer.
           found=""
           if [[ "$REF" =~ ^v[0-9] ]]; then

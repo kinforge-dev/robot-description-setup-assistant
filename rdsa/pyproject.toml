@@ -27,7 +27,7 @@ rdsa-doctor = "rdsa.doctor.cli:run"
 rdsa = "rdsa.cli:console"
 
 [project.urls]
-Source = "https://github.com/kinforge-dev/robot-description-setup-assistant"
+Source = "https://github.com/tinfoilmoon/robot-description-setup-assistant"
 
 [tool.setuptools.packages.find]
 include = ["rdsa", "rdsa.*"]
