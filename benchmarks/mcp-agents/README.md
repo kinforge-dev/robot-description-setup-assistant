@@ -110,12 +110,20 @@ python3 $B/bench.py plan --repeats 5            # 7 cases x 2 arms x 5 = 70 tria
 source /opt/ros/jazzy/setup.bash                # and a workspace with ur_description,
 source install/setup.bash                       # robotiq_description and rdsa_parts
 python3 $B/bench.py run --repeats 5 --time-budget 1200 --model claude-sonnet-5-6 \
-  --agent claude-code --out trials --case nominal-search --case custom-arm-valid ... \
+  --agent claude-code --out ~/rdsa-trials --case nominal-search --case custom-arm-valid ... \
   --command 'claude -p {prompt} --model {model} --mcp-config {mcp_config}
-             --strict-mcp-config --output-format json --permission-mode acceptEdits'
-python3 $B/bench.py score trials --out scores.json
+             --strict-mcp-config --output-format json --permission-mode acceptEdits
+             --allowedTools "mcp__rdsa,Bash,Write,Edit,Read"'
+python3 $B/bench.py score ~/rdsa-trials --out scores.json
 python3 $B/bench.py report scores.json --markdown report.md --json report.json
 ```
+
+Keep `--out` outside the checkout: an agent started in a folder inside it can read RDSA's own
+code, which the arm without MCP must not have. A non-interactive agent may only use the tools
+it is allowed, so both arms get the same `--allowedTools`; `mcp__rdsa` does nothing where
+there is no RDSA server. `Bash` lets the agent run any command in its folder, so run the trials
+in a container or a throwaway account. The transcript keeps the agent's token counts
+(`usage` in Claude Code's JSON), which is how the first pair measures the cost.
 
 `{prompt}` is the prompt's text as one argument and `{prompt_file}` its path; `{workspace}` is
 the folder the agent works in.
