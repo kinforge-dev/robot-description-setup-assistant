@@ -13,13 +13,16 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from .manifest import ComponentError, seal
+from .manifest import ComponentError, problem, seal
 from .providers import CatalogProvider, DirectoryProvider, Registry, describe
 from .workcell import Plan, Workcell
 
 
 def registry_of(registries: Sequence[str], catalog_files: Sequence[Path],
-                catalog: bool = True) -> Registry:
+                catalog: bool = True, sources: Path | None = None,
+                allow_network: bool = False, snapshots: Sequence[str] = ()) -> Registry:
+    from .mirror import providers_of, read_sources, snapshot_provider
+
     providers: list[Any] = []
     if catalog:
         if catalog_files:
@@ -38,6 +41,13 @@ def registry_of(registries: Sequence[str], catalog_files: Sequence[Path],
         if not name or not path:
             raise SystemExit(f"--registry takes NAME=FOLDER, not {entry!r}")
         providers.append(DirectoryProvider(name, Path(path)))
+    if sources is not None:
+        providers += providers_of(read_sources(sources), allow_network, sources.parent)
+    for entry in snapshots:
+        name, _, path = entry.partition("=")
+        if not name or not path:
+            raise SystemExit(f"--snapshot takes NAME=FOLDER, not {entry!r}")
+        providers.append(snapshot_provider(Path(path), name))
     return Registry(providers)
 
 
@@ -58,6 +68,12 @@ def parser() -> argparse.ArgumentParser:
     top.add_argument("--catalog-file", type=Path, action="append", default=[],
                      help="read the catalog from this catalog.yaml instead of ROS")
     top.add_argument("--no-catalog", action="store_true", help="leave the catalog out")
+    top.add_argument("--sources", type=Path, help="mirror sources file (rdsa.component-sources),"
+                     " kept outside project data; credentials only as env:NAME or file:PATH")
+    top.add_argument("--snapshot", action="append", default=[], metavar="NAME=FOLDER",
+                     help="a disconnected snapshot of a mirror")
+    top.add_argument("--allow-network", action="store_true",
+                     help="let https sources be read; off by default")
     commands = top.add_subparsers(dest="command", required=True)
     search = commands.add_parser("search", help="components whose id or description has TEXT")
     search.add_argument("text", nargs="?", default="")
@@ -85,6 +101,29 @@ def parser() -> argparse.ArgumentParser:
     bundle.add_argument("destination", type=Path)
     sealing = commands.add_parser("seal", help="for an author: list assets, write the revision")
     sealing.add_argument("folder", type=Path)
+    mirror = commands.add_parser("mirror", help="create, publish to, sync, roll back or "
+                                 "snapshot a mirror folder (#323)")
+    actions = mirror.add_subparsers(dest="action", required=True)
+    init = actions.add_parser("init", help="make an empty mirror folder")
+    init.add_argument("folder", type=Path)
+    init.add_argument("--namespace", action="append", required=True)
+    for name, text in (("publish", "publish sealed release folders"),
+                       ("sync", "copy what another source has, checked, or nothing"),
+                       ("rollback", "serve an earlier index again")):
+        action = actions.add_parser(name, help=text)
+        action.add_argument("--to", required=True, help="the source, from --sources, to write; "
+                            "it needs access publish")
+        if name == "publish":
+            action.add_argument("releases", nargs="+", type=Path)
+        if name == "sync":
+            action.add_argument("--from", dest="upstream", required=True,
+                                help="the source to copy from")
+        if name == "rollback":
+            action.add_argument("serial", type=int)
+    snap = actions.add_parser("snapshot", help="copy the releases this workcell's lock names")
+    snap.add_argument("folder", type=Path, help="the mirror folder")
+    snap.add_argument("destination", type=Path)
+    snap.add_argument("--expires", help="YYYY-MM-DD after which readers refuse it")
     return top
 
 
@@ -93,16 +132,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         options = parser().parse_args(argv)
     except SystemExit as error:
         return 0 if error.code == 0 else 2
+    answer: Any
     try:
-        if options.command == "seal":
+        if options.command == "mirror":
+            try:
+                answer = mirror_command(options)
+            except SystemExit as error:
+                print(error, file=sys.stderr)
+                return 2
+        elif options.command == "seal":
             data = seal(options.folder)
-            answer: Any = {"id": f"{data['namespace']}/{data['name']}",
+            answer = {"id": f"{data['namespace']}/{data['name']}",
                            "release": data["release"], "revision": data["revision"],
                            "assets": len(data["assets"])}
         else:
             try:
                 registry = registry_of(options.registry, options.catalog_file,
-                                       not options.no_catalog)
+                                       not options.no_catalog, options.sources,
+                                       options.allow_network, options.snapshot)
             except SystemExit as error:
                 print(error, file=sys.stderr)
                 return 2
@@ -143,6 +190,38 @@ def run(cell: Workcell, options: argparse.Namespace) -> Any:
     if command == "bundle":
         return cell.bundle(options.destination)
     raise AssertionError(command)
+
+
+def mirror_command(options: argparse.Namespace) -> Any:
+    from .mirror import Mirror, read_sources
+
+    if options.action == "init":
+        Mirror.create(options.folder, options.namespace)
+        return {"created": options.folder.name, "namespaces": sorted(options.namespace)}
+    if options.action == "snapshot":
+        lock = Workcell(options.workcell, Registry([])).lock()
+        if lock is None:
+            raise ComponentError([problem("COMPONENT_LOCK_MISSING", "the workcell has no lock")])
+        return Mirror(options.folder).snapshot(options.destination, lock, options.expires)
+    if options.sources is None:
+        raise SystemExit("mirror publish, sync and rollback need --sources")
+    sources = {s.name: s for s in read_sources(options.sources)}
+    if options.to not in sources:
+        raise SystemExit(f"--to {options.to!r} is not in the sources file")
+    target = sources[options.to]
+    mirror = Mirror(target.folder(options.sources.parent), target)
+    if options.action == "publish":
+        found = mirror.publish(options.releases)
+        return {"serial": found.serial, "added": found.added, "unchanged": found.unchanged}
+    if options.action == "sync":
+        if options.upstream not in sources:
+            raise SystemExit(f"--from {options.upstream!r} is not in the sources file")
+        upstream = sources[options.upstream].transport(options.allow_network,
+                                                       options.sources.parent)
+        found = mirror.sync(upstream)
+        return {"serial": found.serial, "added": found.added}
+    data = mirror.rollback(options.serial)
+    return {"serial": data["serial"], "rolled_back_to": options.serial}
 
 
 def entry() -> None:

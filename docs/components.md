@@ -93,6 +93,8 @@ command is done, 1 when it is refused (with the diagnostics), and 2 for bad usag
 | `bundle DEST` | Copies the redistributable components into a new folder. |
 | `seal FOLDER` | For an author: lists the release's files and writes its revision. |
 
+Private mirrors, sources, snapshots and the `mirror` commands are in [mirrors.md](mirrors.md).
+
 MCP has the same operations as tools: `search_components`, `lock_components` (with `frozen`),
 `explain_component` and `update_component`. A workcell's path is relative to `--output`, and
 registries are bound with `--component-registry NAME=FOLDER`.

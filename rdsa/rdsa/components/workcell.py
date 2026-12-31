@@ -246,6 +246,11 @@ class Workcell:
             provider = self.registry.provider(component)
             item = self.registry.get(component, entry["release"]) if provider else None
             if item is None:
+                down = getattr(provider, "unavailable", lambda: None)()
+                if down is not None:
+                    found.append(down.model_copy(update={"entity": component,
+                                                         "evidence": f"source {down.entity}"}))
+                    continue
                 problems = [d for d in self.registry.problems() if d.entity == component]
                 found.append(problem(
                     "COMPONENT_LOCK_CHANGED" if problems else "COMPONENT_LOCK_MISSING",
