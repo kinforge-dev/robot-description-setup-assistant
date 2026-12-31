@@ -25,7 +25,7 @@ export OMNI_KIT_ACCEPT_EULA=YES
 
 if step system; then  # libraries Isaac Sim's kit loads that Ubuntu's cloud images leave out
   sudo apt-get update -q > "$OUT/system.log" 2>&1
-  sudo apt-get install -y -q python3.12-venv libgomp1 libglu1-mesa libxt6 >> "$OUT/system.log" 2>&1
+  sudo apt-get install -y -q python3.12-venv libgomp1 libglu1-mesa >> "$OUT/system.log" 2>&1
   done_ system
 fi
 
