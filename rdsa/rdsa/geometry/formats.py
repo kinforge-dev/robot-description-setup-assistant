@@ -186,11 +186,11 @@ def _probe() -> ReaderState:
 def readers() -> tuple[Reader, ...]:
     """Each format, its operations and whether it can be read here. Imports no CAD kernel into
     this process; the first call with an OCP installed runs the worker's import check."""
-    cad = reader_state() if any(r != "built in" for _s, r, _o in MATRIX.values()) else None
+    cad = reader_state()
     found = []
     for name, (suffixes, reader, ops) in MATRIX.items():
         optional = reader != "built in"
-        ready = not optional or (cad is not None and cad.state == "ready")
+        ready = not optional or cad.state == "ready"
         found.append(Reader(
             format=name, suffixes=suffixes, reader=reader,
             status="available" if ready else "unavailable",
