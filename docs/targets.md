@@ -64,3 +64,5 @@ missing gives `not_run`, which never counts as success (docs/evidence.md).
 | Id | Writes | Holds | Not |
 | --- | --- | --- | --- |
 | `ros2_description` | the package the app downloads (`rdsa.export.package_files`), for Jazzy or Humble | every URDF feature and extension | closed loops: URDF is a tree |
+| `mjcf` | a MuJoCo model with its meshes and licenses (docs/simulators.md) | joints, mimic couplings as equality constraints, inertials, TCP sites, colours | gazebo and other extensions; collision meshes become convex hulls (needs consent) |
+| `usd_stage` | an OpenUSD stage, `visual` or `articulated` (docs/simulators.md) | links, UsdPhysics joints, mass, colours, a name map | drives and PhysX schemas; mimic only as attributes; convex hulls (needs consent) |
