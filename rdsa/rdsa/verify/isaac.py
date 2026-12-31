@@ -46,6 +46,20 @@ def isaac_python() -> Path | None:
     return None
 
 
+def same_version(found: str | None, wanted: str) -> bool:
+    """True when ``found`` is ``wanted`` up to trailing zero parts: the isaacsim wheel reports
+    6.2.0.0 for Isaac Sim 6.2.0."""
+    if found is None:
+        return False
+
+    def parts(text: str) -> list[str]:
+        items = text.strip().split(".")
+        while len(items) > 1 and items[-1] == "0":
+            items.pop()
+        return items
+    return parts(found) == parts(wanted)
+
+
 def isaac_version(python: Path, deep: bool = True) -> str | None:
     """VERSION of the install beside python.sh, or, deep only, the version of the isaacsim
     package as that Python reports it. Capability discovery is not deep: it starts no program."""
@@ -114,7 +128,7 @@ def probe(level: str, deep: bool = False) -> Probe:
                 message="the Isaac Sim version is read from its Python when a verification "
                         "runs; listing capabilities starts no program",
                 next_action="Verify at level runtime; it reports the version it found."))
-        elif version != ISAAC_SIM_VERSION:
+        elif not same_version(version, ISAAC_SIM_VERSION):
             missing.append(Diagnostic(
                 code="RUNTIME_ISAAC_SIM_VERSION", category="environment",
                 expected=ISAAC_SIM_VERSION, observed=version,
