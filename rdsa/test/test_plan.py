@@ -24,8 +24,10 @@ from rdsa.changes.plan import (
     frame_reads,
     graph,
     inputs_of,
+    load_history,
     model_graph,
     plan,
+    record,
 )
 from rdsa.contracts.diagnostics import Check
 from rdsa.contracts.evidence import ArtifactIdentity, Subject, digest_of, producer, report
@@ -122,6 +124,18 @@ class World:
         return self.artifact(cell)
 
 
+def delivered(world: World, job: Job) -> dict:
+    """For a job about delivered bytes: their digest and a passing report about them."""
+    if not job.artifact:
+        return {}
+    digest = world.artifact(job.id.split("/")[0] + "/")
+    return {"artifact": digest, "report": report(
+        "build", Subject(artifact=ArtifactIdentity(kind="file", digest=digest, files=1,
+                                                   bytes=1)),
+        producer("ros2_description", "jazzy", "rdsa/1"),
+        [Check(id="colcon_build", status="pass")], ["colcon_build"])}
+
+
 def run(world: World, history: History, **options) -> tuple[History, object]:
     """Plan, then run what the plan says, checking each reuse against a full recompute."""
     g, jobs = world.graph(), {j.id: j for j in world.jobs()}
@@ -133,14 +147,7 @@ def run(world: World, history: History, **options) -> tuple[History, object]:
             assert old.value == value, f"{d.job} was reused but its value changed"
             continue
         job = jobs[d.job]
-        extra = {}
-        if job.artifact:
-            digest = world.artifact(d.job.split("/")[0] + "/")
-            extra = {"artifact": digest, "report": report(
-                "build", Subject(artifact=ArtifactIdentity(kind="file", digest=digest, files=1,
-                                                           bytes=1)),
-                producer("ros2_description", "jazzy", "rdsa/1"),
-                [Check(id="colcon_build", status="pass")], ["colcon_build"])}
+        extra = delivered(world, job)
         history, problems = accept(history, p, d.job, input_key=d.input_key, status="pass",
                                    value=value, inputs=inputs_of(g, job), **extra)
         assert problems == []
@@ -342,6 +349,90 @@ def test_avoided_jobs_are_counted_against_a_full_recompute(baseline):
     # A finger limit is read by no job here but the package build.
     assert reran(p) == {"cell_b/build"} and p.avoided == 10
     assert math.isclose(p.avoided / len(p.decisions), 10 / 11)
+
+
+# In a project's evidence folder (#294) ------------------------------------------------------
+
+
+@pytest.fixture
+def store(tmp_path):
+    from rdsa.project.store import ProjectStore
+    from rdsa.workspace import Workspace
+
+    for folder in ("input", "output"):
+        (tmp_path / folder).mkdir()
+    found = ProjectStore(Workspace(tmp_path / "input", tmp_path / "output"))
+    found.create("cell", "cell")
+    return found
+
+
+def run_in(world: World, store, project: str = "cell"):
+    """run(), with the history read from and written to the project's evidence folder."""
+    history, found = load_history(store, project)
+    assert found == []
+    g, jobs = world.graph(), {j.id: j for j in world.jobs()}
+    p = plan(g, jobs.values(), history)
+    for d in p.decisions:
+        if d.action == "reuse":
+            continue
+        made, problems = record(store, project, p, d.job, input_key=d.input_key, status="pass",
+                                value=world.value(d.job), inputs=inputs_of(g, jobs[d.job]),
+                                **delivered(world, jobs[d.job]))
+        assert problems == [] and made.finished
+    return p
+
+
+def test_a_reopened_project_reuses_its_evidence(store):
+    world = World()
+    assert run_in(world, store).counts["run"] == 11
+    history, _ = load_history(store, "cell")
+    assert [r.sequence for r in history.records] == list(range(1, 12))
+    assert run_in(world, store).counts == {"reuse": 11, "rerun": 0, "run": 0}
+    world.docs = "sha256:docs-2"
+    assert reran(run_in(world, store)) == {"docs"}
+    records, _ = store.evidence("cell")
+    assert len(records) == 12 and {r["kind"] for r in records} == {"rdsa.rerun-record"}
+
+
+def test_two_workers_finishing_at_once_get_their_own_sequences(store):
+    world = World()
+    p = plan(world.graph(), world.jobs(), History())
+    d = p.decision("docs")
+    first, _ = record(store, "cell", p, "docs", input_key=d.input_key, status="pass")
+    second, _ = record(store, "cell", p, "docs", input_key=d.input_key, status="fail")
+    assert (first.sequence, second.sequence) == (1, 2)
+    history, _ = load_history(store, "cell")
+    assert history.latest("docs").status == "fail"
+
+
+def test_other_evidence_and_damaged_records_are_never_reused(store):
+    world = World()
+    p = plan(world.graph(), world.jobs(), History())
+    d = p.decision("docs")
+    store.append_evidence("cell", {"job": "fk_check", "status": "pass"})  # another kind
+    store.append_evidence("cell", {"kind": "rdsa.rerun-record", "version": "1.0", "job": "docs"})
+    store.append_evidence("cell", {"kind": "rdsa.rerun-record", "version": "2.0"})
+    history, found = load_history(store, "cell")
+    assert history.records == ()
+    assert [f.code for f in found] == ["RERUN_RECORD_UNREADABLE"] * 2
+    assert [f.entity for f in found] == ["evidence/00000002.json", "evidence/00000003.json"]
+    made, problems = record(store, "cell", p, "docs", input_key=d.input_key, status="pass")
+    assert made.sequence == 4 and [f.code for f in problems] == ["RERUN_RECORD_UNREADABLE"] * 2
+    assert plan(world.graph(), world.jobs(), load_history(store, "cell")[0]).action("docs") \
+        == "reuse"
+
+
+def test_a_stale_worker_in_a_project_is_kept_but_never_reused(store):
+    world = World()
+    old = plan(world.graph(), world.jobs(), History())
+    world.docs = "sha256:docs-2"
+    new = plan(world.graph(), world.jobs(), History())
+    made, problems = record(store, "cell", new, "docs",
+                            input_key=old.decision("docs").input_key, status="pass")
+    assert [f.code for f in problems] == ["JOB_RESULT_STALE"] and made.finished is False
+    history, _ = load_history(store, "cell")
+    assert history.records[0].finished is False
+    assert plan(world.graph(), world.jobs(), history).action("docs") == "rerun"
 
 
 @pytest.mark.parametrize("name", ["dependency-graph", "rerun-plan"])

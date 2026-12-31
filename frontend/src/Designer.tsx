@@ -1,0 +1,878 @@
+/**
+ * Robot Designer (#301): author one component, link by link, beside Catalog and Assembly
+ * Builder. The tree, the 3D view, the inspector and the diagnostics select one entity by its id,
+ * so that a click on a diagnostic shows the row, the object and the field it is about. Every
+ * edit is a step of undo, which restores the graph and the selection. It all runs in the page:
+ * docs/designer.md lists what needs the local service.
+ */
+import {
+  AlertTriangle,
+  Axis3d,
+  Box,
+  Copy,
+  Crosshair,
+  Eye,
+  EyeOff,
+  FolderOpen,
+  Link2,
+  ListTree,
+  Package,
+  PanelRight,
+  Pencil,
+  Plus,
+  Redo2,
+  Save,
+  ScanSearch,
+  Sparkles,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { DesignerInspector, type Units } from "./DesignerInspector";
+import {
+  addFrame,
+  addLink,
+  applyDelete,
+  canSave,
+  commit,
+  COMPONENT,
+  diagnose,
+  duplicate,
+  findEntity,
+  FRAME_ROLES,
+  freeId,
+  JOINT_TYPES,
+  labelOf,
+  planDelete,
+  redo,
+  references,
+  rename,
+  rows,
+  select,
+  setField,
+  start,
+  undo,
+  type DeletePlan,
+  type Finding,
+  type History,
+} from "./designerModel";
+import exampleJson from "./designerExample.json";
+import { loadDraft, saveDraft } from "./designerSession";
+import { DesignerViewport } from "./DesignerViewport";
+import { ArchiveError, openArchive } from "./projectArchive";
+import { PROFILES, SCHEMA, type RobotDefinition } from "./robotDefinition";
+
+/** Which operations need the local RDSA service: the page does the rest on its own. */
+export const RUNS_WHERE: { what: string; where: string }[] = [
+  { what: "Open, edit, undo, check and save a definition file", where: "This page, also on the website without a service" },
+  { what: "Open a project ZIP and see its meshes", where: "This page" },
+  { what: "Save into a project folder with revisions", where: "Local service (rdsa project, #294)" },
+  { what: "Build a ROS 2 package, run simulators and Robot Doctor runtime checks", where: "Local service or an MCP client" },
+];
+
+/** The two-link fixture of #292, the same file as schemas/examples (a test keeps them equal). */
+const example = exampleJson as unknown as RobotDefinition;
+
+const NARROW = "(max-width: 900px)";
+const useNarrow = () => {
+  const [query] = useState(() => (typeof window.matchMedia === "function" ? window.matchMedia(NARROW) : null));
+  const [narrow, setNarrow] = useState(!!query?.matches);
+  useEffect(() => {
+    if (!query) return;
+    const change = () => setNarrow(query.matches);
+    query.addEventListener?.("change", change);
+    return () => query.removeEventListener?.("change", change);
+  }, [query]);
+  return narrow;
+};
+
+const KIND_ICON = { component: Package, link: Box, joint: Axis3d, frame: Crosshair } as const;
+const KIND_NAME = { component: "component", link: "link", joint: "joint", frame: "frame" } as const;
+const LEVELS: { level: Finding["level"]; title: string }[] = [
+  { level: "blocker", title: "Blocks saving" },
+  { level: "question", title: "Needed for the profile" },
+  { level: "advisory", title: "Advisory" },
+];
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A small dialog in the page: focus goes in, Escape closes, focus comes back. */
+function Dialog({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>("input, select, button.primary, button")?.focus();
+    return () => before?.focus();
+  }, []);
+  return (
+    <div className="designer-dialog-backdrop">
+      <div
+        ref={ref}
+        className="designer-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+      >
+        <h3>{title}</h3>
+        {children}
+        <div className="button-row">{actions}</div>
+      </div>
+    </div>
+  );
+}
+
+interface DrawerProps {
+  id: string;
+  title: string;
+  narrow: boolean;
+  open: boolean;
+  onClose: () => void;
+  className: string;
+  children: ReactNode;
+}
+
+/** A side panel; on a narrow screen a drawer that the toolbar opens. */
+function Panel({ id, title, narrow, open, onClose, className, children }: DrawerProps) {
+  if (narrow && !open) return null;
+  return (
+    <aside
+      id={id}
+      className={`${className}${narrow ? " drawer" : ""}`}
+      aria-label={title}
+      {...(narrow && { role: "dialog", "aria-modal": false })}
+      onKeyDown={(e) => {
+        if (narrow && e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      {narrow && (
+        <div className="drawer-bar">
+          <h3>{title}</h3>
+          <button type="button" className="button small icon" onClick={onClose} aria-label={`Close ${title.toLowerCase()}`}>
+            <X aria-hidden />
+          </button>
+        </div>
+      )}
+      {children}
+    </aside>
+  );
+}
+
+/** What is selected once an entity is deleted: the link it hung from. */
+function afterDelete(d: RobotDefinition, id: string): string {
+  const found = findEntity(d, id);
+  if (found?.kind === "frame") return found.item.link;
+  if (found?.kind === "joint") return found.item.parent;
+  return (d.joints ?? []).find((j) => j.child === id)?.parent ?? COMPONENT;
+}
+
+type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string };
+
+async function readFile(file: File): Promise<Opened[]> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    const archive = await openArchive(bytes);
+    const meshes = new Map(Object.entries(archive.embedded));
+    const note = archive.diagnostics.map((d) => d.message).join(" ");
+    return Object.values(archive.components)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((definition) => ({ definition, revision: archive.head.number, meshes, note }));
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error("This file is neither JSON nor a project ZIP. A YAML definition opens after `python3 -m rdsa.contracts.definition` writes it as JSON.");
+  }
+  const d = data as RobotDefinition;
+  if (typeof d !== "object" || d === null || d.schema !== SCHEMA || typeof d.id !== "string")
+    throw new Error(`This JSON is not a RobotDefinition (its schema is not ${SCHEMA}).`);
+  return [{ definition: d, revision: null, meshes: new Map() }];
+}
+
+export function Designer() {
+  const [restored] = useState(loadDraft);
+  const [history, setHistory] = useState<History | null>(() =>
+    restored ? (restored.history ? { ...restored.history, present: { ...restored.history.present, selection: restored.selection } } : start(restored.definition, restored.selection)) : null,
+  );
+  const [baseline, setBaseline] = useState<string | null>(restored?.baseline ?? null);
+  const [revision, setRevision] = useState<number | null>(restored?.revision ?? null);
+  const [meshes, setMeshes] = useState<Map<string, Uint8Array>>(() => new Map());
+  const [notice, setNotice] = useState<string>(() =>
+    restored && restored.baseline !== JSON.stringify(restored.definition) ? "Your unsaved changes in this tab were restored." : "",
+  );
+  const [profile, setProfile] = useState("urdf");
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const [isolated, setIsolated] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<DeletePlan | null>(null);
+  const [adding, setAdding] = useState<null | { what: "link" | "frame"; on: string }>(null);
+  const [choosing, setChoosing] = useState<Opened[] | null>(null);
+  const [preview, setPreview] = useState<{ field: string; value: unknown } | null>(null);
+  const [units, setUnits] = useState<Units>({ length: "m", angle: "deg" });
+  const [drawer, setDrawer] = useState<null | "tree" | "inspector">(null);
+  const [focusField, setFocusField] = useState<string | null>(null);
+  const narrow = useNarrow();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const treeButton = useRef<HTMLButtonElement>(null);
+  const inspectorButton = useRef<HTMLButtonElement>(null);
+  const treeRef = useRef<HTMLUListElement>(null);
+  const inspectorRef = useRef<HTMLDivElement>(null);
+
+  const d = history?.present.definition ?? null;
+  const selected = history?.present.selection ?? COMPONENT;
+  const dirty = !!d && JSON.stringify(d) !== baseline;
+  const findings = useMemo(() => (d ? diagnose(d, profile) : []), [d, profile]);
+  const baselineDefinition = useMemo(() => (baseline ? (JSON.parse(baseline) as RobotDefinition) : null), [baseline]);
+  const previewDefinition = useMemo(() => {
+    if (!d || !preview) return null;
+    try {
+      return setField(d, selected, preview.field, preview.value);
+    } catch {
+      return null;
+    }
+  }, [d, preview, selected]);
+
+  // The draft is kept in this tab as it changes, and as the page goes.
+  useEffect(() => {
+    saveDraft(d && history ? { definition: d, baseline, revision, selection: selected, history } : null);
+  }, [d, baseline, revision, selected, history]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const open = (o: Opened) => {
+    const json = JSON.stringify(o.definition);
+    setHistory(start(o.definition));
+    setBaseline(json);
+    setRevision(o.revision);
+    setMeshes(o.meshes);
+    setHidden(new Set());
+    setIsolated(null);
+    setPreview(null);
+    setNotice(
+      `Opened ${o.definition.name ?? o.definition.id}${o.revision != null ? `, revision ${o.revision}` : ""}. It stays in this browser.${o.note ? ` ${o.note}` : ""}`,
+    );
+  };
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const found = await readFile(file);
+      if (!found.length) setNotice("This project holds no component yet.");
+      else if (found.length === 1) open(found[0]);
+      else setChoosing(found);
+    } catch (e) {
+      setNotice(e instanceof ArchiveError ? `The project cannot be opened: ${e.diagnostic.message}.` : (e as Error).message);
+    }
+  };
+
+  const change = useCallback((label: string, make: (d: RobotDefinition) => { definition: RobotDefinition; selected?: string }) => {
+    setHistory((h) => {
+      if (!h) return h;
+      try {
+        const out = make(h.present.definition);
+        return commit(h, out.definition, out.selected ?? h.present.selection, label);
+      } catch (e) {
+        setNotice((e as Error).message);
+        return h;
+      }
+    });
+    setPreview(null);
+  }, []);
+
+  const choose = useCallback((id: string) => setHistory((h) => (h ? select(h, id) : h)), []);
+
+  const save = () => {
+    if (!d) return;
+    if (!canSave(findings)) {
+      setNotice("Fix the problems under Blocks saving first.");
+      return;
+    }
+    const text = `${JSON.stringify(d, null, 2)}\n`;
+    download(`${d.id}.json`, text);
+    setBaseline(JSON.stringify(d));
+    setNotice(`Saved ${d.id}.json to your downloads. Nothing was sent anywhere.`);
+  };
+
+  const doUndo = () => setHistory((h) => (h ? undo(h) : h));
+  const doRedo = () => setHistory((h) => (h ? redo(h) : h));
+
+  // Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y and Ctrl+S anywhere on the page while the Designer is open;
+  // in a text field, Ctrl+Z stays the field's own undo.
+  const keys = useRef({ save, doUndo, doRedo });
+  keys.current = { save, doUndo, doRedo };
+  useEffect(() => {
+    const onKeys = (e: globalThis.KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const typing = (e.target as HTMLElement | null)?.closest?.("input, select, textarea");
+      const key = e.key.toLowerCase();
+      if (key === "s") {
+        e.preventDefault();
+        keys.current.save();
+      } else if (!typing && key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) keys.current.doRedo();
+        else keys.current.doUndo();
+      } else if (!typing && key === "y") {
+        e.preventDefault();
+        keys.current.doRedo();
+      }
+    };
+    window.addEventListener("keydown", onKeys);
+    return () => window.removeEventListener("keydown", onKeys);
+  }, []);
+
+  // A field that a diagnostic asked for: focused once the inspector shows the entity.
+  useEffect(() => {
+    if (!focusField) return;
+    const panel = inspectorRef.current;
+    if (!panel) return;
+    const input =
+      panel.querySelector<HTMLElement>(`[data-field="${focusField}"]`) ??
+      panel.querySelector<HTMLElement>(`[data-field^="${focusField}."]`) ??
+      panel.querySelector<HTMLElement>("[data-field]");
+    input?.focus();
+    setFocusField(null);
+  }, [focusField, selected, drawer]);
+
+  const reveal = (f: Finding) => {
+    if (!f.target) return;
+    choose(f.target.id);
+    if (narrow) setDrawer("inspector");
+    setFocusField(f.target.field || "*");
+  };
+
+  const closeDrawer = () => {
+    const back = drawer === "tree" ? treeButton : inspectorButton;
+    setDrawer(null);
+    setTimeout(() => back.current?.focus());
+  };
+  // Opening a drawer puts focus on what is selected in it.
+  useEffect(() => {
+    if (focusField) return; // a diagnostic asked for a field: that one
+    if (drawer === "tree") treeRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+    if (drawer === "inspector") inspectorRef.current?.querySelector<HTMLElement>("[data-field]")?.focus();
+    // Only when a drawer opens, not when a field is asked for meanwhile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawer]);
+
+  if (!d || !history) {
+    return (
+      <div className="designer designer-empty">
+        <div className="designer-welcome">
+          <h2>Robot Designer</h2>
+          <p>
+            Author a robot, gripper or fixture from its links, joints and frames, with every value traced to its source.
+            Nothing leaves this browser unless you save a file.
+          </p>
+          <div className="button-row">
+            <button type="button" className="button primary" onClick={() => open({ definition: example, revision: null, meshes: new Map() })}>
+              <Sparkles aria-hidden /> Start from the two-link example
+            </button>
+            <button type="button" className="button" onClick={() => fileInput.current?.click()}>
+              <FolderOpen aria-hidden /> Open a definition or project
+            </button>
+          </div>
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
+          )}
+          <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
+        </div>
+      </div>
+    );
+  }
+
+  const treeRows = rows(d);
+  const blocked = new Map<string, number>();
+  for (const f of findings) if (f.target && f.level !== "advisory") blocked.set(f.target.id, (blocked.get(f.target.id) ?? 0) + 1);
+  const kindOf = (id: string) => (id === COMPONENT ? "component" : (findEntity(d, id)?.kind ?? "component"));
+  const linkFor = (id: string): string | null => {
+    const found = findEntity(d, id);
+    if (!found) return d.root ?? null;
+    if (found.kind === "link") return id;
+    if (found.kind === "frame") return found.item.link;
+    return found.item.child;
+  };
+  const toggleHidden = (id: string) =>
+    setHidden((now) => {
+      const next = new Set(now);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const askDelete = (id: string) => setDeleting(planDelete(d, id));
+
+  const onTreeKey = (e: KeyboardEvent, index: number) => {
+    const row = treeRows[index];
+    const move = (to: number) => {
+      const target = treeRows[Math.max(0, Math.min(treeRows.length - 1, to))];
+      choose(target.id);
+      setTimeout(() => treeRef.current?.querySelector<HTMLElement>(`[data-id="${target.id}"]`)?.focus());
+    };
+    if (e.key === "ArrowDown") move(index + 1);
+    else if (e.key === "ArrowUp") move(index - 1);
+    else if (e.key === "Home") move(0);
+    else if (e.key === "End") move(treeRows.length - 1);
+    else if (e.key === "F2" && row.id !== COMPONENT) setRenaming(row.id);
+    else if (e.key === "Delete" && row.id !== COMPONENT) askDelete(row.id);
+    else if (e.key === "Enter") {
+      if (narrow) {
+        setDrawer("inspector");
+      } else setFocusField("*");
+    } else return;
+    e.preventDefault();
+  };
+
+  const selectedKind = kindOf(selected);
+  const undoLabel = history.past.length ? `Undo ${history.present.label}` : "Nothing to undo";
+  const redoLabel = history.future.length ? `Redo ${history.future[0].label}` : "Nothing to redo";
+  const blockers = findings.filter((f) => f.level === "blocker").length;
+
+  const tree = (
+    <Panel id="designer-tree" title="Parts" narrow={narrow} open={drawer === "tree"} onClose={closeDrawer} className="designer-tree">
+      <div className="tree-tools" role="toolbar" aria-label="Edit parts">
+        <button type="button" className="button small" onClick={() => setAdding({ what: "link", on: linkFor(selected) ?? "" })} disabled={!linkFor(selected)}>
+          <Plus aria-hidden /> Link
+        </button>
+        <button type="button" className="button small" onClick={() => setAdding({ what: "frame", on: linkFor(selected) ?? "" })} disabled={!linkFor(selected)}>
+          <Crosshair aria-hidden /> Frame
+        </button>
+        <button type="button" className="button small icon" title="Rename (F2)" aria-label="Rename" disabled={selected === COMPONENT} onClick={() => setRenaming(selected)}>
+          <Pencil aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="button small icon"
+          title="Duplicate"
+          aria-label="Duplicate"
+          disabled={selected === COMPONENT || selected === d.root}
+          onClick={() => change(`duplicate ${labelOf(d, selected)}`, (now) => duplicate(now, selected))}
+        >
+          <Copy aria-hidden />
+        </button>
+        <button type="button" className="button small icon" title={hidden.has(selected) ? "Show" : "Hide"} aria-label={hidden.has(selected) ? "Show" : "Hide"} aria-pressed={hidden.has(selected)} disabled={selected === COMPONENT} onClick={() => toggleHidden(selected)}>
+          {hidden.has(selected) ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
+        </button>
+        <button
+          type="button"
+          className="button small icon"
+          title={isolated ? "Show all" : "Isolate"}
+          aria-label={isolated ? "Show all" : "Isolate"}
+          aria-pressed={!!isolated}
+          disabled={selected === COMPONENT && !isolated}
+          onClick={() => setIsolated((now) => (now ? null : selected))}
+        >
+          <ScanSearch aria-hidden />
+        </button>
+        <button type="button" className="button small icon" title="Delete (Delete)" aria-label="Delete" disabled={selected === COMPONENT} onClick={() => askDelete(selected)}>
+          <Trash2 aria-hidden />
+        </button>
+      </div>
+      <ul className="tree" role="tree" aria-label="Parts of the component" ref={treeRef}>
+        {treeRows.map((row, index) => {
+          const Icon = KIND_ICON[row.kind];
+          const label = labelOf(d, row.id);
+          const refs = row.id === COMPONENT ? [] : references(d, row.id).filter((r) => r.field !== "child");
+          const issues = blocked.get(row.id) ?? 0;
+          const isSel = row.id === selected;
+          return (
+            <li
+              key={row.id}
+              role="treeitem"
+              aria-level={row.depth + 1}
+              aria-selected={isSel}
+              data-id={row.id}
+              tabIndex={isSel ? 0 : -1}
+              className={`tree-row${isSel ? " selected" : ""}${hidden.has(row.id) ? " is-hidden" : ""}`}
+              style={{ paddingLeft: `${8 + row.depth * 14}px` }}
+              onClick={() => {
+                choose(row.id);
+                if (narrow) closeDrawer();
+              }}
+              onKeyDown={(e) => onTreeKey(e, index)}
+            >
+              <Icon aria-hidden />
+              <span className="sr-only">{KIND_NAME[row.kind]} </span>
+              {renaming === row.id ? (
+                <input
+                  className="tree-rename"
+                  aria-label={`New name for ${row.id}`}
+                  defaultValue={label === row.id ? "" : label}
+                  autoFocus
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter") {
+                      const value = (e.target as HTMLInputElement).value;
+                      setRenaming(null);
+                      change(`rename ${row.id}`, (now) => ({ definition: rename(now, row.id, value) }));
+                      setTimeout(() => treeRef.current?.querySelector<HTMLElement>(`[data-id="${row.id}"]`)?.focus());
+                    }
+                    if (e.key === "Escape") {
+                      setRenaming(null);
+                      setTimeout(() => treeRef.current?.querySelector<HTMLElement>(`[data-id="${row.id}"]`)?.focus());
+                    }
+                  }}
+                  onBlur={() => setRenaming(null)}
+                />
+              ) : (
+                <span className="tree-label">
+                  {label}
+                  {label !== row.id && row.id !== COMPONENT && <code className="tree-id">{row.id}</code>}
+                </span>
+              )}
+              <span className="tree-badges">
+                {hidden.has(row.id) && (
+                  <span className="badge" title="Hidden in the 3D view">
+                    <EyeOff aria-hidden />
+                    <span className="sr-only">hidden</span>
+                  </span>
+                )}
+                {refs.length > 0 && (
+                  <span className="badge" title={`Referenced by ${refs.map((r) => r.id).join(", ")}`}>
+                    <Link2 aria-hidden />
+                    {refs.length}
+                    <span className="sr-only"> references</span>
+                  </span>
+                )}
+                {row.detached && <span className="badge warn">detached</span>}
+                {issues > 0 && (
+                  <span className="badge warn" title={`${issues} open ${issues === 1 ? "question" : "questions"}`}>
+                    <AlertTriangle aria-hidden />
+                    {issues}
+                    <span className="sr-only"> open {issues === 1 ? "question" : "questions"}</span>
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+
+  return (
+    <div className="designer">
+      <div className="designer-bar">
+        <div className="designer-title">
+          <h2>{d.name || d.id}</h2>
+          <span className="designer-meta">
+            <code>{d.id}</code> · {revision != null ? `revision ${revision}` : "not in a project"} ·{" "}
+            {dirty ? <strong className="unsaved">Unsaved changes</strong> : <span>Saved</span>}
+          </span>
+        </div>
+        <div className="button-row" role="toolbar" aria-label="Designer">
+          {narrow && (
+            <>
+              <button ref={treeButton} type="button" className="button small" aria-expanded={drawer === "tree"} aria-controls="designer-tree" onClick={() => setDrawer("tree")}>
+                <ListTree aria-hidden /> Parts
+              </button>
+              <button ref={inspectorButton} type="button" className="button small" aria-expanded={drawer === "inspector"} aria-controls="designer-inspector" onClick={() => setDrawer("inspector")}>
+                <PanelRight aria-hidden /> Properties
+              </button>
+            </>
+          )}
+          <button type="button" className="button small" onClick={doUndo} disabled={!history.past.length} title={`${undoLabel} (Ctrl+Z)`} aria-label={undoLabel}>
+            <Undo2 aria-hidden /> Undo
+          </button>
+          <button type="button" className="button small" onClick={doRedo} disabled={!history.future.length} title={`${redoLabel} (Ctrl+Shift+Z)`} aria-label={redoLabel}>
+            <Redo2 aria-hidden /> Redo
+          </button>
+          <label className="designer-profile">
+            Check for{" "}
+            <select value={profile} onChange={(e) => setProfile(e.target.value)}>
+              {Object.keys(PROFILES).map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="button small" onClick={() => fileInput.current?.click()}>
+            <FolderOpen aria-hidden /> Open
+          </button>
+          <button type="button" className="button small primary" onClick={save} disabled={!!blockers} title={blockers ? "Fix the problems under Blocks saving first" : "Save the definition as a JSON file (Ctrl+S)"}>
+            <Save aria-hidden /> Save
+          </button>
+          <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
+        </div>
+      </div>
+      {notice && (
+        <p className="designer-notice" role="status">
+          {notice}
+        </p>
+      )}
+      <div className="designer-main">
+        {tree}
+        <DesignerViewport
+          definition={d}
+          preview={previewDefinition}
+          selected={selected}
+          hidden={hidden}
+          isolated={isolated}
+          meshes={meshes}
+          onSelect={choose}
+          labelOf={(id) => labelOf(d, id)}
+        />
+        <Panel id="designer-inspector" title="Properties" narrow={narrow} open={drawer === "inspector"} onClose={closeDrawer} className="designer-inspector">
+          <div ref={inspectorRef as RefObject<HTMLDivElement>}>
+            <DesignerInspector
+              definition={d}
+              baseline={baselineDefinition}
+              selected={selected}
+              units={units}
+              onUnits={setUnits}
+              onSelect={choose}
+              onPreview={(field, value) => setPreview(value === null ? null : { field, value })}
+              onCommit={(field, value) =>
+                change(`edit ${selectedKind === "component" ? "component" : labelOf(d, selected)} ${field.split(".").slice(0, 2).join(" ")}`, (now) => ({
+                  definition: setField(now, selected, field, value),
+                }))
+              }
+            />
+          </div>
+        </Panel>
+      </div>
+      <section className="designer-diagnostics" aria-label="Diagnostics">
+        <h3>
+          Diagnostics <span className="designer-meta">for the {profile} profile</span>
+        </h3>
+        <div className="diagnostic-groups">
+          {LEVELS.map(({ level, title }) => {
+            const items = findings.filter((f) => f.level === level);
+            if (!items.length) return null;
+            return (
+              <div key={level} className={`diagnostic-group ${level}`}>
+                <h4>
+                  {title} ({items.length})
+                </h4>
+                <ul>
+                  {items.map((f, i) => (
+                    <li key={`${f.code}-${f.path}-${i}`}>
+                      <button type="button" className="diagnostic" onClick={() => reveal(f)} disabled={!f.target}>
+                        <span className="diagnostic-code">{f.code}</span>
+                        <span>
+                          {f.target && f.target.id !== COMPONENT && <strong>{labelOf(d, f.target.id)}: </strong>}
+                          {f.message}
+                        </span>
+                        {f.next_action && <span className="diagnostic-next">{f.next_action}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          {!findings.length && <p className="diagnostic-ok">Nothing is missing for the {profile} profile, as far as this page can check.</p>}
+          <div className="diagnostic-group unavailable">
+            <h4>Not run here</h4>
+            <p>
+              <span className="diagnostic-code">NOT_RUN</span> Building, simulating and runtime checks need the local RDSA service or an MCP client. A clean check here
+              is no claim that the robot loads or moves correctly.
+            </p>
+          </div>
+        </div>
+        <details className="designer-runs-where">
+          <summary>What runs where</summary>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Operation</th>
+                <th scope="col">Runs in</th>
+              </tr>
+            </thead>
+            <tbody>
+              {RUNS_WHERE.map((r) => (
+                <tr key={r.what}>
+                  <td>{r.what}</td>
+                  <td>{r.where}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      </section>
+
+      {deleting && (
+        <Dialog
+          title={deleting.blocked ? `${labelOf(d, deleting.id)} cannot be deleted` : `Delete ${labelOf(d, deleting.id)}?`}
+          onClose={() => setDeleting(null)}
+          actions={
+            <>
+              <button type="button" className="button" onClick={() => setDeleting(null)}>
+                {deleting.blocked ? "Close" : "Cancel"}
+              </button>
+              {!deleting.blocked && (
+                <button
+                  type="button"
+                  className="button primary danger"
+                  onClick={() => {
+                    const plan = deleting;
+                    setDeleting(null);
+                    setIsolated(null);
+                    change(`delete ${labelOf(d, plan.id)}`, (now) => ({ definition: applyDelete(now, plan), selected: afterDelete(now, plan.id) }));
+                  }}
+                >
+                  Delete {deleting.remove.length} {deleting.remove.length === 1 ? "item" : "items"}
+                </button>
+              )}
+            </>
+          }
+        >
+          {deleting.blocked ? (
+            <p>{deleting.blocked}</p>
+          ) : (
+            <>
+              <p>These go with it. Undo brings them back.</p>
+              <ul className="delete-list">
+                {deleting.remove.map((id) => (
+                  <li key={id}>
+                    {KIND_NAME[kindOf(id)]} <strong>{labelOf(d, id)}</strong> <code>{id}</code>
+                  </li>
+                ))}
+              </ul>
+              {deleting.change.length > 0 && (
+                <>
+                  <p>These stay, but change:</p>
+                  <ul className="delete-list">
+                    {deleting.change.map((c) => (
+                      <li key={c.id}>
+                        <strong>{labelOf(d, c.id)}</strong> {c.what}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+        </Dialog>
+      )}
+
+      {adding && <AddDialog d={d} adding={adding} onClose={() => setAdding(null)} onAdd={(label, make) => change(label, make)} />}
+
+      {choosing && (
+        <Dialog title="Which component?" onClose={() => setChoosing(null)} actions={<button type="button" className="button" onClick={() => setChoosing(null)}>Cancel</button>}>
+          <ul className="delete-list">
+            {choosing.map((o) => (
+              <li key={o.definition.id}>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setChoosing(null);
+                    open(o);
+                  }}
+                >
+                  {o.definition.name ?? o.definition.id}
+                </button>{" "}
+                <code>{o.definition.id}</code>
+              </li>
+            ))}
+          </ul>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+function AddDialog({
+  d,
+  adding,
+  onClose,
+  onAdd,
+}: {
+  d: RobotDefinition;
+  adding: { what: "link" | "frame"; on: string };
+  onClose: () => void;
+  onAdd: (label: string, make: (d: RobotDefinition) => { definition: RobotDefinition; selected: string }) => void;
+}) {
+  const [id, setId] = useState(() => freeId(d, adding.what === "link" ? "link" : "tcp"));
+  const [type, setType] = useState("");
+  const [role, setRole] = useState("tcp");
+  const valid = /^[a-z][a-z0-9_]*$/.test(id) && !findEntity(d, id) && (adding.what === "frame" || !!type);
+  const add = () => {
+    if (!valid) return;
+    onClose();
+    if (adding.what === "link") onAdd(`add link ${id}`, (now) => addLink(now, adding.on, { id, type }));
+    else onAdd(`add frame ${id}`, (now) => addFrame(now, adding.on, role, id));
+  };
+  return (
+    <Dialog
+      title={adding.what === "link" ? `Add a link below ${labelOf(d, adding.on)}` : `Add a frame on ${labelOf(d, adding.on)}`}
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" className="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="button primary" disabled={!valid} onClick={add}>
+            Add
+          </button>
+        </>
+      }
+    >
+      <form
+        className="designer-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <label className="field">
+          <span className="field-label">Id</span>
+          <input value={id} onChange={(e) => setId(e.target.value)} aria-invalid={!valid && !!id} />
+          <span className="field-meta">Lower case letters, digits and _. It never changes after this.</span>
+        </label>
+        {adding.what === "link" ? (
+          <label className="field">
+            <span className="field-label">Joint to {labelOf(d, adding.on)}</span>
+            <select value={type} onChange={(e) => setType(e.target.value)} required>
+              <option value="">Choose a joint type</option>
+              {JOINT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+            <span className="field-meta">Its origin, axis and limits stay unknown until you give them.</span>
+          </label>
+        ) : (
+          <label className="field">
+            <span className="field-label">Role</span>
+            <select value={role} onChange={(e) => setRole(e.target.value)}>
+              {FRAME_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <span className="field-meta">Its transform stays unknown until you give it.</span>
+          </label>
+        )}
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
+  );
+}

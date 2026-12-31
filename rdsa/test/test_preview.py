@@ -373,8 +373,10 @@ def test_over_mcp_the_image_is_content_and_a_resource(files):
     import anyio
     from mcp import Client
     from mcp.shared.exceptions import MCPError
+    from rdsa.privacy import DisclosurePolicy
 
     context = make_context(files)
+    context.privacy = DisclosurePolicy.configured(release=["render=release"])  # (#319)
 
     async def main():
         async with Client(server.build(context)) as client:
@@ -399,6 +401,30 @@ def test_over_mcp_the_image_is_content_and_a_resource(files):
             assert base64.b64decode(read.contents[0].blob) == png
             with pytest.raises(MCPError):
                 await client.read_resource("rdsa://preview/preview_nonsense")
+    anyio.run(main)
+
+
+def test_by_default_the_picture_stays_on_this_computer(files):
+    """render is withheld unless the user releases it (#319): the reply keeps the digest and
+    the description, but carries no image, and the resource is refused."""
+    pytest.importorskip("mcp")
+    import anyio
+    from mcp import Client
+    from mcp.shared.exceptions import MCPError
+
+    context = make_context(files)
+
+    async def main():
+        async with Client(server.build(context)) as client:
+            resolved = await client.call_tool("resolve_assembly", {"spec": REQUEST})
+            handle = resolved.structured_content["result"]["handle"]
+            shown = await client.call_tool("render_preview", {"model": handle})
+            assert not shown.is_error
+            assert [c.type for c in shown.content] == ["text"]
+            image = shown.structured_content["result"]["image"]
+            assert len(image["sha256"]) == 64
+            with pytest.raises(MCPError, match="OPERATION_RENDER_WITHHELD"):
+                await client.read_resource(image["uri"])
     anyio.run(main)
 
 

@@ -1,0 +1,253 @@
+/**
+ * What the Robot Designer's viewport draws (#301): the links of a RobotDefinition at its
+ * reference pose (every joint at 0), their geometry, a triad for each frame and an arrow for
+ * each joint axis. Each pickable object carries the id of its entity in userData.entity, the same
+ * id that the tree, the inspector and the diagnostics select.
+ *
+ * Nothing is placed by a guess: a link whose joint has no origin yet, a frame without a
+ * transform and a mesh without a unit or bytes are left out and listed, so that the view can say
+ * the geometry is partial.
+ */
+import * as THREE from "three";
+import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
+import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
+import type { Geometry, RobotDefinition, Transform } from "./robotDefinition";
+
+export const UNIT_SCALE: Record<string, number> = { m: 1, cm: 0.01, mm: 0.001, in: 0.0254 };
+const ACCENT = 0x187a44;
+const AXIS = 0xd97706;
+const BONE = 0x8b949e;
+const BODY = 0xb8c0c6;
+
+/** A transform of the definition as a matrix: R = Rz Ry Rx, as URDF; or a quaternion. */
+export function matrixOf(t: Transform | undefined): THREE.Matrix4 {
+  const m = new THREE.Matrix4();
+  if (!t) return m;
+  const q = t.quaternion_xyzw
+    ? new THREE.Quaternion(...t.quaternion_xyzw)
+    : new THREE.Quaternion().setFromEuler(new THREE.Euler(...(t.rpy_rad ?? [0, 0, 0]), "ZYX"));
+  return m.compose(new THREE.Vector3(...t.translation_m), q, new THREE.Vector3(1, 1, 1));
+}
+
+export interface Placement {
+  /** Link id -> its pose in the root link's frame, at the reference pose. */
+  links: Map<string, THREE.Matrix4>;
+  /** Links that cannot be placed: a joint on the way has no origin, or none reaches them. */
+  unplaced: string[];
+}
+
+/** Forward kinematics at the reference pose, from the root. */
+export function place(d: RobotDefinition): Placement {
+  const links = new Map<string, THREE.Matrix4>();
+  if (d.root && (d.links ?? []).some((l) => l.id === d.root)) links.set(d.root, new THREE.Matrix4());
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const j of d.joints ?? []) {
+      const parent = links.get(j.parent);
+      if (!parent || links.has(j.child) || !j.origin) continue;
+      if (!(d.links ?? []).some((l) => l.id === j.child)) continue;
+      links.set(j.child, parent.clone().multiply(matrixOf(j.origin)));
+      grew = true;
+    }
+  }
+  return { links, unplaced: (d.links ?? []).map((l) => l.id).filter((id) => !links.has(id)) };
+}
+
+export interface SceneStatus {
+  unplaced: string[]; // entity ids that are not drawn, because where they are is unknown
+  meshesShown: number;
+  meshesMissing: string[]; // "link1/body: no length unit", "base_link/body: file not opened"
+}
+
+export interface SceneOptions {
+  selected: string | null;
+  hidden: ReadonlySet<string>;
+  isolated: string | null;
+  /** The bytes of mesh files by the path the definition gives, as opened from a project. */
+  meshes?: ReadonlyMap<string, Uint8Array>;
+}
+
+function material(color: number, selected: boolean, transparent = false) {
+  return new THREE.MeshStandardMaterial({
+    color: selected ? ACCENT : color,
+    emissive: selected ? ACCENT : 0x000000,
+    emissiveIntensity: selected ? 0.35 : 0,
+    roughness: 0.6,
+    metalness: 0.1,
+    transparent,
+    opacity: transparent ? 0.75 : 1,
+  });
+}
+
+function triad(length: number, entity: string, selected: boolean): THREE.Group {
+  const group = new THREE.Group();
+  const scale = selected ? 1.6 : 1;
+  for (const [direction, color] of [
+    [new THREE.Vector3(1, 0, 0), 0xe5484d],
+    [new THREE.Vector3(0, 1, 0), 0x30a46c],
+    [new THREE.Vector3(0, 0, 1), 0x3e63dd],
+  ] as const) {
+    const arrow = new THREE.ArrowHelper(direction, new THREE.Vector3(), length * scale, color, length * 0.25 * scale, length * 0.12 * scale);
+    arrow.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m) {
+        m.depthTest = false;
+        m.transparent = true;
+      }
+      o.renderOrder = 10;
+    });
+    group.add(arrow);
+  }
+  // Something the pointer can hit: arrows are lines.
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(length * 0.16 * scale, 12, 8), material(selected ? ACCENT : 0x6b7280, selected));
+  knob.userData.entity = entity;
+  knob.renderOrder = 11;
+  group.add(knob);
+  group.userData.entity = entity;
+  return group;
+}
+
+function meshGeometry(g: Geometry, bytes: Uint8Array): THREE.BufferGeometry | null {
+  const path = (g.mesh?.path ?? "").toLowerCase();
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  if (path.endsWith(".stl")) return new STLLoader().parse(buffer);
+  if (path.endsWith(".obj")) {
+    const parts: THREE.BufferGeometry[] = [];
+    new OBJLoader().parse(new TextDecoder().decode(bytes)).traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) parts.push(mesh.geometry as THREE.BufferGeometry);
+    });
+    return parts[0] ?? null;
+  }
+  return null;
+}
+
+function shape(g: Geometry, link: string, selected: boolean, options: SceneOptions, status: SceneStatus): THREE.Object3D | null {
+  let geometry: THREE.BufferGeometry | null = null;
+  let scale = 1;
+  if (g.shape === "box" && g.size_m) geometry = new THREE.BoxGeometry(...g.size_m);
+  else if (g.shape === "sphere" && g.radius_m) geometry = new THREE.SphereGeometry(g.radius_m, 24, 16);
+  else if (g.shape === "cylinder" && g.radius_m && g.length_m) {
+    geometry = new THREE.CylinderGeometry(g.radius_m, g.radius_m, g.length_m, 24);
+    geometry.rotateX(Math.PI / 2); // URDF cylinders lie along z
+  } else if (g.shape === "mesh") {
+    const where = `${link}/${g.id}`;
+    const unit = g.mesh?.unit;
+    const bytes = g.mesh?.path ? options.meshes?.get(g.mesh.path) : undefined;
+    if (!unit || !(unit in UNIT_SCALE)) {
+      status.meshesMissing.push(`${where}: no length unit`);
+      return null;
+    }
+    if (!bytes) {
+      status.meshesMissing.push(`${where}: file not opened`);
+      return null;
+    }
+    try {
+      geometry = meshGeometry(g, bytes);
+    } catch {
+      geometry = null;
+    }
+    if (!geometry) {
+      status.meshesMissing.push(`${where}: this view cannot read the file`);
+      return null;
+    }
+    scale = UNIT_SCALE[unit];
+    status.meshesShown += 1;
+  }
+  if (!geometry) return null;
+  const mesh = new THREE.Mesh(geometry, material(BODY, selected, g.role === "collision"));
+  mesh.scale.setScalar(scale);
+  const holder = new THREE.Group();
+  holder.applyMatrix4(matrixOf(g.origin));
+  holder.add(mesh);
+  mesh.userData.entity = link;
+  return holder;
+}
+
+/** Whether an entity is drawn, given hidden ids and one isolated entity with its neighbours. */
+function shown(d: RobotDefinition, id: string, options: SceneOptions): boolean {
+  if (options.hidden.has(id)) return false;
+  const only = options.isolated;
+  if (!only || only === id) return true;
+  const joint = (d.joints ?? []).find((j) => j.id === only);
+  if (joint) return id === joint.parent || id === joint.child;
+  const frame = (d.frames ?? []).find((f) => f.id === only);
+  if (frame) return id === frame.link;
+  return (d.frames ?? []).some((f) => f.id === id && f.link === only);
+}
+
+/** The scene of a definition, in ROS axes (z up) turned into three.js axes (y up). */
+export function buildScene(d: RobotDefinition, options: SceneOptions): { root: THREE.Group; status: SceneStatus } {
+  const root = new THREE.Group();
+  root.rotation.x = -Math.PI / 2;
+  root.name = "designer";
+  const { links, unplaced } = place(d);
+  const status: SceneStatus = { unplaced: [...unplaced], meshesShown: 0, meshesMissing: [] };
+  for (const link of d.links ?? []) {
+    const pose = links.get(link.id);
+    if (!pose || !shown(d, link.id, options)) continue;
+    const group = new THREE.Group();
+    group.applyMatrix4(pose);
+    group.userData.entity = link.id;
+    const selected = options.selected === link.id;
+    group.add(triad(0.05, link.id, selected));
+    for (const g of link.geometry ?? []) {
+      const object = shape(g, link.id, selected, options, status);
+      if (object) group.add(object);
+    }
+    root.add(group);
+  }
+  for (const joint of d.joints ?? []) {
+    const parent = links.get(joint.parent);
+    const child = links.get(joint.child);
+    if (!parent || !child) {
+      if (!status.unplaced.includes(joint.id)) status.unplaced.push(joint.id);
+      continue;
+    }
+    if (!shown(d, joint.id, options)) continue;
+    const selected = options.selected === joint.id;
+    const from = new THREE.Vector3().setFromMatrixPosition(parent);
+    const to = new THREE.Vector3().setFromMatrixPosition(child);
+    const length = from.distanceTo(to);
+    if (length > 1e-9) {
+      const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, length, 8), material(BONE, selected));
+      bone.position.copy(from).add(to).multiplyScalar(0.5);
+      bone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+      bone.userData.entity = joint.id;
+      root.add(bone);
+    }
+    if (joint.axis && joint.type !== "fixed" && Math.hypot(...joint.axis) > 0) {
+      const direction = new THREE.Vector3(...joint.axis).normalize().transformDirection(child);
+      const arrow = new THREE.ArrowHelper(direction, to, selected ? 0.16 : 0.11, selected ? ACCENT : AXIS, 0.03, 0.018);
+      arrow.userData.entity = joint.id;
+      root.add(arrow);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.11, 10), material(AXIS, selected, true));
+      handle.position.copy(to).addScaledVector(direction, 0.055);
+      handle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+      handle.userData.entity = joint.id;
+      root.add(handle);
+    }
+  }
+  for (const frame of d.frames ?? []) {
+    const at = links.get(frame.link);
+    if (!at || !frame.transform) {
+      status.unplaced.push(frame.id);
+      continue;
+    }
+    if (!shown(d, frame.id, options)) continue;
+    const group = triad(frame.role === "tcp" || frame.role === "flange" ? 0.09 : 0.07, frame.id, options.selected === frame.id);
+    group.applyMatrix4(at.clone().multiply(matrixOf(frame.transform)));
+    root.add(group);
+  }
+  return { root, status };
+}
+
+/** The entity of the first pickable object a ray hits, walking up to the one that names it. */
+export function entityHit(hits: THREE.Intersection[]): string | null {
+  for (const hit of hits) {
+    for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
+      if (typeof o.userData.entity === "string") return o.userData.entity;
+    }
+  }
+  return null;
+}

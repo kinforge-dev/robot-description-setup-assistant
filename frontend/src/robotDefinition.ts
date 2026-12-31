@@ -17,13 +17,13 @@ const MOVING = ["revolute", "continuous", "prismatic"];
 const LIMITED = ["revolute", "prismatic"];
 export const MESH_UNITS = ["cm", "in", "m", "mm"];
 
-type Vector3 = [number, number, number];
-interface Transform {
+export type Vector3 = [number, number, number];
+export interface Transform {
   translation_m: Vector3;
   rpy_rad?: Vector3;
   quaternion_xyzw?: [number, number, number, number];
 }
-interface Geometry {
+export interface Geometry {
   id: string;
   role: "visual" | "collision" | "both";
   shape: "mesh" | "box" | "cylinder" | "sphere";
@@ -41,7 +41,7 @@ interface Inertia {
   iyz: number;
   izz: number;
 }
-interface Link {
+export interface Link {
   id: string;
   name?: string;
   geometry?: Geometry[];
@@ -51,14 +51,15 @@ interface Link {
     inertia?: Inertia;
   };
 }
-interface Limit {
+export interface Limit {
   lower?: number;
   upper?: number;
   effort?: number;
   velocity?: number;
 }
-interface Joint {
+export interface Joint {
   id: string;
+  name?: string;
   type: string;
   parent: string;
   child: string;
@@ -67,8 +68,9 @@ interface Joint {
   limit?: Limit;
   coupling?: { joint: string; multiplier: number; offset?: number };
 }
-interface Frame {
+export interface Frame {
   id: string;
+  name?: string;
   role: string;
   link: string;
   transform?: Transform;
@@ -77,13 +79,17 @@ export interface RobotDefinition {
   schema?: string;
   version: string;
   id: string;
+  name?: string;
   kind: string;
   root?: string;
   links?: Link[];
   joints?: Joint[];
   frames?: Frame[];
   sources?: { id: string }[];
-  provenance?: Record<string, { source?: string }>;
+  provenance?: Record<
+    string,
+    { provenance?: string; confidence?: string; source?: string; note?: string }
+  >;
   extensions?: Record<string, unknown>;
 }
 
