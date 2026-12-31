@@ -202,3 +202,93 @@ are relative to it.
 The tests are in `rdsa/test/test_authored.py`: a fully local arm and two-finger gripper, a local
 arm on a catalog pedestal, an unknown handle, a same-size mesh edit, an edited definition, a
 missing or escaping mesh, a foreign workspace and a missing frame.
+
+## A package of xacro source (#299)
+
+`export_model` with the target `ros2_description` writes a package of xacro source when every
+instance of the assembly is an authored component. `rdsa.authoring.package.files` writes it:
+
+- One macro per component, `urdf/<id>.xacro`, with the params `parent *origin prefix:=''`.
+- An entry, `urdf/<assembly>.urdf.xacro`, that uses each macro once per instance with an explicit
+  parent link and origin. The entry has the argument `prefix`, which goes before every link and
+  joint except `world`. The launch file passes it through, as `prefix:=left_`.
+- The definitions' meshes are under `meshes/<id>/`. They come from the copies the store took when
+  each component was added.
+- `urdf/<assembly>.urdf` is the robot as RDSA expands it, for reference.
+- `provenance.json` holds each component's identity, profile and source digests.
+- The package also has `package.xml`, `CMakeLists.txt`, `launch/view.launch.py`, the RViz
+  configuration and `config/pose.yaml`.
+
+Only ids, safe mesh paths and numbers go into the xacro. Names and titles go only into
+`package.xml` (escaped) and the README, so a label such as `${...}` is never evaluated.
+
+The package is refused before anything is written in these cases:
+
+- An assembly with a catalog or imported part gives `TARGET_SOURCE_UNSUPPORTED` when the
+  package is written directly, and `TARGET_LOCAL_PARTS` through `export_model`. `urdf_bundle`
+  carries such parts.
+- Frames added to an instance in the spec give `TARGET_SOURCE_UNSUPPORTED`.
+- A mesh missing from the store gives `MESH_MISSING`.
+- Two different components with one id give `DEFINITION_NAME_COLLISION`.
+
+`check_expansion(expected, actual)` compares two URDFs. It reports a link or joint that only one
+of them has, every link pose that differs by more than 1e-12 m at zero joint values, and axes,
+limits, mimics and inertials that are not written alike.
+
+### Checked in Jazzy (2026-12-30)
+
+The arm-and-jaws cell of `test_package.py` was built in a fresh `ros:jazzy` container with
+`colcon build --parallel-workers 1 --packages-select authored_cell_description`. Then
+`xacro ... prefix:=<p>` and `check_urdf` ran on it. `robot_state_publisher` ran with zero joint
+states, and TF from `world` was read for every named link and compared with
+`rdsa.resolve.link_poses` of the resolved model.
+
+| Prefix | Build | Links in TF | Missing | Worst position error |
+|---|---|---|---|---|
+| (none) | PASS | 12 | 0 | 6.9e-17 m |
+| `left_` | PASS | 12 | 0 | 6.9e-17 m |
+
+These cases have their own unit tests: a deliberately reversed fixed joint (`KINEMATIC_POSE_MISMATCH`), a removed mesh
+(`MESH_MISSING`), two uses of one macro under `left_` and `right_` (no collision, and a changed
+origin moves only its own links) and labels with quotes and `${...}`. RViz was not opened
+(no display), and Humble has not been checked.
+
+## Drafts for agents (#298)
+
+An agent builds a robot definition in small, checked steps and stops on one focused question
+when a fact is missing. A draft is a project of #294 ([projects.md](projects.md)) under the
+output folder. Each edit batch is one immutable revision. The same operations are in
+`rdsa.authoring.drafts` for Python, and they run through `rdsa.api.Client` or MCP.
+
+| Tool | Writes | What it does |
+|---|---|---|
+| `inspect_geometry` | no | Lists every file under an input folder with its size and SHA-256 |
+| `create_draft` | yes | Creates a new, empty draft project |
+| `open_draft` | no | Opens the newest valid revision of the draft it names, and only that draft |
+| `edit_draft` | yes | Applies one batch of `create`, `set`, `add` and `remove` edits as one revision |
+| `draft_questions` | no | Answers `needs_input` with the first open question of a profile and the path to set |
+| `finalize_draft` | yes | Approves a component and adds it as a part of your own, which returns a `local` handle |
+
+Edits name fields by entity paths made of ids, not list positions. For example,
+`two_link_arm/links/link1/geometry/body/mesh/unit` and `two_link_arm/joints/j1/axis`. A number
+can carry a `unit` such as `mm` or `deg`, which the loader converts once.
+
+- A batch is applied to copies and validated as a whole. If one edit is invalid, none is saved,
+  and every reason comes back with its entity path. An incomplete draft can still be saved; only
+  `finalize_draft` needs every fact.
+- `expected_revision` must be the head. Otherwise the answer is `PROJECT_REVISION_CONFLICT` and
+  nothing is written.
+- `idempotency_key` makes a retry safe. The same key with the same request returns the first
+  revision again (`reused: true`), and the same key with another request is `DRAFT_KEY_REUSED`.
+  The keys are kept in the project's append-only evidence.
+- Results carry ids, revisions, changed paths and questions. They never carry model contents or
+  file bytes.
+- A server without an output folder can run `inspect_geometry` but keeps no drafts
+  (`WORKSPACE_READ_ONLY`). A new session starts with no handles and opens only the draft it
+  names.
+- `finalize_draft` fills in no fact. Approval is a call of its own, separate from every edit.
+
+The tests are in `rdsa/test/test_drafts.py`. They include a real stdio client that creates a
+draft, gets the missing-unit question, answers it, finalizes and resolves, and a check that
+Python and MCP give the same normalized definition and diagnostics. The CLI's `rdsa replay` does
+not take draft steps yet.

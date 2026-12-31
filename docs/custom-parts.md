@@ -11,7 +11,11 @@ website, because the browser does all of it. No file goes to a server.
 | Arm | A URDF file and its meshes, picked together or as a folder | Name, the flange link (snapped, see below) |
 
 **A DAE (COLLADA) file says its unit itself** (`<unit meter="0.001"/>` for millimetres), and RViz and the 3D view use
-it, so the form takes that unit and offers no other. STL and OBJ files have none: choose it.
+it, so the form takes that unit and offers no other. STL and OBJ files have none, and neither has a DAE file without
+`<unit>`: choose it. The form starts with no unit and shows no size and adds nothing until you do, because a millimetre
+file read as metres looks like a plausible part a thousand times too large ([#293](geometry-ingestion.md)). Below the
+size, the form names a material library or texture the file needs but you did not give, and an up axis other than
+`Z_UP`.
 
 **An arm needs its joints**, so one mesh is not enough. A xacro file is refused: run `xacro robot.urdf.xacro > robot.urdf`
 and add the result. Each mesh of the URDF is found among the files by the longest matching end of its path, so

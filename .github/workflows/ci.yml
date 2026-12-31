@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+  merge_group: # the merge queue merges only what passed here (#378)
   push:
     branches: [master]
   workflow_dispatch:
@@ -24,8 +25,17 @@ env:
   # run.sh and bootstrap.sh expect the repo at <workspace>/src/<repo>.
   REPO: src/robot-description-setup-assistant
 
+# Runners are few (20 jobs at a time for the whole organization), so every job here waits behind
+# all the others (#382):
+# - Jobs that do not depend on the ROS version (lint, mcp-install) run only in the Jazzy run;
+#   the Humble run (humble.yml, weekly.yml, release.yml) would run the very same steps again.
+# - The merge queue (merge_group) waits only for the checks that master requires: lint and
+#   build-and-test. The other jobs run on the pull request and again on the push to master, so
+#   in the queue they would only take runners from the required ones. A check that becomes
+#   required must run on merge_group again: GitHub counts a skipped job as passed.
 jobs:
   lint:
+    if: (inputs.ros || 'jazzy') == 'jazzy'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -48,7 +58,8 @@ jobs:
           pipx run --spec actionlint-py==1.7.12.25 actionlint
 
   # Text and pictures cannot break the app, so a change of nothing else skips the build.
-  # tools/ci_changes.py has the list of such paths. Manual runs, tags and weekly runs build.
+  # tools/ci_changes.py has the list of such paths. Manual runs, tags, weekly runs and the
+  # merge queue build.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -303,7 +314,7 @@ jobs:
     needs: changes
     if: >-
       ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
-      && (inputs.ros || 'jazzy') == 'jazzy' }}
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75 # mostly 5 minutes, but it waits for new meshes
     steps:
@@ -399,7 +410,9 @@ jobs:
   # pip, started from outside the checkout, through a real MCP stdio client.
   mcp-install:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -432,9 +445,49 @@ jobs:
             echo "::error::this environment has ROS"; exit 1
           fi
           /opt/rdsa/bin/rdsa-mcp --help > /dev/null
+          # Robot Doctor (#311): the clean fixture passes (0), the broken one fails (1).
+          fixtures="$GITHUB_WORKSPACE/rdsa/test/fixtures/doctor"
+          /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_clean_arm"
+          status=0; /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" || status=$?
+          if [ "$status" != 1 ]; then echo "::error::rdsa-doctor exited $status, not 1"; exit 1; fi
+          # Readiness (#331): the broken arm's report fails geometry and claims no runtime.
+          /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" --json > "$RUNNER_TEMP/doctor.json" || true
+          /opt/rdsa/bin/rdsa-readiness --target ros2_description "$RUNNER_TEMP/doctor.json" \
+            --format json > "$RUNNER_TEMP/readiness.json"
+          /opt/rdsa/bin/python - "$RUNNER_TEMP/readiness.json" <<'PY'
+          import json, sys
+          rows = {r["capability"]: r["status"] for r in json.load(open(sys.argv[1]))["rows"]}
+          assert rows["geometry"] == "fail" and rows["runtime"] == "not_run", rows
+          PY
+          # Guidance (#325): the shipped examples still fit the installed tools, and run.
+          /opt/rdsa/bin/rdsa-guide check --run --repo "$GITHUB_WORKSPACE"
+          /opt/rdsa/bin/rdsa-guide show MESH_MISSING > /dev/null
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
+
+      - name: Use the rdsa command line from outside the checkout (#264)
+        working-directory: /tmp
+        run: |
+          catalog="$GITHUB_WORKSPACE/rdsa_parts/catalog.yaml"
+          recipe="$GITHUB_WORKSPACE/schemas/examples/recipe/ur10e-2f85-pedestal.yaml"
+          mkdir -p /tmp/rdsa-out
+          /opt/rdsa/bin/rdsa --catalog-file "$catalog" search --set type=arm \
+            --set min_rated_payload_kg=10 > search.json
+          /opt/rdsa/bin/rdsa --catalog-file "$catalog" --output /tmp/rdsa-out \
+            validate "$recipe" > validate.json
+          code=0
+          /opt/rdsa/bin/rdsa --catalog-file "$catalog" describe --set id=no_such_part \
+            > describe.json || code=$?
+          test "$code" = 2 # bad input
+          test -z "$(ls -A /tmp/rdsa-out)" # the dry run wrote nothing
+          /opt/rdsa/bin/python - <<'PY'
+          import json
+          assert json.load(open("search.json"))["outcome"] == "ok"
+          assert json.load(open("validate.json"))["outcome"] == "ok"
+          found = json.load(open("describe.json"))
+          assert found["diagnostics"][0]["code"] == "PART_NOT_FOUND", found
+          PY
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -449,7 +502,7 @@ jobs:
     needs: [changes, build-and-test, docker]
     if: >-
       ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
-      && (inputs.ros || 'jazzy') == 'jazzy' }}
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     container: ros:jazzy
@@ -529,6 +582,65 @@ jobs:
         if: always()
         with:
           name: reports-clean-workspace
+          path: reports
+          if-no-files-found: ignore
+
+  # The acceptance assembly as MuJoCo and USD models, made from its moved URDF bundle and
+  # checked on a CPU: poses against the URDF and against tests/acceptance, a bounded passive
+  # simulation, and two models that must fail (#253, #255). Isaac Sim needs a GPU (#256).
+  simulator-models:
+    needs: [changes, build-and-test]
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-app-jazzy
+          path: packages
+
+      - name: Get MuJoCo, usd-core and the mesh readers
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv
+          # The system site packages give ament_index_python to the tests of the targets.
+          python3 -m venv --system-site-packages /tmp/sim
+          /tmp/sim/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt \
+            -r app/rdsa/requirements-sim.txt
+
+      # build-and-test cannot measure these: its venv has no simulator runtimes.
+      - name: Test the simulator exports
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          cd app/rdsa
+          /tmp/sim/bin/python -m pytest test/test_simulators.py test/test_simulator_frames.py \
+            --cov --cov-config=.coveragerc-sim --cov-report=term-missing --cov-fail-under=90
+
+      - name: Export and check the acceptance assembly in MuJoCo and USD
+        run: |
+          mkdir -p "/tmp/moved here" reports
+          cp -r packages/acceptance/bundle/* "/tmp/moved here/"
+          (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
+            /tmp/sim/bin/python "$GITHUB_WORKSPACE/app/tests/acceptance/check_simulators.py" \
+            "/tmp/moved here/ur10e_robotiq_2f85_pedestal_large" \
+            --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
+            --out /tmp/simulators --report "$GITHUB_WORKSPACE/reports/simulators.json")
+          cp /tmp/simulators/mujoco/mujoco.json /tmp/simulators/usd/names.json reports/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-simulators
           path: reports
           if-no-files-found: ignore
 

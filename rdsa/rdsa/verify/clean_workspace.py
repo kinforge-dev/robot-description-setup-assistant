@@ -15,14 +15,19 @@ The steps of a package, each a result of its own in REPORTS/<package>.json:
 - base: none of the packages that it needs are in the ROS base already;
 - pins: assembly.json names a source for each of them, dependencies.repos has that repository
   at that commit, and package.xml declares them. Read from the files, nothing is run;
-- acquire: vcs import of dependencies.repos, and the commit of each repository;
+- acquire: vcs import of dependencies.repos, and the commit of each repository. Offline (#322,
+  --sources BUNDLE): copied from a prepared bundle instead, after its digests are checked;
 - rosdep: the system dependencies. The description packages themselves are skipped, so that
   apt cannot stand in for a missing pin;
 - build: colcon build --packages-up-to the package, with one worker;
 - resolved: ros2 pkg prefix finds each needed package in this workspace, not elsewhere;
 - check: check_package.py beside this file, with the frames, the pose and the meshes;
 - rviz: a picture of RViz, if Xvfb and a screenshot script are there;
-- again: vcs import once more, in the same workspace, gives the same commits.
+- again: vcs import once more, in the same workspace, gives the same commits. Offline: the
+  bundle gives the same files again.
+
+Offline, rosdep checks (rosdep check) instead of installing, and with --isolate every command
+runs in a network namespace of its own (unshare -rn) with only loopback.
 
 The commands are the ones the README of the package gives, written here and not taken from the
 README: a package from elsewhere is data, and its README is never run. The README is checked to
@@ -71,6 +76,8 @@ class Settings:
     screenshots: str | None = None
     rviz_script: str | None = None  # tools/robot_check/rviz_screenshot.sh of this repository
     stop: threading.Event | None = None
+    sources: str | None = None  # an offline bundle (rdsa.offline) instead of vcs import (#322)
+    isolate: bool = False  # each command in a network namespace with loopback only
 
 
 def sha256(path: Path) -> str:
@@ -117,8 +124,13 @@ class Package:
             sources.append("source install/setup.bash")
         start = time.monotonic()
         stop = getattr(self.options, "stop", None)
+        argv = ["bash", "-c", " && ".join([*sources, command])]
+        if getattr(self.options, "isolate", False):
+            # No route out, loopback up for ROS; the bundle and this folder only.
+            argv = ["unshare", "-rn", "bash", "-c",
+                    '(ip link set lo up 2>/dev/null || true) && exec "$@"', "isolated", *argv]
         process = subprocess.Popen(
-            ["bash", "-c", " && ".join([*sources, command])], cwd=self.workspace,
+            argv, cwd=self.workspace,
             env={**self.env(), **(extra or {})}, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
         limit = SECONDS.get(step, 300)
@@ -265,10 +277,55 @@ class Package:
         return not found
 
     def acquire(self) -> bool:
+        if getattr(self.options, "sources", None):
+            return self.stage_offline("acquire")
         ok, output, seconds = self.run(
             "acquire", f"vcs import src < src/{self.name}/dependencies.repos", extra=UNPACK)
         commits = self.commits()
         return self.add("acquire", ok, output, seconds, f"{len(commits)} repositories",
+                        commits=commits)
+
+    def stage_offline(self, step: str, into: Path | None = None) -> bool:
+        """Copy each pinned repository from the bundle; nothing is run or fetched."""
+        start = time.monotonic()
+        bundle = Path(str(self.options.sources))
+        try:
+            manifest = json.loads((bundle / "manifest.json").read_text())
+        except (OSError, ValueError) as error:
+            return self.add(step, False, "", 0, "no bundle", [problem(
+                "BUNDLE_MANIFEST_MISSING", f"the bundle cannot be read: {type(error).__name__}",
+                next_action="Run rdsa-offline preflight on the bundle.")])
+        held = {plain(s["url"]): s for s in manifest.get("sources", [])}
+        text = (self.workspace / "src" / self.name / "dependencies.repos").read_text()
+        found, commits = [], {}
+        for name, fields in _pins(text).items():
+            source = held.get(plain(fields.get("url", "")))
+            if source is None or source["commit"] != fields["version"]:
+                found.append(problem(
+                    "OFFLINE_SOURCE_MISSING", f"the bundle has no {name} at {fields['version']}",
+                    entity=name, expected=fields["version"],
+                    observed=source["commit"] if source else None,
+                    next_action="Prepare a bundle with this pin on a connected machine; nothing "
+                                "was fetched."))
+                continue
+            prefix = source["path"] + "/"
+            files = {k[len(prefix):]: v for k, v in manifest["files"].items()
+                     if k.startswith(prefix)}
+            bad = [k for k, v in files.items() if not (bundle / prefix / k).is_file()
+                   or sha256(bundle / prefix / k) != v]
+            if bad:
+                found.append(problem("ASSET_DAMAGED", f"{len(bad)} files of {name} differ from "
+                                     "the bundle's manifest", entity=name, observed=bad[:5],
+                                     next_action="Copy the bundle again."))
+                continue
+            target = (into or self.workspace / "src") / name
+            shutil.copytree(bundle / source["path"], target, symlinks=True)
+            (target / ".rdsa-source.json").write_text(json.dumps(
+                {"url": source["url"], "commit": source["commit"],
+                 "tree_sha256": source.get("tree_sha256")}))
+            commits[name] = source["commit"]
+        return self.add(step, not found, "", time.monotonic() - start,
+                        f"{len(commits)} repositories from the offline bundle", found,
                         commits=commits)
 
     def commits(self) -> dict[str, str | None]:
@@ -276,6 +333,10 @@ class Package:
         for name in repositories(
                 (self.workspace / "src" / self.name / "dependencies.repos").read_text(), keys=True):
             folder = self.workspace / "src" / name
+            marker = folder / ".rdsa-source.json"
+            if marker.is_file():
+                found[name] = json.loads(marker.read_text()).get("commit")
+                continue
             done = subprocess.run(["git", "-C", str(folder), "rev-parse", "HEAD"],
                                   capture_output=True, text=True, check=False)
             found[name] = done.stdout.strip() if done.returncode == 0 else None
@@ -286,6 +347,11 @@ class Package:
             self.skip("rosdep", "SKIP_ROSDEP is set: the dependencies are there already")
             return True
         skip = " ".join(self.needed)
+        if getattr(self.options, "sources", None):  # offline: check, never install
+            ok, output, seconds = self.run(
+                "rosdep", "rosdep check -r --ignore-src --from-paths "
+                f"$(colcon list --packages-up-to {self.name} --paths-only) --skip-keys \"{skip}\"")
+            return self.add("rosdep", ok, output, seconds, "checked offline, nothing installed")
         ok, output, seconds = self.run(
             "rosdep", "rosdep update > /dev/null && rosdep install -r -y --ignore-src --from-paths "
             f"$(colcon list --packages-up-to {self.name} --paths-only) --skip-keys \"{skip}\"")
@@ -345,6 +411,8 @@ class Package:
         self.add("rviz", ok, output, seconds)
 
     def again(self) -> bool:
+        if getattr(self.options, "sources", None):
+            return self.again_offline()
         before = self.commits()
         ok, output, seconds = self.run(
             "again", f"vcs import src < src/{self.name}/dependencies.repos", extra=UNPACK)
@@ -358,6 +426,28 @@ class Package:
             found.append(problem("COMMIT_CHANGED", "a second import moved a repository",
                                  expected=before, observed=after))
         return self.add("again", ok, output, seconds, f"{len(pins)} repositories", found)
+
+    def again_offline(self) -> bool:
+        """The bundle gives the same files a second time, and the build did not change them."""
+        import tempfile
+
+        def tree(folder: Path) -> dict[str, str]:
+            return {p.relative_to(folder).as_posix(): sha256(p) for p in folder.rglob("*")
+                    if p.is_file() and not p.is_symlink()}
+
+        with tempfile.TemporaryDirectory(dir=self.workspace) as scratch:
+            index = len(self.results)
+            if not self.stage_offline("again", Path(scratch)):
+                return False
+            changed = [name for name in self.results[index].get("commits", {})
+                       if tree(Path(scratch) / name) != tree(self.workspace / "src" / name)]
+        if changed:
+            self.results[index]["status"] = "fail"
+            self.results[index]["diagnostics"].append(problem(
+                "COMMIT_CHANGED", f"{', '.join(changed)} differ from a second copy of the bundle",
+                observed=changed))
+            return False
+        return True
 
     def go(self, level: str = "runtime") -> dict:
         """The steps up to level: generated (files only), build, or runtime (all)."""
@@ -408,6 +498,9 @@ class Package:
                     "sha256": sha256(self.archive) if self.archive.is_file() else None},
             "ros_distro": self.distro,
             "ros_domain_id": self.domain,
+            "sources": "offline bundle" if getattr(self.options, "sources", None) else "network",
+            "network_isolation": "unshare -rn" if getattr(self.options, "isolate", False)
+            else "as the system has it",
             "workspace": str(self.workspace),
             "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "seconds": round(time.time() - started, 1),
@@ -436,6 +529,15 @@ def plain(address: str) -> str:
     return address.removesuffix(".git").removesuffix("/").lower()
 
 
+def _pins(text: str) -> dict[str, dict[str, str]]:
+    found: dict[str, dict[str, str]] = {}
+    for match in re.finditer(r"^  (\S[^\n]*):\n((?:    [^\n]*\n?)+)", text, re.M):
+        fields = dict(re.findall(r"^    (\w+): *(\S+)", match[2], re.M))
+        if "version" in fields:
+            found[match[1]] = fields
+    return found
+
+
 def repositories(text: str, keys: bool = False) -> dict[str, str]:
     """url -> version of a dependencies.repos, or name -> version with keys. No YAML library,
     so that this runs with any Python."""
@@ -461,6 +563,10 @@ def main() -> int:
                         help="poses to check, for the package that the file names")
     parser.add_argument("--rviz-script", default=os.environ.get("RVIZ_SCRIPT"),
                         help="tools/robot_check/rviz_screenshot.sh, for a picture of RViz")
+    parser.add_argument("--sources", default=os.environ.get("OFFLINE_SOURCES"),
+                        help="an offline bundle (rdsa-offline prepare) instead of vcs import")
+    parser.add_argument("--isolate", action="store_true",
+                        help="run each command in a network namespace with loopback only")
     parser.add_argument("--domain", type=int, default=int(os.environ.get("DOMAIN", "40")),
                         help="the ROS_DOMAIN_ID of the first package; each next one adds 1")
     options = parser.parse_args()

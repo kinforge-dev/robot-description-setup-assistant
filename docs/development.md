@@ -66,6 +66,13 @@ python3 tests/acceptance/check_bundle.py /tmp/exports/bundle/ur10e_robotiq_2f85_
   --expect tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json  # anywhere, without ROS
 ```
 
+`export_packages.py` gets the arm, the assembly and the bundle from `rdsa-mcp`, through a real MCP client over stdio
+(`resolve_assembly`, `export_model`, `verify_artifact`), so every later check runs on what an agent receives. It also
+needs the `mcp` package of `rdsa/requirements-mcp.txt`. It stops if a ROS 2 package from `export_model` differs in any
+byte from the one the app downloads. `exports.json` keeps every call and answer. The bundle copies licenses only where
+it finds them beside the installed meshes. A workspace built with `--symlink-install`, as `bootstrap.sh` builds it, has
+them. A plain `colcon build` does not install them, so the bundle reports `ASSET_NOT_REDISTRIBUTABLE`.
+
 The expected poses of `ur10e_robotiq_2f85_pedestal_large.json` come from `expectations.py`, which works them out from
 the Denavit-Hartenberg table of Universal Robots and never reads a URDF. `ros_acceptance.py` checks that a package
 without the pin of a repository fails whatever was built before it, and that a reversed turn fails on its poses even
@@ -82,6 +89,17 @@ paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skip
 before. License files always build, because the mesh bundle carries them. Lint and the check of the pull request
 description always run.
 
+`ci.yml` also runs for GitHub's merge queue (the `merge_group` event), and there it always builds. The queue merges a
+group of pull requests only once the checks that `master` requires passed on all of them together, so any check that
+is made required must also run on `merge_group`: a check that never reports keeps the queue waiting. Mesh bundles and
+releases still come only from a push to `master`.
+
+The organization gets 20 runners at a time, so jobs wait for each other. In the queue only `lint`, `changes` and
+`build-and-test` run: the other jobs (`docker`, `mcp-install`, `clean-workspace`, `simulator-models`) gate nothing
+there, and they run on the pull request and again on the push to `master`. A job that becomes required must run on
+`merge_group` again, because GitHub counts a skipped job as passed. `lint` and `mcp-install` do not depend on the ROS
+version, so the Humble run (`humble.yml`, and the Humble half of `weekly.yml` and `release.yml`) leaves them to Jazzy.
+
 ## Tools
 
 | File | Purpose |
@@ -93,6 +111,7 @@ description always run.
 | [`tools/render_images.py`](../tools/render_images.py) | Draws the catalog pictures with the 3D viewer of a running app |
 | [`frontend/start-animation/`](../frontend/start-animation) | Draws the start screen animation: robots, poses and timing are in `timeline.ts`, how to run it is in `render.py`. `readme_gif.py` makes the README pictures from it |
 | [`tools/check-submodules.sh`](../tools/check-submodules.sh) | Checks that every submodule commit is on a branch or tag |
+| [`tools/set-repo-owner.sh`](../tools/set-repo-owner.sh) | Points every link to this repository and its website at a new GitHub owner, such as after a rename of the organization: `tools/set-repo-owner.sh <owner>`. `tests/test_repo_owner.py` fails while a link names another owner |
 | [`tools/robot_check/`](../tools/robot_check) | The check of the robot packages |
 | [`docker/image.sh`](../docker/image.sh) | Builds and tests the Docker image |
 
