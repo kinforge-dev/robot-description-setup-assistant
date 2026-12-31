@@ -321,7 +321,8 @@ class Client:
                     return Step(tool="validate", arguments=arguments, status="needs_input",
                                 outcome="needs_input", summary=short(spec.question),
                                 result={"needs": spec.model_dump(mode="json")})
-                service.spec(spec)  # ids, parents, frames of catalog parts, loops
+                checked_spec = service.spec(spec)  # ids, parents, frames of catalog parts, loops
+                drafted = frozenset(f"draft:{c}" for c in finalized(recipe.draft))
                 deferred = ["frames of the draft components", "payload rules of the draft "
                             "components", "meshes and files of the draft components"]
             else:
@@ -330,7 +331,9 @@ class Client:
                     return Step(tool="validate", arguments=arguments, status="needs_input",
                                 outcome="needs_input", summary=short(spec.question),
                                 result={"needs": spec.model_dump(mode="json")})
-                service.assembly_of_spec(service.spec(spec))  # parts and their order, no xacro
+                checked_spec = service.spec(spec)
+                service.assembly_of_spec(checked_spec)  # parts and their order, no xacro
+                drafted = frozenset()
                 checked = service.check_task(spec)
                 blocking = list(checked.blocking)
                 if blocking:
@@ -341,6 +344,13 @@ class Client:
                         code="TARGET_UNKNOWN", entity=recipe.export.target,
                         message="no targets are registered here")])
                 service.targets.options(recipe.export.target, recipe.export.options)
+                # What export_model checks of the source first (#470): the same declaration.
+                from rdsa.service.mixed import source_kind
+
+                refused = service.targets.source_check(
+                    recipe.export.target, source_kind(service, checked_spec, drafted))
+                if refused:
+                    raise DiagnosticError(list(refused))
                 workspace = self.context.folders()  # WORKSPACE_READ_ONLY without one
                 if recipe.export.output_name:  # OUTPUT_EXISTS, OUTPUT_NAME_INVALID
                     workspace.output_path(recipe.export.output_name)

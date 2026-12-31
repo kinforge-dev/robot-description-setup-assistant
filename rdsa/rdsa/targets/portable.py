@@ -16,7 +16,17 @@ from typing import Any, Literal
 
 from rdsa.contracts.diagnostics import Check, Diagnostic, DiagnosticError
 
-from . import ExportJob, ExportOutput, Loss, Options, Probe, Support, Target, Verifier
+from . import (
+    ANY_SOURCE,
+    ExportJob,
+    ExportOutput,
+    Loss,
+    Options,
+    Probe,
+    Support,
+    Target,
+    Verifier,
+)
 
 # A URDF keeps every feature of the model; only closed loops have no place in its tree.
 URDF_SUPPORT: dict[str, Support] = {
@@ -152,7 +162,7 @@ def urdf_bundle() -> Target:
         target_version="1.0", options=BundleOptions, support=URDF_SUPPORT,
         export=export_bundle,
         verifier=Verifier(levels=BUNDLE_LEVELS, verify=bundle_verify, probe=bundle_probe),
-        notes={"kinematic.closed_loop": "URDF is a tree"})
+        notes={"kinematic.closed_loop": "URDF is a tree"}, sources=ANY_SOURCE)
 
 
 class XacroOptions(Options):

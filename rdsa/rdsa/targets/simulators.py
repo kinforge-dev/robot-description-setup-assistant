@@ -20,7 +20,17 @@ from typing import Literal
 from rdsa.contracts.diagnostics import Check, Diagnostic, DiagnosticError
 from rdsa.contracts.model import ResolvedModel
 
-from . import ExportJob, ExportOutput, Loss, Options, Probe, Support, Target, Verifier
+from . import (
+    ANY_SOURCE,
+    ExportJob,
+    ExportOutput,
+    Loss,
+    Options,
+    Probe,
+    Support,
+    Target,
+    Verifier,
+)
 from .portable import _name, _source
 
 MJCF_SUPPORT: dict[str, Support] = {
@@ -270,7 +280,8 @@ def mjcf() -> Target:
         probe=lambda: _probe(MESH_MODULES),
         verifier=Verifier(levels=mujoco_model.LEVELS, verify=verify,
                           probe=lambda _level: _probe(("mujoco",)),
-                          runtime=mujoco_model.runtime))
+                          runtime=mujoco_model.runtime),
+        sources=ANY_SOURCE)
 
 
 def usd_stage() -> Target:
@@ -286,7 +297,8 @@ def usd_stage() -> Target:
         probe=lambda: _probe(MESH_MODULES + ("pxr",)),
         verifier=Verifier(levels=check.LEVELS, verify=verify,
                           probe=lambda _level: _probe(("pxr", "numpy")),
-                          runtime=check.runtime))
+                          runtime=check.runtime),
+        sources=ANY_SOURCE)
 
 
 
@@ -307,7 +319,8 @@ def gazebo_sdf() -> Target:
         version="rdsa.gazebo/1", target_version="gazebo harmonic", options=SdfOptions,
         support=SDF_SUPPORT, notes=SDF_NOTES, export=export_sdf,
         verifier=Verifier(levels=gazebo_model.LEVELS, verify=verify, probe=probe,
-                          runtime=gazebo_model.runtime))
+                          runtime=gazebo_model.runtime),
+        sources=ANY_SOURCE)
 
 
 def webots_proto() -> Target:
@@ -327,4 +340,5 @@ def webots_proto() -> Target:
         version="rdsa.webots/0", target_version="webots R2025a", options=WebotsOptions,
         support=WEBOTS_SUPPORT, notes=WEBOTS_NOTES, export=export_webots,
         verifier=Verifier(levels=webots_model.LEVELS, verify=verify, probe=probe,
-                          runtime=webots_model.runtime))
+                          runtime=webots_model.runtime),
+        sources=ANY_SOURCE)

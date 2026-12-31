@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 
-from . import ExportJob, ExportOutput, Options, Registry, Support, Target
+from . import CATALOG_OR_AUTHORED, ExportJob, ExportOutput, Options, Registry, Support, Target
 from .planning import moveit_config, ros2_control_mock
 from .portable import ros_verifier, urdf, urdf_bundle, xacro
 from .simulators import gazebo_sdf, mjcf, usd_stage, webots_proto
@@ -82,7 +82,7 @@ def ros2_description(offline: Any = None) -> Target:
         id="ros2_description", format="ROS 2 package", title="ROS 2 description package",
         version="rdsa.export/1", target_version="jazzy", options=Ros2Options,
         support=URDF_SUPPORT, export=export_ros2, verifier=ros_verifier(offline),
-        notes={"kinematic.closed_loop": "URDF is a tree"})
+        notes={"kinematic.closed_loop": "URDF is a tree"}, sources=CATALOG_OR_AUTHORED)
 
 
 def default_registry(offline: Any = None) -> Registry:
