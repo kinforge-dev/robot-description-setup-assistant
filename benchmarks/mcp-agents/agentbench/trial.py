@@ -98,8 +98,43 @@ def final_answer(text: str) -> dict[str, Any] | None:
     return None
 
 
+# Claude Code's own model choices besides --model: the advisor, subagents and the aliases
+# behind background work. Pinned per trial, through the agent's environment only, so a
+# trial uses one model whatever the operator's settings say (#437).
+CLAUDE_CODE_ONE_MODEL = {
+    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "{model}",
+    "CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "1",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "{model}",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "{model}",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "{model}",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "{model}",
+}
+
+
+def usage_of(text: str) -> dict[str, Any] | None:
+    """Tokens and models from an agent's JSON result, as Claude Code prints it with
+    --output-format json; None for other agents."""
+    try:
+        whole = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(whole, dict) or "usage" not in whole:
+        return None
+    u = whole.get("usage") or {}
+    per_model = whole.get("modelUsage") or {}
+    return {"input_tokens": u.get("input_tokens"),
+            "cache_creation_input_tokens": u.get("cache_creation_input_tokens"),
+            "cache_read_input_tokens": u.get("cache_read_input_tokens"),
+            "output_tokens": u.get("output_tokens"),
+            "list_price_usd": whole.get("total_cost_usd"), "turns": whole.get("num_turns"),
+            "permission_denials": len(whole.get("permission_denials") or []),
+            "models": sorted(per_model), "by_model": per_model}
+
+
 def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: str,
-        model: str, agent: str, time_budget_s: int, catalog: list[Path]) -> Path:
+        model: str, agent: str, time_budget_s: int, catalog: list[Path],
+        env: dict[str, str] | None = None) -> Path:
     if arm not in ARMS:
         raise ValueError(f"arm must be one of {ARMS}")
     have = runtimes()
@@ -120,10 +155,11 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
     values = {"prompt": prompt, "prompt_file": prompt_file, "workspace": workspace,
               "mcp_config": config, "model": model}
     argv = [part.format(**values) for part in shlex.split(command)]
+    extra = {k: v.format(model=model) for k, v in (env or {}).items()}
     started, infra, code, timed_out = time.time(), False, None, False
     try:
         done = subprocess.run(argv, cwd=workspace, capture_output=True, text=True,
-                              timeout=time_budget_s, check=False)
+                              timeout=time_budget_s, check=False, env={**os.environ, **extra})
         code, out, err = done.returncode, done.stdout, done.stderr
         infra = code == 127
     except FileNotFoundError as error:
@@ -144,11 +180,12 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
                        "inputs_digest": tree_digest(workspace / "inputs"),
                        "prompt_digest": hashlib.sha256(prompt.encode()).hexdigest(),
                        "time_budget_s": time_budget_s, "runtimes": have,
-                       "case_set_digest": digest},
+                       "case_set_digest": digest, "agent_env": extra},
         "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
         "elapsed_s": elapsed, "timed_out": timed_out, "exit_code": code,
         "infrastructure_error": infra, "retries": 0, "manual_edits": 0,
-        "answer": final_answer(out), "output_digest": tree_digest(workspace / "output")}
+        "answer": final_answer(out), "usage": usage_of(out),
+        "output_digest": tree_digest(workspace / "output")}
     (trial_dir / "trial.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return trial_dir
 
@@ -176,7 +213,7 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)[A-Za-z0-9.
 ABSOLUTE = re.compile(r"(?:/home/|/Users/|/root/|/tmp/|/mnt/|[A-Za-z]:\\\\)[^\s\"'`]*")
 KEEP = ("benchmark", "id", "case", "arm", "repeat", "synthetic", "case_set", "agent",
         "conditions", "elapsed_s", "timed_out", "exit_code", "infrastructure_error", "retries",
-        "manual_edits", "answer", "output_digest")
+        "manual_edits", "answer", "usage", "output_digest")
 
 
 def redact(text: str) -> str:

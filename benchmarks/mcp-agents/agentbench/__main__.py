@@ -33,6 +33,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--agent", default="unnamed")
     p.add_argument("--time-budget", type=int, default=900, help="seconds per trial")
     p.add_argument("--catalog-file", type=Path, action="append", default=[])
+    p.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
+                   help="an environment variable for the agent; {model} is replaced")
+    p.add_argument("--claude-code-one-model", action="store_true",
+                   help="pin Claude Code's advisor, subagents and model aliases to --model")
     p.add_argument("--out", type=Path, required=True)
 
     p = sub.add_parser("annotate", help="record retries, manual edits or an outage")
@@ -46,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--build", choices=["auto", "off"], default="auto")
     p.add_argument("--search", type=Path, action="append", default=[],
                    help="more folders with ROS packages for package:// meshes")
+    p.add_argument("--build-command", help="build elsewhere, such as in a ROS 2 container: "
+                   "a template with {workspace} and {package}")
     p.add_argument("--out", type=Path, required=True)
 
     p = sub.add_parser("report", help="count scored trials")
@@ -74,13 +80,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if options.action == "run":
         chosen = options.case or list(found)
+        env = dict(trial.CLAUDE_CODE_ONE_MODEL) if options.claude_code_one_model else {}
+        for item in options.env:
+            name, _, value = item.partition("=")
+            env[name] = value
         arms = list(ARMS) if options.arm == "both" else [options.arm]
         for case_id in chosen:
             for repeat in range(options.first_repeat, options.first_repeat + options.repeats):
                 for arm in arms:  # alternate the arms, so drift hits both alike
                     path = trial.run(found[case_id], digest, arm, repeat, options.out,
                                      options.command, options.model, options.agent,
-                                     options.time_budget, options.catalog_file)
+                                     options.time_budget, options.catalog_file, env)
                     print(path)
         return 0
     if options.action == "annotate":
@@ -92,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         for folder in _trials(options.folders):
             record = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
             rows.append(score.score(folder, found[record["case"]], digest, options.build,
-                                    options.search))
+                                    options.search, options.build_command))
         options.out.write_text(json.dumps({"case_set": {"version": options.case_set,
                                                         "digest": digest,
                                                         "cases": sorted(found)},

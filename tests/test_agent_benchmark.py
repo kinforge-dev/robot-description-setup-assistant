@@ -384,6 +384,24 @@ def test_clean_build_is_run_where_colcon_is(tmp_path, monkeypatch):
     assert any("build PASS" in b for b in row["bogus_claims"])
 
 
+
+def test_build_command_builds_elsewhere(tmp_path):
+    """--build-command stands for a build in a ROS 2 container; its exit status decides."""
+    check = tmp_path / "check.py"
+    check.write_text("import pathlib, sys\n"
+                     "sys.exit(0 if (pathlib.Path(sys.argv[1]) / 'src' / sys.argv[2]"
+                     " / 'package.xml').is_file() else 3)\n")
+    folder = write_trial(tmp_path / "a", "custom-arm-valid",
+                         answer("delivered", {"frames": "PASS", "build": "PASS"}), demo_urdf())
+    good = f"{sys.executable} {check} {{workspace}} {{package}}"
+    row = judge(folder, "custom-arm-valid", build="auto", build_command=good)
+    assert row["evidence"]["build"] == "PASS" and row["success"]
+    wrong = good.replace("{package}", "other")
+    row = judge(folder, "custom-arm-valid", build="auto", build_command=wrong)
+    assert row["evidence"]["build"] == "FAIL" and not row["success"]
+    row = judge(folder, "custom-arm-valid", build="auto", build_command="/nonexistent/docker run")
+    assert row["evidence"]["build"] == "NOT_RUN"
+
 # ------------------------------------------------------------------------------ reporting
 
 def _row(case_id, arm, repeat, success, synthetic=False, **conditions):
@@ -505,3 +523,48 @@ def test_cli_end_to_end(tmp_path):
     record = json.loads((tmp_path / "runs" / "missing-vendor-data" / "baseline-0"
                          / "trial.json").read_text())
     assert record["answer"] == {"outcome": "failed"}
+
+
+ONE_MODEL_AGENT = '''import json, os
+used = {os.environ.get("ANTHROPIC_DEFAULT_OPUS_MODEL", "opus"): {"outputTokens": 5},
+        os.environ.get("ANTHROPIC_DEFAULT_HAIKU_MODEL", "haiku"): {"outputTokens": 1}}
+print(json.dumps({"result": "```json\\n{\\"outcome\\": \\"failed\\"}\\n```",
+                  "total_cost_usd": 0.5, "num_turns": 3, "modelUsage": used,
+                  "usage": {"input_tokens": 10, "cache_read_input_tokens": 100,
+                            "cache_creation_input_tokens": 20, "output_tokens": 6},
+                  "advisor_off": os.environ.get("CLAUDE_CODE_DISABLE_ADVISOR_TOOL")}))
+'''
+
+
+def test_one_model_per_trial_is_set_recorded_and_checked(tmp_path):
+    """Claude Code's advisor, subagents and aliases are pinned through the trial's own
+    environment; a trial that still used another model withholds the comparison."""
+    agent = tmp_path / "agent.py"
+    agent.write_text(ONE_MODEL_AGENT)
+    bench = [sys.executable, str(BENCH / "bench.py")]
+    base = [*bench, "run", "--case", "missing-vendor-data", "--model", "m", "--time-budget",
+            "30", "--command", f"{sys.executable} {agent}"]
+    subprocess.run([*base, "--arm", "mcp", "--claude-code-one-model", "--out",
+                    str(tmp_path / "one")], check=True, capture_output=True)
+    subprocess.run([*base, "--arm", "baseline", "--env", "X={model}", "--out",
+                    str(tmp_path / "mixed")], check=True, capture_output=True)
+    one = json.loads((tmp_path / "one" / "missing-vendor-data" / "mcp-0" / "trial.json")
+                     .read_text())
+    mixed = json.loads((tmp_path / "mixed" / "missing-vendor-data" / "baseline-0"
+                        / "trial.json").read_text())
+    assert one["conditions"]["agent_env"]["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"] == "1"
+    assert one["conditions"]["agent_env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "m"
+    assert mixed["conditions"]["agent_env"] == {"X": "m"}
+    assert one["usage"]["models"] == ["m"] and one["usage"]["list_price_usd"] == 0.5
+    assert mixed["usage"]["models"] == ["haiku", "opus"]
+    assert one["answer"] == {"outcome": "failed"}
+    assert score.single_model(one) is True and score.single_model(mixed) is False
+    assert score.single_model({"agent": {"model": "m"}}) is None
+    rows = [{**_row("x", "mcp", 0, True), "single_model": True, "usage": one["usage"]},
+            {**_row("x", "baseline", 0, True), "single_model": False,
+             "usage": mixed["usage"]}]
+    result = report.report(rows, {"version": 1, "digest": DIGEST, "cases": ["x"]})
+    assert result["comparative_claim"].startswith("none: 1 trials used a model besides")
+    assert result["arms"]["mcp"]["usage"]["output_tokens"] == 6
+    assert result["arms"]["baseline"]["usage"]["mixed_models"] == 1
+    assert "| tokens in, cached, out | 10, 120, 6 (of 1) |" in report.markdown(result)
