@@ -39,7 +39,7 @@ EXAMPLES: list[dict[str, Any]] = [
                   "runtimes": {"mujoco": ">=4.2,<5"}},
      "schema_digest":
          "sha256:f4b10049ddcf404b6cf656a769fc2541f842a34eaf89e554744abc8ff049c772"},
-    {"id": "author-robot-from-dh-table", "version": 1,
+    {"id": "author-robot-from-dh-table", "version": 2,
      "title": "Build a custom robot arm and gripper from a DH table and meshes",
      "summary": "The authoring route for a robot without an existing URDF: inspect_geometry of "
                 "the meshes, create_draft, draft_generate of the arm from a DH table (dh_table) "
@@ -91,9 +91,18 @@ EXAMPLES: list[dict[str, Any]] = [
           "why": "Approve the component; gives a local handle. Repeat for the gripper."},
          {"tool": "resolve_assembly", "arguments": {},
           "fill": {"spec": "instances with source {kind: local, handle: <finalize_draft "
-                           "handle>}; the gripper's parent is {instance: arm, frame: flange}"},
-          "sample": {"spec": {"instances": []}},
-          "why": "One model with its TCP; a handle for export_model."},
+                           "handle>} and a transform; the gripper's parent is {instance: arm, "
+                           "frame: flange}"},
+          "sample": {"spec": {"instances": [
+              {"id": "arm", "source": {"kind": "local", "handle": "local_arm"},
+               "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}},
+              {"id": "jaws", "source": {"kind": "local", "handle": "local_jaws"},
+               "parent": {"instance": "arm", "frame": "flange"},
+               "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}}]}},
+          "why": "One model with its TCP; a handle for export_model. Every instance needs its "
+                 "transform written out, even when it is zero: translation_m in metres and "
+                 "rpy_rad or quaternion_xyzw. The arm's is its pose in world, the gripper's "
+                 "its pose in the arm's flange."},
          {"tool": "export_model", "arguments": {"target": "urdf_bundle"},
           "fill": {"model": "result.handle of resolve_assembly",
                    "expected_revision": "result.model_revision of resolve_assembly"},

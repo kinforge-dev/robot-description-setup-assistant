@@ -414,6 +414,17 @@ def test_the_authoring_route_lists_its_calls_in_order():
     assert "finalize_draft" in tools and "draft_generate" in tools
 
 
+def test_the_authoring_route_shows_a_spec_that_resolve_assembly_accepts():
+    """#497: the route left the transform out, so an agent's first specs were refused."""
+    from rdsa.contracts.spec import validate
+
+    entry = build(here()).get("example:author-robot-from-dh-table")
+    call = next(c for c in entry.next_calls if c.tool == "resolve_assembly")
+    assert "transform" in call.fill["spec"] and "rpy_rad" in call.why
+    result, found = validate(call.sample["spec"])
+    assert result is not None, found
+
+
 def test_a_sentence_ranks_entries_with_more_of_its_words_first():
     index = build(here())
     page = index.search("missing collision mesh")

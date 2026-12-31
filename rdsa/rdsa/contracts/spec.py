@@ -42,6 +42,11 @@ ROTATION_TOLERANCE_RAD = 1e-12
 ID_PATTERN = r"^[a-z][a-z0-9_]*$"
 # The frames every catalog part has, by kind. A part names more in "frames".
 MOUNT, FLANGE, TCP = "mount", "flange", "tcp"
+# What a placement looks like, for diagnostics about one that is missing or has no rotation.
+TRANSFORM_SHAPE = {"translation_m": "[x, y, z] in metres",
+                   "rpy_rad": "[roll, pitch, yaw] in radians, or quaternion_xyzw [x, y, z, w]"}
+TRANSFORM_ACTION = ("Write the transform out, even when it is zero: translation_m in metres and "
+                    "the rotation as rpy_rad or quaternion_xyzw.")
 
 
 class Spec(BaseModel):
@@ -198,17 +203,23 @@ def _from_pydantic(error: ValidationError) -> list[Diagnostic]:
                 for other in items):
             continue  # an item was left out because it was wrong: that error says enough
         kind = item["type"]
+        expected = None
         if kind == "finite_number":
             code, action = "SPEC_NOT_FINITE", "Give a finite number."
         elif kind == "extra_forbidden":
             code, action = "SPEC_UNKNOWN_FIELD", "Remove the field or check its spelling."
+        elif kind == "missing" and path.endswith("transform"):
+            code, action, expected = "SPEC_MISSING_FIELD", TRANSFORM_ACTION, TRANSFORM_SHAPE
         elif kind == "missing":
             code, action = "SPEC_MISSING_FIELD", "Write the value out: nothing is assumed."
         elif "rpy_rad and quaternion_xyzw differ" in str(item.get("msg")):
             code, action = "SPEC_CONFLICTING_ROTATION", "Give one rotation, or two that agree."
+        elif "give the rotation as" in str(item.get("msg")):
+            code, action, expected = "SPEC_INVALID_FIELD", TRANSFORM_ACTION, TRANSFORM_SHAPE
         else:
             code, action = "SPEC_INVALID_FIELD", "Correct the value."
         found.append(Diagnostic(code=code, message=item["msg"], path=path or None,
+                                expected=expected,
                                 observed=_jsonable(item.get("input")), next_action=action))
     return found
 

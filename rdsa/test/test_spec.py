@@ -237,6 +237,14 @@ def test_invalid_specs_are_refused_with_a_field_path(name, parts_catalog):
     assert all(d.next_action for d in found)
 
 
+@pytest.mark.parametrize("name", ["transform left out", "no rotation"])
+def test_a_missing_placement_or_rotation_shows_the_shape_of_a_transform(name):
+    """#497: an agent got "Field required" and "Correct the value." and needed four calls."""
+    found = validate(INVALID[name][0])[1]
+    assert found[0].expected == spec.TRANSFORM_SHAPE
+    assert "rpy_rad" in found[0].next_action and "even when it is zero" in found[0].next_action
+
+
 def test_non_finite_numbers_are_refused():
     result, found = validate(NOT_FINITE)
     assert result is None
