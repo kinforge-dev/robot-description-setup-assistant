@@ -193,6 +193,8 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
 | `diagnose_description` | #311 | Robot Doctor: the same reads, grouped findings with stable ids and repair kinds. Starts a runtime only for a named `profiles` entry, on a staged copy. See [doctor.md](doctor.md). |
 | `readiness_matrix` | #331 | Reads report JSON files under `--input` and digests `artifact` under `--output`. Runs nothing. See [readiness.md](readiness.md). |
+| `search_guidance` | #325 | Reads nothing of yours. Pages of RDSA's reviewed guidance: diagnostic codes, questions, what each target keeps, profiles, frames, example calls. See [guidance.md](guidance.md). |
+| `get_guidance` | #325 | Reads nothing of yours. One entry: meaning, units, recovery, next calls that fit the schemas here, verification commands, and why it is unavailable here if it is. |
 | `render_preview` | #244 | Reads the meshes of a resolved model and draws a PNG in memory. Writes nothing, fetches nothing. |
 | `import_part` | #249 | Reads a URDF, package folder, ZIP or one mesh under `--input` and copies its meshes into a private folder of this session. Writes nothing in your folders. |
 | `list_local_parts` | #249 | The parts imported in this session. |
@@ -258,6 +260,17 @@ what was sent.
 - `ok` with the matrix (`rdsa.readiness`): per capability its state, scope, what it does not
   claim, the evidence links of the checks that passed, and their freshness. Stale evidence is
   shown and not counted. The same matrix as `rdsa-readiness --format json`.
+
+### search_guidance and get_guidance
+
+- `search_guidance`: `query` (words), `kind` (`diagnostic`, `question`, `feature`, `target`,
+  `profile`, `frame`, `example`), `available_only`, `limit` (at most 50) and `cursor` (the
+  `next_cursor` of the page before). A cursor of another index revision is
+  `GUIDANCE_CURSOR_STALE`.
+- `get_guidance`: `id`, such as `diagnostic:MESH_MISSING`, `feature:joint.mimic` or a bare
+  code. An id that does not exist is `error` with `GUIDANCE_NOT_FOUND` and the nearest ids in
+  `expected`; nothing is made up for a code without curated text.
+- Both are offline and read no files. See [guidance.md](guidance.md).
 
 ### import_part, list_local_parts, dispose_local_part
 
