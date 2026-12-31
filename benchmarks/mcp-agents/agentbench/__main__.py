@@ -20,7 +20,7 @@ def _trials(folders: list[Path]) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bench.py", description=__doc__)
     parser.add_argument("--case-set", type=int, default=1, help="version of the case set")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("cases", help="list the cases and the set's digest")
 
     p = sub.add_parser("run", help="run an agent on cases; never part of CI")
@@ -33,6 +33,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--agent", default="unnamed")
     p.add_argument("--time-budget", type=int, default=900, help="seconds per trial")
     p.add_argument("--catalog-file", type=Path, action="append", default=[])
+    p.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
+                   help="an environment variable for the agent; {model} is replaced")
+    p.add_argument("--claude-code-one-model", action="store_true",
+                   help="pin Claude Code's advisor, subagents and model aliases to --model")
     p.add_argument("--out", type=Path, required=True)
 
     p = sub.add_parser("annotate", help="record retries, manual edits or an outage")
@@ -46,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--build", choices=["auto", "off"], default="auto")
     p.add_argument("--search", type=Path, action="append", default=[],
                    help="more folders with ROS packages for package:// meshes")
+    p.add_argument("--build-command", help="build elsewhere, such as in a ROS 2 container: "
+                   "a template with {workspace} and {package}")
     p.add_argument("--out", type=Path, required=True)
 
     p = sub.add_parser("report", help="count scored trials")
@@ -67,39 +73,43 @@ def main(argv: list[str] | None = None) -> int:
     options = parser.parse_args(argv)
 
     digest, found = cases.load(options.case_set)
-    if options.command == "cases":
+    if options.action == "cases":
         print(f"case set v{options.case_set} {digest}")
         for case in found.values():
             print(f"  {case.id}: {case.data['title']}")
         return 0
-    if options.command == "run":
+    if options.action == "run":
         chosen = options.case or list(found)
+        env = dict(trial.CLAUDE_CODE_ONE_MODEL) if options.claude_code_one_model else {}
+        for item in options.env:
+            name, _, value = item.partition("=")
+            env[name] = value
         arms = list(ARMS) if options.arm == "both" else [options.arm]
         for case_id in chosen:
             for repeat in range(options.first_repeat, options.first_repeat + options.repeats):
                 for arm in arms:  # alternate the arms, so drift hits both alike
                     path = trial.run(found[case_id], digest, arm, repeat, options.out,
                                      options.command, options.model, options.agent,
-                                     options.time_budget, options.catalog_file)
+                                     options.time_budget, options.catalog_file, env)
                     print(path)
         return 0
-    if options.command == "annotate":
+    if options.action == "annotate":
         trial.annotate(options.trial, options.retries, options.manual_edits,
                        options.infrastructure_error)
         return 0
-    if options.command == "score":
+    if options.action == "score":
         rows = []
         for folder in _trials(options.folders):
             record = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
             rows.append(score.score(folder, found[record["case"]], digest, options.build,
-                                    options.search))
+                                    options.search, options.build_command))
         options.out.write_text(json.dumps({"case_set": {"version": options.case_set,
                                                         "digest": digest,
                                                         "cases": sorted(found)},
                                            "trials": rows}, indent=2) + "\n")
         print(f"{len(rows)} trials scored into {options.out}")
         return 0
-    if options.command == "report":
+    if options.action == "report":
         data = json.loads(options.scores.read_text(encoding="utf-8"))
         result = report.report(data["trials"], data["case_set"], options.min_pairs)
         if options.json:
@@ -109,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
             options.markdown.write_text(text)
         print(text)
         return 0
-    if options.command == "publish":
+    if options.action == "publish":
         for folder in _trials(options.folders):
             record = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
             clean = trial.anonymous(record, found[record["case"]])

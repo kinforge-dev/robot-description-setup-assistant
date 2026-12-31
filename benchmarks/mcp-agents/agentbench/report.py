@@ -17,7 +17,9 @@ from . import ARMS, SCORER_VERSION
 Z = 1.959963984540054  # two-sided 95 %
 MIN_PAIRS = 20
 MATCHED = ("catalog_digest", "inputs_digest", "prompt_digest", "time_budget_s", "runtimes",
-           "case_set_digest")
+           "case_set_digest", "agent_env")
+TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
+          "output_tokens")
 
 
 def wilson(k: int, n: int) -> list[float] | None:
@@ -72,7 +74,17 @@ def metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "manual_edits": sum(r["manual_edits"] for r in scored),
         "time_to_accepted_s": {"median": statistics.median(times) if times else None,
                                "of": len(times)},
+        "usage": usage(scored),
     }
+
+
+def usage(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Tokens summed over the trials that report them, and how many used other models."""
+    known = [r["usage"] for r in rows if r.get("usage")]
+    total = {k: sum(u.get(k) or 0 for u in known) for k in TOKENS}
+    price = [u["list_price_usd"] for u in known if u.get("list_price_usd") is not None]
+    return {**total, "of": len(known), "list_price_usd": round(sum(price), 4) if price else None,
+            "mixed_models": sum(1 for r in rows if r.get("single_model") is False)}
 
 
 def _key(row: dict[str, Any]) -> tuple[Any, ...]:
@@ -116,8 +128,11 @@ def report(rows: list[dict[str, Any]], case_set: dict[str, Any],
     paired = pairs(rows)
     synthetic = sum(1 for r in rows if r["synthetic"])
     models = sorted({str(r["agent"].get("model")) for r in rows})
+    mixed = sum(1 for r in rows if r.get("single_model") is False)
     if synthetic:
         verdict = f"none: {synthetic} of {len(rows)} trials are synthetic, not agent runs"
+    elif mixed:
+        verdict = f"none: {mixed} trials used a model besides the one they name"
     elif paired["matched"] < min_pairs:
         verdict = f"none: {paired['matched']} matched pairs, fewer than {min_pairs}"
     elif set(cases) != set(case_set.get("cases", cases)):
@@ -133,6 +148,13 @@ def report(rows: list[dict[str, Any]], case_set: dict[str, Any],
             "case_set": {k: case_set[k] for k in ("version", "digest") if k in case_set},
             "models": models, "arms": by_arm, "by_case": by_case, "pairs": paired,
             "comparative_claim": verdict}
+
+
+def _tokens(u: dict[str, Any]) -> str:
+    if not u["of"]:
+        return "n/a"
+    cached = u["cache_read_input_tokens"] + u["cache_creation_input_tokens"]
+    return f"{u['input_tokens']:,}, {cached:,}, {u['output_tokens']:,} (of {u['of']})"
 
 
 def markdown(result: dict[str, Any]) -> str:
@@ -160,6 +182,10 @@ def markdown(result: dict[str, Any]) -> str:
                  f"{arms['baseline']['manual_edits']} |")
     lines.append(f"| skipped | {arms['mcp']['skipped'] or 0} | "
                  f"{arms['baseline']['skipped'] or 0} |")
+    u = {a: arms[a]["usage"] for a in ARMS}
+    lines.append(f"| tokens in, cached, out | {_tokens(u['mcp'])} | {_tokens(u['baseline'])} |")
+    lines.append(f"| list price | {u['mcp']['list_price_usd']} USD | "
+                 f"{u['baseline']['list_price_usd']} USD |")
     p = result["pairs"]
     lines += ["", f"Pairs: {p['matched']} matched ({p['both']} both, {p['only_mcp']} only "
               f"with MCP, {p['only_baseline']} only without, {p['neither']} neither), "
