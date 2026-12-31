@@ -1,10 +1,4 @@
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleHelp,
-  CircleMinus,
-  Download,
-} from "lucide-react";
+import { CircleAlert, CircleCheck, CircleHelp, CircleMinus, Download } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { DropZone } from "./DropZone";
 import {
@@ -46,21 +40,13 @@ const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const text = (value: unknown) =>
   typeof value === "string" ? value : JSON.stringify(value);
 
-function FindingItem({
-  finding,
-  codes,
-}: {
-  finding: Finding;
-  codes: Map<string, string>;
-}) {
+function FindingItem({ finding, codes }: { finding: Finding; codes: Map<string, string> }) {
   return (
     <li className={`doctor-finding ${finding.severity}`} data-testid="finding">
       <div className="doctor-finding-head">
         <span className="doctor-severity">{finding.severity}</span>
         <code className="doctor-code">{finding.code}</code>
-        {finding.entity && (
-          <span className="doctor-entity">{finding.entity}</span>
-        )}
+        {finding.entity && <span className="doctor-entity">{finding.entity}</span>}
         {finding.role && <span className="doctor-role">{finding.role}</span>}
       </div>
       <p>{finding.message}</p>
@@ -119,8 +105,7 @@ function FindingItem({
         ))}
         <dt>Id</dt>
         <dd>
-          <code>{finding.id}</code>{" "}
-          <span className="doctor-source">{finding.source}</span>
+          <code>{finding.id}</code> <span className="doctor-source">{finding.source}</span>
         </dd>
       </dl>
     </li>
@@ -223,12 +208,7 @@ function Report({ report }: { report: DoctorReport }) {
     setGroups(next);
   };
   const json = useMemo(
-    () =>
-      URL.createObjectURL(
-        new Blob([JSON.stringify(report, null, 2)], {
-          type: "application/json",
-        }),
-      ),
+    () => URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" })),
     [report],
   );
   return (
@@ -238,8 +218,7 @@ function Report({ report }: { report: DoctorReport }) {
         <div>
           <h3>{report.entry ?? report.input}</h3>
           <p className="doctor-muted">
-            {report.inputs.length} files read ·{" "}
-            <code>{report.input_digest.slice(0, 23)}…</code>
+            {report.inputs.length} files read · <code>{report.input_digest.slice(0, 23)}…</code>
           </p>
         </div>
         <a className="button small" href={json} download="doctor-report.json">
@@ -261,8 +240,7 @@ function Report({ report }: { report: DoctorReport }) {
                 <span className="doctor-group-name">{label}</span>
                 <Status status={group.status} />
                 <span className="doctor-muted">
-                  {plural(group.errors, "error")} ·{" "}
-                  {plural(group.warnings, "warning")}
+                  {plural(group.errors, "error")} · {plural(group.warnings, "warning")}
                 </span>
                 <span className="doctor-what">{what}</span>
               </button>
@@ -281,8 +259,8 @@ function Report({ report }: { report: DoctorReport }) {
         </label>
         {shown.length < report.findings.length && (
           <span className="doctor-muted" role="status">
-            {plural(report.findings.length - shown.length, "finding")} hidden by
-            the filter. The status covers them all.
+            {plural(report.findings.length - shown.length, "finding")} hidden by the filter. The status
+            covers them all.
           </span>
         )}
       </div>
@@ -310,14 +288,11 @@ function Report({ report }: { report: DoctorReport }) {
       {report.next_checks.length > 0 && (
         <p className="doctor-muted">Not run: {report.next_checks.join(", ")}</p>
       )}
-      {report.tested_scope && (
-        <p className="doctor-muted">{report.tested_scope}</p>
-      )}
+      {report.tested_scope && <p className="doctor-muted">{report.tested_scope}</p>}
       <Readiness report={report} />
       <p className="doctor-muted">
-        Not tested: {report.not_tested.join(", ")}. The same report, with the
-        same ids, comes from <code>rdsa-doctor --json</code> and the MCP tool{" "}
-        <code>diagnose_description</code>.
+        Not tested: {report.not_tested.join(", ")}. The same report, with the same ids, comes from{" "}
+        <code>rdsa-doctor --json</code> and the MCP tool <code>diagnose_description</code>.
       </p>
     </section>
   );
@@ -348,17 +323,15 @@ export function DoctorView() {
       <div className="doctor-intro">
         <h2>Robot Doctor</h2>
         <p>
-          Diagnose a URDF or a ROS 2 description package someone gave you: what
-          fails, which link or joint it is, what probably causes what, and what
-          to do next. Nothing in the files is run, and they go only to the RDSA
-          server on this computer.
+          Diagnose a URDF or a ROS 2 description package someone gave you: what fails, which link
+          or joint it is, what probably causes what, and what to do next. Nothing in the files is
+          run, and they go only to the RDSA server on this computer.
         </p>
       </div>
       {HOSTED ? (
         <p className="doctor-notice" role="note">
-          Robot Doctor needs the RDSA server on your computer (
-          <code>./run.sh</code>), or run <code>rdsa-doctor</code>. This website
-          has no server, so it diagnoses nothing.{" "}
+          Robot Doctor needs the RDSA server on your computer (<code>./run.sh</code>), or run{" "}
+          <code>rdsa-doctor</code>. This website has no server, so it diagnoses nothing.{" "}
           <a href={`${REPOSITORY}/blob/master/docs/doctor.md`}>How it works</a>
         </p>
       ) : (
@@ -382,14 +355,10 @@ export function DoctorView() {
             </p>
           )}
           {report?.needs_choice && (
-            <div
-              className="doctor-choice"
-              role="group"
-              aria-label="Choose a description"
-            >
+            <div className="doctor-choice" role="group" aria-label="Choose a description">
               <p>
-                {report.entry_points.length} descriptions were found. Which one
-                should be diagnosed?
+                {report.entry_points.length} descriptions were found. Which one should be
+                diagnosed?
               </p>
               {report.entry_points.map((entry) => (
                 <button

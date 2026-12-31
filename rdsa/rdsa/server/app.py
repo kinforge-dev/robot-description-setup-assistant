@@ -231,6 +231,15 @@ def create_app(
     ) -> list[dict]:
         return page_of(catalog.find(wanted), offset, limit, response)
 
+    @app.post("/api/tasks/pick-place/screen")
+    def screen_pick_place(task: dict) -> dict:
+        """The same screen as the MCP tool screen_pick_place (#326)."""
+        try:
+            return service.screen_pick_place(task).model_dump(mode="json", by_alias=True)
+        except DiagnosticError as error:
+            raise HTTPException(422, [d.model_dump(mode="json")
+                                      for d in error.diagnostics]) from error
+
     @app.get("/api/robots/{part_id}", response_model=PartOut)
     def robot(part_id: str) -> dict:
         return part_json(find(part_id))

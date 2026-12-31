@@ -1,19 +1,7 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DoctorView } from "../DoctorView";
-import {
-  diagnoseFile,
-  shownFindings,
-  uploadName,
-  type DoctorReport,
-} from "../doctor";
+import { diagnoseFile, shownFindings, uploadName, type DoctorReport } from "../doctor";
 import report from "./doctorReport.json";
 import matrices from "./readinessMatrix.json";
 import type { ReadinessMatrix } from "../readiness";
@@ -21,16 +9,10 @@ import type { ReadinessMatrix } from "../readiness";
 // The report of rdsa/test/fixtures/doctor/doctor_broken_arm, written by rdsa/test/test_doctor.py.
 const BROKEN = report as unknown as DoctorReport;
 // Its readiness matrices per target, written by rdsa/test/test_readiness.py.
-const MATRICES = matrices as unknown as Record<
-  "ros2_description" | "mjcf",
-  ReadinessMatrix
->;
+const MATRICES = matrices as unknown as Record<"ros2_description" | "mjcf", ReadinessMatrix>;
 
 const answer = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 describe("doctor", () => {
   it("takes only plain .urdf and .zip names", () => {
@@ -43,16 +25,9 @@ describe("doctor", () => {
   it("posts the file and returns the report", async () => {
     const fetchImpl = vi.fn(async () => answer(BROKEN));
     const file = new File(["x"], "broken.zip");
-    const got = await diagnoseFile(
-      file,
-      "urdf/arm.urdf",
-      fetchImpl as unknown as typeof fetch,
-    );
+    const got = await diagnoseFile(file, "urdf/arm.urdf", fetchImpl as unknown as typeof fetch);
     expect(got.status).toBe("fail");
-    const [url, init] = fetchImpl.mock.calls[0] as unknown as [
-      string,
-      RequestInit,
-    ];
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/doctor?name=broken.zip&entry=urdf%2Farm.urdf");
     expect(init.method).toBe("POST");
     expect(init.body).toBe(file);
@@ -60,34 +35,19 @@ describe("doctor", () => {
 
   it("says what the server refused", async () => {
     const fetchImpl = vi.fn(async () =>
-      answer(
-        {
-          detail: {
-            diagnostics: [
-              { message: "upload a .urdf", next_action: "Rename it" },
-            ],
-          },
-        },
-        400,
-      ),
+      answer({ detail: { diagnostics: [{ message: "upload a .urdf", next_action: "Rename it" }] } }, 400),
     );
     await expect(
-      diagnoseFile(
-        new File(["x"], "a.urdf"),
-        undefined,
-        fetchImpl as unknown as typeof fetch,
-      ),
+      diagnoseFile(new File(["x"], "a.urdf"), undefined, fetchImpl as unknown as typeof fetch),
     ).rejects.toThrow("upload a .urdf. Rename it");
   });
 
   it("filters what is shown, never the report", () => {
-    expect(
-      shownFindings(BROKEN, new Set(["kinematics"]), false).map((f) => f.code),
-    ).toEqual(["JOINT_AXIS_ZERO"]);
+    expect(shownFindings(BROKEN, new Set(["kinematics"]), false).map((f) => f.code)).toEqual([
+      "JOINT_AXIS_ZERO",
+    ]);
     expect(shownFindings(BROKEN, new Set(), true)).toHaveLength(2);
-    expect(shownFindings(BROKEN, new Set(), false)).toHaveLength(
-      BROKEN.findings.length,
-    );
+    expect(shownFindings(BROKEN, new Set(), false)).toHaveLength(BROKEN.findings.length);
   });
 });
 
@@ -101,10 +61,7 @@ describe("DoctorView", () => {
   });
 
   it("diagnoses a dropped package and shows both faults with their ids", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => answer(BROKEN)),
-    );
+    vi.stubGlobal("fetch", vi.fn(async () => answer(BROKEN)));
     render(<DoctorView />);
     fireEvent.change(screen.getByLabelText("Robot description"), {
       target: { files: [new File(["zip"], "doctor_broken_arm.zip")] },
@@ -121,24 +78,19 @@ describe("DoctorView", () => {
 
     fireEvent.click(within(report).getByRole("button", { name: /Kinematics/ }));
     expect(within(report).getAllByTestId("finding")).toHaveLength(1);
-    expect(within(report).getByRole("status")).toHaveTextContent(
-      "hidden by the filter",
-    );
+    expect(within(report).getByRole("status")).toHaveTextContent("hidden by the filter");
     expect(within(report).getAllByText("FAIL").length).toBeGreaterThan(0);
     fireEvent.click(within(report).getByRole("button", { name: /Kinematics/ }));
     fireEvent.click(within(report).getByLabelText("Errors only"));
     expect(within(report).getAllByTestId("finding")).toHaveLength(2);
-    expect(
-      within(report).getByRole("link", { name: /Report JSON/ }),
-    ).toHaveAttribute("href", "blob:report");
+    expect(within(report).getByRole("link", { name: /Report JSON/ })).toHaveAttribute(
+      "href",
+      "blob:report",
+    );
   });
 
   it("asks which description when there are several", async () => {
-    const choose = {
-      ...BROKEN,
-      needs_choice: true,
-      entry_points: ["p/urdf/a.urdf", "p/urdf/b.urdf"],
-    };
+    const choose = { ...BROKEN, needs_choice: true, entry_points: ["p/urdf/a.urdf", "p/urdf/b.urdf"] };
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(answer(choose))
@@ -148,30 +100,19 @@ describe("DoctorView", () => {
     fireEvent.change(screen.getByLabelText("Robot description"), {
       target: { files: [new File(["zip"], "p.zip")] },
     });
-    const group = await screen.findByRole("group", {
-      name: "Choose a description",
-    });
-    fireEvent.click(
-      within(group).getByRole("button", { name: "p/urdf/b.urdf" }),
-    );
+    const group = await screen.findByRole("group", { name: "Choose a description" });
+    fireEvent.click(within(group).getByRole("button", { name: "p/urdf/b.urdf" }));
     await screen.findByRole("region", { name: "Doctor report" });
-    expect(String(fetchMock.mock.calls[1][0])).toContain(
-      "entry=p%2Furdf%2Fb.urdf",
-    );
+    expect(String(fetchMock.mock.calls[1][0])).toContain("entry=p%2Furdf%2Fb.urdf");
   });
 
   it("shows the error of a refused upload", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => answer({ detail: "too big" }, 413)),
-    );
+    vi.stubGlobal("fetch", vi.fn(async () => answer({ detail: "too big" }, 413)));
     render(<DoctorView />);
     fireEvent.change(screen.getByLabelText("Robot description"), {
       target: { files: [new File(["zip"], "p.zip")] },
     });
-    await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("too big"),
-    );
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("too big"));
   });
 });
 

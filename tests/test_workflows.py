@@ -100,3 +100,19 @@ def test_rdsa_mcp_is_installed_and_checked_without_ros():
     assert "rdsa-mcp --input /in --output /out" in (root / "docker/image.sh").read_text()
     pinned = (root / "rdsa/requirements-image.txt").read_text()
     assert re.search(r"^mcp==", pinned, re.M)
+
+
+def test_the_merge_queue_runs_only_what_it_waits_for():
+    """Runners are few: in the queue only the required checks run, and the Humble run repeats
+    no job that does not depend on ROS. A required job skipped there would count as passed."""
+    yaml = pytest.importorskip("yaml")
+    jobs = yaml.safe_load((GITHUB / "workflows/ci.yml").read_text())["jobs"]
+    required = {"lint", "build-and-test"}
+    for name in required | {"changes"}:  # build-and-test needs changes
+        assert "merge_group" not in str(jobs[name].get("if", "")), name
+    assert "humble" not in str(jobs["build-and-test"].get("if", ""))
+    for name, job in jobs.items():
+        if name not in required | {"changes", "publish-meshes"}:
+            assert "github.event_name != 'merge_group'" in str(job.get("if", "")), name
+    for name in ["lint", "mcp-install"]:
+        assert "(inputs.ros || 'jazzy') == 'jazzy'" in str(jobs[name]["if"]), name

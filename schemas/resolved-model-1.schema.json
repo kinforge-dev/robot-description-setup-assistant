@@ -542,6 +542,25 @@
           },
           "title": "Specifications",
           "type": "object"
+        },
+        "component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component"
+        },
+        "entities": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Entities",
+          "type": "object"
         }
       },
       "required": [
