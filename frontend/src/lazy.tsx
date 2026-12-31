@@ -11,6 +11,9 @@ const LazyModelView = lazy(() =>
 const LazyDesigner = lazy(() =>
   import("./Designer").then((module) => ({ default: module.Designer })),
 );
+const LazyWorkcell = lazy(() =>
+  import("./Workcell").then((module) => ({ default: module.Workcell })),
+);
 const LazyCustomPartForm = lazy(() =>
   import("./CustomPartForm").then((module) => ({ default: module.CustomPartForm })),
 );
@@ -36,6 +39,15 @@ export function Designer() {
   return (
     <Suspense fallback={<LoadingModel />}>
       <LazyDesigner />
+    </Suspense>
+  );
+}
+
+/** The workcell designer (#328), with three.js, only once it is opened. */
+export function Workcell() {
+  return (
+    <Suspense fallback={<LoadingModel />}>
+      <LazyWorkcell />
     </Suspense>
   );
 }
