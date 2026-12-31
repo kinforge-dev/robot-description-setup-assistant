@@ -70,6 +70,13 @@ The units are those of `RobotDefinition` (`m`, `mm`, `cm`, `in`); `readiness` al
 for a mesh without one. The three fixtures, a 100 mm STL, a 0.1 m OBJ and a DAE with `meter="0.001"` whose points run
 from -50 to 50 and whose node moves them by 50, all give the eight corners of a cube from 0 to 0.1 m.
 
+The packages written from approved definitions (`rdsa.authoring.package` and the authored parts of
+`rdsa.local.authored`) follow the same column (#422). They read each mesh when the part is added and use
+`ingest.export_scale`, so a DAE that states its `<unit>` gets no `scale`, and a DAE whose `<unit>` disagrees
+with the definition's `mesh.unit` is refused with `MESH_UNIT_CONFLICT`. Checked against both loaders with
+the same 200 mm file: assimp 5.3.1 (`assimp info`, the library RViz uses) and three.js's `ColladaLoader`
+(`frontend/src/__tests__/colladaUnit.test.ts`) apply `<unit meter="0.001">` themselves and give 0.2 m.
+
 ## Up axis
 
 A COLLADA file says its up axis. `Z_UP` is used as it is. Any other, or none (COLLADA then means `Y_UP`), is the
