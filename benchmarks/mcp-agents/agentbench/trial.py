@@ -206,6 +206,28 @@ def tool_calls(text: str) -> list[dict[str, Any]]:
     return calls
 
 
+# Where a case's answers are written: the expected frames and bodies, the oracles they come
+# from and the programs that wrote the inputs. An agent that runs a command can read any of
+# them, with or without RDSA (#507); a trial records each call that names one.
+ANSWER_KEY = ("mcp-agents", "authored_reference", "tests/acceptance", "expectations.py")
+
+
+def answer_key_reads(case: Case, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tool calls whose arguments name where the case's answers are: their place in the
+    order and the names they matched, not the arguments, which can hold the operator's
+    paths."""
+    inputs = case.data.get("inputs") or {}
+    names = [*ANSWER_KEY, *(Path(n).stem for n in [inputs.get("generator"),
+                                                     *inputs.get("uses", [])] if n)]
+    found = []
+    for i, call in enumerate(calls):
+        text = json.dumps(call.get("input"))
+        hits = sorted({n for n in names if n in text})
+        if hits:
+            found.append({"call": i, "tool": call.get("name"), "names": hits})
+    return found
+
+
 def call_counts(calls: list[dict[str, Any]], streamed: bool) -> dict[str, Any] | None:
     """Tool names and how often each was called: RDSA's apart from the agent's own tools.
     None when the output had no stream to count from."""
@@ -292,6 +314,9 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
         why = "; ".join((server or {}).get("problems") or ["the server was not checked"])
         raise RuntimeError(f"the MCP arm's server cannot do the cases' work: {why}")
     trial_dir = folder / case.id / f"{arm}-{repeat}"
+    if REPO.resolve() in [trial_dir.resolve(), *trial_dir.resolve().parents]:
+        raise RuntimeError(f"{trial_dir} is inside the checkout {REPO}, where the agent finds "
+                           "the cases' answers next to its inputs: put --out elsewhere")
     if trial_dir.exists():
         raise FileExistsError(f"{trial_dir} exists: trials are never overwritten")
     workspace = trial_dir / "workspace"
@@ -341,6 +366,7 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
         "infrastructure_error": infra, "retries": 0, "manual_edits": 0,
         "answer": final_answer(out), "usage": usage_of(out),
         "tool_calls": call_counts(calls, streamed),
+        "answer_key_reads": answer_key_reads(case, calls) if streamed else None,
         "output_digest": tree_digest(workspace / "output")}
     (trial_dir / "trial.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return trial_dir
@@ -369,7 +395,7 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)[A-Za-z0-9.
 ABSOLUTE = re.compile(r"(?:/home/|/Users/|/root/|/tmp/|/mnt/|[A-Za-z]:\\\\)[^\s\"'`]*")
 KEEP = ("benchmark", "id", "case", "arm", "repeat", "synthetic", "case_set", "agent",
         "conditions", "elapsed_s", "timed_out", "exit_code", "infrastructure_error", "retries",
-        "manual_edits", "answer", "usage", "tool_calls", "output_digest")
+        "manual_edits", "answer", "usage", "tool_calls", "answer_key_reads", "output_digest")
 
 
 def redact(text: str) -> str:

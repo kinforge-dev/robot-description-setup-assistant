@@ -27,6 +27,10 @@ import expectations as ur  # noqa: E402
 from agentbench import cases, report, score, trial, urdf  # noqa: E402
 
 DIGEST, CASES = cases.load(1)
+DIGEST_2, CASES_2 = cases.load(2)
+sys.path.insert(0, str(HERE.parent / "tools"))
+import demo_robot  # noqa: E402
+
 RUNTIMES = {"ros2": True, "colcon": False, "xacro": True, "mujoco": False,
             "ros_description_packages": True}
 
@@ -526,8 +530,8 @@ def test_cli_end_to_end(tmp_path):
     assert folder.is_dir()
     scores, md = tmp_path / "scores.json", tmp_path / "report.md"
     bench = [sys.executable, str(BENCH / "bench.py")]
-    subprocess.run([*bench, "score", str(tmp_path / "trials"), "--build", "off", "--out",
-                    str(scores)], check=True)
+    subprocess.run([*bench, "--case-set", "1", "score", str(tmp_path / "trials"), "--build",
+                    "off", "--out", str(scores)], check=True)
     subprocess.run([*bench, "report", str(scores), "--markdown", str(md)], check=True,
                    capture_output=True)
     assert "1/1" in md.read_text() and "synthetic" in md.read_text()
@@ -702,3 +706,114 @@ def test_containers_are_recorded_and_hidden_where_a_case_needs_a_runtime_absent(
     reached = write_trial(tmp_path / "a", "simulator-absent", good, ur10e_urdf(),
                           conditions={"runtimes": {**RUNTIMES, "containers": ["docker"]}})
     assert judge(reached, "simulator-absent")["skip_reason"] == "runtime_mismatch"
+
+
+# ------------------------------------------------------------------ case set v2 (#507)
+
+def demo_bodies_urdf(finger_z=-demo.PAD_Z, link_frames=False):
+    """demo_urdf with the meshes and masses of tools/demo_robot.py where v2's prompt says they
+    are drawn: the base in DH frame 0, link_i in DH frame i, the palm and the closed fingers in
+    the palm frame. In demo_urdf, demo_arm_link_<k> is DH frame k + 1 and each pad link is
+    PAD_Z above the palm, hence ``finger_z``. ``link_frames`` turns each link mesh into its
+    joint's frame instead, as v1's oracle bound them."""
+    text = demo_urdf()
+    where = {"base_link": "demo_arm_base", "palm": "demo_jaws_palm",
+             "finger_left": "demo_jaws_pad_left", "finger_right": "demo_jaws_pad_right",
+             **{f"link_{k}": f"demo_arm_link_{k - 1}" for k in range(1, 7)}}
+    for _component, link, path, unit, size, centre in demo_robot.PIECES:
+        name = where[link]
+        if link_frames and link.startswith("link_"):  # the joint's frame: the turn link
+            name = f"demo_arm_link_{int(link[5:]) - 1}_turn"
+        z = finger_z if link.startswith("finger") else 0.0
+        scale = "0.001 0.001 0.001" if unit == "mm" else "1 1 1"
+        box = demo_robot.box_inertial(size, centre)
+        i = box["inertia"]
+        body = (f'<visual><origin xyz="0 0 {z!r}"/><geometry><mesh filename="package://demo/'
+                f'{path}" scale="{scale}"/></geometry></visual>'
+                f'<inertial><origin xyz="{centre[0]!r} {centre[1]!r} {centre[2] + z!r}"/>'
+                f'<mass value="{box["mass_kg"]!r}"/><inertia ixx="{i["ixx"]!r}" ixy="0" '
+                f'ixz="0" iyy="{i["iyy"]!r}" iyz="0" izz="{i["izz"]!r}"/></inertial>')
+        text = text.replace(f'<link name="{name}">', f'<link name="{name}">{body}', 1)
+        text = text.replace(f'<link name="{name}"/>', f'<link name="{name}">{body}</link>', 1)
+    return text
+
+
+def judge_2(folder: Path, case_id: str):
+    return score.score(folder, CASES_2[case_id], DIGEST_2, build_mode="off")
+
+
+def write_trial_2(tmp_path, case_id, reply, text):
+    folder = write_trial(tmp_path, case_id, reply, text)
+    record = json.loads((folder / "trial.json").read_text())
+    record["case_set"] = {"version": 2, "digest": DIGEST_2}
+    (folder / "trial.json").write_text(json.dumps(record))
+    return folder
+
+
+def test_case_set_2_changes_only_custom_arm_valid():
+    assert set(CASES_2) == set(CASES) and DIGEST_2 != DIGEST
+    for name, case in CASES.items():
+        if name != "custom-arm-valid":
+            assert case.prompt == CASES_2[name].prompt and case.routes == CASES_2[name].routes
+    custom = CASES_2["custom-arm-valid"]
+    assert "DH frame i" in custom.prompt and "bodies" in custom.routes[0]["evidence"]
+    assert "@repo/tools/demo_robot.py" in cases.manifest(2)["files"]
+
+
+def test_case_set_2_inputs_name_no_program(tmp_path):
+    trial.prepare(CASES_2["custom-arm-valid"], tmp_path / "w")
+    masses = (tmp_path / "w" / "inputs" / "masses.yaml").read_text()
+    assert ".py" not in masses and "demo_robot" not in masses
+    same = tmp_path / "v1"
+    trial.prepare(CASES["custom-arm-valid"], same)
+    for path in (same / "inputs").rglob("*"):  # the same robot, files and numbers
+        if path.is_file() and path.name != "masses.yaml":
+            other = tmp_path / "w" / "inputs" / path.relative_to(same / "inputs")
+            assert other.read_bytes() == path.read_bytes(), path
+    assert masses.splitlines()[1:] == (same / "inputs" / "masses.yaml").read_text().splitlines()[1:]
+
+
+def test_meshes_and_masses_in_the_frames_the_prompt_names_succeed(tmp_path):
+    folder = write_trial_2(tmp_path, "custom-arm-valid",
+                           answer("delivered", {"frames": "PASS"}), demo_bodies_urdf())
+    row = judge_2(folder, "custom-arm-valid")
+    assert row["evidence"]["bodies"] == "PASS", row["notes"].get("bodies")
+    assert row["success"], row
+
+
+@pytest.mark.parametrize("wrong,where", [({"finger_z": 0.0}, "finger.obj"),
+                                         ({"link_frames": True}, "link_2.stl")])
+def test_a_mesh_or_mass_in_another_frame_fails_v2(tmp_path, wrong, where):
+    folder = write_trial_2(tmp_path, "custom-arm-valid",
+                           answer("delivered", {"frames": "PASS"}), demo_bodies_urdf(**wrong))
+    row = judge_2(folder, "custom-arm-valid")
+    assert row["evidence"]["frames"] == "PASS" and row["evidence"]["bodies"] == "FAIL"
+    assert not row["success"] and row["false_approval"]
+    assert any(n.startswith(where) for n in row["notes"]["bodies"]), row["notes"]["bodies"]
+    assert any("centre of mass" in n for n in row["notes"]["bodies"])
+
+
+def test_v1_does_not_check_bodies(tmp_path):
+    folder = write_trial(tmp_path, "custom-arm-valid", answer("delivered", {"frames": "PASS"}),
+                         demo_bodies_urdf(finger_z=0.0))
+    row = judge(folder, "custom-arm-valid")
+    assert row["success"] and row["evidence"]["bodies"] == "NOT_RUN"
+
+
+def test_reads_of_the_answer_key_are_recorded():
+    case = CASES_2["custom-arm-valid"]
+    calls = [{"name": "Bash", "input": {"command": "cat inputs/masses.yaml"}},
+             {"name": "Bash", "input": {"command": 'find / -name "demo_robot*"'}},
+             {"name": "Read", "input": {"file_path": "/x/benchmarks/mcp-agents/cases/v2/"
+                                                     "custom-arm-valid/case.json"}},
+             {"name": "mcp__rdsa__draft_generate", "input": {"file": "arm/dh.csv"}}]
+    assert trial.answer_key_reads(case, calls) == [
+        {"call": 1, "tool": "Bash", "names": ["demo_robot"]},
+        {"call": 2, "tool": "Read", "names": ["mcp-agents"]}]
+
+
+def test_a_trial_folder_inside_the_checkout_is_refused():
+    with pytest.raises(RuntimeError, match="inside the checkout"):
+        trial.run(CASES_2["custom-arm-valid"], DIGEST_2, "baseline", 0,
+                  cases.REPO / "benchmarks" / "no-trials-here", "true", "m", "f", 5, [])
+    assert not (cases.REPO / "benchmarks" / "no-trials-here").exists()

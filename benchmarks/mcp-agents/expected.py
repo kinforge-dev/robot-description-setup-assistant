@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the expected frames into the cases, worked out without any URDF (#267).
 
-    python3 benchmarks/mcp-agents/expected.py           # rewrite the frames of cases/v1
+    python3 benchmarks/mcp-agents/expected.py           # rewrite the frames of every set
     python3 benchmarks/mcp-agents/expected.py --check   # fail if a case.json differs
 
 The numbers come from published data, by the code of the acceptance tests that already work
@@ -13,7 +13,11 @@ them out independently of rdsa:
   table (custom-arm-valid);
 - the two-link package of broken-collision: its three joints, multiplied out here.
 
-Then cases/v1/MANIFEST.json is written again, so a change of an expectation is a change of
+From v2 on, custom-arm-valid also has bodies: where each mesh and its piece's mass belong, at
+the neutral pose, from that DH product, the frames its prompt names and the boxes of
+tools/demo_robot.py (#507).
+
+Then each set's MANIFEST.json is written again, so a change of an expectation is a change of
 the case set's digest.
 """
 from __future__ import annotations
@@ -29,7 +33,10 @@ sys.path[:0] = [str(ROOT / "tests" / "acceptance"), str(HERE)]
 
 import authored_reference as demo  # noqa: E402
 import expectations as ur  # noqa: E402
-from agentbench import cases  # noqa: E402
+from agentbench import cases, urdf  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "tools"))
+import demo_robot  # noqa: E402
 
 TOLERANCE = {"position_m": 1e-4, "angle_rad": 1e-3}
 
@@ -70,6 +77,39 @@ def custom() -> dict:
     return {"relative_to": "world", "tolerance": TOLERANCE, "poses": poses}
 
 
+def custom_bodies() -> dict:
+    """At the neutral pose: the frame each mesh is drawn in (base: DH frame 0 at world; link_i:
+    DH frame i; palm and fingers: the palm frame, jaws closed), and its piece's mass there."""
+    frame = {"base_link": urdf.identity()}
+    t = urdf.identity()
+    for k, (a, alpha, d, theta) in enumerate(demo.DH, start=1):
+        t = urdf.mul(t, demo._dh(a, alpha, d, theta))
+        frame[f"link_{k}"] = t
+    palm = urdf.mul(t, demo._tz(demo.ADAPTER_Z))
+    frame.update(palm=palm, finger_left=palm, finger_right=palm)
+    meshes: dict = {}
+    for _component, link, path, unit, size, centre in demo_robot.PIECES:
+        name = urdf.mesh_name(path)
+        if name in meshes:
+            meshes[name]["count"] += 1
+            continue
+        m = frame[link]
+        box = demo_robot.box_inertial(size, centre)
+        i = box["inertia"]
+        tensor = [[i["ixx"], i["ixy"], i["ixz"]], [i["ixy"], i["iyy"], i["iyz"]],
+                  [i["ixz"], i["iyz"], i["izz"]]]
+        com = [sum(m[r][c] * centre[c] for c in range(3)) + m[r][3] for r in range(3)]
+        meshes[name] = {
+            "count": 1, "xyz": [round(m[r][3], 9) for r in range(3)],
+            "quat": [round(v, 9) for v in urdf.quaternion(m)],
+            "scale": [0.001] * 3 if unit == "mm" else [1.0] * 3,
+            "mass_kg": box["mass_kg"], "center_of_mass": [round(v, 9) for v in com],
+            "inertia": [[round(v, 12) for v in row] for row in urdf.turned(m, tensor)]}
+    return {"relative_to": "world", "joints": dict.fromkeys(demo.JOINTS + demo.FINGERS, 0.0),
+            "tolerance": {"position_m": 1e-4, "angle_rad": 1e-3, "relative": 1e-3},
+            "meshes": meshes}
+
+
 def two_link() -> dict:
     poses = {}
     for name, (q1, q2) in (("zero", (0.0, 0.0)), ("bent", (0.7, -0.4))):
@@ -90,24 +130,32 @@ FRAMES = {"nominal-search": nominal, "simulator-absent": simulator_absent,
           "custom-arm-valid": custom, "broken-collision": two_link}
 
 
+# What each set's cases hold, worked out: (key in case.json, function), by set and case.
+WORKED = {1: {case: [("frames", work)] for case, work in FRAMES.items()},
+          2: {**{case: [("frames", work)] for case, work in FRAMES.items()},
+              "custom-arm-valid": [("frames", custom), ("bodies", custom_bodies)]}}
+
+
 def main() -> int:
     check = "--check" in sys.argv[1:]
     stale = []
-    for case, work in FRAMES.items():
-        path = cases.CASES / "v1" / case / "case.json"
-        data = json.loads(path.read_text(encoding="utf-8"))
-        want = json.loads(json.dumps(work()))
-        if data.get("frames") != want:
-            stale.append(case)
-            data["frames"] = want
+    for version, worked in WORKED.items():
+        for case, keys in worked.items():
+            path = cases.CASES / f"v{version}" / case / "case.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            for key, work in keys:
+                want = json.loads(json.dumps(work()))
+                if data.get(key) != want:
+                    stale.append(f"v{version}/{case} {key}")
+                    data[key] = want
             if not check:
                 path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    target = cases.CASES / "v1" / "MANIFEST.json"
-    manifest = json.dumps(cases.manifest(1), indent=2) + "\n"
-    if not target.is_file() or target.read_text(encoding="utf-8") != manifest:
-        stale.append("MANIFEST.json")
-        if not check:
-            target.write_text(manifest, encoding="utf-8")
+        target = cases.CASES / f"v{version}" / "MANIFEST.json"
+        manifest = json.dumps(cases.manifest(version), indent=2) + "\n"
+        if not target.is_file() or target.read_text(encoding="utf-8") != manifest:
+            stale.append(f"v{version}/MANIFEST.json")
+            if not check:
+                target.write_text(manifest, encoding="utf-8")
     if check and stale:
         print(f"out of date: {', '.join(stale)}; run {Path(__file__).name}", file=sys.stderr)
         return 1

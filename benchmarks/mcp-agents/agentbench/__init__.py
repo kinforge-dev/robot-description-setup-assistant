@@ -18,4 +18,4 @@ QUESTION_FIELDS = ("workpiece_mass_kg", "tool_mass_kg", "kinematics", "joint_lim
 REASON_CODES = ("payload_exceeded", "missing_vendor_data", "collision_geometry_invalid",
                 "runtime_unavailable", "other")
 ARMS = ("mcp", "baseline")
-SCORER_VERSION = "1"
+SCORER_VERSION = "2"

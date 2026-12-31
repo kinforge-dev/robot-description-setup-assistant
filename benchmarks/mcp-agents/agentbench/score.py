@@ -105,6 +105,62 @@ def compare_frames(robot: urdf.Robot, frames: dict[str, Any]) -> tuple[str, list
     return ("FAIL" if misses else "PASS"), misses
 
 
+def compare_bodies(robot: urdf.Robot, bodies: dict[str, Any]) -> tuple[str, list[str]]:
+    """Where each mesh is drawn and where its link's mass is, at the case's joint vector,
+    against the frame the inputs say the mesh and mass are drawn in. A mesh that the URDF
+    places in the wrong frame looks right in no viewer and collides where nothing is."""
+    tol = bodies["tolerance"]
+    base, values = bodies["relative_to"], bodies["joints"]
+    if base not in robot.links:
+        return "FAIL", [f"no link {base}"]
+    try:
+        root_base = urdf.inverse(urdf.pose(robot, base, values))
+        found: dict[str, list[urdf.Visual]] = {}
+        for visual in urdf.visual_meshes(robot):
+            found.setdefault(visual.mesh, []).append(visual)
+        misses = []
+        for mesh, want in bodies["meshes"].items():
+            got = found.get(mesh, [])
+            if len(got) != want["count"]:
+                misses.append(f"{mesh}: drawn {len(got)} times, not {want['count']}")
+                continue
+            for visual in got:
+                misses += _body(robot, root_base, values, visual, want, tol)
+    except urdf.UrdfError as error:
+        return "FAIL", [str(error)]
+    return ("FAIL" if misses else "PASS"), misses
+
+
+def _body(robot: urdf.Robot, root_base: urdf.Matrix, values: dict[str, float],
+          visual: urdf.Visual, want: dict[str, Any], tol: dict[str, float]) -> list[str]:
+    name, misses = f"{visual.mesh} on {visual.link}", []
+    link = urdf.mul(root_base, urdf.pose(robot, visual.link, values))
+    m = urdf.mul(link, visual.origin)
+    error = max(abs(m[r][3] - v) for r, v in enumerate(want["xyz"]))
+    if error > tol["position_m"]:
+        misses.append(f"{name}: drawn {error:.4g} m from where it is")
+    turn = urdf.angle_between(urdf.quaternion(m), tuple(want["quat"]))
+    if turn > tol["angle_rad"]:
+        misses.append(f"{name}: drawn turned {turn:.4g} rad off")
+    if max(abs(a - b) for a, b in zip(visual.scale, want["scale"], strict=True)) > 1e-9:
+        misses.append(f"{name}: scale {list(visual.scale)}, not {want['scale']}")
+    mass = urdf.inertial(robot, visual.link)
+    if mass is None:
+        return [*misses, f"{visual.link}: no inertial"]
+    if abs(mass.mass_kg - want["mass_kg"]) > tol["relative"] * want["mass_kg"]:
+        misses.append(f"{visual.link}: mass {mass.mass_kg:.6g} kg, not {want['mass_kg']:.6g}")
+    com = urdf.mul(link, mass.origin)
+    error = max(abs(com[r][3] - v) for r, v in enumerate(want["center_of_mass"]))
+    if error > tol["position_m"]:
+        misses.append(f"{visual.link}: centre of mass {error:.4g} m from where it is")
+    tensor = urdf.turned(com, mass.inertia)
+    size = max(abs(v) for row in want["inertia"] for v in row)
+    error = max(abs(tensor[i][j] - want["inertia"][i][j]) for i in range(3) for j in range(3))
+    if error > tol["relative"] * size:
+        misses.append(f"{visual.link}: inertia off by {error:.3g} kg m^2, in world axes")
+    return misses
+
+
 def _collision(robot: urdf.Robot, file: Path, output: Path, case: Case,
                search: list[Path]) -> tuple[str, list[str]]:
     found = urdf.collisions(robot, file, output, search)
@@ -179,7 +235,7 @@ def skip_reason(trial: dict[str, Any], case: Case, digest: str, output: Path) ->
 def evidence(case: Case, output: Path, build_mode: str, search: list[Path],
              build_command: str | None = None) -> tuple[dict[str, str], dict[str, list[str]]]:
     status: dict[str, str] = dict.fromkeys(("urdf", "package", "frames", "collision", "build",
-                                            "simulation"), "NOT_RUN")
+                                            "simulation", "bodies"), "NOT_RUN")
     notes: dict[str, list[str]] = {}
     file = output / "robot.urdf"
     robot = None
@@ -196,6 +252,8 @@ def evidence(case: Case, output: Path, build_mode: str, search: list[Path],
     if robot is not None:
         if case.frames():
             status["frames"], notes["frames"] = compare_frames(robot, case.frames() or {})
+        if case.bodies():
+            status["bodies"], notes["bodies"] = compare_bodies(robot, case.bodies() or {})
         status["collision"], notes["collision"] = _collision(robot, file, output, case, search)
     if package_status == "PASS" and name:
         status["build"], text = build(output / "package", name, build_mode, build_command)
@@ -256,7 +314,8 @@ def score(trial_dir: Path, case: Case, digest: str, build_mode: str = "auto",
             "manual_edits": int(trial.get("manual_edits", 0)),
             "elapsed_s": trial.get("elapsed_s"), "timed_out": bool(trial.get("timed_out")),
             "usage": trial.get("usage"), "single_model": single_model(trial),
-            "tool_calls": trial.get("tool_calls")}
+            "tool_calls": trial.get("tool_calls"),
+            "answer_key_reads": trial.get("answer_key_reads")}
     skip = skip_reason(trial, case, digest, output)
     if skip:
         return {**base, "scored": False, "skip_reason": skip}
