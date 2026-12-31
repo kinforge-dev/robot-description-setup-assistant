@@ -96,9 +96,10 @@ def position(joint: Joint, values: dict[str, float]) -> float:
 
 
 def tree(model: ResolvedModel) -> Tree:
-    parent_joint = {joint.child: joint for joint in model.joints}
+    joints = model.tree_joints()  # a joint that closes a loop is not an edge (#471)
+    parent_joint = {joint.child: joint for joint in joints}
     children: dict[str, list[Joint]] = {}
-    for joint in model.joints:
+    for joint in joints:
         children.setdefault(joint.parent, []).append(joint)
     links = {link.name: link for link in model.links}
     roots = [name for name in links if name not in parent_joint]
