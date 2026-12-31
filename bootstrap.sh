@@ -9,7 +9,7 @@
 # It never overwrites a file that you have changed.
 #
 # Usage:
-#   git clone https://github.com/kinforge-dev/robot-description-setup-assistant.git
+#   git clone https://github.com/velvetanvil/robot-description-setup-assistant.git
 #   cd robot-description-setup-assistant
 #   ./bootstrap.sh           # filter + submodules
 #   BUILD=1 ./bootstrap.sh   # also colcon build (low-RAM friendly)
