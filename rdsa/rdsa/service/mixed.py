@@ -18,11 +18,9 @@ from rdsa.contracts.model import InstanceRecord, Quantity, ResolvedModel, Trace
 from rdsa.contracts.spec import AssemblySpec
 from rdsa.local.parts import CUSTOM_PACKAGE, PREFIX, LocalPart
 
-# Targets that can carry the meshes of a local part. A URDF with package://rdsa_custom/ addresses
-# would point at files that exist only in this session. The simulator targets start from the
-# URDF bundle and copy its meshes (#316).
-LOCAL_TARGETS = ("urdf_bundle", "mjcf", "usd_stage", "sdf", "gltf_scene", "webots_proto")
-AUTHORED_TARGETS = ("ros2_description", "moveit_config", "ros2_control_mock")  # #257, #258
+# Which targets can be written from a model with local parts is declared by each target
+# (rdsa.targets.Target.sources, #470): a URDF with package://rdsa_custom/ addresses would point
+# at files that exist only in this session, so only targets that copy every mesh take them.
 
 
 def is_mixed(spec: AssemblySpec) -> bool:
@@ -269,13 +267,20 @@ def export_source(service: Any, resolution: Any) -> Source:
                   spec=resolution.spec, parts=authored_parts(service, resolution.spec))
 
 
-def target_allowed(target: str, authored: bool = False) -> list[Diagnostic]:
-    """Mixed models export only as urdf_bundle; one of authored components only (#299) also
-    as a ros2_description package of xacro source."""
-    if target in LOCAL_TARGETS or (authored and target in AUTHORED_TARGETS):
-        return []
-    return [Diagnostic(
-        code="TARGET_LOCAL_PARTS", entity=target, expected=list(LOCAL_TARGETS),
-        message=f"{target} cannot carry the meshes of a part of your own yet: they exist only in "
-                "this session",
-        next_action="Export to urdf_bundle, which copies every mesh beside the URDF.")]
+def source_kind(service: Any, spec: AssemblySpec, authored: frozenset[str] = frozenset()) -> str:
+    """What a spec is made of, as rdsa.targets.SourceKind (#470): catalog parts only, parts of
+    the user's own only with at least one imported, authored components only, or both catalog
+    and local parts. Only a spec of local parts only looks its parts up (local_parts).
+
+    authored: handles that stand for authored components not finalized yet, such as the draft
+    components of a recipe's dry run; they are not looked up."""
+    kinds = {i.source.kind for i in spec.instances}
+    if "local" not in kinds:
+        return "catalog"
+    if kinds != {"local"}:
+        return "mixed"
+    rest = [i for i in spec.instances if getattr(i.source, "handle", None) not in authored]
+    if not rest:
+        return "authored"
+    found = local_parts(service, spec.model_copy(update={"instances": rest}))
+    return "authored" if all(p.authored is not None for p in found.values()) else "imported"

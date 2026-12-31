@@ -197,6 +197,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `search_parts` | #241 | The catalog. Kind, brand, rated payload, reach, axes, collaborative and words; pages. |
 | `describe_part` | #241 | The catalog and, with ROS, the part's own xacro and meshes. |
 | `resolve_assembly` | #243 | Runs xacro on the catalog parts and reads their meshes. Writes nothing. |
+| `check_export` | #470 | Reads nothing of yours and starts nothing. For a resolved model and a target: whether the target is written from what the model is made of, whether the options are its own, which features it cannot hold or approximates, whether it can export here, and for each verification level whether its runtime is here and whether the server's flags allow it. See [targets.md](targets.md#compatibility-one-check-before-anything-is-written). |
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |

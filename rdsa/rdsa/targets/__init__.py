@@ -10,6 +10,13 @@ preserved, mapped (the same meaning in another form), approximated, unsupported,
 (the target does not say). In strict mode an unsupported feature stops the export, and an
 approximation always needs the caller to allow it by name; both are kept in the loss report.
 
+Each target also declares the sources it can be written from (``sources``): models of catalog
+parts only, of parts of the user's own that were imported, of authored components only, or of
+both catalog and local parts. ``compatibility`` answers, for one model and one target, all that
+can be known before an export: the source, the options, every feature, and, when asked, whether
+the target can export here and which verification levels the runtime and the operator allow
+(#470). The export runs the same check, so a dry run and an export agree.
+
 Version policy: an id names one meaning. A target that changes what it writes for the same
 options gets a new ``version``; reports name it (rdsa.contracts.evidence.Producer.exporter).
 """
@@ -30,6 +37,16 @@ from rdsa.contracts.model import ResolvedModel
 
 Support = Literal["preserved", "mapped", "approximated", "unsupported", "unchecked"]
 SHOWN = 20  # entities named per loss; the count says how many there are
+
+# What a model is made of (#470): catalog parts only; parts of the user's own only, at least one
+# of them imported (its files exist only in this session); authored components only (#299);
+# catalog parts and parts of the user's own together.
+SourceKind = Literal["catalog", "imported", "authored", "mixed"]
+SOURCE_KINDS: tuple[SourceKind, ...] = ("catalog", "imported", "authored", "mixed")
+CATALOG_ONLY: frozenset[str] = frozenset({"catalog"})
+ANY_SOURCE: frozenset[str] = frozenset(SOURCE_KINDS)  # copies every mesh it needs
+# A package written from catalog xacro, or from the definitions of authored components (#299).
+CATALOG_OR_AUTHORED: frozenset[str] = frozenset({"catalog", "authored"})
 
 
 class Options(BaseModel):
@@ -107,6 +124,16 @@ class Target:
     probe: Callable[[], Probe] = field(default=lambda: Probe(available=True))
     verifier: Verifier | None = None
     notes: Mapping[str, str] = field(default_factory=dict)  # feature pattern -> what happens
+    # The sources it can be written from: a set of SourceKind, or a predicate of one. A target
+    # that does not say is written from catalog parts only, so a new target never carries the
+    # session-only files of a part of the user's own by accident (#470).
+    sources: frozenset[str] | Callable[[str], bool] = CATALOG_ONLY
+
+    def accepts(self, source: str) -> bool:
+        """Whether it can be written from a model of this SourceKind."""
+        if callable(self.sources):
+            return bool(self.sources(source))
+        return source in self.sources
 
     def support_of(self, feature: str) -> tuple[Support, str | None]:
         for pattern, support in self.support.items():
@@ -214,6 +241,35 @@ class Registry:
         return Preflight(target=target.id, strict=strict, allowed=tuple(sorted(allow)),
                          losses=tuple(losses), blocked=tuple(blocked))
 
+    def source_check(self, target_id: str, source: str) -> tuple[Diagnostic, ...]:
+        """TARGET_LOCAL_PARTS when the target cannot be written from this SourceKind (#470)."""
+        target = self.get(target_id)
+        if source not in SOURCE_KINDS:
+            raise DiagnosticError([Diagnostic(
+                code="ARGUMENT_INVALID", category="internal", path="source", observed=source,
+                expected=list(SOURCE_KINDS), message=f"there is no source kind {source}")])
+        if target.accepts(source):
+            return ()
+        expected = [i for i in self.ids() if self._targets[i].accepts(source)]
+        return (Diagnostic(
+            code="TARGET_LOCAL_PARTS", entity=target.id, expected=expected, observed=source,
+            message=f"{target.id} cannot carry the meshes of a part of your own yet: they exist "
+                    "only in this session",
+            next_action="Export to urdf_bundle, which copies every mesh beside the URDF."
+            if "urdf_bundle" in expected else f"Use one of {', '.join(expected) or 'none'}."),)
+
+    def compatibility(self, model: ResolvedModel | None, target_id: str, *,
+                      source: str = "catalog", options: Mapping[str, Any] | None = None,
+                      strict: bool = True, allow: tuple[str, ...] | frozenset[str] = (),
+                      probe: bool = False, authorize: Callable[[str], Any] | None = None
+                      ) -> Any:
+        """Everything known before an export, without writing anything: see
+        rdsa.targets.compatibility.assess."""
+        from .compatibility import assess
+
+        return assess(self, model, target_id, source=source, options=options, strict=strict,
+                      allow=allow, probe=probe, authorize=authorize)
+
     def capabilities(self) -> list[dict[str, Any]]:
         """Each target, whether it can export here, and whether and at which levels it can be
         verified here. A probe that breaks makes its own target unavailable, not the others."""
@@ -230,6 +286,7 @@ class Registry:
                 "id": target.id, "format": target.format, "title": target.title,
                 "version": target.version, "target_version": target.target_version,
                 "options": target.options.model_json_schema(),
+                "sources": [kind for kind in SOURCE_KINDS if target.accepts(kind)],
                 "export": export.model_dump(mode="json"),
                 "verify": verifier,
                 "verifier_missing": target.verifier is None,

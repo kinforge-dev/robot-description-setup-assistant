@@ -227,12 +227,13 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
     if resolution.task.blocking:  # a handle is only made without them; checked anyway
         raise DiagnosticError(resolution.task.blocking)
     target = registry.get(args.target)
-    from .mixed import authored_parts, is_mixed, target_allowed
+    from .mixed import source_kind
 
-    if is_mixed(resolution.spec):
-        refused = target_allowed(target.id, authored_parts(service, resolution.spec) is not None)
-        if refused:
-            raise DiagnosticError(refused)
+    # What the target is written from, declared by the target (#470): the same check as
+    # Registry.compatibility, which the recipe dry run and check_export use.
+    refused = registry.source_check(target.id, source_kind(service, resolution.spec))
+    if refused:
+        raise DiagnosticError(list(refused))
     options = registry.options(args.target, args.options)
     preflight = registry.preflight(model, args.target, strict=args.strict,
                                    allow=tuple(args.allow_approximations))

@@ -332,6 +332,50 @@
     "slow": false,
     "title": "Cancel a verification job"
    },
+   "check_export": {
+    "input": {
+     "fields": [
+      "allow_approximations",
+      "model",
+      "options",
+      "strict",
+      "target"
+     ],
+     "required": [
+      "model",
+      "target"
+     ]
+    },
+    "output": {
+     "fields": [
+      "blocked",
+      "export",
+      "exportable",
+      "losses",
+      "model_revision",
+      "next_actions",
+      "source",
+      "target",
+      "verify",
+      "writable"
+     ],
+     "required": [
+      "blocked",
+      "export",
+      "exportable",
+      "losses",
+      "model_revision",
+      "next_actions",
+      "source",
+      "target",
+      "verify",
+      "writable"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Check an export before writing it"
+   },
    "compose_scene": {
     "input": {
      "fields": [

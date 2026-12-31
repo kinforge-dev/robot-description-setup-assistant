@@ -80,10 +80,11 @@ the sum of its inertials, or the mass you gave a mesh.
 ### Export
 
 `urdf_bundle` writes the URDF with every mesh beside it, the meshes of your own included, and
-opens wherever the folder is moved. `mjcf` and `usd_stage` start from that bundle, so they
-carry them too (#316). A URDF or a ROS 2 package would still point at
+opens wherever the folder is moved. `mjcf`, `usd_stage`, `sdf`, `webots_proto` and `gltf_scene`
+copy their meshes too (#316). A URDF or a ROS 2 package would still point at
 `package://rdsa_custom/`, which exists only in this session, so they are refused for now
-(`TARGET_LOCAL_PARTS`).
+(`TARGET_LOCAL_PARTS`). Each target declares what it is written from, and `check_export` says
+it before anything is written ([targets.md](targets.md#what-a-target-is-written-from)).
 
 ## The session
 
