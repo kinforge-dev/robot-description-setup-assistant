@@ -584,6 +584,46 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
   *, ::before, ::after { transition: none !important; }
 }
 
+/* ---- Robot Doctor (#311) --------------------------------------------------- */
+.doctor { display: grid; gap: 20px; width: 100%; max-width: 1100px; margin: 0 auto; padding: 24px; }
+.doctor-intro { display: grid; gap: 6px; }
+.doctor-intro p, .doctor-muted { color: var(--ink-2); }
+.doctor-muted { font-size: 0.88rem; }
+.doctor-notice { padding: 12px 14px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); }
+.doctor-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.doctor-choice p { flex-basis: 100%; }
+.doctor-report { display: grid; gap: 16px; }
+.doctor-summary { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+.doctor-summary > div { flex: 1; }
+.doctor-summary h3 { font-family: var(--mono); font-size: 0.95rem; word-break: break-all; }
+.doctor-status { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 20px; font: 600 0.8rem var(--mono); letter-spacing: 0.02em; white-space: nowrap; }
+.doctor-status.pass { background: var(--accent-soft); color: var(--accent); }
+.doctor-status.fail { background: var(--warn-soft); color: var(--warn); }
+.doctor-status.unknown, .doctor-status.not_run { background: var(--field); color: var(--ink-2); }
+.doctor-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.doctor-group button { display: grid; gap: 6px; justify-items: start; width: 100%; height: 100%; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); text-align: left; }
+.doctor-group button:hover { border-color: var(--ink-2); }
+.doctor-group button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.doctor-group.fail button { border-left: 4px solid var(--warn); }
+.doctor-group-name { font-weight: 650; }
+.doctor-what { color: var(--ink-2); font-size: 0.8rem; }
+.doctor-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 0.9rem; }
+.doctor-findings { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.doctor-finding { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.doctor-finding.error { border-left-color: var(--warn); }
+.doctor-finding.warning { border-left-color: var(--ink-2); }
+.doctor-finding-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.doctor-severity { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--ink-2); }
+.doctor-finding.error .doctor-severity { color: var(--warn); }
+.doctor-code { font: 600 0.9rem var(--mono); }
+.doctor-entity { font-family: var(--mono); font-size: 0.85rem; }
+.doctor-role { color: var(--ink-2); font-size: 0.85rem; }
+.doctor-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 0.86rem; }
+.doctor-facts dt { color: var(--ink-2); }
+.doctor-facts code { font-family: var(--mono); font-size: 0.82rem; word-break: break-all; margin-right: 8px; }
+.doctor-source { color: var(--ink-2); font-size: 0.8rem; }
+.doctor-summary a.button { color: inherit; text-decoration: none; }
+
 /* Pick-and-place task (#326) */
 .task-panel { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
 .task-toggle {
