@@ -238,7 +238,8 @@ DIAGNOSTICS: list[dict[str, Any]] = [
      "next_calls": [{"tool": "get_capabilities", "why": "List the targets of this server."}],
      "emitted_by": ["rdsa.targets"]},
     {"code": "TARGET_OPTIONS_INVALID", "version": 1, "title": "A target option is wrong",
-     "summary": "path names the option; the target's options schema is in get_capabilities.",
+     "summary": "path names the option; the target's options schema is in get_capabilities "
+                "with detail true.",
      "recovery": ["Correct the option, such as ros_distro jazzy or humble."],
      "emitted_by": ["rdsa.targets"]},
     # Workspace, handles, revisions --------------------------------------------------------

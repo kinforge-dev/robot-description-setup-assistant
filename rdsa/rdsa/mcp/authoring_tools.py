@@ -195,6 +195,27 @@ class FinalizeOut(Model):
     revision: int
 
 
+def _approved_already(context: Context, component: Any, folder: str) -> str | None:
+    """The handle of a part this session added from the same component, folder and unchanged
+    files, if its handle still works. Another component of that id stays a name conflict."""
+    from rdsa.local.authored import recheck
+    from rdsa.workspace.errors import WorkspaceError
+
+    for handle, part in context.local.items():
+        authored = getattr(part, "authored", None)
+        if authored is None or part.input != folder \
+                or authored.component.identity != component.identity:
+            continue
+        try:
+            context.handles.resolve(handle, "local", session=context.session,
+                                    workspace=context.workspace)
+        except WorkspaceError:
+            continue
+        if not recheck(part, context.folders(write=True)):
+            return handle
+    return None
+
+
 def finalize_draft(context: Context, args: FinalizeInput) -> Envelope:
     from rdsa.authoring import drafts
     from rdsa.local.authored import add_component
@@ -203,6 +224,13 @@ def finalize_draft(context: Context, args: FinalizeInput) -> Envelope:
     opened = drafts.snapshot(store, args.project, args.expected_revision)  # one revision (#449)
     revision = opened.revision
     component = drafts.finalize(store, args.project, args.component, args.profile, opened)
+    same = _approved_already(context, component, args.folder)
+    if same is not None:  # asked again: the same part, not a name conflict (#499)
+        return Envelope[FinalizeOut](status="ok", summary=short(
+            f"{args.component} was approved already for {args.profile} at revision "
+            f"{revision}; handle {same}"),
+            result=FinalizeOut(handle=same, identity=component.identity, profile=args.profile,
+                               revision=revision))
     handle = context.handles.issue("local", component.identity, session=context.session,
                                    workspace=context.workspace)
     try:

@@ -47,7 +47,7 @@
   ],
   "severity": null,
   "source": "curated",
-  "source_revision": "rdsa 0.0.0 curated 6d0b4b0ff858",
+  "source_revision": "rdsa 0.0.0 curated 509310d6bf1e",
   "summary": "A <mesh filename> of a visual or collision points to a file that is not there: in the inspected folder, or, with ros_lookup, in the installed package. role says which one (collision mesh or visual mesh). A missing collision mesh makes collision checking and planning wrong even where the robot looks right in RViz.",
   "title": "A mesh file does not exist",
   "units": [],

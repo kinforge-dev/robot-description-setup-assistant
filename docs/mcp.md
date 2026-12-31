@@ -132,6 +132,8 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 | `render_preview` sent the PNG as image content, and `rdsa://preview/…` served it | The reply keeps the description and the image's digest, size and URI, without the picture. Reading the resource gives `OPERATION_RENDER_WITHHELD` | `--release render=release` |
 | `start_verification_job` `build`/`runtime` ran when the call had `allow_network: true` | As for `verify_artifact`, the server must also have `--allow-build` and `--allow-network` | Add `--allow-build --allow-network` |
 
+Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels with only `available` and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
+
 New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
 
@@ -188,7 +190,8 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 
 | Tool | Since | Reads or writes |
 | --- | --- | --- |
-| `get_capabilities` | #240 | Reads nothing. Catalog size and revision, ROS distro, xacro and colcon on the PATH, targets and what each needs, the input and output folders, and `works`: what this installation can do, such as the authoring route and the targets that export here. A missing optional runtime is one `warning` that names the targets it holds back (#483). Call it first. |
+| `get_capabilities` | #240 | Reads nothing. Catalog size and revision, ROS distro, xacro and colcon on the PATH, targets and what each needs, the input and output folders, and `works`: what this installation can do, such as the authoring route and the targets that export here. A missing optional runtime is one `warning` that names the targets it holds back (#483). Short by default; `detail: true` adds each target's options schema and verification levels and each geometry reader's operations (#499). Call it first. |
+| `build_robot` | #500 | **Writes** the whole authoring route in one call: `create_draft` (or `open_draft`), `draft_generate` of each new component, one `edit_draft` batch, `draft_questions`, `finalize_draft`, `resolve_assembly`, `export_model` of each target and `verify_artifact`. Stops at the first answer that is not ok and returns it as it is. See [build_robot](#build_robot). |
 | `search_parts` | #241 | The catalog. Kind, brand, rated payload, reach, axes, collaborative and words; pages. |
 | `describe_part` | #241 | The catalog and, with ROS, the part's own xacro and meshes. |
 | `resolve_assembly` | #243 | Runs xacro on the catalog parts and reads their meshes. Writes nothing. |
@@ -351,6 +354,24 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   has edits that are in no commit.
 - A part whose package is not installed is `RUNTIME_PACKAGE_UNAVAILABLE`, with what to
   install; an id that no catalog lists is `PART_NOT_FOUND`.
+
+### build_robot
+
+- Input: `project`, `id`, `components` (each with `id`, `generator` `dh_table` or
+  `parallel_jaws`, `file`, `folder`, optional `base` and `tool`, `parent` (`component` and
+  `frame`, default `flange`) and a required `transform`), `edits` (one `edit_draft` batch:
+  mesh bindings with their units and mass properties), `targets` (default `urdf_bundle`),
+  `profile` and `verify`.
+- It runs the tools of `example:author-robot-from-dh-table` in that order, with their own
+  checks, and verifies each export at the cheapest level its target has (`static`, else
+  `generated`).
+- At the first answer that is not ok it stops and returns that answer's status, diagnostics
+  and `needs`, with `stopped_at`, the steps so far and the draft revision. Calling it again
+  with the same arguments and the answering edits added continues: the draft is opened, a
+  component it has is not generated again, and `finalize_draft` gives the same handle.
+- It guesses nothing: a mesh without a unit is the same question as in `draft_questions`.
+- Why (#500): in benchmark #437 an agent took eleven calls in a row for this route, each a
+  model turn. With `build_robot` it is one call, two with one question.
 
 ### resolve_assembly
 

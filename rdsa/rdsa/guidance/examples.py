@@ -19,15 +19,18 @@ EXAMPLES: list[dict[str, Any]] = [
      "requires": {"tools": ["inspect_description"]},
      "schema_digest":
          "sha256:d05bee8e5fa3177afd8fc9d01c23b3725f087e10ac6e4383977be15a13056dcc"},
-    {"id": "payload-meaning-question", "version": 1,
+    {"id": "payload-meaning-question", "version": 2,
      "title": "A load without its meaning gets the one question that decides it",
      "tool": "resolve_assembly",
-     "arguments": {"spec": {"instances": []}, "payload_kg": 10.0},
+     "arguments": {"spec": {"instances": [
+         {"id": "arm", "source": {"kind": "catalog", "part": "ur10e"},
+          "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}}]},
+         "payload_kg": 10.0},
      "expect": {"status": "needs_input", "needs_field": "payload_meaning"},
      "shows": ["question:payload_meaning"],
      "requires": {"tools": ["resolve_assembly"]},
      "schema_digest":
-         "sha256:778478e4f967b97306d73ea16f5b61b91dd7a79aa2125cfbbacd8fe383d7f841"},
+         "sha256:27412cee88ae4e911abcc7317e5ecbab52de5576e123526781e0cc90b67950dd"},
     {"id": "doctor-mujoco-profile", "version": 1,
      "title": "Diagnose a clean package and compile it with MuJoCo",
      "tool": "diagnose_description",
@@ -39,7 +42,7 @@ EXAMPLES: list[dict[str, Any]] = [
                   "runtimes": {"mujoco": ">=4.2,<5"}},
      "schema_digest":
          "sha256:f4b10049ddcf404b6cf656a769fc2541f842a34eaf89e554744abc8ff049c772"},
-    {"id": "author-robot-from-dh-table", "version": 1,
+    {"id": "author-robot-from-dh-table", "version": 2,
      "title": "Build a custom robot arm and gripper from a DH table and meshes",
      "summary": "The authoring route for a robot without an existing URDF: inspect_geometry of "
                 "the meshes, create_draft, draft_generate of the arm from a DH table (dh_table) "
@@ -47,7 +50,9 @@ EXAMPLES: list[dict[str, Any]] = [
                 "meshes (geometry) and mass properties (inertial, mass, inertia), "
                 "draft_questions for what is missing, finalize_draft, then "
                 "resolve_assembly with source.kind local, export_model to a URDF bundle or ROS "
-                "2 description package, and verify_artifact. Needs no catalog and no ROS.",
+                "2 description package, and verify_artifact. Needs no catalog and no ROS. "
+                "build_robot runs all of it in one call with the same checks, and stops at "
+                "the first question.",
      "tool": "create_draft", "arguments": {"project": "robot", "id": "robot"},
      "expect": {"status": "ok"},
      "shows": ["target:urdf_bundle", "target:ros2_description"],
@@ -91,9 +96,18 @@ EXAMPLES: list[dict[str, Any]] = [
           "why": "Approve the component; gives a local handle. Repeat for the gripper."},
          {"tool": "resolve_assembly", "arguments": {},
           "fill": {"spec": "instances with source {kind: local, handle: <finalize_draft "
-                           "handle>}; the gripper's parent is {instance: arm, frame: flange}"},
-          "sample": {"spec": {"instances": []}},
-          "why": "One model with its TCP; a handle for export_model."},
+                           "handle>} and a transform; the gripper's parent is {instance: arm, "
+                           "frame: flange}"},
+          "sample": {"spec": {"instances": [
+              {"id": "arm", "source": {"kind": "local", "handle": "local_arm"},
+               "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}},
+              {"id": "jaws", "source": {"kind": "local", "handle": "local_jaws"},
+               "parent": {"instance": "arm", "frame": "flange"},
+               "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}}]}},
+          "why": "One model with its TCP; a handle for export_model. Every instance needs its "
+                 "transform written out, even when it is zero: translation_m in metres and "
+                 "rpy_rad or quaternion_xyzw. The arm's is its pose in world, the gripper's "
+                 "its pose in the arm's flange."},
          {"tool": "export_model", "arguments": {"target": "urdf_bundle"},
           "fill": {"model": "result.handle of resolve_assembly",
                    "expected_revision": "result.model_revision of resolve_assembly"},

@@ -324,3 +324,23 @@ def test_capabilities_without_ros_say_what_works(tmp_path):
                for line in answer.result.works)
     read_only = client(None).get_capabilities()
     assert "authoring" not in read_only.summary
+
+
+def test_capabilities_are_short_unless_detail_is_asked(tmp_path):
+    """#499: 31 KB of option schemas went into every later turn of an agent that only needed
+    the target ids. detail true still has the whole of each target."""
+    import json
+
+    short_answer = mcp_server.call(context(tmp_path), TOOLS["get_capabilities"], {})
+    full = mcp_server.call(context(tmp_path), TOOLS["get_capabilities"], {"detail": True})
+    size = len(json.dumps(short_answer.model_dump(mode="json")))
+    assert size * 2 < len(json.dumps(full.model_dump(mode="json")))
+    brief = {t["id"]: t for t in short_answer.result.targets}
+    whole = {t["id"]: t for t in full.result.targets}
+    assert brief.keys() == whole.keys()
+    for target_id, target in brief.items():
+        assert target["export"] == whole[target_id]["export"]  # what is missing stays
+        assert target["options"] == sorted(whole[target_id]["options"].get("properties", {}))
+        assert set(target["verify"]) == set(whole[target_id]["verify"] or {})
+    assert all("operations" not in reader for reader in short_answer.result.geometry)
+    assert all("operations" in reader for reader in full.result.geometry)

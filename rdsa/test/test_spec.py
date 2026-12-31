@@ -237,6 +237,26 @@ def test_invalid_specs_are_refused_with_a_field_path(name, parts_catalog):
     assert all(d.next_action for d in found)
 
 
+@pytest.mark.parametrize("name", ["transform left out", "no rotation"])
+def test_a_missing_placement_or_rotation_shows_the_shape_of_a_transform(name):
+    """#497: an agent got "Field required" and "Correct the value." and needed four calls."""
+    found = validate(INVALID[name][0])[1]
+    assert found[0].expected == spec.TRANSFORM_SHAPE
+    assert "rpy_rad" in found[0].next_action and "even when it is zero" in found[0].next_action
+
+
+def test_resolve_assembly_shows_the_whole_spec_in_its_input_schema():
+    """#497: the input said only "schemas/assembly-spec-1.schema.json", a file an agent cannot
+    open; one searched the whole disk for it for two minutes."""
+    from rdsa.service.resolved import ResolveInput
+
+    text = json.dumps(ResolveInput.model_json_schema())
+    assert "$ref" not in text and "$defs" not in text
+    instance = ResolveInput.model_json_schema()["properties"]["spec"]["properties"]["instances"]
+    assert "transform" in instance["items"]["required"]
+    assert "rpy_rad" in instance["items"]["properties"]["transform"]["properties"]
+
+
 def test_non_finite_numbers_are_refused():
     result, found = validate(NOT_FINITE)
     assert result is None
