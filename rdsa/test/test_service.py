@@ -1,9 +1,7 @@
 """The service of #237 without ROS, a web server or files: the catalog of rdsa_parts, and a URDF
-given in place of xacro. HTTP gives the same revision and the same cause."""
+given in place of xacro. HTTP gives the same revision and the same cause. What the service may
+import is checked in test_boundaries.py (#465)."""
 from __future__ import annotations
-
-import subprocess
-import sys
 
 import pytest
 from rdsa.assembly import Assembly, AssemblyError
@@ -107,12 +105,3 @@ def test_http_gives_the_same_answers(service, parts_catalog):
     assert bad.status_code == 422 and "x,y,z,roll,pitch" in bad.json()["detail"]
     broken = client.get("/api/assembly/urdf?arm=ur10e").json()
     assert broken["revision"] == "" and "has no URDF here" in broken["error"]
-
-
-def test_the_core_imports_no_adapter_or_runtime():
-    code = ("import sys, rdsa.service, rdsa.resolve, rdsa.contracts.evidence, rdsa.geometry;"
-            "import rdsa.geometry.step;"
-            "bad = [m for m in sys.modules if m.split('.')[0] in "
-            "('fastapi', 'starlette', 'mcp', 'rclpy', 'uvicorn', 'mujoco', 'pxr', 'OCP')];"
-            "print(bad); sys.exit(1 if bad else 0)")
-    subprocess.run([sys.executable, "-c", code], check=True)
