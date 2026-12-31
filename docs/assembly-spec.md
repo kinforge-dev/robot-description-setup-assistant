@@ -73,7 +73,8 @@ changes the meaning of a key only with a new version number.
 before any model exists. The MCP server, the HTTP API, the CLI and CI read the same one.
 [`schemas/assembly-spec-1.schema.json`](../schemas/assembly-spec-1.schema.json) is its JSON Schema,
 written from `rdsa/rdsa/contracts/spec.py`; `frontend/src/assemblySpec.ts` checks the same in the
-browser.
+browser. A component you author yourself is a [RobotDefinition](robot-definition.md): the spec places
+components, the definition says what one of them is.
 
 ```json
 {
@@ -94,7 +95,8 @@ browser.
 ```
 
 - **Instances** have their own ids, so two of one arm can be told apart. A `source` is a catalog part
-  (`part`, and `revision`, the commit of its package, if pinned) or a `local` asset handle (#249).
+  (`part`, and `revision`, the commit of its package, if pinned) or a `local` asset handle from
+  `import_part` ([local-parts.md](local-parts.md), #249).
 - **Frames.** Every part has `mount`, where it is held. A catalog part with a flange has `flange`
   (with its `flange_rpy`), a gripper with a tool point has `tcp`. `frames` declares more, from the
   mount frame. An instance without `parent` is placed in `world`.

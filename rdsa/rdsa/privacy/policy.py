@@ -76,7 +76,10 @@ FIELDS: dict[str, DataCategory] = {
     # What was read from a file: observed holds it in diagnostics. expected is RDSA's.
     **dict.fromkeys(("observed", "excerpt", "text", "content", "snippet", "line"),
                     "source_text"),
-    **dict.fromkeys(("image", "png", "render", "preview", "picture", "screenshot"), "render"),
+    # The pictures themselves. A preview's "image" holds only its digest, size and URI; the
+    # PNG goes as image content and a resource, which the server sends only when render is
+    # released.
+    **dict.fromkeys(("png", "render", "picture", "screenshot"), "render"),
     **dict.fromkeys(("message", "summary", "next_action", "question"), "diagnostic"),
     **dict.fromkeys(("log", "stdout", "stderr", "output_log"), "log"),
     **dict.fromkeys(("body", "bytes", "data", "data_base64", "artifact_body"), "artifact_body"),

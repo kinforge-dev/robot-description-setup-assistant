@@ -16,18 +16,19 @@ answers; the envelope is for everything a well-formed call can lead to.
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import shutil
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
 
 from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
-from rdsa.contracts.diagnostics import Diagnostic
+from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import VerificationReport
 from rdsa.inspection.report import InspectionReport
 from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
@@ -35,6 +36,7 @@ from rdsa.service.parts import DescribeQuery, Description, PartQuery, SearchResu
 from rdsa.service.resolved import ResolveInput, Summary
 from rdsa.service.resolved import summary as summarize
 
+log = logging.getLogger("rdsa.mcp")
 SERVER = "rdsa"
 VERSION = "0.1.0"  # of the tools: a tool whose answer changes meaning gets a new version
 SUMMARY = 300  # characters of a summary at most
@@ -59,6 +61,7 @@ class Envelope(Model, Generic[T]):
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     needs: Needs | None = None
     result: T | None = None
+    _png: bytes | None = PrivateAttr(default=None)  # sent as image content, not in result
 
 
 @dataclass
@@ -73,6 +76,12 @@ class Context:
     expand: Callable[[Any], str] | None = None
     handles: Any = None  # rdsa.workspace.handles.HandleRegistry of resolutions and artifacts
     exported: dict[str, str] = field(default_factory=dict)  # export request -> artifact handle
+    previews: Any = None  # rdsa.service.preview.Previews: pictures by everything they show
+    renderer: str | None = "auto"  # None: draw no pictures, answer in text (#244)
+    locate: Callable[[str], Any] | None = None  # mesh address to file; default ROS packages
+    local: Any = None  # rdsa.local.LocalStore: parts of the user's own, for this session
+    repairs: dict[str, int] = field(default_factory=dict)  # input path -> repairs applied
+    jobs: Any = None  # rdsa.jobs.JobManager; a local runner only, made when first needed
     privacy: Any = None  # rdsa.privacy.DisclosurePolicy: what a reply may hold (#319)
     _service: Any = None
     _catalog_error: Diagnostic | None = None
@@ -87,6 +96,26 @@ class Context:
 
             self.privacy = DisclosurePolicy(roots=local_roots(self.inputs, self.outputs),
                                             salt=self.session)
+        if self.previews is None:
+            from rdsa.service.preview import Previews
+
+            self.previews = Previews()
+        if self.local is None:
+            from rdsa.local import LocalStore
+
+            self.local = LocalStore()
+
+    def local_part(self, handle: str) -> Any:
+        """The part of a local handle of this session, or HANDLE_* / LOCAL_PART_DISPOSED."""
+        from rdsa.contracts.diagnostics import DiagnosticError
+
+        self.handles.resolve(handle, "local", session=self.session, workspace=self.workspace)
+        part = self.local.get(handle)
+        if part is None:
+            raise DiagnosticError([Diagnostic(
+                code="LOCAL_PART_DISPOSED", entity=handle,
+                message="this part was disposed of", next_action="Import it again.")])
+        return part
 
     @property
     def workspace(self) -> str:
@@ -150,6 +179,9 @@ class Context:
                                         licenses=_quiet("license_of"))
                 if self.expand:
                     self._service.expand = self.expand
+        if self._service is not None and self._service.local is None:
+            self._service.local = self.local_part
+            self._service.local_file = self.local.by_address
         if self._service is None:
             assert self._catalog_error is not None
             raise DiagnosticError([self._catalog_error])
@@ -284,7 +316,8 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
     result = Capabilities(
         server={"name": SERVER, "version": VERSION, "session": context.session},
         catalog=catalog, ros=ros,
-        readable=["assembly-spec 1.x", "assembly.json 1", "URDF", "ROS 2 package folder"],
+        readable=["assembly-spec 1.x", "assembly.json 1", "URDF", "ROS 2 package folder",
+                  "package ZIP", "STL, OBJ or COLLADA mesh of a part of your own"],
         targets=targets, workspace=workspace, tools=sorted(TOOLS), execution=execution,
         privacy=privacy)
     summary = (f"{catalog.parts} catalog parts" if catalog.available else "no catalog") + \
@@ -360,27 +393,36 @@ register(Tool(
 
 
 
-def resolve_assembly(context: Context, args: ResolveInput) -> Envelope:
-    from rdsa.contracts.diagnostics import Check, DiagnosticError
+def with_payload(args: ResolveInput) -> dict[str, Any] | Needs:
+    """The spec with the load the user named in its task, or the question to ask first.
+    TASK_CONFLICT where the spec's task already says otherwise."""
+    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.rules.payload import Question, meaning_of
 
     spec = dict(args.spec)
-    if args.payload_kg is not None:
-        meant = meaning_of(args.payload_kg, args.payload_meaning)
-        if isinstance(meant, Question):
-            return Envelope[Summary](
-                status="needs_input", summary=short(meant.question),
-                needs=Needs(field=meant.field, question=meant.question,
-                            options=list(meant.options)))
-        task = dict(spec.get("task") or {})
-        for key, value in meant.items():
-            if task.get(key) not in (None, value):
-                raise DiagnosticError([Diagnostic(
-                    code="TASK_CONFLICT", path=f"task.{key}", observed=value,
-                    expected=task[key], message=f"payload_kg says {key} {value:g}, the spec's "
-                    f"task says {task[key]}", next_action="Keep one of them.")])
-            task[key] = value
-        spec["task"] = task
+    if args.payload_kg is None:
+        return spec
+    meant = meaning_of(args.payload_kg, args.payload_meaning)
+    if isinstance(meant, Question):
+        return Needs(field=meant.field, question=meant.question, options=list(meant.options))
+    task = dict(spec.get("task") or {})
+    for key, value in meant.items():
+        if task.get(key) not in (None, value):
+            raise DiagnosticError([Diagnostic(
+                code="TASK_CONFLICT", path=f"task.{key}", observed=value,
+                expected=task[key], message=f"payload_kg says {key} {value:g}, the spec's "
+                f"task says {task[key]}", next_action="Keep one of them.")])
+        task[key] = value
+    spec["task"] = task
+    return spec
+
+
+def resolve_assembly(context: Context, args: ResolveInput) -> Envelope:
+    from rdsa.contracts.diagnostics import Check
+
+    spec = with_payload(args)
+    if isinstance(spec, Needs):
+        return Envelope[Summary](status="needs_input", summary=short(spec.question), needs=spec)
     service = context.service()
     resolution = service.resolution(spec)
     blocking = resolution.task.blocking
@@ -468,11 +510,25 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
 
 
 def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.service.artifacts import NETWORK_LEVELS, verify
 
     if args.level in NETWORK_LEVELS and args.allow_network:  # the operator's, not the model's
         context.privacy.authorize_network(f"verify_artifact {args.level}")
+    artifact = artifact_of(context, args)
+    found = verify(context.service().targets, artifact, args.level, args.allow_network,
+                   stop_requested())
+    blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
+    summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
+    return Envelope[VerificationReport](
+        status="ok", summary=short(summary), result=found,
+        diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+
+
+def artifact_of(context: Context, args: VerifyInput) -> Any:
+    """The artifact a verification names: by its handle, or by path and digest after a
+    restart."""
+    from rdsa.contracts.diagnostics import DiagnosticError
+
     if args.artifact:
         artifact = context.handles.resolve(args.artifact, "artifact", session=context.session,
                                            workspace=context.workspace)
@@ -484,13 +540,7 @@ def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
             message="give an artifact handle, or path, expected_digest and target",
             next_action="Use the handle export_model gave; after a restart, the path and digest "
                         "it reported.")])
-    found = verify(context.service().targets, artifact, args.level, args.allow_network,
-                   stop_requested())
-    blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
-    summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
-    return Envelope[VerificationReport](
-        status="ok", summary=short(summary), result=found,
-        diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+    return artifact
 
 
 def _retained(context: Context, args: VerifyInput) -> Any:
@@ -656,3 +706,375 @@ register(Tool(
     "of this session. A wider level is refused (DISCLOSURE_WIDEN_REFUSED): only the user can "
     "widen it by restarting rdsa-mcp. Nothing is stored; a restart starts from the flags given.",
     input=RevokeInput, output=DisclosureState, run=revoke_disclosure))
+
+
+# render_preview (#244) -------------------------------------------------------------------------
+
+def render_preview(context: Context, args: Any) -> Envelope:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.service.preview import PreviewOut, preview
+
+    if (args.model is None) == (args.spec is None):
+        raise DiagnosticError([Diagnostic(
+            code="ARGUMENT_INVALID", path="model", message="give either model (a handle) or "
+            "spec", next_action="Pass the handle resolve_assembly gave.")])
+    notes: list[Diagnostic] = []
+    if args.model is not None:
+        resolution = context.resolution(args.model)  # HANDLE_STALE if a mesh changed since
+    else:
+        resolution = context.service().resolution(args.spec)
+        notes += list(resolution.task.blocking) + _incomplete(resolution)
+    held, found = preview(
+        resolution, args, handle=args.model, workspace=context.workspace,
+        session=context.session, cache=context.previews, renderer=context.renderer,
+        locate=context.locate, stop=stop_requested().is_set,
+        issue=lambda value: context.handles.issue("preview", value, session=context.session,
+                                                  workspace=context.workspace))
+    out = held.out
+    envelope = Envelope[PreviewOut](status="ok", summary=short(out.description),
+                                    diagnostics=[*notes, *found], result=out)
+    envelope._png = held.png
+    return envelope
+
+
+def read_preview(context: Context, uri: str) -> bytes:
+    """The PNG of a preview URI of this session and workspace, if the model it shows is still
+    the one resolved: HANDLE_STALE, HANDLE_EXPIRED or REVISION_CONFLICT otherwise."""
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.service.preview import URI
+
+    if not uri.startswith(URI):
+        raise DiagnosticError([Diagnostic(code="HANDLE_UNKNOWN", entity=uri[:80],
+                                          message="not a preview of this server")])
+    held = context.handles.resolve(uri[len(URI):], "preview", session=context.session,
+                                   workspace=context.workspace)
+    if held.out.model_handle:
+        now = context.resolution(held.out.model_handle)
+        if now.model.identity != held.resolution.model.identity:
+            raise DiagnosticError([Diagnostic(
+                code="REVISION_CONFLICT", entity=uri, expected=held.out.model_revision,
+                observed=now.model.identity.model_revision,
+                message="this picture shows another revision than the handle has now",
+                next_action="Render the preview again.")])
+    else:
+        changed = context.service().recheck(held.resolution)
+        if changed:
+            context.handles.revoke(uri[len(URI):])
+            raise DiagnosticError(changed)
+    return held.png
+
+
+def _preview_tool() -> Tool:
+    from rdsa.service.preview import PreviewInput, PreviewOut
+
+    return Tool(
+        name="render_preview", title="Render a preview of a resolved model",
+        description="Draw a PNG of the exact model behind a resolve_assembly handle (or of a spec "
+        "as it resolves now) at neutral or given joint positions, with visual and collision "
+        "layers, mount, flange and TCP frames (x red, y green, z blue) and a floor grid. "
+        "Returns the image, the model revision it shows, camera, pose, layers, the TCP and "
+        "frame poses at that pose, and a text description. Missing meshes are drawn as magenta "
+        "boxes in a magenta border and make it partial. Without a renderer it answers in text "
+        "and the handle stays good. Fetches nothing.",
+        input=PreviewInput, output=PreviewOut, run=render_preview, slow=True)
+
+
+register(_preview_tool())
+
+
+# Calling a tool, for every adapter (the MCP server, rdsa.api, the CLI) ----------------------------
+
+def failure(status: str, diagnostics: Sequence[Diagnostic]) -> Envelope:
+    first = diagnostics[0] if diagnostics else None
+    return Envelope(status=status,  # type: ignore[arg-type]
+                    summary=short(f"{first.code}: {first.message}" if first else status),
+                    diagnostics=list(diagnostics))
+
+
+def call(context: Context, tool: Tool, arguments: dict[str, Any] | None) -> Envelope:
+    """One call, without any transport: what every adapter answers for these arguments."""
+    try:
+        args = tool.input.model_validate(arguments or {})
+    except ValidationError as error:
+        return failure("error", [Diagnostic(
+            code="ARGUMENT_INVALID", path=".".join(map(str, item["loc"])) or None,
+            message=item["msg"], observed=item.get("input") if isinstance(
+                item.get("input"), (str, int, float, bool)) else None,
+            next_action="Correct the argument; tools/list has the schema.")
+            for item in error.errors()])
+    try:
+        return tool.run(context, args)
+    except DiagnosticError as error:
+        blocked = any(d.category in ("input", "policy") for d in error.diagnostics)
+        return failure("blocked" if blocked else "error", error.diagnostics)
+    except Exception as error:
+        log.exception("the tool %s broke", tool.name)
+        return failure("error", [Diagnostic(
+            code="INTERNAL_TOOL_ERROR", category="internal", entity=tool.name,
+            message=f"{type(error).__name__}: {str(error)[:300]}",
+            next_action="Report this; the server keeps running and other calls work.")])
+
+
+def load_catalog(files: Sequence[Path]) -> Any:
+    """The catalog of these catalog.yaml files, or of the sourced ROS packages."""
+    from rdsa.catalog import Catalog, read_file
+
+    if files:
+        brands, parts = [], []
+        for path in files:
+            new_brands, new_parts = read_file(path, package=path.parent.name)
+            brands += new_brands
+            parts += new_parts
+        catalog = Catalog(brands, parts)
+        catalog.source = ", ".join(map(str, files))  # type: ignore[attr-defined]
+        return catalog
+    return Catalog.installed()
+
+
+# import_part, list_local_parts and dispose_local_part (#249) ----------------------------------
+
+class FrameOut(Model):
+    name: str = Field(description="mount, flange or tcp")
+    link: str
+    chosen_by: str = Field(description="the user, or why it was derived")
+
+
+class LocalPartOut(Model):
+    handle: str = Field(description="For a local source in an AssemblySpec: "
+                        "{\"kind\": \"local\", \"handle\": ...}")
+    id: str = Field(description="Names its links in an assembly")
+    kind: str
+    name: str
+    input: str
+    entry: str | None
+    input_digest: str
+    files: list[dict[str, Any]] = Field(description="Every file read, with its sha256 and the "
+                                        "metres per unit of a COLLADA file")
+    frames: list[FrameOut]
+    links: int
+    joints: int
+    movable_joints: int
+    mass_kg: float | None
+    expanded_only: bool = Field(description="True: no xacro macro of the part is kept")
+
+
+class ImportOut(Model):
+    part: LocalPartOut | None
+    candidates: dict[str, list[str]] = Field(description="Choices for each frame or field")
+    inspection_status: str | None
+
+
+def _part_out(handle: str, part: Any) -> LocalPartOut:
+    import xml.etree.ElementTree as ET
+
+    robot = ET.fromstring(part.urdf)
+    joints = robot.findall("joint")
+    return LocalPartOut(
+        handle=handle, id=part.id, kind=part.kind, name=part.name, input=part.input,
+        entry=part.entry, input_digest=part.input_digest,
+        files=[{"path": f.path, "sha256": f.sha256, "size": f.size, "role": f.role,
+                **({"unit_m": f.unit_m} if f.unit_m else {})} for f in part.files[:100]],
+        frames=[FrameOut(name=name, link=link, chosen_by=part.frame_sources.get(name, "derived"))
+                for name, link in part.frames().items()],
+        links=len(robot.findall("link")) - 1, joints=len(joints),
+        movable_joints=sum(j.get("type") != "fixed" for j in joints), mass_kg=part.mass_kg,
+        expanded_only=part.expanded_only)
+
+
+def import_part(context: Context, args: Any) -> Envelope:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.local import import_part as run
+
+    taken: set[str] = set()
+    try:
+        taken = {p.id for p in context.service().catalog.parts}
+    except DiagnosticError:
+        pass  # no catalog here: only the session's own ids are taken
+    found = run(context.folders(write=False), args, context.local, taken)
+    out = ImportOut(part=None, candidates=found.candidates,
+                    inspection_status=found.report.status if found.report else None)
+    if found.status == "needs_input":
+        field_, question, options = found.needs  # type: ignore[misc]
+        return Envelope[ImportOut](status="needs_input", summary=short(question),
+                                   needs=Needs(field=field_, question=question, options=options),
+                                   diagnostics=found.diagnostics, result=out)
+    if found.status == "refused":
+        first = found.diagnostics[0]
+        return Envelope[ImportOut](status="blocked", summary=short(
+            f"{first.code}: {first.message}"), diagnostics=found.diagnostics, result=out)
+    part = found.part
+    assert part is not None
+    handle = context.handles.issue("local", part, session=context.session,
+                                   workspace=context.workspace)
+    try:
+        context.local.add(handle, part)
+    except DiagnosticError:
+        context.handles.revoke(handle)
+        import shutil
+
+        shutil.rmtree(part.folder, ignore_errors=True)
+        raise
+    out = out.model_copy(update={"part": _part_out(handle, part)})
+    frames = ", ".join(f"{f.name} {f.link}" for f in out.part.frames)  # type: ignore[union-attr]
+    return Envelope[ImportOut](status="ok", summary=short(
+        f"{part.id} ({part.kind}) from {part.input}: {frames}; handle {handle}"),
+        diagnostics=list(part.notes), result=out)
+
+
+class ListLocalInput(Model):
+    pass
+
+
+class LocalList(Model):
+    parts: list[LocalPartOut]
+
+
+def list_local_parts(context: Context, _args: ListLocalInput) -> Envelope:
+    parts = [_part_out(h, p) for h, p in context.local.items()]
+    return Envelope[LocalList](status="ok", summary=short(
+        f"{len(parts)} parts of your own: " + ", ".join(p.id for p in parts) if parts else
+        "no parts of your own in this session"), result=LocalList(parts=parts))
+
+
+class DisposeInput(Model):
+    handle: str = Field(description="From import_part")
+
+
+class Disposed(Model):
+    id: str
+    removed_files: int
+
+
+def dispose_local_part(context: Context, args: DisposeInput) -> Envelope:
+    part = context.local_part(args.handle)
+    context.local.dispose(args.handle)
+    context.handles.revoke(args.handle)
+    return Envelope[Disposed](status="ok", summary=short(
+        f"{part.id} disposed of: its {len(part.copied)} copied files are removed; models that "
+        "use it go stale"), result=Disposed(id=part.id, removed_files=len(part.copied)))
+
+
+def _import_input() -> type[BaseModel]:
+    from rdsa.local import Input
+
+    return Input
+
+
+register(Tool(
+    name="import_part", title="Import a part of your own",
+    description="Reads files the user named under the input folder: an expanded URDF, a "
+    "package folder or ZIP for an arm, gripper or base, or one STL, OBJ or COLLADA mesh for a "
+    "rigid tool, base or fixture. Inspects them first: a description with an error is refused. "
+    "Meshes are found by their whole path, never by name alone. Asks for what it cannot know "
+    "(the entry, the flange among several end links, the unit of an STL, a mesh's frame) and "
+    "never guesses a tool point or mass. Copies the meshes for this session only; nothing is "
+    "uploaded or added to the catalog. Returns a handle for a local source in an AssemblySpec.",
+    input=_import_input(), output=ImportOut, run=import_part, read_only=False, slow=True))
+register(Tool(
+    name="list_local_parts", title="List your own parts",
+    description="The parts imported in this session, with their handles, frames and the "
+                "digests of the files they were read from.",
+    input=ListLocalInput, output=LocalList, run=list_local_parts))
+register(Tool(
+    name="dispose_local_part", title="Dispose of a part of your own",
+    description="Removes an imported part and its copied files from this session. Models that "
+                "use it go stale; artifacts already exported stay.",
+    input=DisposeInput, output=Disposed, run=dispose_local_part, read_only=False))
+
+
+# plan_repair and apply_repair (#250) -------------------------------------------------------------
+
+class PlanOut(Model):
+    handle: str | None = Field(description="For apply_repair; None when there is nothing to "
+                               "apply yet")
+    plan: Any = Field(description="rdsa.repair-plan/1: edits, needs, diff, bindings")
+    inspection_status: str
+
+
+def plan_repair(context: Context, args: Any) -> Envelope:
+    from rdsa.repair import plan as make
+
+    found, report = make(context.folders(write=False), args)
+    if found is None:
+        options = list(report.entry_points)
+        if report.needs_choice:
+            question = f"{args.path} holds {len(options)} descriptions; which one?"
+            return Envelope[PlanOut](status="needs_input", summary=short(question), needs=Needs(
+                field="entry", question=question, options=options), result=PlanOut(
+                handle=None, plan=None, inspection_status=report.status))
+        return Envelope[PlanOut](status="blocked", summary="no expanded URDF to repair here",
+                                 diagnostics=[Diagnostic(
+                                     code="REPAIR_NO_URDF", entity=args.path,
+                                     message="only an expanded URDF can be repaired",
+                                     next_action="Expand the xacro yourself and plan again.")],
+                                 result=PlanOut(handle=None, plan=None,
+                                                inspection_status=report.status))
+    handle = context.handles.issue("repair", found, session=context.session,
+                                   workspace=context.workspace) if found.edits else None
+    first = found.needs[0] if found.needs else None
+    needs = Needs(field=first.field, question=first.question, options=list(first.options)) \
+        if first else None
+    summary = (f"{len(found.edits)} edits, {len(found.needs)} questions, "
+               f"{len(found.unaddressed)} findings not addressed; nothing was written")
+    status: Status = "needs_input" if not found.edits and found.needs else "ok"
+    return Envelope[PlanOut](status=status, summary=short(summary), needs=needs,
+                             result=PlanOut(handle=handle, plan=found.model_dump(mode="json"),
+                                            inspection_status=report.status))
+
+
+def apply_repair(context: Context, args: Any) -> Envelope:
+    from rdsa.repair import apply
+
+    found = context.handles.resolve(args.plan, "repair", session=context.session,
+                                    workspace=context.workspace)
+    if args.decision == "reject":
+        context.handles.revoke(args.plan)
+        result = apply(context.folders(write=False), found, args)
+        return Envelope[Any](status="ok", summary="the plan was rejected; nothing was written",
+                             result=result)
+    workspace = context.folders()
+    done = context.repairs.get(found.input, 0)
+    result = apply(workspace, found, args, stop_requested(), done)
+    context.repairs[found.input] = done + 1
+    context.handles.revoke(args.plan)  # a plan is applied once; plan again for more
+    residual = [f"{f.code}" for f in (*result.new, *result.remaining)][:3]
+    summary = (f"{result.status}: wrote {result.path}; removed {len(result.removed)} findings"
+               + (f", still {', '.join(residual)}" if residual else "")
+               + ("; runtime checks not run" if result.verification == "incomplete" else ""))
+    diagnostics = [Diagnostic(code="REPAIR_INEFFECTIVE", severity="warning",
+                              observed=result.not_removed,
+                              message="an applied edit did not remove the finding it planned to",
+                              next_action="Read the new findings of the copy.")] \
+        if result.not_removed else []
+    return Envelope[Any](status="ok", summary=short(summary), diagnostics=diagnostics,
+                         result=result)
+
+
+def _repair_models() -> tuple[type[BaseModel], type[BaseModel], type[BaseModel]]:
+    from rdsa.repair import ApplyInput, PlanInput, RepairResult
+
+    return PlanInput, ApplyInput, RepairResult
+
+
+_PLAN_IN, _APPLY_IN, _RESULT = _repair_models()
+register(Tool(
+    name="plan_repair", title="Plan repairs of a robot description",
+    description="Inspects a URDF or package folder under the input folder and proposes exact "
+    "edits for what can be repaired without guessing: a missing mesh mapped to the one file "
+    "with the same folder and name, or to the file the user names in mappings; an inertial the "
+    "user gives in inertials. Everything else is a question (needs) or stays unaddressed. "
+    "Returns the plan with its diff, bound to the input digest. Writes nothing.",
+    input=_PLAN_IN, output=PlanOut, run=plan_repair, slow=True))
+register(Tool(
+    name="apply_repair", title="Apply a repair plan to a copy",
+    description="WRITES a new folder under the output folder, never the original: with "
+    "decision apply, copies the input, makes the chosen edits, inspects the copy again and "
+    "compares its links and joints with the original's. A plan whose files changed is stale; "
+    "an unplanned difference publishes nothing. Returns removed, remaining and new findings. "
+    "decision reject drops the plan.",
+    input=_APPLY_IN, output=_RESULT, run=apply_repair, read_only=False, slow=True))
+
+
+# Verification jobs outside this process (#269) ----------------------------------------------------
+
+from . import jobs as _jobs  # noqa: E402,F401  (registers list_runners and the job tools)
