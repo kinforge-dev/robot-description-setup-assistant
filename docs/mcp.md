@@ -76,7 +76,10 @@ stdout carries only MCP messages. Everything else, including what the ROS setup 
 the image, goes to stderr.
 
 Without a sourced ROS workspace or `--catalog-file`, the server still starts: `get_capabilities`
-reports `RUNTIME_CATALOG_UNAVAILABLE`, and the tools that need no catalog keep working.
+reports `RUNTIME_CATALOG_UNAVAILABLE`, and the tools that need no catalog keep working. That
+includes the whole authoring route: drafts, `finalize_draft`, and `resolve_assembly`,
+`export_model` and `verify_artifact` of an assembly whose instances are all `source.kind: local`.
+A spec with a catalog part still gets `RUNTIME_CATALOG_UNAVAILABLE`.
 
 ## Connect a client
 

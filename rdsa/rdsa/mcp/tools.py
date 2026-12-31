@@ -93,6 +93,7 @@ class Context:
     offline: Path | None = None  # a bundle of rdsa.offline for build and runtime (#322)
     _service: Any = None
     _catalog_error: Diagnostic | None = None
+    _local_service: Any = None  # without a catalog, for local components only (#451)
 
     def __post_init__(self) -> None:
         if self.handles is None:
@@ -160,15 +161,42 @@ class Context:
 
         found = self.handles.resolve(handle, "model", session=self.session,
                                      workspace=self.workspace)
-        changed = self.service().recheck(found)
+        changed = self.service(catalog=_names_catalog(found.spec)).recheck(found)
         if changed:
             self.handles.revoke(handle)
             raise DiagnosticError(changed)
         return found
 
-    def service(self) -> Any:
-        """rdsa.service.Service, or a DiagnosticError that says why there is no catalog."""
+    def service(self, catalog: bool = True) -> Any:
+        """rdsa.service.Service, or a DiagnosticError that says why there is no catalog.
+
+        catalog=False: the work names no catalog part, such as an assembly of the user's own
+        components or the handle of one (#451). Without a catalog, that gets a service with an
+        empty catalog instead of the error; a catalog part in it is then unknown."""
         from rdsa.contracts.diagnostics import DiagnosticError
+        from rdsa.service import Service
+
+        found = self._catalog_service()
+        if found is not None or catalog:
+            if found is None:
+                assert self._catalog_error is not None
+                raise DiagnosticError([self._catalog_error])
+            return found
+        if self._local_service is None:
+            from rdsa.catalog import Catalog
+
+            self._local_service = Service(Catalog([], []), targets=self.registry,
+                                          sources=_quiet("source_of"),
+                                          licenses=_quiet("license_of"))
+            if self.expand:
+                self._local_service.expand = self.expand
+        if self._local_service.local is None:
+            self._local_service.local = self.local_part
+            self._local_service.local_file = self.local.by_address
+        return self._local_service
+
+    def _catalog_service(self) -> Any:
+        """The service with the catalog, loaded once; None when it cannot be loaded."""
         from rdsa.service import Service
 
         if self._service is None and self._catalog_error is None:
@@ -180,7 +208,9 @@ class Context:
                     message=f"the catalog could not be loaded: {type(error).__name__}: "
                             f"{str(error)[:200]}",
                     next_action="Source a ROS 2 workspace with the robot packages, or start "
-                                "rdsa-mcp with --catalog-file; inspection works without it.")
+                                "rdsa-mcp with --catalog-file. Catalog parts need it; "
+                                "inspection, drafts and assemblies of local components only "
+                                "(source.kind local) work without it.")
             else:
                 self._service = Service(catalog, targets=self.registry,
                                         sources=_quiet("source_of"),
@@ -190,10 +220,19 @@ class Context:
         if self._service is not None and self._service.local is None:
             self._service.local = self.local_part
             self._service.local_file = self.local.by_address
-        if self._service is None:
-            assert self._catalog_error is not None
-            raise DiagnosticError([self._catalog_error])
         return self._service
+
+
+def _names_catalog(spec: Any) -> bool:
+    """Whether a spec (an AssemblySpec or its mapping) needs the catalog: any instance that is
+    not a local component does, and so does a spec that cannot be read as one (#451)."""
+    try:
+        instances = spec.instances if hasattr(spec, "instances") else spec["instances"]
+        kinds = [i.source.kind if hasattr(i, "source") else i["source"]["kind"]
+                 for i in instances]
+    except (KeyError, TypeError, AttributeError):
+        return True
+    return not kinds or any(kind != "local" for kind in kinds)
 
 
 def _quiet(name: str) -> Callable[[str], Any]:
@@ -549,7 +588,7 @@ def resolve_assembly(context: Context, args: ResolveInput) -> Envelope:
     spec = with_payload(args)
     if isinstance(spec, Needs):
         return Envelope[Summary](status="needs_input", summary=short(spec.question), needs=spec)
-    service = context.service()
+    service = context.service(catalog=_names_catalog(spec))
     resolution = service.resolution(spec)
     blocking = resolution.task.blocking
     incomplete = [] if blocking else _incomplete(resolution)
@@ -598,12 +637,13 @@ register(Tool(
 # export_model and verify_artifact (#245) -------------------------------------------------------
 
 def export_model(context: Context, args: ExportInput) -> Envelope:
-    from rdsa.service.artifacts import answer, export, request_key
+    from rdsa.service.artifacts import answer, check_revision, export, request_key
 
     workspace = context.folders()
     resolution = context.resolution(args.model)
+    check_revision(resolution, args.expected_revision)  # before any reuse (#447)
     name_hint = args.output_name
-    service = context.service()
+    service = context.service(catalog=_names_catalog(resolution.spec))
     if name_hint is None:
         revision = resolution.model.identity.model_revision or "unpinned"
         name_hint = f"{resolution.model.name}-{args.target}-{revision[:8]}"
@@ -648,7 +688,7 @@ def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
     artifact = artifact_of(context, args)
     if offline:  # every pin must be in the bundle first: there is no network fallback
         _offline_ready(context, artifact.path)
-    found = verify(context.service().targets, artifact, args.level, args.allow_network,
+    found = verify(context.service(catalog=False).targets, artifact, args.level, args.allow_network,
                    stop_requested(), offline=offline)
     blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
     summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
@@ -685,22 +725,71 @@ def _offline_ready(context: Context, path: Path) -> Any:
 
 
 def artifact_of(context: Context, args: VerifyInput) -> Any:
-    """The artifact a verification names: by its handle, or by path and digest after a
-    restart."""
+    """The artifact a verification names: by its handle, or by path, expected_digest and
+    target after a restart. Direct and queued verification share it (#448).
+
+    With a handle, any of path, expected_digest, target and options that is given as well is
+    an assertion about that artifact, and one that does not hold refuses the request before a
+    verifier or job starts; omitted ones assert nothing. Without a handle all three of path,
+    expected_digest and target are needed."""
     from rdsa.contracts.diagnostics import DiagnosticError
 
+    given = args.model_fields_set
     if args.artifact:
         artifact = context.handles.resolve(args.artifact, "artifact", session=context.session,
                                            workspace=context.workspace)
-    elif args.path and args.expected_digest and args.target:
-        artifact = _retained(context, args)
-    else:
+        conflicts = _handle_conflicts(context, args, given, artifact)
+        if conflicts:
+            raise DiagnosticError(conflicts)
+        return artifact
+    missing = [name for name in ("path", "expected_digest", "target")
+               if not getattr(args, name)]
+    if not missing:
+        return _retained(context, args)
+    if len(missing) == 3:
         raise DiagnosticError([Diagnostic(
             code="ARGUMENT_INVALID", path="artifact",
             message="give an artifact handle, or path, expected_digest and target",
             next_action="Use the handle export_model gave; after a restart, the path and digest "
                         "it reported.")])
-    return artifact
+    raise DiagnosticError([Diagnostic(
+        code="ARGUMENT_INVALID", path=name,
+        message=f"without an artifact handle, {name} is needed with "
+                f"{' and '.join(n for n in ('path', 'expected_digest', 'target') if n != name)}",
+        next_action="Give the path, digest and target export_model reported, or the artifact "
+                    "handle instead.") for name in missing])
+
+
+def _handle_conflicts(context: Context, args: VerifyInput, given: set[str],
+                      artifact: Any) -> list[Diagnostic]:
+    """Each assertion beside a handle that the handle's artifact does not meet."""
+    found = []
+
+    def conflict(field_name: str, expected: Any, observed: Any) -> None:
+        found.append(Diagnostic(
+            code="ARGUMENT_CONFLICT", path=field_name, expected=expected, observed=observed,
+            message=f"{field_name} does not match the artifact of this handle",
+            next_action=f"Give the handle alone, or the {field_name} export_model reported "
+                        "for it."))
+
+    if "path" in given and args.path is not None and args.path != artifact.relative:
+        conflict("path", artifact.relative, args.path)
+    if "expected_digest" in given and args.expected_digest is not None and \
+            args.expected_digest != artifact.identity.digest:
+        conflict("expected_digest", artifact.identity.digest, args.expected_digest)
+    if "target" in given and args.target is not None and args.target != artifact.target:
+        conflict("target", artifact.target, args.target)
+    if "options" in given:
+        held = artifact.options.model_dump(mode="json")
+        try:
+            asked = context.service(catalog=False).targets.options(artifact.target,
+                                                                   args.options)
+            asked_json = asked.model_dump(mode="json")
+        except Exception:  # options the target refuses are not this artifact's either
+            asked_json = args.options
+        if asked_json != held:
+            conflict("options", held, args.options)
+    return found
 
 
 def _retained(context: Context, args: VerifyInput) -> Any:
@@ -716,7 +805,7 @@ def _retained(context: Context, args: VerifyInput) -> Any:
         raise DiagnosticError([Diagnostic(code="ARTIFACT_NOT_FOUND", entity=args.path,
                                           message="nothing is at this path in the output folder",
                                           next_action="Give the path export_model reported.")])
-    registry = context.service().targets
+    registry = context.service(catalog=False).targets
     target = registry.get(args.target or "")
     options = registry.options(target.id, args.options)
     identity = identify(path)
@@ -739,7 +828,8 @@ register(Tool(
     "Checks first that meshes, sources and xacro output are still those resolved "
     "(REVISION_CONFLICT, HANDLE_STALE otherwise) and that the target holds every feature. "
     "Returns an artifact handle, digest, inventory, assumptions, losses and what is unresolved. "
-    "The same request again returns the same artifact.",
+    "The same request again returns the same artifact; expected_revision is checked first "
+    "every time.",
     input=ExportInput, output=ArtifactOut, run=export_model, read_only=False, slow=True))
 register(Tool(
     name="verify_artifact", title="Verify an exported artifact",
@@ -749,8 +839,10 @@ register(Tool(
     "run colcon and the launch file: they need a server started with --allow-build, and "
     "either allow_network on a server started with --allow-network (NETWORK_DISABLED "
     "otherwise), or a server with --offline-bundle, whose preflight must pass first "
-    "(OFFLINE_PREFLIGHT_FAILED, never a download). A missing runtime gives not_run, "
-    "changed bytes ARTIFACT_CHANGED.",
+    "(OFFLINE_PREFLIGHT_FAILED, never a download). Name the artifact by its handle alone, or "
+    "after a restart by path, expected_digest and target; anything given beside a handle must "
+    "match it (ARGUMENT_CONFLICT). A missing runtime gives not_run, changed bytes "
+    "ARTIFACT_CHANGED.",
     input=VerifyInput, output=VerificationReport, run=verify_artifact, read_only=False,
     slow=True))
 
@@ -1045,7 +1137,7 @@ def render_preview(context: Context, args: Any) -> Envelope:
     if args.model is not None:
         resolution = context.resolution(args.model)  # HANDLE_STALE if a mesh changed since
     else:
-        resolution = context.service().resolution(args.spec)
+        resolution = context.service(catalog=_names_catalog(args.spec)).resolution(args.spec)
         notes += list(resolution.task.blocking) + _incomplete(resolution)
     held, found = preview(
         resolution, args, handle=args.model, workspace=context.workspace,
@@ -1080,7 +1172,8 @@ def read_preview(context: Context, uri: str) -> bytes:
                 message="this picture shows another revision than the handle has now",
                 next_action="Render the preview again.")])
     else:
-        changed = context.service().recheck(held.resolution)
+        changed = context.service(catalog=_names_catalog(held.resolution.spec)).recheck(
+            held.resolution)
         if changed:
             context.handles.revoke(uri[len(URI):])
             raise DiagnosticError(changed)

@@ -72,6 +72,9 @@ class ExportOutput(Contract):
     assumptions: tuple[str, ...] = ()
     losses: tuple[Loss, ...] = ()
     entry: str | None = None  # the file a user opens first, such as the package folder
+    # Source address -> path of its copy under the destination, for each mesh copied as it was,
+    # so that each copy is checked against its own source (#453). None: found by path.
+    staged: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)

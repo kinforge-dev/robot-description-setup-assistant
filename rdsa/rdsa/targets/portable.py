@@ -99,6 +99,8 @@ def export_bundle(job: ExportJob) -> ExportOutput:
                    for loss in bundle.losses)
     return ExportOutput(
         files=tuple(sorted(bundle.files)), entry=f"{name}/{name}.urdf", losses=losses,
+        staged={a.address: f"{name}/{a.path}" for a in bundle.assets
+                if a.status == "bundled" and a.path},
         assumptions=(
             "Mesh paths are relative to the URDF; a tool that resolves them from the folder "
             "of the URDF opens it without ROS.",
