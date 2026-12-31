@@ -53,6 +53,8 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
   verification, Doctor, physics and runtime reports into a matrix per target: geometry, kinematics, dynamics, runtime,
   paired runtimes and gripper motion, each with its evidence and whether it is still current. See
   [docs/readiness.md](docs/readiness.md).
+- **Look up what a finding means.** `rdsa-guide` and the MCP tools `search_guidance` and `get_guidance` explain
+  each diagnostic code, what each target keeps, and reviewed example calls, offline. See [docs/guidance.md](docs/guidance.md).
 
 ![A KUKA arm in the 3D viewer, with one slider per joint and a button for a random pose](docs/images/05-viewer-3d.png)
 
