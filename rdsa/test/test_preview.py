@@ -396,7 +396,11 @@ def test_over_mcp_the_image_is_content_and_a_resource(files):
             png = base64.b64decode(shown.content[1].data)
             result = shown.structured_content["result"]
             assert hashlib.sha256(png).hexdigest() == result["image"]["sha256"]
-            assert "png" not in json.dumps(result).lower().replace("image/png", "")
+            text = json.dumps(result)
+            # No image bytes in the structured result: neither the data nor the
+            # base64 PNG signature (the random token may contain "png"; #410).
+            assert shown.content[1].data not in text
+            assert "ivborw0kggo" not in text.lower()
             read = await client.read_resource(result["image"]["uri"])
             assert base64.b64decode(read.contents[0].blob) == png
             with pytest.raises(MCPError):
