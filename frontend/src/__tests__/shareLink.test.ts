@@ -9,6 +9,8 @@ describe("the address of what the page shows (#214)", () => {
     expect(linkOf({ view: "start" })).toBe("#/");
     expect(linkOf(catalog)).toBe("#/catalog");
     expect(linkOf({ view: "builder", assembly: {}, turns: {} })).toBe("#/build");
+    expect(linkOf({ view: "doctor" })).toBe("#/doctor");
+    expect(readLink("#/doctor")).toEqual({ view: "doctor" });
   });
 
   it("names a robot, the filters, and the parts with their turns", () => {

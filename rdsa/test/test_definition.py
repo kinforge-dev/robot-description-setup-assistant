@@ -340,6 +340,9 @@ def cases() -> dict:
     drafts = {"example": definition.dump(), "no axis": no_axis,
               "no root": changed(lambda d: d.pop("root")),
               "spare link": changed(lambda d: d["links"].append({"id": "spare"})),
+              "closed chain kept": changed(lambda d: d["extensions"].update(
+                  {"rdsa.closed_chain": [{"id": "j9", "type": "revolute", "parent": "base_link",
+                                          "child": "link1"}]})),
               "no tcp": changed(lambda d: (d.update(kind="end_effector"), d.update(
                   frames=[f for f in d["frames"] if f["role"] != "tcp"])))}
     return {

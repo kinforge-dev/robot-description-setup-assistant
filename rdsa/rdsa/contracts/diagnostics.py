@@ -22,8 +22,8 @@ CheckStatus = Literal["pass", "fail", "unknown", "not_run"]
 Category = Literal["input", "environment", "artifact", "policy", "internal"]
 # The category of a code by its start, where a diagnostic does not name one.
 CATEGORIES: tuple[tuple[str, Category], ...] = (
-    ("SPEC_", "input"), ("DEFINITION_", "input"), ("MANIFEST_", "input"), ("PART_", "input"),
-    ("TASK_", "input"),
+    ("SPEC_", "input"), ("DEFINITION_", "input"), ("DH_", "input"), ("MANIFEST_", "input"),
+    ("PART_", "input"), ("TASK_", "input"),
     ("PAYLOAD_", "input"), ("GRIPPER_", "input"), ("ARM_", "input"), ("FRAME_", "input"),
     ("LOCAL_PART_", "input"), ("ARGUMENT_", "input"), ("CLARIFICATION_", "input"),
     ("ATTACHMENT_", "input"),
@@ -35,7 +35,8 @@ CATEGORIES: tuple[tuple[str, Category], ...] = (
     ("KINEMATIC_", "artifact"), ("JOINT_", "artifact"), ("LINK_", "artifact"),
     ("PACKAGE_", "artifact"), ("ARTIFACT_", "artifact"), ("INVENTORY_", "artifact"),
     ("REPORT_", "input"), ("STAGING_", "environment"), ("INTERNAL_", "internal"),
-    ("TARGET_", "input"), ("REVISION_", "input"),
+    ("TARGET_", "input"), ("REVISION_", "input"), ("RECIPE_", "input"), ("REPLAY_", "input"),
+    ("REPAIR_", "input"),
 )
 CODE = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 

@@ -1,0 +1,677 @@
+{
+  "grippers": [
+    {
+      "name": "jaws_85",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "jaws_85",
+        "name": "",
+        "kind": "end_effector",
+        "root": "palm",
+        "links": [
+          {
+            "id": "palm",
+            "name": "Palm",
+            "geometry": [],
+            "extensions": {}
+          },
+          {
+            "id": "finger_left",
+            "name": "Left finger",
+            "geometry": [],
+            "extensions": {}
+          },
+          {
+            "id": "finger_right",
+            "name": "Right finger",
+            "geometry": [],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "finger_left_joint",
+            "name": "",
+            "type": "prismatic",
+            "parent": "palm",
+            "child": "finger_left",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.12
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 0.0425
+            },
+            "extensions": {}
+          },
+          {
+            "id": "finger_right_joint",
+            "name": "",
+            "type": "prismatic",
+            "parent": "palm",
+            "child": "finger_right",
+            "origin": {
+              "translation_m": [
+                0.0,
+                -0.0,
+                0.12
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              -1.0,
+              0.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 0.0425
+            },
+            "coupling": {
+              "joint": "finger_left_joint",
+              "multiplier": 1.0,
+              "offset": 0.0
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "palm",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tcp",
+            "name": "",
+            "role": "tcp",
+            "link": "palm",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.15
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "pad_left",
+            "name": "",
+            "role": "contact",
+            "link": "finger_left",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "pad_right",
+            "name": "",
+            "role": "contact",
+            "link": "finger_right",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                3.141592653589793
+              ]
+            }
+          }
+        ],
+        "sources": [],
+        "provenance": {},
+        "end_effector": {
+          "type": "parallel",
+          "command": {
+            "kind": "aperture",
+            "joint": "finger_left_joint",
+            "closed": 0.0,
+            "open": 0.085,
+            "per_finger": 0.5
+          },
+          "contacts": [
+            "pad_left",
+            "pad_right"
+          ],
+          "states": {
+            "closed": {
+              "finger_left_joint": 0.0
+            },
+            "open": {
+              "finger_left_joint": 0.0425
+            }
+          },
+          "reference_state": "closed",
+          "specifications": {
+            "stroke_m": 0.0425
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "commands": [
+        {
+          "command": 0.0,
+          "values": {
+            "finger_left_joint": 0.0
+          }
+        },
+        {
+          "command": 0.0425,
+          "values": {
+            "finger_left_joint": 0.02125
+          }
+        },
+        {
+          "command": 0.085,
+          "values": {
+            "finger_left_joint": 0.0425
+          }
+        },
+        {
+          "command": 0.095,
+          "code": "GRIPPER_COMMAND_OUT_OF_RANGE",
+          "entity": "finger_left_joint"
+        }
+      ]
+    },
+    {
+      "name": "jaws_shared",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "jaws_85",
+        "name": "",
+        "kind": "end_effector",
+        "root": "palm",
+        "links": [
+          {
+            "id": "palm",
+            "name": "Palm",
+            "geometry": [],
+            "extensions": {}
+          },
+          {
+            "id": "finger_left",
+            "name": "Left finger",
+            "geometry": [],
+            "extensions": {}
+          },
+          {
+            "id": "finger_right",
+            "name": "Right finger",
+            "geometry": [],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "finger_left_joint",
+            "name": "",
+            "type": "prismatic",
+            "parent": "palm",
+            "child": "finger_left",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.12
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 0.0425
+            },
+            "extensions": {}
+          },
+          {
+            "id": "finger_right_joint",
+            "name": "",
+            "type": "prismatic",
+            "parent": "palm",
+            "child": "finger_right",
+            "origin": {
+              "translation_m": [
+                0.0,
+                -0.0,
+                0.12
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "limit": {
+              "lower": -0.0425,
+              "upper": 0.0
+            },
+            "coupling": {
+              "joint": "finger_left_joint",
+              "multiplier": -1.0,
+              "offset": 0.0
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "palm",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tcp",
+            "name": "",
+            "role": "tcp",
+            "link": "palm",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.15
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "pad_left",
+            "name": "",
+            "role": "contact",
+            "link": "finger_left",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "pad_right",
+            "name": "",
+            "role": "contact",
+            "link": "finger_right",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                3.141592653589793
+              ]
+            }
+          }
+        ],
+        "sources": [],
+        "provenance": {},
+        "end_effector": {
+          "type": "parallel",
+          "command": {
+            "kind": "aperture",
+            "joint": "finger_left_joint",
+            "closed": 0.0,
+            "open": 0.085,
+            "per_finger": 0.5
+          },
+          "contacts": [
+            "pad_left",
+            "pad_right"
+          ],
+          "states": {
+            "closed": {
+              "finger_left_joint": 0.0
+            },
+            "open": {
+              "finger_left_joint": 0.0425
+            }
+          },
+          "reference_state": "closed",
+          "specifications": {
+            "stroke_m": 0.0425
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "commands": [
+        {
+          "command": 0.0,
+          "values": {
+            "finger_left_joint": 0.0
+          }
+        },
+        {
+          "command": 0.0425,
+          "values": {
+            "finger_left_joint": 0.02125
+          }
+        },
+        {
+          "command": 0.085,
+          "values": {
+            "finger_left_joint": 0.0425
+          }
+        },
+        {
+          "command": 0.095,
+          "code": "GRIPPER_COMMAND_OUT_OF_RANGE",
+          "entity": "finger_left_joint"
+        }
+      ]
+    },
+    {
+      "name": "angular",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "angular",
+        "name": "",
+        "kind": "end_effector",
+        "root": "palm",
+        "links": [
+          {
+            "id": "palm",
+            "name": "Palm",
+            "geometry": [],
+            "extensions": {}
+          },
+          {
+            "id": "finger_left",
+            "name": "Left finger",
+            "geometry": [],
+            "extensions": {}
+          },
+          {
+            "id": "finger_right",
+            "name": "Right finger",
+            "geometry": [],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "finger_left_joint",
+            "name": "",
+            "type": "revolute",
+            "parent": "palm",
+            "child": "finger_left",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.02,
+                0.05
+              ],
+              "rpy_rad": [
+                -0.1,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 0.5
+            },
+            "extensions": {}
+          },
+          {
+            "id": "finger_right_joint",
+            "name": "",
+            "type": "revolute",
+            "parent": "palm",
+            "child": "finger_right",
+            "origin": {
+              "translation_m": [
+                0.0,
+                -0.02,
+                0.05
+              ],
+              "rpy_rad": [
+                0.1,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 0.5
+            },
+            "coupling": {
+              "joint": "finger_left_joint",
+              "multiplier": 1.0,
+              "offset": 0.0
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "palm",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tcp",
+            "name": "",
+            "role": "tcp",
+            "link": "palm",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.15
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "pad_left",
+            "name": "",
+            "role": "contact",
+            "link": "finger_left",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.06
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "pad_right",
+            "name": "",
+            "role": "contact",
+            "link": "finger_right",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.06
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [],
+        "provenance": {},
+        "end_effector": {
+          "type": "angular",
+          "command": {
+            "kind": "angle",
+            "joint": "finger_left_joint",
+            "closed": 0.1,
+            "open": 0.6,
+            "per_finger": 1.0
+          },
+          "contacts": [
+            "pad_left",
+            "pad_right"
+          ],
+          "states": {
+            "closed": {
+              "finger_left_joint": 0.0
+            },
+            "open": {
+              "finger_left_joint": 0.5
+            }
+          },
+          "reference_state": "closed",
+          "specifications": {}
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "commands": [
+        {
+          "command": 0.1,
+          "values": {
+            "finger_left_joint": 0.0
+          }
+        },
+        {
+          "command": 0.35,
+          "values": {
+            "finger_left_joint": 0.24999999999999997
+          }
+        },
+        {
+          "command": 0.6,
+          "values": {
+            "finger_left_joint": 0.5
+          }
+        },
+        {
+          "command": 0.61,
+          "code": "GRIPPER_COMMAND_OUT_OF_RANGE",
+          "entity": "finger_left_joint"
+        }
+      ]
+    }
+  ]
+}

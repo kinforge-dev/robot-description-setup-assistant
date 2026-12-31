@@ -1,0 +1,1091 @@
+{
+  "$defs": {
+    "Asset": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "title": "Address",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None: not read",
+          "title": "Sha256"
+        },
+        "roles": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Roles",
+          "type": "array"
+        },
+        "links": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Links",
+          "type": "array"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "License"
+        }
+      },
+      "required": [
+        "address",
+        "sha256",
+        "roles",
+        "links",
+        "license"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "CheckRow": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "check": {
+          "title": "Check",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "level": {
+          "title": "Level",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "target_version": {
+          "title": "Target Version",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "artifact": {
+          "title": "Artifact",
+          "type": "string"
+        },
+        "binding": {
+          "title": "Binding",
+          "type": "string"
+        },
+        "runtimes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Runtimes",
+          "type": "array"
+        },
+        "recorded_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recorded At"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Location"
+        },
+        "first_problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Problem"
+        }
+      },
+      "required": [
+        "status",
+        "check",
+        "required",
+        "level",
+        "target",
+        "target_version",
+        "summary",
+        "artifact",
+        "binding",
+        "runtimes",
+        "recorded_at",
+        "location",
+        "first_problem"
+      ],
+      "title": "CheckRow",
+      "type": "object"
+    },
+    "CollisionRow": {
+      "additionalProperties": false,
+      "properties": {
+        "link": {
+          "title": "Link",
+          "type": "string"
+        },
+        "collision": {
+          "description": "Shape of each collision element",
+          "items": {
+            "type": "string"
+          },
+          "title": "Collision",
+          "type": "array"
+        },
+        "visual": {
+          "title": "Visual",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "link",
+        "collision",
+        "visual"
+      ],
+      "title": "CollisionRow",
+      "type": "object"
+    },
+    "Diagnostic": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "Stable, such as GRIPPER_PAYLOAD_EXCEEDED",
+          "title": "Code",
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "message": {
+          "description": "One readable sentence",
+          "title": "Message",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "input",
+                "environment",
+                "artifact",
+                "policy",
+                "internal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filled in from the code",
+          "title": "Category"
+        },
+        "expected": {
+          "default": null,
+          "title": "Expected"
+        },
+        "observed": {
+          "default": null,
+          "title": "Observed"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SI unit, such as kg",
+          "title": "Unit"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where observed comes from",
+          "title": "Evidence"
+        },
+        "next_action": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What to do about it",
+          "title": "Next Action"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "Diagnostic",
+      "type": "object"
+    },
+    "FrameRow": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "link": {
+          "title": "Link",
+          "type": "string"
+        },
+        "xyz_m": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Xyz M",
+          "type": "array"
+        },
+        "rpy_rad": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Rpy Rad",
+          "type": "array"
+        },
+        "provenance": {
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "link",
+        "xyz_m",
+        "rpy_rad",
+        "provenance"
+      ],
+      "title": "FrameRow",
+      "type": "object"
+    },
+    "Identity": {
+      "additionalProperties": false,
+      "description": "Separate identities: the same request can give another model when a source changes.",
+      "properties": {
+        "model_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "rdsa.assembly.revision of the URDF and meshes; None where a mesh was not looked at, as assembly.json has it",
+          "title": "Model Revision"
+        },
+        "recipe_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Of the canonical AssemblySpec",
+          "title": "Recipe Sha256"
+        },
+        "urdf_sha256": {
+          "description": "Of the URDF text the model was read from",
+          "title": "Urdf Sha256",
+          "type": "string"
+        },
+        "assets_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Of every mesh address and its content; None if one was not read",
+          "title": "Assets Sha256"
+        },
+        "resolver": {
+          "title": "Resolver",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_revision",
+        "recipe_sha256",
+        "urdf_sha256",
+        "assets_sha256",
+        "resolver"
+      ],
+      "title": "Identity",
+      "type": "object"
+    },
+    "JointRow": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "parent": {
+          "title": "Parent",
+          "type": "string"
+        },
+        "child": {
+          "title": "Child",
+          "type": "string"
+        },
+        "xyz_m": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Xyz M",
+          "type": "array"
+        },
+        "rpy_rad": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Rpy Rad",
+          "type": "array"
+        },
+        "axis": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Axis"
+        },
+        "lower": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lower"
+        },
+        "upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Upper"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effort"
+        },
+        "velocity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Velocity"
+        },
+        "unit": {
+          "description": "Of lower and upper: rad or m",
+          "title": "Unit",
+          "type": "string"
+        },
+        "mimic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mimic"
+        },
+        "provenance": {
+          "title": "Provenance",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "parent",
+        "child",
+        "xyz_m",
+        "rpy_rad",
+        "axis",
+        "lower",
+        "upper",
+        "effort",
+        "velocity",
+        "unit",
+        "mimic",
+        "provenance",
+        "source"
+      ],
+      "title": "JointRow",
+      "type": "object"
+    },
+    "MassRow": {
+      "additionalProperties": false,
+      "properties": {
+        "link": {
+          "title": "Link",
+          "type": "string"
+        },
+        "mass_kg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mass Kg"
+        },
+        "com_m": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Com M"
+        },
+        "inertia_kg_m2": {
+          "anyOf": [
+            {
+              "maxItems": 6,
+              "minItems": 6,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Inertia Kg M2"
+        },
+        "provenance": {
+          "title": "Provenance",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source"
+        },
+        "user_value": {
+          "description": "A user's override is what an exporter uses",
+          "title": "User Value",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "link",
+        "mass_kg",
+        "com_m",
+        "inertia_kg_m2",
+        "provenance",
+        "confidence",
+        "source",
+        "user_value"
+      ],
+      "title": "MassRow",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "instance": {
+          "title": "Instance",
+          "type": "string"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Part"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Kind"
+        },
+        "package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Package"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repository"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Commit"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "License"
+        }
+      },
+      "required": [
+        "instance",
+        "part",
+        "kind",
+        "package",
+        "repository",
+        "commit",
+        "license"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "TargetRow": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "declared": {
+          "description": "What the target's preflight says of these features; not a verification",
+          "enum": [
+            "accepted",
+            "blocked"
+          ],
+          "title": "Declared",
+          "type": "string"
+        },
+        "losses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Losses",
+          "type": "array"
+        },
+        "blocked": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocked",
+          "type": "array"
+        },
+        "verified": {
+          "description": "The status of its reports here; not_run if none",
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Verified",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "declared",
+        "losses",
+        "blocked",
+        "verified"
+      ],
+      "title": "TargetRow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "rdsa.handover",
+      "default": "rdsa.handover",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "title": "Version",
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "local",
+        "redacted"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "identity": {
+      "$ref": "#/$defs/Identity"
+    },
+    "counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Counts",
+      "type": "object"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "assets": {
+      "items": {
+        "$ref": "#/$defs/Asset"
+      },
+      "title": "Assets",
+      "type": "array"
+    },
+    "withheld_assets": {
+      "description": "Assets left out of this bundle",
+      "title": "Withheld Assets",
+      "type": "integer"
+    },
+    "assumptions": {
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "title": "Assumptions",
+      "type": "array"
+    },
+    "mounts": {
+      "description": "Fixed joints between instances, or from the root",
+      "items": {
+        "$ref": "#/$defs/JointRow"
+      },
+      "title": "Mounts",
+      "type": "array"
+    },
+    "joints": {
+      "items": {
+        "$ref": "#/$defs/JointRow"
+      },
+      "title": "Joints",
+      "type": "array"
+    },
+    "masses": {
+      "items": {
+        "$ref": "#/$defs/MassRow"
+      },
+      "title": "Masses",
+      "type": "array"
+    },
+    "collision": {
+      "items": {
+        "$ref": "#/$defs/CollisionRow"
+      },
+      "title": "Collision",
+      "type": "array"
+    },
+    "frames": {
+      "items": {
+        "$ref": "#/$defs/FrameRow"
+      },
+      "title": "Frames",
+      "type": "array"
+    },
+    "targets": {
+      "items": {
+        "$ref": "#/$defs/TargetRow"
+      },
+      "title": "Targets",
+      "type": "array"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/CheckRow"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "status": {
+      "description": "Of the required checks of every report; not_run if there are none",
+      "enum": [
+        "pass",
+        "fail",
+        "unknown",
+        "not_run"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "doctor": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Doctor"
+    },
+    "changes": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Changes"
+    },
+    "reproduce": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reproduce",
+      "type": "array"
+    },
+    "open_items": {
+      "description": "What a reader must not miss",
+      "items": {
+        "type": "string"
+      },
+      "title": "Open Items",
+      "type": "array"
+    },
+    "generator": {
+      "default": "rdsa.handover/1",
+      "title": "Generator",
+      "type": "string"
+    },
+    "generated_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Metadata: not in the digest",
+      "title": "Generated At"
+    },
+    "digest": {
+      "description": "Of everything but generated_at",
+      "title": "Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "mode",
+    "title",
+    "model",
+    "identity",
+    "counts",
+    "sources",
+    "assets",
+    "withheld_assets",
+    "assumptions",
+    "mounts",
+    "joints",
+    "masses",
+    "collision",
+    "frames",
+    "targets",
+    "checks",
+    "status",
+    "reproduce",
+    "open_items",
+    "digest"
+  ],
+  "title": "Handover",
+  "type": "object"
+}

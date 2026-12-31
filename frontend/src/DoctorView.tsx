@@ -1,0 +1,294 @@
+import { CircleAlert, CircleCheck, CircleHelp, CircleMinus, Download } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { DropZone } from "./DropZone";
+import {
+  diagnoseFile,
+  GROUPS,
+  shownFindings,
+  STATUS_LABEL,
+  type CheckStatus,
+  type DoctorReport,
+  type Finding,
+  type Group,
+} from "./doctor";
+import { HOSTED, REPOSITORY } from "./site";
+
+const ICONS: Record<CheckStatus, typeof CircleCheck> = {
+  pass: CircleCheck,
+  fail: CircleAlert,
+  unknown: CircleHelp,
+  not_run: CircleMinus,
+};
+
+function Status({ status }: { status: CheckStatus }) {
+  const Icon = ICONS[status];
+  return (
+    <span className={`doctor-status ${status}`}>
+      <Icon aria-hidden /> {STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+const text = (value: unknown) =>
+  typeof value === "string" ? value : JSON.stringify(value);
+
+function FindingItem({ finding, codes }: { finding: Finding; codes: Map<string, string> }) {
+  return (
+    <li className={`doctor-finding ${finding.severity}`} data-testid="finding">
+      <div className="doctor-finding-head">
+        <span className="doctor-severity">{finding.severity}</span>
+        <code className="doctor-code">{finding.code}</code>
+        {finding.entity && <span className="doctor-entity">{finding.entity}</span>}
+        {finding.role && <span className="doctor-role">{finding.role}</span>}
+      </div>
+      <p>{finding.message}</p>
+      <dl className="doctor-facts">
+        {finding.observed != null && finding.observed !== "" && (
+          <>
+            <dt>Observed</dt>
+            <dd>
+              <code>{text(finding.observed)}</code>
+              {finding.unit ? ` ${finding.unit}` : ""}
+            </dd>
+          </>
+        )}
+        {finding.expected != null && (
+          <>
+            <dt>Expected</dt>
+            <dd>
+              <code>{text(finding.expected)}</code>
+            </dd>
+          </>
+        )}
+        {finding.next_action && (
+          <>
+            <dt>Next</dt>
+            <dd>{finding.next_action}</dd>
+          </>
+        )}
+        {finding.caused_by.length > 0 && (
+          <>
+            <dt>Caused by</dt>
+            <dd>
+              {finding.caused_by.map((id) => (
+                <code key={id}>
+                  {codes.get(id) ?? "?"} {id}
+                </code>
+              ))}
+            </dd>
+          </>
+        )}
+        {finding.repair && (
+          <>
+            <dt>Repair</dt>
+            <dd>
+              <code>
+                {finding.repair.tool} {finding.repair.kind}
+              </code>{" "}
+              needs {finding.repair.needs}
+            </dd>
+          </>
+        )}
+        {finding.assumptions.map((assumption) => (
+          <Fragment key={assumption}>
+            <dt>Assumes</dt>
+            <dd>{assumption}</dd>
+          </Fragment>
+        ))}
+        <dt>Id</dt>
+        <dd>
+          <code>{finding.id}</code> <span className="doctor-source">{finding.source}</span>
+        </dd>
+      </dl>
+    </li>
+  );
+}
+
+function Report({ report }: { report: DoctorReport }) {
+  const [groups, setGroups] = useState<Set<Group>>(new Set());
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const shown = shownFindings(report, groups, errorsOnly);
+  const codes = useMemo(
+    () => new Map(report.findings.map((f) => [f.id, f.code])),
+    [report],
+  );
+  const primary = shown.filter((f) => report.primary.includes(f.id));
+  const rest = shown.filter((f) => !report.primary.includes(f.id));
+  const toggle = (group: Group) => {
+    const next = new Set(groups);
+    if (next.has(group)) next.delete(group);
+    else next.add(group);
+    setGroups(next);
+  };
+  const json = useMemo(
+    () => URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" })),
+    [report],
+  );
+  return (
+    <section className="doctor-report" aria-label="Doctor report">
+      <div className="doctor-summary">
+        <Status status={report.status} />
+        <div>
+          <h3>{report.entry ?? report.input}</h3>
+          <p className="doctor-muted">
+            {report.inputs.length} files read · <code>{report.input_digest.slice(0, 23)}…</code>
+          </p>
+        </div>
+        <a className="button small" href={json} download="doctor-report.json">
+          <Download aria-hidden /> Report JSON
+        </a>
+      </div>
+      <ul className="doctor-groups" aria-label="Groups">
+        {GROUPS.map(({ id, label, what }) => {
+          const group = report.groups.find((g) => g.id === id);
+          if (!group) return null;
+          return (
+            <li key={id} className={`doctor-group ${group.status}`}>
+              <button
+                type="button"
+                aria-pressed={groups.has(id)}
+                onClick={() => toggle(id)}
+                title={`Show only ${label.toLowerCase()} findings`}
+              >
+                <span className="doctor-group-name">{label}</span>
+                <Status status={group.status} />
+                <span className="doctor-muted">
+                  {plural(group.errors, "error")} · {plural(group.warnings, "warning")}
+                </span>
+                <span className="doctor-what">{what}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="doctor-filter">
+        <label>
+          <input
+            type="checkbox"
+            checked={errorsOnly}
+            onChange={(e) => setErrorsOnly(e.target.checked)}
+          />{" "}
+          Errors only
+        </label>
+        {shown.length < report.findings.length && (
+          <span className="doctor-muted" role="status">
+            {plural(report.findings.length - shown.length, "finding")} hidden by the filter. The status
+            covers them all.
+          </span>
+        )}
+      </div>
+      {primary.length > 0 && (
+        <>
+          <h3>Probable primary faults</h3>
+          <ol className="doctor-findings">
+            {primary.map((f) => (
+              <FindingItem key={f.id} finding={f} codes={codes} />
+            ))}
+          </ol>
+        </>
+      )}
+      {rest.length > 0 && (
+        <>
+          <h3>Other findings</h3>
+          <ul className="doctor-findings">
+            {rest.map((f) => (
+              <FindingItem key={f.id} finding={f} codes={codes} />
+            ))}
+          </ul>
+        </>
+      )}
+      {report.findings.length === 0 && <p>No findings.</p>}
+      {report.next_checks.length > 0 && (
+        <p className="doctor-muted">Not run: {report.next_checks.join(", ")}</p>
+      )}
+      {report.tested_scope && <p className="doctor-muted">{report.tested_scope}</p>}
+      <p className="doctor-muted">
+        Not tested: {report.not_tested.join(", ")}. The same report, with the same ids, comes from{" "}
+        <code>rdsa-doctor --json</code> and the MCP tool <code>diagnose_description</code>.
+      </p>
+    </section>
+  );
+}
+
+/** Robot Doctor (#311): diagnose a URDF or a package ZIP with the local server. */
+export function DoctorView() {
+  const [files, setFiles] = useState<File[]>([]);
+  const [report, setReport] = useState<DoctorReport | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const run = async (file: File, entry?: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      setReport(await diagnoseFile(file, entry));
+    } catch (problem) {
+      setReport(null);
+      setError(problem instanceof Error ? problem.message : String(problem));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="doctor">
+      <div className="doctor-intro">
+        <h2>Robot Doctor</h2>
+        <p>
+          Diagnose a URDF or a ROS 2 description package someone gave you: what fails, which link
+          or joint it is, what probably causes what, and what to do next. Nothing in the files is
+          run, and they go only to the RDSA server on this computer.
+        </p>
+      </div>
+      {HOSTED ? (
+        <p className="doctor-notice" role="note">
+          Robot Doctor needs the RDSA server on your computer (<code>./run.sh</code>), or run{" "}
+          <code>rdsa-doctor</code>. This website has no server, so it diagnoses nothing.{" "}
+          <a href={`${REPOSITORY}/blob/master/docs/doctor.md`}>How it works</a>
+        </p>
+      ) : (
+        <>
+          <DropZone
+            label="Robot description"
+            title="Drop a .urdf or a package .zip"
+            hint="A ZIP of the package folder includes its meshes"
+            accept=".urdf,.zip"
+            files={files}
+            invalid={!!error && !report}
+            onFiles={(chosen) => {
+              setFiles(chosen);
+              if (chosen[0]) void run(chosen[0]);
+            }}
+          />
+          {busy && <p role="status">Diagnosing…</p>}
+          {error && (
+            <p className="doctor-notice" role="alert">
+              {error}
+            </p>
+          )}
+          {report?.needs_choice && (
+            <div className="doctor-choice" role="group" aria-label="Choose a description">
+              <p>
+                {report.entry_points.length} descriptions were found. Which one should be
+                diagnosed?
+              </p>
+              {report.entry_points.map((entry) => (
+                <button
+                  key={entry}
+                  type="button"
+                  className="button small"
+                  onClick={() => void run(files[0], entry.split("!/").pop())}
+                >
+                  {entry}
+                </button>
+              ))}
+            </div>
+          )}
+          {report && !report.needs_choice && <Report report={report} />}
+        </>
+      )}
+    </main>
+  );
+}
