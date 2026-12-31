@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sshaizkhan/robot-description-setup-assistant/schemas/datasheet-proposal-1.schema.json",
+  "title": "rdsa.datasheet-proposal 1.x",
+  "description": "Engineering values read from one document, submitted for review (#306). Carries the document's SHA-256, a locator and a short quote per value, never the document. docs/datasheet-review.md explains each field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "version", "document", "extractor", "proposals"],
+  "properties": {
+    "schema": {"const": "rdsa.datasheet-proposal"},
+    "version": {"type": "string", "pattern": "^1\\.\\d+$"},
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "name"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"enum": ["table", "spreadsheet", "datasheet", "drawing", "measurement", "other"]},
+        "name": {"type": "string", "minLength": 1, "maxLength": 200},
+        "sha256": {"$ref": "#/$defs/sha256", "description": "Required unless RDSA is given the file to compute it from"},
+        "pages": {"type": "integer", "minimum": 1},
+        "media_type": {"type": "string"},
+        "license": {"type": "string"}
+      }
+    },
+    "extractor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name"],
+      "properties": {
+        "kind": {"enum": ["table", "structured", "agent", "person"]},
+        "name": {"type": "string", "minLength": 1, "maxLength": 200},
+        "version": {"type": "string"}
+      }
+    },
+    "proposals": {"type": "array", "minItems": 1, "maxItems": 10000, "items": {"$ref": "#/$defs/proposal"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "number": {"type": "number"},
+    "proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component", "property", "value", "locator"],
+      "properties": {
+        "component": {"$ref": "#/$defs/id"},
+        "property": {
+          "type": "string",
+          "description": "One of: joints.<id>.limit.{lower,upper,effort,velocity}, links.<id>.inertial.mass_kg, specs.{payload,payload_curve,reach,repeatability,mass}, joints.<id>.motor.{rated_torque,peak_torque,rated_speed,max_speed}, joints.<id>.transmission.ratio, joints.<id>.datasheet_axis"
+        },
+        "value": {
+          "description": "A number in unit; a text for datasheet_axis; {x: [...], y: [...]} for payload_curve",
+          "oneOf": [
+            {"type": "number"},
+            {"type": "string", "minLength": 1, "maxLength": 500},
+            {"type": "object", "additionalProperties": false, "required": ["x", "y"],
+             "properties": {"x": {"type": "array", "items": {"type": "number"}, "minItems": 2},
+                            "y": {"type": "array", "items": {"type": "number"}, "minItems": 2}}}
+          ]
+        },
+        "unit": {"type": ["string", "null"], "description": "As the document gives it, such as deg/s; none for a ratio or a text"},
+        "x_unit": {"type": "string"},
+        "y_unit": {"type": "string"},
+        "qualifier": {"enum": ["typical", "nominal", "rated", "maximum", "minimum", "measured", "calculated", "unqualified"]},
+        "conditions": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+          "additionalProperties": {
+            "oneOf": [
+              {"type": "string", "minLength": 1, "maxLength": 200},
+              {"type": "object", "additionalProperties": false, "required": ["value", "unit"],
+               "properties": {"value": {"type": "number"}, "unit": {"type": "string"}}}
+            ]
+          }
+        },
+        "locator": {
+          "type": "object",
+          "additionalProperties": false,
+          "anyOf": [{"required": ["page"]}, {"required": ["cell"]}, {"required": ["row"]}],
+          "properties": {
+            "document": {"$ref": "#/$defs/id"},
+            "sha256": {"$ref": "#/$defs/sha256"},
+            "page": {"type": "integer", "minimum": 1},
+            "sheet": {"type": "string"},
+            "cell": {"type": "string", "pattern": "^[A-Z]{1,3}[1-9][0-9]*$"},
+            "row": {"type": "integer", "minimum": 1},
+            "column": {"type": "string"},
+            "quote": {"type": "string", "maxLength": 500}
+          }
+        },
+        "original_text": {"type": "string", "maxLength": 500},
+        "note": {"type": "string", "maxLength": 500}
+      }
+    }
+  }
+}

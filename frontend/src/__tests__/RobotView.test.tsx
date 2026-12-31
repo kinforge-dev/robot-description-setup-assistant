@@ -11,7 +11,7 @@ describe("the view of one robot", () => {
     render(<RobotView robot={robot} onClose={vi.fn()} onUseInAssembly={vi.fn()} />);
     const link = screen.getByRole("link", { name: /report a problem with this model/i });
     const url = new URL(link.getAttribute("href")!);
-    expect(url.pathname).toBe("/kinforge-dev/robot-description-setup-assistant/issues/new");
+    expect(url.pathname).toBe("/tinfoilmoon/robot-description-setup-assistant/issues/new");
     expect(url.searchParams.get("template")).toBe("bug.yml");
     expect(url.searchParams.get("title")).toContain("KR 10 R1100 (kr_10_r1100)");
   });
