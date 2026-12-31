@@ -11,7 +11,9 @@ Output, all lengths in metres (OpenCascade converts from the file's unit once, o
 - occurrences: the tree of placements, each with the definition it places and its 4x4 transform
   in its parent, so that one finger placed twice is two occurrences of one definition;
 - for each part, its topology: solids, shells, open shells and faces, so that an open IGES
-  surface is never taken for a solid.
+  surface is never taken for a solid;
+- for each part, its analytic cylinders (axis, radius, extent, whether the face looks at its
+  axis) and planes (outward normal, centre, area), in its own frame, for #309's axis evidence.
 """
 from __future__ import annotations
 
@@ -29,8 +31,12 @@ def main(request_path: str) -> int:
     request = json.loads(open(request_path, encoding="utf-8").read())
     from OCP.Bnd import Bnd_Box
     from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepGProp import BRepGProp
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
+    from OCP.GProp import GProp_GProps
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.IGESCAFControl import IGESCAFControl_Reader
     from OCP.OCP.collections import Sequence_TCollection_AsciiString, Sequence_TDF_Label
@@ -122,6 +128,38 @@ def main(request_path: str) -> int:
                 "open_shells": sum(1 for s in shells if not BRep_Tool.IsClosed_s(s)),
                 "faces": len(count(TopAbs_FACE))}
 
+    def features(shape) -> list[dict[str, Any]]:  # type: ignore[no-untyped-def]
+        found = []
+        explorer = TopExp_Explorer(shape, TopAbs_FACE)
+        n = 0
+        while explorer.More():
+            face = TopoDS.Face(explorer.Current())
+            surface = BRepAdaptor_Surface(face, True)
+            kind = surface.GetType()
+            reversed_ = face.Orientation() == TopAbs_REVERSED
+            props = GProp_GProps()
+            BRepGProp.SurfaceProperties_s(face, props)
+            if kind == GeomAbs_Cylinder:
+                cylinder = surface.Cylinder()
+                axis = cylinder.Axis()
+                at, d = axis.Location(), axis.Direction()
+                found.append({"face": n, "kind": "cylinder", "origin": [at.X(), at.Y(), at.Z()],
+                              "direction": [d.X(), d.Y(), d.Z()], "radius": cylinder.Radius(),
+                              "bore": reversed_ == cylinder.Direct(),
+                              "extent": [surface.FirstVParameter(), surface.LastVParameter()],
+                              "arc": surface.LastUParameter() - surface.FirstUParameter(),
+                              "area": props.Mass()})
+            elif kind == GeomAbs_Plane:
+                d = surface.Plane().Axis().Direction()
+                sign = -1.0 if reversed_ else 1.0
+                c = props.CentreOfMass()
+                found.append({"face": n, "kind": "plane", "origin": [c.X(), c.Y(), c.Z()],
+                              "direction": [sign * d.X(), sign * d.Y(), sign * d.Z()],
+                              "area": props.Mass()})
+            n += 1
+            explorer.Next()
+        return found
+
     def box(shape) -> list[list[float]] | None:  # type: ignore[no-untyped-def]
         found = Bnd_Box()
         BRepBndLib.AddOptimal_s(shape, found, False, False)
@@ -152,6 +190,7 @@ def main(request_path: str) -> int:
         else:
             item["mesh"] = tessellate(shape)
             item["topology"] = topology(shape)
+            item["features"] = features(shape)
         return key
 
     roots = Sequence_TDF_Label()

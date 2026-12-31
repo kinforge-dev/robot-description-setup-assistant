@@ -6,6 +6,7 @@ import { buildScene, DEFAULT_LAYERS, entityHit, matrixOf, type Layers, type Scen
 import { parentWorld, stored } from "./frameEdit";
 import { disposeObject3D } from "./materials";
 import type { RobotDefinition, Vector3 } from "./robotDefinition";
+import type { AxisLine } from "./DesignerAxisCandidates";
 import type { Trail } from "./DesignerPlayground";
 import { useStage } from "./useStage";
 import { visibleBox } from "./useModel";
@@ -39,6 +40,8 @@ interface Props {
   onApply?: () => void;
   onCancel?: () => void;
   previewNote?: string | null;
+  /** Suggested joint axes (#309), in the root link's frame; the active one is drawn bold. */
+  axisLines?: readonly AxisLine[];
   /** The playground's TCP trail and the point at its cursor (#305). */
   trail?: Trail | null;
 }
@@ -265,6 +268,36 @@ export function DesignerViewport(props: Props) {
       stage.redraw();
     };
   }, [props.handles, definition, selected, mode, snap, stageRef]);
+
+  // Suggested axes (#309): lines in the root's frame, in the same z-up turn as the scene.
+  const axisLines = props.axisLines;
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !axisLines?.length) return;
+    const frame = new THREE.Group();
+    frame.rotation.x = -Math.PI / 2;
+    frame.name = "axis-candidates";
+    for (const line of axisLines) {
+      const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...line.from), new THREE.Vector3(...line.to)]);
+      const material = new THREE.LineDashedMaterial({ color: line.kind === "revolute" ? 0xd97706 : 0x2563eb, dashSize: 0.01, gapSize: line.active ? 0.002 : 0.006, depthTest: false, transparent: true });
+      const drawn = new THREE.Line(geometry, material);
+      drawn.computeLineDistances();
+      drawn.renderOrder = 10;
+      drawn.userData.axisCandidate = line.id;
+      frame.add(drawn);
+      const end = new THREE.Mesh(new THREE.SphereGeometry(line.active ? 0.006 : 0.004, 12, 8), new THREE.MeshBasicMaterial({ color: material.color, depthTest: false }));
+      end.position.set(...line.to);
+      end.renderOrder = 10;
+      frame.add(end);
+    }
+    stage.scene.add(frame);
+    stage.redraw();
+    return () => {
+      frame.removeFromParent();
+      disposeObject3D(frame);
+      stage.redraw();
+    };
+  }, [axisLines, stageRef]);
 
   const fit = () => {
     if (rootRef.current) stageRef.current?.fit(visibleBox(rootRef.current));

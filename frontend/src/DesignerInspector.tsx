@@ -4,6 +4,7 @@
  * in SI (decision D2 of #292): the display unit converts on the way in and out only, so switching
  * it never changes the definition. An empty number field means unknown, which a draft may be.
  */
+import { DesignerAxisCandidates, type AxisPanelProps } from "./DesignerAxisCandidates";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   COMPONENT,
@@ -271,6 +272,8 @@ interface InspectorProps extends FieldEvents {
     command: number | null;
     onCommand: (value: number | null) => void;
   };
+  /** Axis suggestions for the selected joint (#309). */
+  axes?: AxisPanelProps;
 }
 
 /** What the definition says about where a value comes from. */
@@ -287,7 +290,7 @@ function sourceText(d: RobotDefinition, kind: EntityKind, id: string, field: str
   return parts.join(" ");
 }
 
-export function DesignerInspector({ definition: d, baseline, selected, units, onUnits, onSelect, onPreview, onCommit, placement, physical }: InspectorProps) {
+export function DesignerInspector({ definition: d, baseline, selected, units, onUnits, onSelect, onPreview, onCommit, placement, physical, axes }: InspectorProps) {
   const found = selected === COMPONENT ? null : findEntity(d, selected);
   const was = (field: string, value: unknown, q?: Quantity): string | null => {
     if (!baseline) return null;
@@ -422,6 +425,7 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
         </button>
       </p>
       <DesignerPlacement definition={d} id={item.id} units={units} source={src} was={was} {...placement} {...events} />
+      {axes && <DesignerAxisCandidates definition={d} joint={item} units={units} {...axes} />}
       {item.type !== "fixed" && (
         <VectorField label="Axis" field="axis" q="ratio" units={units} value={item.axis} source={src("axis")} was={was("axis", item.axis)} {...events} />
       )}
