@@ -48,6 +48,21 @@ class DirectoryProvider:
         self.problems: list[Diagnostic] = []
         self._index: dict[str, dict[str, Path]] | None = None
         self._read: dict[tuple[str, str], Component | None] = {}
+        self._withdrawn: dict[tuple[str, str], dict[str, Any]] | None = None
+
+    def withdrawn(self, component: str, release: str) -> dict[str, Any] | None:
+        """Why this release was withdrawn (#324), or None."""
+        if self._withdrawn is None:
+            from .compat import read_withdrawals
+
+            try:
+                self._withdrawn = read_withdrawals(self.root)
+            except (OSError, ValueError, KeyError):
+                self._withdrawn = {}
+                self.problems.append(problem("COMPONENT_WITHDRAWALS_INVALID", f"the "
+                                             f"withdrawals of {self.name} cannot be read",
+                                             "artifact", entity=self.name))
+        return self._withdrawn.get((component, release))
 
     def _scan(self) -> dict[str, dict[str, Path]]:
         if self._index is None:

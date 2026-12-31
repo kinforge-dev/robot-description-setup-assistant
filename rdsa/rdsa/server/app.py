@@ -111,10 +111,12 @@ def create_app(
     meshes: Path | None = None,
     relays: Relays | None = None,
     service: Service | None = None,
+    compatibility: dict[str, list[dict]] | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Robot Description Setup Assistant")
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     relays = relays or Relays()
+    badges = compatibility or {}
     service = service or Service(catalog)
 
     def find(part_id: str, kind: str | None = None) -> Part:
@@ -141,7 +143,7 @@ def create_app(
         response.headers["X-Total-Count"] = str(len(parts))
         start = max(offset, 0)
         end = None if limit is None else start + max(limit, 0)
-        return [part_json(part) for part in parts[start:end]]
+        return [part_json(part, badges.get(part.id)) for part in parts[start:end]]
 
     def urdf_json(assembly: Assembly) -> UrdfOut:
         try:
@@ -249,15 +251,21 @@ def create_app(
     def categories() -> list[dict]:
         return brands_json(catalog)
 
-    @app.get("/api/robots", response_model=list[PartOut])
+    @app.get("/api/robots", response_model=list[PartOut], response_model_exclude_unset=True)
     def robots(response: Response, offset: int = 0, limit: int | None = None) -> list[dict]:
         return page_of(catalog.parts, offset, limit, response)
 
-    @app.post("/api/robots/filter", response_model=list[PartOut])
+    @app.post("/api/robots/filter", response_model=list[PartOut],
+              response_model_exclude_unset=True)
     def filter_robots(
         wanted: Filter, response: Response, offset: int = 0, limit: int | None = None
     ) -> list[dict]:
-        return page_of(catalog.find(wanted), offset, limit, response)
+        found = catalog.find(wanted)
+        if wanted.verified_on:  # passed on that profile, with its evidence (#324)
+            found = [p for p in found if any(b["profile"] == wanted.verified_on
+                                             and b["status"] == "pass"
+                                             for b in badges.get(p.id, []))]
+        return page_of(found, offset, limit, response)
 
     @app.post("/api/tasks/pick-place/screen")
     def screen_pick_place(task: dict) -> dict:
@@ -268,9 +276,9 @@ def create_app(
             raise HTTPException(422, [d.model_dump(mode="json")
                                       for d in error.diagnostics]) from error
 
-    @app.get("/api/robots/{part_id}", response_model=PartOut)
+    @app.get("/api/robots/{part_id}", response_model=PartOut, response_model_exclude_unset=True)
     def robot(part_id: str) -> dict:
-        return part_json(find(part_id))
+        return part_json(find(part_id), badges.get(part_id))
 
     @app.get("/api/sources/{package}", response_model=SourceOut)
     def source(package: str) -> dict:

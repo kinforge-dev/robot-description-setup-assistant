@@ -297,6 +297,20 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .robot-card-text { display: grid; padding: 11px 14px 13px; }
 .robot-card-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .robot-card-specs { overflow: hidden; color: var(--ink-2); font-size: 0.86rem; text-overflow: ellipsis; white-space: nowrap; }
+/* Compatibility badges (#324): words and a border style, not colour alone. */
+.robot-card-compat { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.compat {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+.compat-pass { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.compat-fail { border-color: var(--warn); background: var(--warn-soft); color: var(--ink); }
+.compat-stale, .compat-claimed, .compat-unknown { border-style: dashed; }
+.compat-not_run { opacity: 0.85; }
 .robot-card-check {
   position: absolute;
   top: 9px;

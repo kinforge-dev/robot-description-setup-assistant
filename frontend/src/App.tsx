@@ -1,3 +1,4 @@
+import { testedProfiles } from "./compat";
 import { Link } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -364,6 +365,8 @@ export function App() {
     [asked],
   );
 
+  // The profiles that some part has a result for: only those can be filtered by (#324).
+  const [profiles, setProfiles] = useState<string[]>([]);
   const loadPage = useCallback(
     (offset: number) => {
       const token = ++listReq.current;
@@ -377,6 +380,10 @@ export function App() {
             foundWith: effectiveFilter,
           }));
           setCatalogSize((size) => Math.max(size, count));
+          setProfiles((known) => {
+            const found = testedProfiles(items, known);
+            return found.length === known.length ? known : found;
+          });
         })
         .catch((e) => {
           if (token === listReq.current) setError(reason(e));
@@ -513,6 +520,7 @@ export function App() {
             onChange={setFilter}
             task={taskForm}
             onTaskChange={setTaskForm}
+            profiles={profiles}
           />
           <main>
             <div
