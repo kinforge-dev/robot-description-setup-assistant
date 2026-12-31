@@ -82,7 +82,8 @@ FIELDS: dict[str, DataCategory] = {
     **dict.fromkeys(("png", "render", "picture", "screenshot"), "render"),
     **dict.fromkeys(("message", "summary", "next_action", "question"), "diagnostic"),
     **dict.fromkeys(("log", "stdout", "stderr", "output_log"), "log"),
-    **dict.fromkeys(("body", "bytes", "data", "data_base64", "artifact_body"), "artifact_body"),
+    **dict.fromkeys(("body", "bytes", "data", "data_base64", "artifact_body", "urdf"),
+                    "artifact_body"),
 }
 # Fields that hold RDSA's own vocabulary (statuses, codes, units, digests, handles): never made
 # opaque or withheld, so a reply stays readable at every level. Redaction still applies, and so

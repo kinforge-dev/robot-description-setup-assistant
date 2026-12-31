@@ -1,0 +1,920 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sshaizkhan/robot-description-setup-assistant/schemas/scene-1.schema.json",
+  "$defs": {
+    "AssemblySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "rdsa.assembly-spec",
+          "default": "rdsa.assembly-spec",
+          "title": "Schema",
+          "type": "string"
+        },
+        "version": {
+          "default": "1.0",
+          "pattern": "^1\\.\\d+$",
+          "title": "Version",
+          "type": "string"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "instances": {
+          "items": {
+            "$ref": "#/$defs/Instance"
+          },
+          "minItems": 1,
+          "title": "Instances",
+          "type": "array"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Task"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outputs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Output"
+          },
+          "title": "Outputs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "instances"
+      ],
+      "title": "AssemblySpec",
+      "type": "object"
+    },
+    "Attachment": {
+      "additionalProperties": false,
+      "properties": {
+        "instance": {
+          "title": "Instance",
+          "type": "string"
+        },
+        "frame": {
+          "description": "Named frame of the parent, such as flange",
+          "title": "Frame",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instance",
+        "frame"
+      ],
+      "title": "Attachment",
+      "type": "object"
+    },
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "box",
+          "default": "box",
+          "title": "Type",
+          "type": "string"
+        },
+        "size_m": {
+          "description": "x, y, z extent; origin at the centre of the bottom face",
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Size M",
+          "type": "array"
+        }
+      },
+      "required": [
+        "size_m"
+      ],
+      "title": "Box",
+      "type": "object"
+    },
+    "CatalogSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "catalog",
+          "default": "catalog",
+          "title": "Kind",
+          "type": "string"
+        },
+        "part": {
+          "description": "Catalog id, such as ur10e",
+          "title": "Part",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Commit of the part's package",
+          "title": "Revision"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "title": "CatalogSource",
+      "type": "object"
+    },
+    "Cylinder": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "cylinder",
+          "default": "cylinder",
+          "title": "Type",
+          "type": "string"
+        },
+        "radius_m": {
+          "exclusiveMinimum": 0,
+          "title": "Radius M",
+          "type": "number"
+        },
+        "height_m": {
+          "description": "Along z; origin at the centre of the bottom face",
+          "exclusiveMinimum": 0,
+          "title": "Height M",
+          "type": "number"
+        }
+      },
+      "required": [
+        "radius_m",
+        "height_m"
+      ],
+      "title": "Cylinder",
+      "type": "object"
+    },
+    "Fixture": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Parent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None: placed in world"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "const": "fixture",
+          "default": "fixture",
+          "title": "Kind",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "conveyor",
+            "pallet",
+            "table",
+            "fence",
+            "pedestal",
+            "other"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "box": "#/$defs/Box",
+                  "cylinder": "#/$defs/Cylinder"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Box"
+                },
+                {
+                  "$ref": "#/$defs/Cylinder"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shape"
+        },
+        "mesh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mesh"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "frames": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Transform"
+          },
+          "description": "Named frames from its origin, such as slot_1",
+          "title": "Frames",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "parent",
+        "transform",
+        "role"
+      ],
+      "title": "Fixture",
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "description": "A named frame of an instance, from its mount frame.",
+      "properties": {
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Link that carries it, if known",
+          "title": "Link"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        }
+      },
+      "required": [
+        "transform"
+      ],
+      "title": "Frame",
+      "type": "object"
+    },
+    "Group": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Parent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None: placed in world"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "const": "group",
+          "default": "group",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "parent",
+        "transform"
+      ],
+      "title": "Group",
+      "type": "object"
+    },
+    "Instance": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "catalog": "#/$defs/CatalogSource",
+              "local": "#/$defs/LocalSource"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CatalogSource"
+            },
+            {
+              "$ref": "#/$defs/LocalSource"
+            }
+          ],
+          "title": "Source"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attachment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: placed in world"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "frames": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Frame"
+          },
+          "title": "Frames",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "transform"
+      ],
+      "title": "Instance",
+      "type": "object"
+    },
+    "LocalSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "local",
+          "default": "local",
+          "title": "Kind",
+          "type": "string"
+        },
+        "handle": {
+          "description": "A local asset handle from an import (#249)",
+          "title": "Handle",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "title": "LocalSource",
+      "type": "object"
+    },
+    "Mesh": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "The user's mesh, by file name",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "scale_to_m": {
+          "description": "Metres per unit of the file, such as 0.001",
+          "exclusiveMinimum": 0,
+          "title": "Scale To M",
+          "type": "number"
+        }
+      },
+      "required": [
+        "file",
+        "sha256",
+        "scale_to_m"
+      ],
+      "title": "Mesh",
+      "type": "object"
+    },
+    "Output": {
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "description": "Exporter id, such as ros2_description",
+          "title": "Profile",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "title": "Output",
+      "type": "object"
+    },
+    "Parent": {
+      "additionalProperties": false,
+      "properties": {
+        "entity": {
+          "description": "Id of the parent entity, or world",
+          "title": "Entity",
+          "type": "string"
+        },
+        "frame": {
+          "description": "Frame of the parent: origin, top or one it names",
+          "title": "Frame",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity",
+        "frame"
+      ],
+      "title": "Parent",
+      "type": "object"
+    },
+    "Robot": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Parent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None: placed in world"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "const": "robot",
+          "default": "robot",
+          "title": "Kind",
+          "type": "string"
+        },
+        "assembly": {
+          "$ref": "#/$defs/AssemblySpec"
+        },
+        "prefix": {
+          "description": "Before every link and joint name of this instance: left_",
+          "maxLength": 40,
+          "pattern": "^([a-z][a-z0-9_]*_)?$",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "namespace": {
+          "description": "ROS namespace of its topics and controllers",
+          "maxLength": 80,
+          "pattern": "^[a-z][a-z0-9_]*(/[a-z][a-z0-9_]*)*$",
+          "title": "Namespace",
+          "type": "string"
+        },
+        "joints": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Home positions by joint name, rad or m",
+          "title": "Joints",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "parent",
+        "transform",
+        "assembly",
+        "prefix",
+        "namespace"
+      ],
+      "title": "Robot",
+      "type": "object"
+    },
+    "Sensor": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Parent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None: placed in world"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "const": "sensor",
+          "default": "sensor",
+          "title": "Kind",
+          "type": "string"
+        },
+        "sensor": {
+          "description": "camera, lidar, ...: a label",
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Sensor",
+          "type": "string"
+        },
+        "extrinsics": {
+          "enum": [
+            "measured",
+            "calibrated",
+            "cad",
+            "user_supplied",
+            "unknown"
+          ],
+          "title": "Extrinsics",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "parent",
+        "transform",
+        "sensor",
+        "extrinsics"
+      ],
+      "title": "Sensor",
+      "type": "object"
+    },
+    "Target": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Parent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None: placed in world"
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "const": "target",
+          "default": "target",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "parent",
+        "transform"
+      ],
+      "title": "Target",
+      "type": "object"
+    },
+    "Task": {
+      "additionalProperties": false,
+      "description": "What the assembly has to do. Not mechanical structure: it never moves a part.",
+      "properties": {
+        "min_rated_payload_kg": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Rated Payload Kg"
+        },
+        "min_reach_mm": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Reach Mm"
+        },
+        "workpiece_mass_kg": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workpiece Mass Kg"
+        },
+        "notes": {
+          "default": "",
+          "title": "Notes",
+          "type": "string"
+        }
+      },
+      "title": "Task",
+      "type": "object"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "properties": {
+        "translation_m": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Translation M",
+          "type": "array"
+        },
+        "rpy_rad": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rpy Rad"
+        },
+        "quaternion_xyzw": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quaternion Xyzw"
+        }
+      },
+      "required": [
+        "translation_m"
+      ],
+      "title": "Transform",
+      "type": "object"
+    },
+    "Units": {
+      "additionalProperties": false,
+      "properties": {
+        "length": {
+          "description": "m: every length of the file",
+          "title": "Length",
+          "type": "string"
+        },
+        "angle": {
+          "description": "rad: every angle of the file",
+          "title": "Angle",
+          "type": "string"
+        }
+      },
+      "required": [
+        "length",
+        "angle"
+      ],
+      "title": "Units",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "rdsa.scene",
+      "default": "rdsa.scene",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "pattern": "^1\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    },
+    "id": {
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "units": {
+      "$ref": "#/$defs/Units"
+    },
+    "entities": {
+      "default": [],
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "fixture": "#/$defs/Fixture",
+            "group": "#/$defs/Group",
+            "robot": "#/$defs/Robot",
+            "sensor": "#/$defs/Sensor",
+            "target": "#/$defs/Target"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Group"
+          },
+          {
+            "$ref": "#/$defs/Robot"
+          },
+          {
+            "$ref": "#/$defs/Fixture"
+          },
+          {
+            "$ref": "#/$defs/Sensor"
+          },
+          {
+            "$ref": "#/$defs/Target"
+          }
+        ]
+      },
+      "title": "Entities",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "units"
+  ],
+  "title": "Scene",
+  "type": "object"
+}

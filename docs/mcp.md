@@ -208,6 +208,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
 | `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
 | `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
+| `compose_scene` | #263 | Runs xacro on each robot of a workcell scene and composes the cell. Writes nothing. See docs/scene.md. |
 | `search_components` | #320 | The catalog and the `--component-registry` folders. Runs nothing from them. |
 | `lock_components` | #320 | **Writes** `rdsa-components.lock` in a workcell folder under `--output`. With `frozen`, it only checks the lock. |
 | `explain_component` | #320 | Reads the lock of a workcell folder under `--output`. |
@@ -247,6 +248,16 @@ what was sent.
   every required check passed. A selected profile is required, so a runtime that is not
   installed leaves it `not_run`. The probable primary faults are repeated as diagnostics.
 - A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### compose_scene
+
+- Input: `scene`, an `rdsa.scene` 1.x (schemas/scene-1.schema.json), and `include_urdf`. A scene
+  that does not validate is `error` with one `SCENE_` diagnostic per problem: duplicate ids,
+  prefixes or namespaces, an unknown parent or frame, a loop, a unit other than m and rad.
+- `ok` with an `rdsa.scene-report`: every frame in world with its parent, each robot's name
+  map and model revision, the task poses in world, what the cell URDF leaves out, and per
+  export target whether it holds the whole cell, one robot at a time or nothing.
+- A robot whose assembly does not resolve keeps its frame and gets the resolver's diagnostics.
 
 ### screen_pick_place
 

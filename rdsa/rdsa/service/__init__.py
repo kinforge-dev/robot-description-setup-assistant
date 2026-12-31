@@ -278,6 +278,37 @@ class Service:
                 "schemas/pick-place-task-1.schema.json.") for e in error.errors()]) from error
         return screen(task, list(self.catalog.parts), self.catalog_revision)
 
+    def compose_scene(self, data: Mapping[str, Any], include_urdf: bool = False,
+                      available: set[str] | None = None) -> Any:
+        """A workcell scene (#263): its frames in world, each robot's assembly resolved and
+        prefixed into one cell URDF, and what each export target holds of it."""
+        from rdsa.contracts.scene import SceneReport, validate
+        from rdsa.scene import capabilities, cell_urdf, inventory, targets
+
+        scene, found = validate(data, available)
+        if scene is None:
+            raise DiagnosticError(found)
+        robots: dict[str, str] = {}
+        revisions: dict[str, str] = {}
+        for entity in scene.entities:
+            if entity.kind != "robot":
+                continue
+            try:
+                _, model = self.resolve(entity.assembly)  # type: ignore[union-attr]
+            except DiagnosticError as error:
+                found += [d.model_copy(update={"entity": entity.id, "path": None})
+                          for d in error.diagnostics]
+                continue
+            robots[entity.id] = model.urdf
+            revisions[entity.id] = model.revision
+        cell = cell_urdf(scene, robots)
+        return SceneReport(
+            scene=scene.id, frames=[f.dump() for f in inventory(scene)],  # type: ignore[misc]
+            names=cell.names, model_revisions=revisions,
+            targets=capabilities(scene), task_poses=targets(scene),  # type: ignore[arg-type]
+            omitted=cell.omitted, diagnostics=[*found, *cell.diagnostics],
+            urdf=cell.urdf if include_urdf else None)
+
     def study_pick_place(self, data: Mapping[str, Any] | Any, arm: str,
                          settings: Mapping[str, Any] | None = None,
                          obstacles: list[Mapping[str, Any]] | None = None,

@@ -1,0 +1,185 @@
+{
+  "schema": "rdsa.scene",
+  "version": "1.0",
+  "id": "palletizing",
+  "units": {
+    "length": "m",
+    "angle": "rad"
+  },
+  "entities": [
+    {
+      "id": "station_a",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "label": "",
+      "kind": "group",
+      "parent": null
+    },
+    {
+      "id": "station_a_conveyor",
+      "parent": {
+        "entity": "station_a",
+        "frame": "origin"
+      },
+      "transform": {
+        "translation_m": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "label": "",
+      "kind": "fixture",
+      "role": "conveyor",
+      "shape": {
+        "type": "box",
+        "size_m": [
+          2.0,
+          0.5,
+          0.8
+        ]
+      },
+      "locked": false,
+      "frames": {}
+    },
+    {
+      "id": "station_a_camera",
+      "parent": {
+        "entity": "station_a_conveyor",
+        "frame": "top"
+      },
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.6
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "label": "",
+      "kind": "sensor",
+      "sensor": "camera",
+      "extrinsics": "measured"
+    },
+    {
+      "id": "station_a_pick",
+      "parent": {
+        "entity": "station_a_conveyor",
+        "frame": "top"
+      },
+      "transform": {
+        "translation_m": [
+          0.5,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "label": "",
+      "kind": "target"
+    },
+    {
+      "id": "station_a_pedestal",
+      "parent": {
+        "entity": "station_a",
+        "frame": "origin"
+      },
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.8,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "label": "",
+      "kind": "fixture",
+      "role": "pedestal",
+      "shape": {
+        "type": "cylinder",
+        "radius_m": 0.2,
+        "height_m": 0.4
+      },
+      "locked": true,
+      "frames": {}
+    },
+    {
+      "id": "station_a_arm",
+      "parent": {
+        "entity": "station_a_pedestal",
+        "frame": "top"
+      },
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "label": "",
+      "kind": "robot",
+      "assembly": {
+        "schema": "rdsa.assembly-spec",
+        "version": "1.0",
+        "instances": [
+          {
+            "id": "arm",
+            "source": {
+              "kind": "catalog",
+              "part": "demo_arm"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "frames": {}
+          }
+        ],
+        "outputs": []
+      },
+      "prefix": "station_a_",
+      "namespace": "station_a",
+      "joints": {}
+    }
+  ]
+}
