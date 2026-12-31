@@ -816,6 +816,53 @@ jobs:
           path: reports
           if-no-files-found: ignore
 
+  # The MoveIt 2 configuration of #257 on the authored robot of #300: built with one worker,
+  # move_group with and without a prefix, poses against the hand-derived oracle of #316, a plan,
+  # an unreachable goal, a goal in a box, and a missing kinematics plugin. Planning only.
+  moveit-config:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - name: Get MoveIt, xacro and the Python of RDSA
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv ros-jazzy-xacro \
+            ros-jazzy-moveit-ros-move-group ros-jazzy-moveit-kinematics \
+            ros-jazzy-moveit-planners-ompl ros-jazzy-moveit-configs-utils \
+            ros-jazzy-moveit-simple-controller-manager ros-jazzy-robot-state-publisher
+          python3 -m venv --system-site-packages /tmp/rdsa
+          /tmp/rdsa/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt
+
+      - name: Plan with the MoveIt configuration in Jazzy
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          /tmp/rdsa/bin/python app/tests/planning/run_moveit.py /tmp/moveit
+
+      - name: Keep the reports
+        if: always()
+        run: |
+          mkdir -p reports
+          cp /tmp/moveit/*.json reports/ || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-moveit-config
+          path: reports
+          if-no-files-found: ignore
+
   # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
   # New meshes come from build-and-test of this run, or of the merge-queue run whose result
   # this run took.

@@ -6,6 +6,7 @@ from typing import Any, Literal
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 
 from . import ExportJob, ExportOutput, Options, Registry, Support, Target
+from .planning import moveit_config
 from .portable import ros_verifier, urdf, urdf_bundle, xacro
 from .simulators import mjcf, usd_stage
 
@@ -92,4 +93,5 @@ def default_registry(offline: Any = None) -> Registry:
     registry.register(xacro())
     registry.register(mjcf())
     registry.register(usd_stage())
+    registry.register(moveit_config())
     return registry

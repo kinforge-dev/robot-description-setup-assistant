@@ -6,6 +6,9 @@ the same after `xacro`, with every mesh at `package://`. Most tools take one of 
 
 ## Plan motions with MoveIt 2
 
+The export target `moveit_config` writes a tested planning package beside the description, with
+no Setup Assistant step: see [moveit.md](moveit.md). By hand:
+
 Build the package, source the workspace, and start the MoveIt Setup Assistant on the xacro file:
 
 ```bash
