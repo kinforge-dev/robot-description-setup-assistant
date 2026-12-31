@@ -36,7 +36,15 @@ from rdsa.contracts.definition import MESH_UNITS, RobotDefinition
 from rdsa.contracts.diagnostics import Category, Contract, Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import InventoryEntry, inventory_digest
 from rdsa.contracts.spec import Transform
-from rdsa.geometry.decode import FORMATS, Decoded, Point, Reference, decode, mtl_textures
+from rdsa.geometry.decode import (
+    FORMATS,
+    Decoded,
+    Point,
+    Reference,
+    dae_unit,
+    decode,
+    mtl_textures,
+)
 from rdsa.geometry.formats import format_of, probe
 from rdsa.geometry.measure import Bounds, Measurement, bounds, measure, observations
 from rdsa.geometry.transform import (
@@ -140,6 +148,27 @@ FILE_UNIT_EVIDENCE = {"dae": "COLLADA <asset><unit meter>", "gltf": "the glTF sp
 FILE_UP_AXIS = {"dae": ("COLLADA", "COLLADA <asset><up_axis>"),
                 "gltf": ("glTF", "the glTF specification (+Y up, front +Z)"),
                 "glb": ("glTF", "the glTF specification (+Y up, front +Z)")}
+
+
+def export_scale(data: bytes, path: str, unit: str, entity: str) -> float:
+    """The URDF ``<mesh scale>`` of a mesh file given with ``unit`` (#422), by normalize's rule:
+    a COLLADA file that states its ``<unit>`` is scaled by the viewer (assimp in RViz, the
+    three.js ColladaLoader in the browser), so it gets 1. Any other file gets its unit. A unit
+    that disagrees with the file's is refused: RDSA never applies both."""
+    given = MESH_UNITS[unit]
+    if not path.lower().endswith(".dae"):
+        return given
+    file = dae_unit(data, entity)
+    if file is None:
+        return given
+    if not math.isclose(given, file, rel_tol=1e-9):
+        raise DiagnosticError([_diag(
+            "MESH_UNIT_CONFLICT", f"the file says 1 unit is {file:g} m, but the unit given is "
+            f"{unit} ({given:g} m)", "input", entity=entity, expected=file, observed=given,
+            unit="m", evidence=FILE_UNIT_EVIDENCE["dae"],
+            next_action="Give the unit the file states, or correct the file. RDSA never applies "
+                        "both.")])
+    return 1.0
 
 
 def normalize(mesh: Decoded, entity: str, unit: str | None, up_axis: UpAxis | None = None

@@ -160,7 +160,8 @@ def files(spec: AssemblySpec, parts: Mapping[str, Any], *, name: str | None = No
         if cid in components:
             continue
         components[cid] = component
-        out[f"urdf/{cid}.xacro"] = emit.xacro_macro(component, mesh_uri=uri, notes=notes)
+        out[f"urdf/{cid}.xacro"] = emit.xacro_macro(component, mesh_uri=uri, notes=notes,
+                                                     mesh_scale=part.authored.scale)
         for path, _digest in part.copied:
             copy = part.folder / path
             if copy.is_file():  # gone: MESH_MISSING below, before anything is written
@@ -231,7 +232,7 @@ def expanded(spec: AssemblySpec, parts: Mapping[str, Any], mesh_uri: emit.MeshUr
         for element in emit._elements(
                 component, f"{prefix}{component.definition.id}_",
                 parent if parent == "world" else prefix + parent,
-                instance.transform, mesh_uri, []):
+                instance.transform, mesh_uri, [], part.authored.scale):
             root.append(element)
     return emit._text(root)
 
