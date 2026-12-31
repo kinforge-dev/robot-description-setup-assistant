@@ -678,13 +678,11 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
 def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
     from rdsa.service.artifacts import NETWORK_LEVELS, verify
 
-    offline = False
-    if args.level in NETWORK_LEVELS:  # the operator's permissions, not the model's (#319, #322)
-        operation = f"verify_artifact {args.level}"
-        if args.allow_network:
-            context.privacy.authorize_network(operation)
-        context.privacy.authorize_execution(operation)
-        offline = context.offline is not None
+    # The operator's permissions, not the model's (#319, #322); the same check as a recipe's
+    # dry run (#458).
+    offline = context.privacy.authorize_verification(args.level, args.allow_network,
+                                                     NETWORK_LEVELS) \
+        and context.offline is not None
     artifact = artifact_of(context, args)
     if offline:  # every pin must be in the bundle first: there is no network fallback
         _offline_ready(context, artifact.path)

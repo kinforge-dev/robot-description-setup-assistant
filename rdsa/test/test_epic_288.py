@@ -14,7 +14,6 @@ so there a missing reader fails instead of skipping.
 """
 from __future__ import annotations
 
-import importlib.util
 import os
 import shutil
 from pathlib import Path
@@ -22,7 +21,7 @@ from pathlib import Path
 import pytest
 from rdsa.api import Client
 from rdsa.contracts.diagnostics import DiagnosticError
-from rdsa.geometry import axes, step
+from rdsa.geometry import axes, formats, step
 from rdsa.workspace import Workspace
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,9 +50,11 @@ def mass(link: str) -> str:
 
 @pytest.fixture
 def folders(tmp_path):
-    if importlib.util.find_spec("OCP") is None:
+    state = formats.reader_state()
+    if state.state != "ready":
         if os.environ.get("RDSA_REQUIRE_STEP"):
-            pytest.fail("RDSA_REQUIRE_STEP is set but the optional STEP reader is missing")
+            pytest.fail(f"RDSA_REQUIRE_STEP is set but the optional STEP reader is {state.state}: "
+                        f"{state.detail}")
         pytest.skip("the optional STEP reader is not installed")
     inputs, outputs = tmp_path / "in", tmp_path / "out"
     inputs.mkdir()

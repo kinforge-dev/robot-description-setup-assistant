@@ -12,18 +12,30 @@ format is listed here with what RDSA does for each operation:
 - hierarchy: instances and placements of parts are kept apart.
 
 ``readers()`` gives the same table with whether each reader works on this computer, without
-importing a CAD kernel; get_capabilities shows it. ``probe()`` names a file's format from its
+importing a CAD kernel here: ``reader_state()`` runs the CAD worker's own imports once in a
+separate process, so an installed but incompatible binding is not advertised (#459);
+get_capabilities shows it. ``probe()`` names a file's format from its
 first bytes, so that a renamed file is caught before it is read as something else.
 """
 from __future__ import annotations
 
 import importlib.util
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from rdsa.contracts.diagnostics import Contract
 
 PACKAGE = "cadquery-ocp-novtk"
+#: The supported install, as rdsa/requirements-step.txt pins it.
+PINNED = "cadquery-ocp-novtk==8.0.1.2.0"
+WORKER = Path(__file__).with_name("step_worker.py")
+#: The interpreter the worker runs in: this one.
+PYTHON = sys.executable
+PROBE_TIMEOUT_S = 120.0
 Operation = Literal["preview", "surface_mesh", "volume", "units", "up_axis", "materials",
                     "hierarchy"]
 OPERATIONS: tuple[Operation, ...] = ("preview", "surface_mesh", "volume", "units", "up_axis",
@@ -108,18 +120,81 @@ NATIVE = ("native CAD", (".sldprt", ".sldasm", ".ipt", ".iam", ".catpart", ".cat
                          ".prt", ".asm", ".f3d", ".x_t", ".sat"))
 
 
+@dataclass(frozen=True)
+class ReaderState:
+    """Whether the optional CAD reader can run here (#459)."""
+    state: Literal["absent", "incompatible", "ready"]
+    #: For incompatible: the last line the worker's imports printed, such as a
+    #: ModuleNotFoundError.
+    error: str = ""
+
+    @property
+    def detail(self) -> str:
+        if self.state == "ready":
+            return "rdsa.geometry.step in an isolated worker"
+        if self.state == "absent":
+            return f"install the optional reader: pip install {PACKAGE}"
+        return (f"an OCP is installed but the reader cannot run with it ({self.error}); "
+                f"install the supported one in a clean environment: pip install {PINNED} "
+                "(rdsa/requirements-step.txt)")
+
+
+_STATES: dict[tuple[str, str, float], ReaderState] = {}
+
+
+def reader_state() -> ReaderState:
+    """absent when no OCP is found; otherwise the worker is started with ``--probe``, which
+    makes exactly the imports a real read makes and exits. Kept per interpreter and OCP install,
+    so a fixed install is seen without a restart. Never imports OCP into this process."""
+    spec = _ocp_spec()
+    if spec is None:
+        return ReaderState("absent")
+    where = getattr(spec, "origin", None) or next(
+        iter(getattr(spec, "submodule_search_locations", None) or []), "")
+    try:
+        stamp = os.stat(where).st_mtime if where else 0.0
+    except OSError:
+        stamp = 0.0
+    key = (PYTHON, where, stamp)
+    if key not in _STATES:
+        _STATES[key] = _probe()
+    return _STATES[key]
+
+
+def _ocp_spec():  # type: ignore[no-untyped-def]
+    return importlib.util.find_spec("OCP")
+
+
+def _probe() -> ReaderState:
+    env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "LD_LIBRARY_PATH")
+           if k in os.environ}
+    try:
+        done = subprocess.run([PYTHON, "-I", str(WORKER), "--probe"], env=env,
+                              stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=PROBE_TIMEOUT_S, check=False)
+    except subprocess.TimeoutExpired:
+        return ReaderState("incompatible", f"importing it took over {PROBE_TIMEOUT_S:g} s")
+    except OSError as error:
+        return ReaderState("incompatible", str(error))
+    if done.returncode == 0:
+        return ReaderState("ready")
+    lines = [line for line in done.stderr.decode(errors="replace").splitlines() if line.strip()]
+    return ReaderState("incompatible", lines[-1].strip()[:200] if lines
+                       else f"exit status {done.returncode}")
+
+
 def readers() -> tuple[Reader, ...]:
-    """Each format, its operations and whether it can be read here. Imports no CAD kernel."""
-    ocp = importlib.util.find_spec("OCP") is not None
+    """Each format, its operations and whether it can be read here. Imports no CAD kernel into
+    this process; the first call with an OCP installed runs the worker's import check."""
+    cad = reader_state()
     found = []
     for name, (suffixes, reader, ops) in MATRIX.items():
         optional = reader != "built in"
+        ready = not optional or cad.state == "ready"
         found.append(Reader(
             format=name, suffixes=suffixes, reader=reader,
-            status="available" if ocp or not optional else "unavailable",
-            detail=("rdsa.geometry.decode, no dependency" if not optional else
-                    "rdsa.geometry.step in an isolated worker" if ocp else
-                    f"install the optional reader: pip install {PACKAGE}"),
+            status="available" if ready else "unavailable",
+            detail="rdsa.geometry.decode, no dependency" if not optional else cad.detail,
             operations=ops))
     found.append(Reader(
         format=NATIVE[0], suffixes=NATIVE[1], reader="none", status="not_supported",

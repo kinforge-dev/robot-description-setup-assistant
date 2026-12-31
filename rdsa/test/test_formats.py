@@ -24,7 +24,7 @@ from rdsa.workspace import Workspace
 from rdsa.workspace.errors import WorkspaceError
 
 FIXTURES = Path(__file__).parent / "fixtures" / "formats"
-HAS_OCP = importlib.util.find_spec("OCP") is not None
+HAS_OCP = formats.reader_state().state == "ready"  # installed and able to run (#459)
 needs_ocp = pytest.mark.skipif(not HAS_OCP, reason="the optional CAD reader is not installed")
 RIGHT = {(round(z, 6), round(y, 6), round(-x - 1.0, 6))
          for x in (0, 0.1) for y in (0, 0.2) for z in (0, 0.3)}
@@ -234,7 +234,7 @@ def test_iges_solid_and_open_surface(relocated):
 
 
 def test_iges_refusals_before_the_kernel(relocated, monkeypatch):
-    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: object())
+    monkeypatch.setattr(formats, "reader_state", lambda: formats.ReaderState("ready"))
     work = relocated[0]
     (work.input_root / "notes.igs").write_text("hello\n")
     lines = (work.input_root / "sheet_mm.igs").read_text().splitlines()
@@ -294,3 +294,87 @@ def test_the_connector_contract_places_occurrences_and_keeps_mates_as_evidence()
         "CAD_DUPLICATE_ID", "CAD_UNIT_UNKNOWN", "CAD_MESH_OUTSIDE", "CAD_PLACEMENT_MIRRORED",
         "CAD_CYCLE", "CAD_UNKNOWN_DEFINITION", "CAD_PLACEMENT_NOT_RIGID", "CAD_CYCLE",
         "CAD_UNKNOWN_OCCURRENCE", "CAD_AXIS_INVALID"])
+
+
+# An installed reader that cannot run (#459) -------------------------------------------------
+
+
+def fake_python(tmp_path: Path, exit_status: int, stderr: str = "") -> Path:
+    """An interpreter stand-in for the worker: prints ``stderr`` and exits; counts its runs."""
+    script = tmp_path / "python"
+    (tmp_path / "stderr.txt").write_text(stderr + "\n")
+    script.write_text(f"#!/bin/sh\necho run >> {tmp_path / 'runs'}\n"
+                      f"cat {tmp_path / 'stderr.txt'} >&2\nexit {exit_status}\n")
+    script.chmod(0o755)
+    return script
+
+
+@pytest.fixture
+def with_ocp(monkeypatch):
+    """OCP looks installed; the worker's interpreter is the test's to choose."""
+    formats._STATES.clear()
+    monkeypatch.setattr(formats, "_ocp_spec", lambda: importlib.util.spec_from_loader(
+        "OCP", loader=None, origin=__file__))
+    yield
+    formats._STATES.clear()
+
+
+BROKEN = ("ModuleNotFoundError: No module named 'OCP.OCP.collections'; "
+          "'OCP.OCP' is not a package")
+
+
+def test_an_incompatible_reader_is_not_advertised_and_says_how_to_fix_it(
+        relocated, tmp_path, monkeypatch, with_ocp):
+    python = fake_python(tmp_path, 1, "Traceback (most recent call last):\n" + BROKEN)
+    monkeypatch.setattr(formats, "PYTHON", str(python))
+    readers = {r.format: r for r in formats.readers()}
+    for name in ("step", "iges"):
+        assert readers[name].status == "unavailable"
+        assert BROKEN in readers[name].detail
+        assert formats.PINNED in readers[name].detail
+    assert {readers[f].status for f in ("stl", "obj", "dae", "gltf", "ply")} == {"available"}
+    # Before the file is read: a malformed file would otherwise blame the file.
+    (relocated[0].input_root / "not.igs").write_text("not an IGES file\n")
+    for importer, path, code in ((step.import_iges, "not.igs", "IGES_READER_INCOMPATIBLE"),
+                                 (step.import_step, "not.igs", "STEP_READER_INCOMPATIBLE")):
+        with pytest.raises(DiagnosticError) as error:
+            importer(relocated[0], path)
+        found = error.value.diagnostics[0]
+        assert found.code == code and found.category == "environment"
+        assert found.observed == BROKEN and found.expected == formats.PINNED
+        assert "requirements-step.txt" in found.next_action
+    # The import check ran once for all of it.
+    assert (tmp_path / "runs").read_text().count("run") == 1
+
+
+def test_absent_incompatible_and_ready_readers_have_distinct_details(tmp_path, monkeypatch,
+                                                                    with_ocp):
+    monkeypatch.setattr(formats, "PYTHON", str(fake_python(tmp_path, 0)))
+    ready = {r.format: r for r in formats.readers()}["step"]
+    assert ready.status == "available"
+    formats._STATES.clear()
+    monkeypatch.setattr(formats, "PYTHON", str(fake_python(tmp_path, 1, BROKEN)))
+    incompatible = {r.format: r for r in formats.readers()}["step"]
+    monkeypatch.setattr(formats, "_ocp_spec", lambda: None)
+    absent = {r.format: r for r in formats.readers()}["step"]
+    assert absent.status == incompatible.status == "unavailable"
+    assert len({ready.detail, incompatible.detail, absent.detail}) == 3
+    assert f"pip install {formats.PACKAGE}" in absent.detail
+
+
+def test_the_probe_runs_the_workers_own_imports(tmp_path, monkeypatch, with_ocp):
+    """The real worker with --probe: here it fails the way a missing or broken OCP does."""
+    state = formats._probe()
+    if HAS_OCP:
+        assert state.state == "ready"
+    else:
+        assert state.state == "incompatible" and "OCP" in state.error
+
+
+def test_capabilities_report_an_incompatible_reader(tmp_path, monkeypatch, with_ocp):
+    from rdsa.api import Client
+
+    monkeypatch.setattr(formats, "PYTHON", str(fake_python(tmp_path, 1, BROKEN)))
+    geometry = {g["format"]: g for g in Client().get_capabilities().result.geometry}
+    assert geometry["step"]["status"] == geometry["iges"]["status"] == "unavailable"
+    assert BROKEN in geometry["step"]["detail"]

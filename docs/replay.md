@@ -119,6 +119,15 @@ rdsa --output out verify --set path=<path> --set expected_digest=<digest> \
 - `validate` (or `replay --dry-run`) checks the recipe, the spec, the parts and their order,
   the task's payload rules, the target, its options, the output name and the verification
   level, without xacro and without writing anything, not even a handle.
+- Build and runtime verification build and launch the export, and are off by default, as in
+  `rdsa-mcp`. `rdsa` takes the same operator flags: `--allow-build` lets it build and launch,
+  `--allow-network` lets those levels fetch sources, and `--offline-bundle <folder>` builds from
+  a prepared bundle instead ([offline.md](offline.md)). A recipe's `verify.allow_network` only
+  asks for the network; it never grants it. Without the flags, `validate` and `replay` stop
+  before anything is written with OPERATION_NOT_ALLOWED or NETWORK_DISABLED and exit code 5, and
+  the next action names the flag to give `rdsa`. With them, `validate` exits 0 when the rest of
+  the recipe is valid. There is no validation-only mode that ignores this check: a recipe
+  `validate` accepts is one this command can run.
 
 stdout holds exactly one JSON document: the tool's envelope (`status`, `summary`,
 `diagnostics`, `needs`, `result`), or for `replay`, `validate` and `export` each step's

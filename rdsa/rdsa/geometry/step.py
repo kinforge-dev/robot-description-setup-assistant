@@ -23,7 +23,6 @@ merge fixed subassemblies into one candidate on request. An engineer defines the
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -43,14 +42,15 @@ from pydantic import Field
 
 from rdsa.cancel import stop_requested
 from rdsa.contracts.diagnostics import Contract, Diagnostic, DiagnosticError
-from rdsa.geometry.formats import PACKAGE, Reader, readers
+from rdsa.geometry import formats
+from rdsa.geometry.formats import PACKAGE, PINNED, Reader, readers
 from rdsa.workspace.errors import WorkspaceError
 from rdsa.workspace.roots import Workspace
 from rdsa.workspace.staging import Published, publish_directory
 
 SCHEMA = "rdsa.step-import"
 VERSION = "1.1"  # 1.1 (#310, #309): format, and a part's topology and analytic faces
-WORKER = Path(__file__).with_name("step_worker.py")
+WORKER = formats.WORKER
 Matrix4 = tuple[tuple[float, float, float, float], ...]
 Vector = tuple[float, float, float]
 # Entities that point at other files: an external reference that the reader would have to follow.
@@ -259,11 +259,20 @@ def _import(workspace: Workspace, path: str, fmt: Literal["step", "iges"],
             ) -> tuple[StepImport, dict[str, Mesh]]:
     tessellation = tessellation or Tessellation()
     prefix, name = fmt.upper(), fmt.upper()
-    if importlib.util.find_spec("OCP") is None:
+    cad = formats.reader_state()
+    if cad.state == "absent":
         raise _refuse(f"{prefix}_READER_UNAVAILABLE", f"no {name} reader is installed here",
                       "environment", entity=path, expected=PACKAGE,
                       next_action=f"pip install {PACKAGE}, or export the parts as STL, OBJ, DAE, "
                                   "glTF or PLY, which RDSA reads without it.")
+    if cad.state == "incompatible":  # before the file is read: it is not the file (#459)
+        raise _refuse(f"{prefix}_READER_INCOMPATIBLE", f"the installed {name} reader cannot "
+                      "run here", "environment", entity=path, expected=PINNED,
+                      observed=cad.error,
+                      next_action=f"Install the supported reader in a clean environment: pip "
+                                  f"install {PINNED} (rdsa/requirements-step.txt), or export the "
+                                  "parts as STL, OBJ, DAE, glTF or PLY, which RDSA reads "
+                                  "without it.")
     source = workspace.input_path(path)
     size = source.stat().st_size
     if size > workspace.limits.max_file_bytes:
@@ -288,7 +297,7 @@ def _import(workspace: Workspace, path: str, fmt: Literal["step", "iges"],
         started = time.monotonic()
         log = (work / "stderr.txt").open("wb")  # a file, so a chatty kernel never blocks it
         process = subprocess.Popen(
-            [sys.executable, "-I", str(WORKER), str(request)], cwd=work, env=env,
+            [formats.PYTHON, "-I", str(WORKER), str(request)], cwd=work, env=env,
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log,
             start_new_session=True,
             preexec_fn=(lambda: _limit(memory_mb << 20)) if sys.platform == "linux" else None)

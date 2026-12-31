@@ -28,7 +28,9 @@ def _matrix(location) -> list[list[float]]:  # type: ignore[no-untyped-def]
 
 
 def main(request_path: str) -> int:
-    request = json.loads(open(request_path, encoding="utf-8").read())
+    """Read the request's file; with ``--probe``, only make the imports a read makes and exit 0,
+    so rdsa.geometry.formats.reader_state can tell a reader that runs from one that is
+    installed but cannot (#459)."""
     from OCP.Bnd import Bnd_Box
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -51,6 +53,10 @@ def main(request_path: str) -> int:
     from OCP.TopLoc import TopLoc_Location
     from OCP.TopoDS import TopoDS
     from OCP.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_ColorTool, XCAFDoc_DocumentTool
+
+    if request_path == "--probe":
+        return 0
+    request = json.loads(open(request_path, encoding="utf-8").read())
 
     doc = TDocStd_Document(TCollection_ExtendedString("XmlXCAF"))
     XCAFDoc_DocumentTool.SetLengthUnit_s(doc, 1.0)  # metres: the reader scales the file once
