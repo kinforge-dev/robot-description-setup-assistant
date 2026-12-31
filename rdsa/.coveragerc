@@ -2,10 +2,15 @@
 # A program for the Python of ROS that launches the package: CI runs it in the job
 # clean-workspace (tests/acceptance/ros_acceptance.py), where this test run cannot measure it;
 # tf_capture.py likewise runs in the job runtime-gate (tests/runtime_gate/ci_matrix.py).
+# moveit_check.py, control_check.py and execute_check.py, programs for the Python of ROS too,
+# run in the job moveit-config (tests/planning/run_*.py).
 # The simulator exports need rdsa/requirements-sim.txt: the job simulator-models measures them.
 omit =
     */rdsa/verify/check_package.py
     */rdsa/verify/tf_capture.py
+    */rdsa/verify/moveit_check.py
+    */rdsa/verify/control_check.py
+    */rdsa/verify/execute_check.py
     */rdsa/export/meshload.py
     */rdsa/export/mjcf.py
     */rdsa/export/usd.py
