@@ -89,6 +89,11 @@ paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skip
 before. License files always build, because the mesh bundle carries them. Lint and the check of the pull request
 description always run.
 
+`ci.yml` also runs for GitHub's merge queue (the `merge_group` event), and there it always builds. The queue merges a
+group of pull requests only once the checks that `master` requires passed on all of them together, so any check that
+is made required must also run on `merge_group`: a check that never reports keeps the queue waiting. Mesh bundles and
+releases still come only from a push to `master`.
+
 ## Tools
 
 | File | Purpose |
