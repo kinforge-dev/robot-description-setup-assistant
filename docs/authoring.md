@@ -1,0 +1,127 @@
+# Building a kinematic chain (#295)
+
+A list of meshes does not make a robot. The chain does: which link hangs on which joint, where each joint
+is, and about which axis it moves. RDSA builds it in two ways. Both produce a
+[RobotDefinition](robot-definition.md), not a separate format. The code is in
+[`rdsa/rdsa/authoring/`](../rdsa/rdsa/authoring), and it needs no ROS.
+
+## Explicit joints
+
+Write the joints as a RobotDefinition: each joint has a `parent` and `child` link, an `origin` (the child
+link frame in the parent link frame with the joint at zero) and an `axis` (a unit vector in the child frame),
+as in URDF. `validate` refuses a link with two parents, a loop, and a zero or non-unit axis. `readiness`
+asks for a missing origin, axis or limit. Each geometry keeps its own `origin` in its link, apart from
+the joints.
+
+A **closed chain**, such as a four-bar linkage, gives a link a second parent, and a tree cannot hold
+that. `authoring.explicit.retain_closed_chain(document)` moves each joint that closes a loop into
+`extensions["rdsa.closed_chain"]` exactly as written, and reports `DEFINITION_CLOSED_CHAIN`. The draft
+can then be saved, but every profile that needs the chain keeps asking about it, so a closed chain
+never produces a finished arm.
+
+## DH tables
+
+```text
+# convention: standard
+# length_unit: mm
+# angle_unit: deg
+joint,type,a,alpha,d,theta,lower,upper,velocity,effort,sign
+j1,revolute,300,0,0,0,-170,170,180,50,1
+j2,revolute,200,0,0,0,-170,170,180,30,1
+```
+
+```python
+from rdsa.authoring import dh
+from rdsa.contracts.spec import Transform
+
+table, problems = dh.read_csv(text, base=Transform(translation_m=(0, 0, 0), rpy_rad=(0, 0, 0)))
+arm, problems = dh.build(table, id="planar")
+```
+
+**Declared, never guessed.** The convention (`standard` or `modified`), the length unit (`m`, `mm`, `cm`,
+`in`) and the angle unit (`rad`, `deg`) come from `# key: value` lines in the file or from keyword
+arguments. If both give one, they must agree. If one is missing, nothing is built
+(`DH_MISSING_CONVENTION`, `DH_MISSING_UNIT`). So is a table without `base`, which places DH frame 0 on the
+mount, even when it is the identity (`DH_MISSING_BASE`). An empty cell of a, alpha, d or theta is an error.
+It is never read as 0.
+
+**Columns.** These are required: `joint` (the id), `type` (`revolute` or `prismatic`), `a`, `alpha`, `d` and
+`theta`. These are optional: `lower` and `upper` (of the joint variable q, in the table's units),
+`velocity` (per second), `effort` (N m or N, SI) and `sign` (+1 or -1). For a revolute joint, `theta` is the
+offset at q = 0. For a prismatic joint, `d` is. `sign` is -1 when positive q turns or slides along -z of
+the convention. Values are converted to SI once, when the table is built. The original table stays in
+`extensions["rdsa.dh_table"]` and each joint's row in `extensions["rdsa.dh"]`, so a diagnostic can name
+the row.
+
+### The two conventions
+
+**Standard** (distal; Denavit and Hartenberg, Spong). Row i holds a_i, alpha_i, d_i and theta_i:
+
+```text
+T_i = Rz(theta_i) · Tz(d_i) · Tx(a_i) · Rx(alpha_i)
+```
+
+**Modified** (proximal; Craig). Row i holds a_{i-1}, alpha_{i-1}, d_i and theta_i, as Craig's tables print them:
+
+```text
+T_i = Rx(alpha_{i-1}) · Tx(a_{i-1}) · Rz(theta_i) · Tz(d_i)
+```
+
+### Separating motion from constants
+
+Rz and Tz commute, so `Rz(theta_off + s·q) · Tz(d) = Rz(theta_off) · Tz(d) · Rz(s·q)` for a revolute
+joint, and `Rz(theta) · Tz(d_off + s·q) = Rz(theta) · Tz(d_off) · Tz(s·q)` for a prismatic joint. The
+constant part becomes the joint's `origin`, and the motion becomes the joint with axis `(0, 0, s)`.
+
+- **Modified:** joint i's origin is `Rx(alpha_{i-1}) Tx(a_{i-1}) Rz(theta_i) Tz(d_i)`, preceded by `base` for
+  the first row. The link frame of joint i is DH frame i.
+- **Standard:** the joint moves about z_{i-1}, before its own constant part `Tx(a_i) Rx(alpha_i)`. So joint i's
+  origin is the constant part of row i-1 (`base` for the first row) times `Rz(theta_i) Tz(d_i)`. The link
+  frame of joint i is DH frame i-1 turned by the joint, and DH frame i is a fixed frame on that link at
+  `Tx(a_i) Rx(alpha_i)`.
+
+In both conventions, the result has the links `base_link`, `link_1` … `link_n`, the frames `mount`,
+`dh_1` … `dh_n` (DH frame k on `link_k`), `flange` (DH frame n) and, with a `tool` transform, `tcp`. Each
+origin's provenance is `derived`, with the formula of its row.
+
+## Meshes in assembly coordinates
+
+CAD tools often export each part where it sits in the whole robot at zero. A mesh in those coordinates
+needs the inverse of its link's pose at zero as its origin:
+
+```python
+from rdsa.authoring.frames import geometry_origin_from_assembly
+origin = geometry_origin_from_assembly(arm, "link_2")   # a Transform for links[...].geometry[...].origin
+```
+
+You say that the file is in assembly coordinates (or give where its frame is at zero). Nothing guesses it.
+With that origin, the mesh sits where the CAD put it at zero and turns about its own joint. The test
+checks this with a vertex at a nonzero joint value.
+
+## Checking against references
+
+```python
+from rdsa.authoring.frames import Reference, check_references
+check_references(arm, [Reference(q={"j1": 1.5708, "j2": -1.5708}, frame="flange",
+                                 position=(0.2, 0.3, 0.0))])
+```
+
+`frame_pose` and `link_poses` compute forward kinematics in the root link frame (couplings included).
+`check_references` compares frames with poses that were computed elsewhere. It returns `pass`, `fail`
+(`KINEMATIC_POSE_MISMATCH` with expected, observed and unit), `unknown` when the chain is incomplete, or
+`not_run` when no references were given. A reversed joint or a wrong transform order can agree at zero,
+so give nonzero configurations too. The tests do: a joint with its sign flipped passes at zero and fails
+at q = (0.6, 0.05). This compares the definition with references. Comparing exported runtimes with each
+other is the job of `verify.parity` (#252).
+
+## Tests
+
+`rdsa/test/test_dh.py` writes every expected pose out by hand from trigonometry:
+
+- the planar arm of 0.3 m and 0.2 m in both conventions, at five configurations including
+  q = (π/2, −π/2), where the tip is at (0.2, 0.3, 0) m;
+- a table with a 90° twist that only agrees when read with its own convention;
+- a mixed revolute and prismatic table in mm and degrees;
+- the flange orientation, couplings, closed chains, and every refusal.
+
+The CSV fixtures are in [`schemas/examples/dh/`](../schemas/examples/dh).
