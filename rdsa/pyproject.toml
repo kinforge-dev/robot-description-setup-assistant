@@ -28,7 +28,7 @@ rdsa = "rdsa.cli:console"
 rdsa-readiness = "rdsa.readiness.cli:run"
 
 [project.urls]
-Source = "https://github.com/sshaizkhan/robot-description-setup-assistant"
+Source = "https://github.com/kinforge-dev/robot-description-setup-assistant"
 
 [tool.setuptools.packages.find]
 include = ["rdsa", "rdsa.*"]

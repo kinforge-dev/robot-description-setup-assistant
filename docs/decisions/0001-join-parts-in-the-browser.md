@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Proposed. The website still uses the generator of today |
-| Issue | [105](https://github.com/sshaizkhan/robot-description-setup-assistant/issues/105) |
+| Issue | [105](https://github.com/kinforge-dev/robot-description-setup-assistant/issues/105) |
 | Prototype | [`prototypes/composition/`](../../prototypes/composition) |
 
 ## The question
