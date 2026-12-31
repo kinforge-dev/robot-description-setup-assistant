@@ -124,12 +124,12 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 | --- | --- | --- |
 | `workspace.inputs` and `outputs` were absolute folders | `<input>` and `<output>`. Any other absolute path is `<local>` or `<home>` | `--release path=release` |
 | A diagnostic's `observed` held text read from your files | `<withheld:source_text>` (numbers stay) | `--release source_text=release` |
-| `verify_artifact` `build`/`runtime` ran when the call had `allow_network: true` | The server must also be started with `--allow-network` (`NETWORK_DISABLED`) | Add `--allow-network` to the server's command |
+| `verify_artifact` `build`/`runtime` ran when the call had `allow_network: true` | The server must also be started with `--allow-build` (`OPERATION_NOT_ALLOWED`) and `--allow-network` (`NETWORK_DISABLED`), or with `--allow-build --offline-bundle` for no network at all (#322) | Add `--allow-build --allow-network` to the server's command |
 | No connection checks in the process | Connections to other computers are refused unless `--allow-network` | Add `--allow-network` |
 | `render_preview` sent the PNG as image content, and `rdsa://preview/…` served it | The reply keeps the description and the image's digest, size and URI, without the picture. Reading the resource gives `OPERATION_RENDER_WITHHELD` | `--release render=release` |
-| `start_verification_job` `build`/`runtime` ran when the call had `allow_network: true` | As for `verify_artifact`, the server must also have `--allow-network` | Add `--allow-network` |
+| `start_verification_job` `build`/`runtime` ran when the call had `allow_network: true` | As for `verify_artifact`, the server must also have `--allow-build` and `--allow-network` | Add `--allow-build --allow-network` |
 
-New tools: `get_disclosure_policy` and `revoke_disclosure`. New optional fields in `get_capabilities`: `execution` and
+New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
 
 ## When it does not work
@@ -194,6 +194,8 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
 | `diagnose_description` | #311 | Robot Doctor: the same reads, grouped findings with stable ids and repair kinds. Starts a runtime only for a named `profiles` entry, on a staged copy. See [doctor.md](doctor.md). |
 | `readiness_matrix` | #331 | Reads report JSON files under `--input` and digests `artifact` under `--output`. Runs nothing. See [readiness.md](readiness.md). |
+| `search_guidance` | #325 | Reads nothing of yours. Pages of RDSA's reviewed guidance: diagnostic codes, questions, what each target keeps, profiles, frames, example calls. See [guidance.md](guidance.md). |
+| `get_guidance` | #325 | Reads nothing of yours. One entry: meaning, units, recovery, next calls that fit the schemas here, verification commands, and why it is unavailable here if it is. |
 | `render_preview` | #244 | Reads the meshes of a resolved model and draws a PNG in memory. Writes nothing, fetches nothing. |
 | `import_part` | #249 | Reads a URDF, package folder, ZIP or one mesh under `--input` and copies its meshes into a private folder of this session. Writes nothing in your folders. |
 | `list_local_parts` | #249 | The parts imported in this session. |
@@ -211,6 +213,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `explain_component` | #320 | Reads the lock of a workcell folder under `--output`. |
 | `update_component` | #320 | Stages an update. **Writes** the lock only with `apply`, and needs `accept_review` for an identity change. |
 | `get_disclosure_policy` | #319 | Reads nothing. What replies may hold, grants, network and runners, data boundaries. |
+| `preflight_offline` | #322 | Reads the offline bundle and says what build and runtime would miss. Runs and fetches nothing. |
 | `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
 
 ## Privacy
@@ -263,6 +266,17 @@ what was sent.
 - `ok` with the matrix (`rdsa.readiness`): per capability its state, scope, what it does not
   claim, the evidence links of the checks that passed, and their freshness. Stale evidence is
   shown and not counted. The same matrix as `rdsa-readiness --format json`.
+
+### search_guidance and get_guidance
+
+- `search_guidance`: `query` (words), `kind` (`diagnostic`, `question`, `feature`, `target`,
+  `profile`, `frame`, `example`), `available_only`, `limit` (at most 50) and `cursor` (the
+  `next_cursor` of the page before). A cursor of another index revision is
+  `GUIDANCE_CURSOR_STALE`.
+- `get_guidance`: `id`, such as `diagnostic:MESH_MISSING`, `feature:joint.mimic` or a bare
+  code. An id that does not exist is `error` with `GUIDANCE_NOT_FOUND` and the nearest ids in
+  `expected`; nothing is made up for a code without curated text.
+- Both are offline and read no files. See [guidance.md](guidance.md).
 
 ### import_part, list_local_parts, dispose_local_part
 
@@ -389,8 +403,10 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   `ARTIFACT_CHANGED`, and no earlier report applies to them. Each call makes a new
   VerificationReport (docs/evidence.md) bound to the digest, the producer and the runtimes.
 - `build` and `runtime` need `allow_network: true` (`NETWORK_NOT_ALLOWED` otherwise): ask the
-  user. The server must also have been started with `--allow-network` (`NETWORK_DISABLED`
-  otherwise): the agent's flag alone does not open the network (#319). A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
+  user. The server must also have been started with `--allow-build` (`OPERATION_NOT_ALLOWED`
+  otherwise) and `--allow-network` (`NETWORK_DISABLED` otherwise): the agent's flag alone opens
+  nothing (#319, #322). With `--offline-bundle`, they build from the bundle with no network and
+  no `allow_network` (docs/offline.md). A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
   only a report whose required checks all pass is `pass`. Messages are cut at 1,000 characters
   and secrets and the home folder are redacted.
 - A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.

@@ -252,3 +252,43 @@ These cases have their own unit tests: a deliberately reversed fixed joint (`KIN
 (`MESH_MISSING`), two uses of one macro under `left_` and `right_` (no collision, and a changed
 origin moves only its own links) and labels with quotes and `${...}`. RViz was not opened
 (no display), and Humble has not been checked.
+
+## Drafts for agents (#298)
+
+An agent builds a robot definition in small, checked steps and stops on one focused question
+when a fact is missing. A draft is a project of #294 ([projects.md](projects.md)) under the
+output folder. Each edit batch is one immutable revision. The same operations are in
+`rdsa.authoring.drafts` for Python, and they run through `rdsa.api.Client` or MCP.
+
+| Tool | Writes | What it does |
+|---|---|---|
+| `inspect_geometry` | no | Lists every file under an input folder with its size and SHA-256 |
+| `create_draft` | yes | Creates a new, empty draft project |
+| `open_draft` | no | Opens the newest valid revision of the draft it names, and only that draft |
+| `edit_draft` | yes | Applies one batch of `create`, `set`, `add` and `remove` edits as one revision |
+| `draft_questions` | no | Answers `needs_input` with the first open question of a profile and the path to set |
+| `finalize_draft` | yes | Approves a component and adds it as a part of your own, which returns a `local` handle |
+
+Edits name fields by entity paths made of ids, not list positions. For example,
+`two_link_arm/links/link1/geometry/body/mesh/unit` and `two_link_arm/joints/j1/axis`. A number
+can carry a `unit` such as `mm` or `deg`, which the loader converts once.
+
+- A batch is applied to copies and validated as a whole. If one edit is invalid, none is saved,
+  and every reason comes back with its entity path. An incomplete draft can still be saved; only
+  `finalize_draft` needs every fact.
+- `expected_revision` must be the head. Otherwise the answer is `PROJECT_REVISION_CONFLICT` and
+  nothing is written.
+- `idempotency_key` makes a retry safe. The same key with the same request returns the first
+  revision again (`reused: true`), and the same key with another request is `DRAFT_KEY_REUSED`.
+  The keys are kept in the project's append-only evidence.
+- Results carry ids, revisions, changed paths and questions. They never carry model contents or
+  file bytes.
+- A server without an output folder can run `inspect_geometry` but keeps no drafts
+  (`WORKSPACE_READ_ONLY`). A new session starts with no handles and opens only the draft it
+  names.
+- `finalize_draft` fills in no fact. Approval is a call of its own, separate from every edit.
+
+The tests are in `rdsa/test/test_drafts.py`. They include a real stdio client that creates a
+draft, gets the missing-unit question, answers it, finalizes and resolves, and a check that
+Python and MCP give the same normalized definition and diagnostics. The CLI's `rdsa replay` does
+not take draft steps yet.

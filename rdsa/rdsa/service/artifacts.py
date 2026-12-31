@@ -240,7 +240,8 @@ def _bounded(check: Check) -> Check:
 
 def verify(registry: Any, artifact: Artifact, level: str, allow_network: bool,
            stop: threading.Event | None = None,
-           run: Callable[..., list[Check]] | None = None) -> VerificationReport:
+           run: Callable[..., list[Check]] | None = None,
+           offline: bool = False) -> VerificationReport:
     """One attempt at one level, on the bytes there are now."""
     target = registry.get(artifact.target)
     verifier = target.verifier
@@ -251,7 +252,7 @@ def verify(registry: Any, artifact: Artifact, level: str, allow_network: bool,
     if level not in verifier.levels:
         raise _error("ARGUMENT_INVALID", f"{target.id} has no level {level}", path="level",
                      observed=level, expected=list(verifier.levels))
-    if level in NETWORK_LEVELS and not allow_network:
+    if level in NETWORK_LEVELS and not allow_network and not offline:
         raise _error("NETWORK_NOT_ALLOWED", f"the level {level} fetches the pinned sources "
                      "from the network", path="allow_network",
                      next_action="Ask the user, then call again with allow_network true; the "

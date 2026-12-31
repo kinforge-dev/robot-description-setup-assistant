@@ -33,6 +33,7 @@ from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exporte
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import VerificationReport
 from rdsa.doctor import DoctorInput, DoctorReport
+from rdsa.guidance.model import Entry, Page
 from rdsa.inspection.report import InspectionReport
 from rdsa.readiness.matrix import Matrix
 from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
@@ -88,6 +89,7 @@ class Context:
     jobs: Any = None  # rdsa.jobs.JobManager; a local runner only, made when first needed
     components: dict[str, Path] = field(default_factory=dict)  # registry name -> folder (#320)
     privacy: Any = None  # rdsa.privacy.DisclosurePolicy: what a reply may hold (#319)
+    offline: Path | None = None  # a bundle of rdsa.offline for build and runtime (#322)
     _service: Any = None
     _catalog_error: Diagnostic | None = None
 
@@ -253,6 +255,8 @@ class ExecutionState(Model):
     runs_programs: list[str]  # what can start a program here, such as verify_artifact build
     network: str  # disabled, or allowed by the operator
     egress: dict[str, Any] | None = None  # the guard of this process, when it is installed
+    build: str = "disabled"  # --allow-build: may exports be built and launched here (#322)
+    offline: dict[str, Any] | None = None  # the bundle and its preflight status (#322)
 
 
 class Capabilities(Model):
@@ -308,10 +312,18 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
     guard = egress.installed()
     privacy = context.privacy.state()
     privacy.pop("boundaries")  # get_disclosure_policy has them
+    offline = None
+    if context.offline is not None:
+        from rdsa.offline import preflight
+
+        found = preflight(context.offline, check_files=False)
+        offline = {"bundle": found.bundle, "status": found.status,
+                   "missing": [i.to_json() for i in found.missing][:10]}
     execution = ExecutionState(
         runs_programs=[f"verify_artifact {level}" for level in ("build", "runtime")]
-        if context.outputs is not None else [],
-        network=privacy["network"], egress=guard.state() if guard else None)
+        if context.outputs is not None and context.privacy.execution else [],
+        network=privacy["network"], egress=guard.state() if guard else None,
+        build=privacy["execution"], offline=offline)
     if not context.privacy.network:
         missing.append(Diagnostic(
             code="NETWORK_DISABLED", severity="info", category="policy",
@@ -593,16 +605,50 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
 def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
     from rdsa.service.artifacts import NETWORK_LEVELS, verify
 
-    if args.level in NETWORK_LEVELS and args.allow_network:  # the operator's, not the model's
-        context.privacy.authorize_network(f"verify_artifact {args.level}")
+    offline = False
+    if args.level in NETWORK_LEVELS:  # the operator's permissions, not the model's (#319, #322)
+        operation = f"verify_artifact {args.level}"
+        if args.allow_network:
+            context.privacy.authorize_network(operation)
+        context.privacy.authorize_execution(operation)
+        offline = context.offline is not None
     artifact = artifact_of(context, args)
+    if offline:  # every pin must be in the bundle first: there is no network fallback
+        _offline_ready(context, artifact.path)
     found = verify(context.service().targets, artifact, args.level, args.allow_network,
-                   stop_requested())
+                   stop_requested(), offline=offline)
     blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
     summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
     return Envelope[VerificationReport](
         status="ok", summary=short(summary), result=found,
         diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+
+
+def _pins_of(path: Path) -> list[str]:
+    """The dependencies.repos texts of an exported package, a folder or a ZIP."""
+    import zipfile
+
+    if path.is_file() and zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            return [archive.read(n).decode("utf-8", "replace") for n in archive.namelist()
+                    if n.endswith("/dependencies.repos") or n == "dependencies.repos"]
+    return [p.read_text(encoding="utf-8") for p in sorted(path.rglob("dependencies.repos"))
+            if not p.is_symlink()]
+
+
+def _offline_ready(context: Context, path: Path) -> Any:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.offline import preflight
+
+    found = preflight(context.offline, repos=_pins_of(path))  # type: ignore[arg-type]
+    blocking = [i for i in found.missing if i.kind in ("manifest", "file", "source", "ros",
+                                                        "tool", "permissions", "host")]
+    if blocking:
+        raise DiagnosticError([Diagnostic(
+            code="OFFLINE_PREFLIGHT_FAILED", category="environment", entity=item.name,
+            message=f"{item.kind} {item.name}: {item.reason}", expected=item.expected,
+            observed=item.observed, next_action=item.supply) for item in blocking[:20]])
+    return found
 
 
 def artifact_of(context: Context, args: VerifyInput) -> Any:
@@ -667,8 +713,10 @@ register(Tool(
     description="Runs one level of the target's checks on the artifact's bytes as they are now "
     "and returns a new VerificationReport bound to their digest. Writes only in a temporary "
     "folder. generated and static read files; build and runtime fetch the pinned sources and "
-    "run colcon and the launch file, and need allow_network and a server started with "
-    "--allow-network (NETWORK_DISABLED otherwise). A missing runtime gives not_run, "
+    "run colcon and the launch file: they need a server started with --allow-build, and "
+    "either allow_network on a server started with --allow-network (NETWORK_DISABLED "
+    "otherwise), or a server with --offline-bundle, whose preflight must pass first "
+    "(OFFLINE_PREFLIGHT_FAILED, never a download). A missing runtime gives not_run, "
     "changed bytes ARTIFACT_CHANGED.",
     input=VerifyInput, output=VerificationReport, run=verify_artifact, read_only=False,
     slow=True))
@@ -729,6 +777,7 @@ class DisclosureState(Model):
     grants: list[str]
     revoked: list[str]
     network: str
+    execution: str
     runners: list[str]
     account_required: bool
     telemetry: bool
@@ -823,6 +872,130 @@ register(Tool(
     "mujoco, start a reviewed runtime on a staged copy only when named, and a missing runtime "
     "is not_run. compare_with lists what a staged repair resolved, kept and introduced.",
     input=DoctorInput, output=DoctorReport, run=diagnose_description, slow=True))
+
+
+# preflight_offline (#322) ----------------------------------------------------------------------
+
+class PreflightInput(Model):
+    artifact: str | None = Field(default=None, description="Also check the pins of this "
+                                 "export_model handle")
+
+
+class PreflightItem(Model):
+    kind: str
+    name: str
+    status: str
+    expected: str | None = None
+    observed: str | None = None
+    reason: str | None = None
+    supply: str | None = None
+
+
+class PreflightOut(Model):
+    bundle: str | None
+    status: str  # PASS, FAIL, UNKNOWN or NOT_RUN
+    items: list[PreflightItem]
+    missing: list[PreflightItem]
+
+
+def preflight_offline(context: Context, args: PreflightInput) -> Envelope:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.offline import preflight
+
+    if context.offline is None:
+        raise DiagnosticError([Diagnostic(
+            code="OFFLINE_BUNDLE_MISSING", category="environment",
+            message="this server was started without an offline bundle",
+            next_action="Restart rdsa-mcp with --offline-bundle <folder> (docs/offline.md).")])
+    repos: list[str] = []
+    if args.artifact:
+        held = context.handles.resolve(args.artifact, "artifact", session=context.session,
+                                       workspace=context.workspace)
+        repos = _pins_of(held.path)
+    from rdsa.offline.bundle import available_docker
+
+    found = preflight(context.offline, repos=repos, docker=available_docker())
+    result = PreflightOut.model_validate(found.to_json())
+    first = f"; {result.missing[0].kind} {result.missing[0].name}: {result.missing[0].reason}" \
+        if result.missing else ""
+    return Envelope[PreflightOut](status="ok", summary=short(
+        f"{result.bundle}: {result.status}, {len(result.items)} items{first}"), result=result)
+
+
+register(Tool(
+    name="preflight_offline", title="Check the offline bundle",
+    description="Reads the offline bundle the server was started with and says what is "
+    "missing for build and runtime verification without a network: each file's digest, the "
+    "pinned sources (of an artifact, if given), ROS, colcon, rosdep, the Python and pinned "
+    "images, with the approved way to supply each. Runs nothing and fetches nothing.",
+    input=PreflightInput, output=PreflightOut, run=preflight_offline, slow=True))
+
+
+# search_guidance and get_guidance (#325) -------------------------------------------------------
+
+class GuidanceSearch(Model):
+    query: str = Field(default="", max_length=200, description="Words in the id, title or "
+                       "summary, such as collision mesh or mimic")
+    kind: Literal["diagnostic", "question", "feature", "target", "profile", "frame",
+                  "example"] | None = None
+    available_only: bool = Field(default=False, description="Only what this installation can "
+                                 "do now")
+    cursor: str | None = Field(default=None, max_length=40,
+                               description="next_cursor of the page before")
+    limit: int = Field(default=20, ge=1, le=50)
+
+
+class GuidanceGet(Model):
+    id: str = Field(max_length=120, description="An entry id such as diagnostic:MESH_MISSING, "
+                    "feature:joint.mimic or example:payload-meaning-question; a bare code "
+                    "means its diagnostic")
+
+
+def _guidance(context: Context) -> Any:
+    from rdsa.guidance import build, default_installation
+
+    return build(default_installation(context))
+
+
+def search_guidance(context: Context, args: GuidanceSearch) -> Envelope:
+    page = _guidance(context).search(args.query, args.kind, args.available_only, args.cursor,
+                                     args.limit)
+    more = f"; next_cursor {page.next_cursor}" if page.next_cursor else ""
+    return Envelope[Page](status="ok", summary=short(
+        f"{page.total} entries, {len(page.entries)} shown{more}"), result=page)
+
+
+def get_guidance(context: Context, args: GuidanceGet) -> Envelope:
+    index = _guidance(context)
+    entry = index.get(args.id)
+    if entry is None:
+        near = index.near(args.id)
+        return Envelope[Entry](status="error", summary=short(
+            "no guidance has this id" + (f"; did you mean {', '.join(near)}?" if near else "")),
+            diagnostics=[Diagnostic(
+                code="GUIDANCE_NOT_FOUND", category="input", path="id", expected=near,
+                message="no guidance entry has this id",
+                next_action="Use one of expected, or search_guidance; a code RDSA reports but "
+                            "has no curated text for yet is not invented here.")])
+    state = entry.availability.status
+    return Envelope[Entry](status="ok", summary=short(f"{entry.id} v{entry.version} "
+                                                      f"({state}): {entry.title}"), result=entry)
+
+
+register(Tool(
+    name="search_guidance", title="Search RDSA's guidance",
+    description="Lists reviewed guidance of this installation: what a diagnostic code means and "
+    "how to recover, the questions RDSA asks, what each target does with a model feature, "
+    "targets, execution profiles, named frames and reviewed example calls. Each entry says "
+    "whether it is available here. Pages of at most 50, with a cursor. Offline; reads no files.",
+    input=GuidanceSearch, output=Page, run=search_guidance))
+register(Tool(
+    name="get_guidance", title="Read one guidance entry",
+    description="One entry by id (or a bare diagnostic code): meaning, units, recovery steps, "
+    "next calls that fit the tools' schemas here, verification commands, related entries and "
+    "examples, its version and source revision, and why it is unavailable here if it is. "
+    "Curated text only; nothing from user files.",
+    input=GuidanceGet, output=Entry, run=get_guidance))
 
 
 # render_preview (#244) -------------------------------------------------------------------------
@@ -1450,6 +1623,8 @@ register(Tool(
     input=ReadinessInput, output=Matrix, run=readiness_matrix))
 
 
-# Verification jobs outside this process (#269) ----------------------------------------------------
+# Tools of other modules, which register themselves with the tools above: the verification jobs
+# outside this process (#269: list_runners and the job tools) and the authoring tools (#298).
 
-from . import jobs as _jobs  # noqa: E402,F401  (registers list_runners and the job tools)
+from . import authoring_tools as _authoring_tools  # noqa: E402,F401
+from . import jobs as _jobs  # noqa: E402,F401

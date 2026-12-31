@@ -712,6 +712,15 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .doctor-facts dt { color: var(--ink-2); }
 .doctor-facts code { font-family: var(--mono); font-size: 0.82rem; word-break: break-all; margin-right: 8px; }
 .doctor-source { color: var(--ink-2); font-size: 0.8rem; }
+.doctor-guidance { display: grid; gap: 6px; justify-items: start; }
+.doctor-guidance-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 0.84rem; }
+.doctor-guidance-toggle:hover { border-color: var(--ink-2); }
+.doctor-guidance-toggle svg { width: 15px; height: 15px; }
+.doctor-guidance-body { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--accent-soft); font-size: 0.88rem; }
+.doctor-guidance-body h4 { margin: 0; font-size: 0.92rem; }
+.doctor-guidance-body p, .doctor-guidance-body ol { margin: 0; }
+.doctor-guidance-body ol { padding-left: 20px; }
+.doctor-guidance-body code { font-family: var(--mono); font-size: 0.82rem; }
 .doctor-summary a.button { color: inherit; text-decoration: none; }
 
 /* Pick-and-place task (#326) */
