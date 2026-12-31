@@ -47,3 +47,7 @@ the model itself and is unknown for poses from the controller's own kinematics.
 
 `summary` gives counts, spans, settings and check statuses without one recorded value.
 Recordings stay on this machine.
+
+## Comparing
+
+[tcp-track.md](tcp-track.md) (#330) compares the paired observations with the model.
