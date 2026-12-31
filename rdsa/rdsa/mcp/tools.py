@@ -1626,9 +1626,10 @@ register(Tool(
 
 
 # Tools of other modules, which register themselves with the tools above: the verification jobs
-# outside this process (#269: list_runners and the job tools), the authoring tools (#298) and
-# the Robot Designer change files (#304).
+# outside this process (#269: list_runners and the job tools), the authoring tools (#298), the
+# axis suggestions (#309) and the Robot Designer change files (#304).
 
 from . import authoring_tools as _authoring_tools  # noqa: E402,F401
+from . import axis_tools as _axis_tools  # noqa: E402,F401
 from . import exchange_tools as _exchange_tools  # noqa: E402,F401
 from . import jobs as _jobs  # noqa: E402,F401

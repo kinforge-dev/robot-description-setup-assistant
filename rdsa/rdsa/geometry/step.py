@@ -49,7 +49,7 @@ from rdsa.workspace.roots import Workspace
 from rdsa.workspace.staging import Published, publish_directory
 
 SCHEMA = "rdsa.step-import"
-VERSION = "1.1"  # 1.1 (#310): format, and a part's topology
+VERSION = "1.1"  # 1.1 (#310, #309): format, and a part's topology and analytic faces
 WORKER = Path(__file__).with_name("step_worker.py")
 Matrix4 = tuple[tuple[float, float, float, float], ...]
 Vector = tuple[float, float, float]
@@ -91,6 +91,21 @@ class Topology(Contract):
     faces: int
 
 
+class CadFeature(Contract):
+    """An analytic face of a part, in the part's own frame (#309)."""
+
+    face: int = Field(description="Index of the face in the part's face order")
+    kind: Literal["cylinder", "plane"]
+    origin: Vector = Field(description="On the axis (cylinder) or the face's centre (plane)")
+    direction: Vector = Field(description="Axis (cylinder) or outward normal (plane)")
+    radius_m: float | None = None
+    bore: bool | None = None
+    extent_m: tuple[float, float] | None = Field(default=None,
+                                                 description="Along the axis from origin")
+    arc_rad: float | None = None
+    area_m2: float = 0.0
+
+
 class Definition(Contract):
     key: str = Field(description="XCAF label entry of the shape, such as 0:1:1:4")
     name: str
@@ -101,6 +116,7 @@ class Definition(Contract):
     triangles: int = 0
     mesh_sha256: str | None = Field(default=None, description="Of its display mesh, as STL")
     topology: Topology | None = None  # parts only; None in imports made before #310
+    features: tuple[CadFeature, ...] = ()  # parts only; analytic faces (#309)
 
 
 class Occurrence(Contract):
@@ -353,7 +369,13 @@ def _build(raw: dict, path: str, digest: str, size: int, tessellation: Tessellat
             colour=tuple(item["colour"]) if item.get("colour") else None,
             cad_box_m=(tuple(box[0]), tuple(box[1])) if box else None,
             triangles=len(meshes[key][1]) if key in meshes else 0, mesh_sha256=sha,
-            topology=Topology(**item["topology"]) if item.get("topology") else None))
+            topology=Topology(**item["topology"]) if item.get("topology") else None,
+            features=tuple(CadFeature(
+                face=f["face"], kind=f["kind"], origin=tuple(f["origin"]),
+                direction=tuple(f["direction"]), radius_m=f.get("radius"), bore=f.get("bore"),
+                extent_m=tuple(f["extent"]) if f.get("extent") else None,
+                arc_rad=f.get("arc"), area_m2=f.get("area", 0.0))
+                for f in item.get("features", []))))
     occurrences: list[Occurrence] = []
 
     def walk(entry: dict, parent: Occurrence | None, depth: int) -> None:
