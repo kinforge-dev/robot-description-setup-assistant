@@ -270,6 +270,7 @@ output folder. Each edit batch is one immutable revision. The same operations ar
 | `finalize_draft` | yes | Approves a component and adds it as a part of your own, which returns a `local` handle |
 | `export_draft` | yes | Writes the draft as a new project ZIP for the Robot Designer (#304) |
 | `apply_draft_change` | yes | Applies a Robot Designer change file (#304, [designer.md](designer.md)) with its `expected_revision` |
+| `propose_collision_proxy`, `apply_collision_proxy`, `discard_collision_proxy` | proposal, then one revision | A collision proxy derived from a mesh, measured and reviewed before it is applied (#268, [collision-proxies.md](collision-proxies.md)) |
 
 Edits name fields by entity paths made of ids, not list positions. For example,
 `two_link_arm/links/link1/geometry/body/mesh/unit` and `two_link_arm/joints/j1/axis`. A number
@@ -292,5 +293,5 @@ can carry a `unit` such as `mm` or `deg`, which the loader converts once.
 
 The tests are in `rdsa/test/test_drafts.py`. They include a real stdio client that creates a
 draft, gets the missing-unit question, answers it, finalizes and resolves, and a check that
-Python and MCP give the same normalized definition and diagnostics. The CLI's `rdsa replay` does
-not take draft steps yet.
+Python and MCP give the same normalized definition and diagnostics. A recipe's `draft` steps
+replay the same calls with `rdsa replay` ([replay.md](replay.md#draft-steps-11), #421).

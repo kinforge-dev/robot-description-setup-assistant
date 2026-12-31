@@ -206,13 +206,54 @@ Each review event is one evidence record of kind `rdsa.datasheet-review` in the 
 operation if the review changed while it ran. `apply` is an ordinary project edit: a new revision, checked
 against the revision the caller read (`PROJECT_REVISION_CONFLICT`).
 
+## Through MCP, Python and the Robot Designer (#420)
+
+| Tool | What it does |
+|---|---|
+| `import_datasheet` | `project`, `file` (an `rdsa.datasheet-proposal` under `--input`), `document` (optional: the local source file, for its digest and the quote checks). Writes evidence records only |
+| `import_engineering_table` | `project`, `file` (CSV), `mapping`, `id`, `name`, `kind`. Writes evidence records only |
+| `datasheet_review` | `project`, `component`. Reads only: every proposal with its status, citation and conflicts, each conflict side by side, the `open_claims` and the review's `sequence` |
+| `decide_datasheet_values` | `project`, `component`, `expected_revision`, `review_sequence`, `by`, `decisions` (`proposal`, `action`, `note`, `supersedes`, `page`). All decisions or none; one new revision with the approved values, then the decision records |
+| `apply_datasheet_decisions` | `project`, `file`: the same from the Robot Designer's `rdsa.datasheet-decision` file |
+
+`rdsa.api.Client` and the CLI call the same tools. `open_claims(review, component)` lists what still needs a person, with a
+reason: `undecided`, `in_conflict`, `locator_failed`, `document_changed` (an approval on an older version, or a proposal read
+from one), `conditions_missing`, and `not_measured` for an approved value that is a document's claim rather than a
+measurement. A decision on a review that moved on is `DATASHEET_REVIEW_STALE`, on a draft that moved on
+`PROJECT_REVISION_CONFLICT`; the same request again answers `reused`. Quotes, printed values and conditions are file
+text in a reply (`FIELDS` of [`privacy/policy.py`](../rdsa/rdsa/privacy/policy.py)): withheld unless the server
+releases `source_text`.
+
+In the Robot Designer, a project ZIP with a review shows **Datasheet** in the toolbar. The panel lists every value of the
+component by property, puts disagreeing values side by side with their document, page or cell, quote and quote check,
+and lists the open claims. Approving a value names the ones it sets aside, as `decide` requires. **Write decisions**
+saves an `rdsa.datasheet-decision` file (`frontend/src/datasheetReview.ts`) with the revision and review step it was made
+on; the agent applies it with `apply_datasheet_decisions`, which checks every decision again. The page sends nothing
+and changes nothing in the model by itself. Its replay of the review is tested against cases the Python review writes
+(`frontend/src/__tests__/datasheetCases.json`, `RDSA_WRITE_CASES=1`).
+
 ## Not yet
 
-- No MCP tool, HTTP route, CLI command or page calls these services yet. MCP robot authoring (#298) and the
-  Robot Designer (#301) add them on these functions; an MCP tool takes the same `rdsa.datasheet-proposal`.
 - Spreadsheet files other than CSV are not read; export them with computed values.
 - RobotDefinition 1.0 has no fields for payload, motor data, ratios, load curves or axis conventions, so those
   stay in the review. Whether a later RobotDefinition minor version takes some of them is for the
   RobotDefinition contract to decide.
 - Two values that differ only by a datasheet's rounding (150 deg/s and 2.62 rad/s) disagree: RDSA does not
   decide that they mean the same.
+
+## End to end with an imported assembly (#288)
+
+`rdsa/test/test_epic_288.py` runs the epic's acceptance in one go. It imports
+`rdsa/test/fixtures/cad/gripper.step`, where the two fingers are two occurrences of one part. It
+confirms each finger's fixed mount from the geometry suggestions; a sliding finger is refused,
+because mount evidence does not support it. It then imports two mass tables that disagree on
+the finger (supplier 50 g, CAD export 62 g) and approves the supplier's value for both
+occurrences, superseding the CAD values. The review then lists exactly what is still open: the
+palm's mass is undecided, and both finger masses are `not_measured`, since they are a document's
+claim. It needs the optional STEP reader. The CI step that installs the reader sets
+`RDSA_REQUIRE_STEP=1`, so there the test fails instead of skipping when the reader is missing.
+
+```bash
+pip install -r rdsa/requirements-step.txt
+cd rdsa && RDSA_REQUIRE_STEP=1 python3 -m pytest test/test_epic_288.py
+```

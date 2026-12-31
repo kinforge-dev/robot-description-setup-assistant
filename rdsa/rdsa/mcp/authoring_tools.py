@@ -199,7 +199,7 @@ def finalize_draft(context: Context, args: FinalizeInput) -> Envelope:
                                    workspace=context.workspace)
     try:
         add_component(context.folders(write=True), component, args.folder, context.local,
-                      handle)
+                      handle, derived=lambda path: store.blob(args.project, path))
     except BaseException:
         context.handles.revoke(handle)
         raise

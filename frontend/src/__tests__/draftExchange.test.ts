@@ -154,4 +154,82 @@ describe("files a draft names but does not hold (#304)", () => {
     expect((await checkRelink(recorded, new Uint8Array([0]))).status).toBe("differs");
     expect((await checkRelink(missing[0], bytes)).status).toBe("unrecorded");
   });
+
 });
+
+describe("an edit of mine on an item the agent deleted (#455)", () => {
+  const tool = (d: RobotDefinition) => d.frames?.find((f) => f.id === "tool");
+  const without = (d: RobotDefinition, collection: "frames" | "links" | "joints", ids: string[]): RobotDefinition => ({
+    ...d,
+    [collection]: (d[collection] as { id: string }[]).filter((i) => !ids.includes(i.id)),
+  });
+
+  it("puts back the whole frame I renamed when I keep mine over the agent's deletion", async () => {
+    const { base } = await opened();
+    const mine = setField(base, "tool", "name", "Tool tip");
+    const theirs = without(base, "frames", ["tool"]);
+    const out = rebase(C, base, mine, theirs);
+    expect(out.conflicts.map((c) => c.key)).toEqual([`${C}/frames/tool`]);
+    expect(out.conflicts[0].restore?.item).toMatchObject({ id: "tool", name: "Tool tip", link: "link1" });
+    const kept = resolve(C, out, { [`${C}/frames/tool`]: "mine" });
+    expect(tool(kept)).toEqual(tool(mine));
+    expect(tool(resolve(C, out, { [`${C}/frames/tool`]: "theirs" }))).toBeUndefined();
+  });
+
+  it("makes two edits of mine on a deleted frame one choice", async () => {
+    const { base } = await opened();
+    let mine = setField(base, "tool", "name", "Tool tip");
+    mine = setField(mine, "tool", "transform", TCP);
+    const theirs = without(base, "frames", ["tool"]);
+    const out = rebase(C, base, mine, theirs);
+    const frame = out.conflicts.filter((c) => c.key === `${C}/frames/tool`);
+    expect(frame).toHaveLength(1);
+    expect(frame[0].mine.map((e) => e.path).sort()).toEqual([`${C}/frames/tool/name`, `${C}/frames/tool/transform`]);
+    const choices = Object.fromEntries(out.conflicts.map((c) => [c.key, "mine" as const]));
+    expect(tool(resolve(C, out, choices))).toMatchObject({ name: "Tool tip", transform: TCP, link: "link1" });
+  });
+
+  it("deletes or keeps the frame the agent edited and I deleted, as chosen", async () => {
+    const { base } = await opened();
+    const mine = without(base, "frames", ["tool"]);
+    const theirs = setField(base, "tool", "name", "Agent's tool");
+    const out = rebase(C, base, mine, theirs);
+    expect(out.conflicts.map((c) => c.key)).toEqual([`${C}/frames/tool`]);
+    expect(out.conflicts[0].restore).toBeUndefined();
+    expect(tool(resolve(C, out, { [`${C}/frames/tool`]: "mine" }))).toBeUndefined();
+    expect(tool(resolve(C, out, { [`${C}/frames/tool`]: "theirs" }))?.name).toBe("Agent's tool");
+  });
+
+  it("refuses to put a frame back on a link the agent deleted, and says what to do", async () => {
+    const { base } = await opened();
+    const mine = setField(base, "tool", "name", "Tool tip");
+    const theirs = without(without(without(base, "frames", ["tool", "flange"]), "joints", ["j1"]), "links", ["link1"]);
+    const out = rebase(C, base, mine, theirs);
+    const choices = Object.fromEntries(out.conflicts.map((c) => [c.key, "mine" as const]));
+    let thrown: unknown;
+    try {
+      resolve(C, out, choices);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(ExchangeError);
+    expect((thrown as ExchangeError).diagnostic).toMatchObject({ code: "DESIGNER_MERGE_BROKEN" });
+    expect((thrown as ExchangeError).diagnostic.next_action).toMatch(/newer revision/);
+    // The newer side still resolves.
+    const theirsChoice = Object.fromEntries(out.conflicts.map((c) => [c.key, "theirs" as const]));
+    expect(tool(resolve(C, out, theirsChoice))).toBeUndefined();
+  });
+
+  it("makes a change file against the newer revision from a merge that kept my frame", async () => {
+    const { origin, base } = await opened();
+    const mine = setField(base, "tool", "name", "Tool tip");
+    const theirs = without(base, "frames", ["tool"]);
+    const merged = resolve(C, rebase(C, base, mine, theirs), { [`${C}/frames/tool`]: "mine" });
+    const newer = { ...origin, revision: origin.revision + 1, base: JSON.stringify(theirs) };
+    const file = await makeChange(newer, merged, "urdf");
+    expect(file.expected_revision).toBe(origin.revision + 1);
+    expect(file.edits).toEqual([{ op: "add", path: `${C}/frames`, value: tool(mine) }]);
+    expect(tool(applyEdits(C, theirs, file.edits))).toEqual(tool(mine));
+  });
+});
+

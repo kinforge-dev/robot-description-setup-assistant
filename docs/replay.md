@@ -33,9 +33,54 @@ its schema is [schemas/recipe-1.schema.json](../schemas/recipe-1.schema.json) an
 | `export` | `target`, `options`, `output_name`, `strict`, `allow_approximations`, as export_model. |
 | `verify` | `level`, `allow_network`, as verify_artifact. Needs `export`. |
 | `sources` | The source manifest, written by `--save`: catalog revision, model revision, URDF and asset digests, and each package's commit. |
+| `draft` | 1.1: RobotDefinition draft steps run before the spec is resolved, see below. |
 
 A recipe holds no handle. A handle belongs to one MCP session or one process; a recipe resolves
 the spec again and gets its own.
+
+### Draft steps (1.1)
+
+A robot authored over MCP ([authoring.md](authoring.md), #300) is not a catalog part, so its
+recipe carries the steps that made it. Each entry of `draft` is one call of `create_draft`,
+`draft_generate`, `edit_draft` or `finalize_draft`, with its `arguments` as they were called,
+`expected_revision` included, and the `revision` the step left. An instance of the spec takes a
+finalized component with `source: {kind: draft, component: <id>}`:
+
+```yaml
+schema: rdsa.recipe
+version: "1.1"
+draft:
+  - {tool: create_draft, arguments: {project: demo, id: demo, title: Demo robot}, revision: 1}
+  - tool: draft_generate
+    arguments: {project: demo, expected_revision: 1, id: demo_arm, generator: dh_table,
+                file: arm/dh.csv, base: {translation_m: [0, 0, 0], rpy_rad: [0, 0, 0]}}
+    revision: 2
+  # ... the edit_draft batches, then one finalize_draft per component
+  - {tool: finalize_draft, arguments: {project: demo, component: demo_arm, folder: arm}, revision: 5}
+spec:
+  id: demo_cell
+  instances:
+    - {id: arm, source: {kind: draft, component: demo_arm}, transform: {translation_m: [0, 0, 0], rpy_rad: [0, 0, 0]}}
+export: {target: urdf_bundle}
+```
+
+`rdsa replay` runs the steps in order in its output folder, then gives each finalized
+component's handle to the instances that name it and goes on as for any recipe. It stops at the
+first step that fails, and with REPLAY_DRAFT_DIVERGED (exit 2) when a step leaves another
+revision than the recorded one, before anything is resolved or exported. The project is created
+by the first step, so an output folder that already holds it is refused (exit 5). A draft
+source that no step finalizes is RECIPE_DRAFT_COMPONENT before anything runs. `validate` checks
+each step's arguments against its tool's schema, that there is an output folder, that the input
+folder holds the files and folders the steps name (WORKSPACE_NO_INPUT, WORKSPACE_PATH_MISSING),
+and the spec's structure with each draft component standing in for the handle it will get:
+duplicate ids, unknown parents, malformed instances, catalog parts and loops. `replay` runs the
+same checks first, so a recipe they refuse leaves the output folder empty. What needs the
+finalized components, their frames, masses, payload rules and meshes, is checked by the replay
+and listed under `deferred` in the dry run's result. A saved recipe keeps the
+draft sources, never a handle, and `--save` records the model's sources as usual, so a second
+replay in another folder compares the same URDF digest. The input folder must hold the files
+the steps read, at the same relative paths. A recipe without `draft` is written as before and
+stays readable by an RDSA that reads only 1.0.
 
 ### Sources and refresh
 
@@ -137,6 +182,8 @@ To keep what an agent did, write its spec, load and export as a recipe and run
 ## Tests
 
 `rdsa/test/test_replay.py` covers recipes, dry runs, refresh and the CLI without ROS.
+`rdsa/test/test_replay_draft.py` records the #300 demo robot's draft steps as they run and
+replays them in fresh folders to the same component identities and URDF digest.
 `rdsa/test/test_entry_points.py` sends the same successful and failing requests (an invalid
 gripper, a package with a missing mesh) through Python, a CLI process and an MCP stdio client
 and compares the JSON; with ROS sourced it also replays the example recipe in two fresh

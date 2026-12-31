@@ -5,6 +5,7 @@ include =
     */rdsa/export/mjcf.py
     */rdsa/export/simtree.py
     */rdsa/export/usd.py
+    */rdsa/verify/gltf_reload.py
     */rdsa/targets/simulators.py
     */rdsa/verify/mujoco_model.py
     */rdsa/verify/mujoco_observe.py

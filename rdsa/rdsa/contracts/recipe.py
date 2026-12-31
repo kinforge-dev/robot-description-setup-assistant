@@ -10,6 +10,13 @@ belongs to one process. Every number carries its unit in its key (``translation_
 REPLAY_SOURCES_CHANGED on any difference, unless it is told to ``refresh``: a recipe never
 gives another model silently.
 
+``draft`` (1.1, #421) records the RobotDefinition draft steps that made the recipe's own
+components: create_draft, draft_generate, edit_draft and finalize_draft, with the arguments they
+were called with and the revision each left. A replay runs them first in its output folder, stops
+with REPLAY_DRAFT_DIVERGED when a step leaves another revision, and gives each finalized component
+to the spec where an instance's source is ``{kind: draft, component: <id>}``. A handle never goes
+into a recipe.
+
 Version policy as for the spec: a reader takes every 1.x and refuses another major version.
 """
 from __future__ import annotations
@@ -21,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .diagnostics import Diagnostic
 
 SCHEMA = "rdsa.recipe"
-VERSION = "1.0"
+VERSION = "1.1"
 MAJOR = 1
 
 
@@ -41,6 +48,18 @@ class ExportStep(Part):
 class VerifyStep(Part):
     level: str = Field(description="generated, static, build or runtime")
     allow_network: bool = False
+
+
+DRAFT_TOOLS = ("create_draft", "draft_generate", "edit_draft", "finalize_draft")
+
+
+class DraftStep(Part):
+    tool: Literal["create_draft", "draft_generate", "edit_draft", "finalize_draft"]
+    arguments: dict[str, Any] = Field(
+        description="The tool's arguments as they were called, expected_revision included")
+    revision: int | None = Field(
+        default=None, ge=1, description="The draft revision the step left when it was recorded; "
+        "a replay that gets another stops with REPLAY_DRAFT_DIVERGED. None: not compared")
 
 
 class Sources(Part):
@@ -64,6 +83,9 @@ class Recipe(Part):
     export: ExportStep | None = None
     verify: VerifyStep | None = None
     sources: Sources | None = Field(default=None, description="Written by rdsa replay --save")
+    draft: list[DraftStep] | None = Field(
+        default=None, description="1.1: draft steps run before the spec is resolved; an "
+        "instance source {kind: draft, component: <id>} takes the component they finalize")
 
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False,
                               populate_by_name=True)
@@ -91,3 +113,30 @@ def _changed(path: str, entity: str, expected: Any, observed: Any) -> Diagnostic
         message=f"{entity} is not what the recipe was recorded with",
         next_action="Review the change; replay with refresh to accept it and save the new "
                     "sources.")
+
+
+def finalized(steps: list[DraftStep]) -> list[str]:
+    """The components the draft steps finalize, in order."""
+    return [str(s.arguments.get("component")) for s in steps if s.tool == "finalize_draft"]
+
+
+def drafted_components(spec: Any) -> list[tuple[int, str]]:
+    """(instance index, component) for each instance whose source is a draft component."""
+    found = []
+    for i, instance in enumerate((spec or {}).get("instances") or []):
+        source = instance.get("source") if isinstance(instance, dict) else None
+        if isinstance(source, dict) and source.get("kind") == "draft":
+            found.append((i, str(source.get("component"))))
+    return found
+
+
+def with_handles(spec: dict[str, Any], handles: dict[str, str]) -> dict[str, Any]:
+    """The spec with each draft source replaced by the local handle of its component."""
+    instances = []
+    for instance in spec.get("instances") or []:
+        source = instance.get("source") if isinstance(instance, dict) else None
+        if isinstance(source, dict) and source.get("kind") == "draft":
+            instance = {**instance, "source": {"kind": "local",
+                                               "handle": handles[str(source["component"])]}}
+        instances.append(instance)
+    return {**spec, "instances": instances}

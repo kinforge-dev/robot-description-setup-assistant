@@ -52,6 +52,8 @@ export interface OpenedArchive {
   /** Bytes of embedded assets by logical path; reference assets are not in an archive. */
   embedded: Record<string, Uint8Array>;
   references: Record<string, string>;
+  /** Evidence records by sequence (#314, #420), as the project wrote them; unreadable ones left out. */
+  evidence: Record<string, unknown>[];
   diagnostics: Diagnostic[];
 }
 
@@ -195,6 +197,16 @@ export async function openArchive(zip: Uint8Array): Promise<OpenedArchive> {
       refuse("PROJECT_ASSET_MISSING", "an embedded asset is missing or damaged", path);
     embedded[path] = blob;
   }
+  const evidence: Record<string, unknown>[] = [];
+  for (const path of Object.keys(files).filter((p) => /^evidence\/\d{8,}\.json$/.test(p)).sort()) {
+    try {
+      const record = json(files[path]) as Record<string, unknown>;
+      if (record && typeof record === "object" && record.sequence === Number(path.slice(9, -5))) evidence.push(record);
+      else throw new Error("not the record of this sequence");
+    } catch {
+      diagnostics.push({ code: "PROJECT_EVIDENCE_DAMAGED", severity: "warning", message: "an evidence record cannot be read", entity: path });
+    }
+  }
   return {
     manifest,
     head: head.record,
@@ -203,6 +215,7 @@ export async function openArchive(zip: Uint8Array): Promise<OpenedArchive> {
     assembly: head.assembly,
     embedded,
     references,
+    evidence,
     diagnostics,
   };
 }

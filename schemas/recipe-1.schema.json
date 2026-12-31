@@ -1,5 +1,46 @@
 {
   "$defs": {
+    "DraftStep": {
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "enum": [
+            "create_draft",
+            "draft_generate",
+            "edit_draft",
+            "finalize_draft"
+          ],
+          "title": "Tool",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "description": "The tool's arguments as they were called, expected_revision included",
+          "title": "Arguments",
+          "type": "object"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The draft revision the step left when it was recorded; a replay that gets another stops with REPLAY_DRAFT_DIVERGED. None: not compared",
+          "title": "Revision"
+        }
+      },
+      "required": [
+        "tool",
+        "arguments"
+      ],
+      "title": "DraftStep",
+      "type": "object"
+    },
     "ExportStep": {
       "additionalProperties": false,
       "properties": {
@@ -147,7 +188,7 @@
       "type": "string"
     },
     "version": {
-      "default": "1.0",
+      "default": "1.1",
       "pattern": "^1\\.\\d+$",
       "title": "Version",
       "type": "string"
@@ -226,6 +267,22 @@
       ],
       "default": null,
       "description": "Written by rdsa replay --save"
+    },
+    "draft": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/DraftStep"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "1.1: draft steps run before the spec is resolved; an instance source {kind: draft, component: <id>} takes the component they finalize",
+      "title": "Draft"
     }
   },
   "required": [
