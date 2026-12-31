@@ -191,6 +191,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
+| `diagnose_description` | #311 | Robot Doctor: the same reads, grouped findings with stable ids and repair kinds. Starts a runtime only for a named `profiles` entry, on a staged copy. See [doctor.md](doctor.md). |
 | `render_preview` | #244 | Reads the meshes of a resolved model and draws a PNG in memory. Writes nothing, fetches nothing. |
 | `import_part` | #249 | Reads a URDF, package folder, ZIP or one mesh under `--input` and copies its meshes into a private folder of this session. Writes nothing in your folders. |
 | `list_local_parts` | #249 | The parts imported in this session. |
@@ -202,6 +203,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `job_status` | #269 | Reads the job's state and report. |
 | `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
 | `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
+| `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
 | `get_disclosure_policy` | #319 | Reads nothing. What replies may hold, grants, network and runners, data boundaries. |
 | `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
 
@@ -225,6 +227,16 @@ what was sent.
   its category, every file read with its digest, and what was not tested. The report's own
   `status` says whether the description passed; the failed required checks' diagnostics are
   repeated in the envelope.
+- A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### diagnose_description
+
+- Input: `path`, `entry`, `target`, `ros_lookup` as for `inspect_description`, and `profiles`
+  (such as `["mujoco"]`; none by default), `compare_with` (a baseline path, such as the
+  original of a staged repair) and `filter` (`groups`, `min_severity`, `codes`).
+- `ok` with the DoctorReport (`rdsa.doctor/1`). Its `status` is the answer: `pass` only if
+  every required check passed. A selected profile is required, so a runtime that is not
+  installed leaves it `not_run`. The probable primary faults are repeated as diagnostics.
 - A folder with several descriptions is `needs_input` with `entry` and the choices.
 
 ### screen_pick_place

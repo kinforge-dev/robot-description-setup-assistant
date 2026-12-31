@@ -40,6 +40,9 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
   For tools without ROS, download or copy the URDF alone, or, in the app on your computer, the URDF with its meshes.
 - **Let an agent do it.** `rdsa-mcp` gives Claude Code, Codex and other MCP clients the catalog, assembly checks,
   inspection and export as tools, on your computer over stdio. See [docs/mcp.md](docs/mcp.md).
+- **Diagnose a description someone gave you.** Robot Doctor (`rdsa-doctor`, the MCP tool `diagnose_description` and
+  the Robot Doctor page of the local app) reads a URDF or package without running it and says what fails, where, what
+  probably causes what and what to do next. See [docs/doctor.md](docs/doctor.md).
 - **Review a change.** `python3 -m rdsa.changes before.urdf after.urdf` says what changed in the mechanics of a robot
   (joints, axes, masses, collision meshes) and how far its tool moves at the poses you name. See
   [docs/model-diff.md](docs/model-diff.md).

@@ -28,9 +28,11 @@ from typing import Any, Generic, Literal, TypeVar
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
 
 from rdsa.applications.pick_place import Screen
+from rdsa.applications.pose_study import Box, PoseStudy, Settings
 from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import VerificationReport
+from rdsa.doctor import DoctorInput, DoctorReport
 from rdsa.inspection.report import InspectionReport
 from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
 from rdsa.service.parts import DescribeQuery, Description, PartQuery, SearchResult
@@ -429,6 +431,43 @@ register(Tool(
     input=ScreenInput, output=Screen, run=screen_pick_place))
 
 
+# study_pick_place (#327) -----------------------------------------------------------------------
+
+
+class StudyInput(Model):
+    task: dict[str, Any] = Field(description="An rdsa.pick-place-task 1.x with base poses, "
+                                 "waypoints and the complete tool transform")
+    arm: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=100,
+                     description="Catalog id, such as a candidate of screen_pick_place")
+    settings: Settings = Field(default_factory=Settings,
+                               description="Solver, seeds, budget and tolerances; recorded")
+    obstacles: list[Box] = Field(default_factory=list,
+                                 description="Boxes in world, m. None: collisions unknown")
+    link_radius_m: float | None = Field(default=None, gt=0, description="Capsule radius that "
+                                        "stands in for the arm's links; needed with obstacles")
+
+
+def study_pick_place(context: Context, args: StudyInput) -> Envelope:
+    result: PoseStudy = context.service().study_pick_place(
+        args.task, args.arm, args.settings.model_dump(),
+        [b.model_dump() for b in args.obstacles], args.link_radius_m)
+    parts = [f"{c.base}: {c.feasible}/{c.total} feasible, cycle {c.cycle}"
+             for c in result.coverage]
+    return Envelope[PoseStudy](status="ok", summary=short(f"{args.arm}: " + "; ".join(parts)
+                                                          + ". Sampled, not a motion plan"),
+                               result=result)
+
+
+register(Tool(
+    name="study_pick_place", title="Study the poses of a pick-and-place task",
+    description="For one arm, solve every base pose and waypoint of a task by bounded inverse "
+    "kinematics from recorded seeds, check each witness with independent forward kinematics, "
+    "and report joint margins, manipulability, sampled collisions with box obstacles and "
+    "coverage per base. Timeouts are unresolved, never impossible; without obstacles collisions "
+    "are unknown. Needs ROS and xacro for catalog arms. Advisory: not a motion plan.",
+    input=StudyInput, output=PoseStudy, run=study_pick_place, slow=True))
+
+
 # resolve_assembly (#243) -----------------------------------------------------------------------
 
 
@@ -748,6 +787,40 @@ register(Tool(
     input=RevokeInput, output=DisclosureState, run=revoke_disclosure))
 
 
+# diagnose_description: Robot Doctor (#311) -----------------------------------------------------
+
+def diagnose_description(context: Context, args: DoctorInput) -> Envelope:
+    from rdsa.doctor import diagnose
+
+    found = diagnose(context.folders(write=False), args)
+    if found.needs_choice:
+        question = (f"{args.path} holds {len(found.entry_points)} descriptions; which one should "
+                    "Doctor diagnose?")
+        return Envelope[DoctorReport](
+            status="needs_input", summary=short(question), result=found,
+            needs=Needs(field="entry", question=question, options=list(found.entry_points)))
+    primary = {f.id for f in found.findings if f.id in found.primary}
+    shown = [f for f in found.findings if f.id in primary]
+    return Envelope[DoctorReport](
+        status="ok", summary=short(found.summary),
+        diagnostics=[Diagnostic(code=f.code, severity=f.severity, message=f.message,
+                                path=f.path, entity=f.entity, role=f.role,
+                                category=f.category, observed=f.observed, unit=f.unit,
+                                evidence=f.evidence, next_action=f.next_action)
+                     for f in shown[:20]],
+        result=found)
+
+
+register(Tool(
+    name="diagnose_description", title="Robot Doctor: diagnose a robot description",
+    description="Diagnoses a URDF, a ROS 2 package folder or ZIP under the input folder in one "
+    "report: inspect_description's static checks grouped into structure, resources, "
+    "kinematics, physical and target; probable primary faults and the findings they cause; "
+    "stable finding ids (dx_...) that the CLI and web app share; and the plan_repair kind and "
+    "inputs that can address a finding. Runs nothing of the package. profiles, such as "
+    "mujoco, start a reviewed runtime on a staged copy only when named, and a missing runtime "
+    "is not_run. compare_with lists what a staged repair resolved, kept and introduced.",
+    input=DoctorInput, output=DoctorReport, run=diagnose_description, slow=True))
 # render_preview (#244) -------------------------------------------------------------------------
 
 def render_preview(context: Context, args: Any) -> Envelope:

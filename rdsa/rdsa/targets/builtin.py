@@ -30,6 +30,8 @@ def export_ros2(job: ExportJob) -> ExportOutput:
     from rdsa.export import package_files, package_name
 
     source = job.source
+    if getattr(source, "parts", None):
+        return _export_authored(job)
     if source is None or not hasattr(source, "assembly"):
         raise DiagnosticError([Diagnostic(
             code="TARGET_SOURCE_MISSING", category="internal",
@@ -46,6 +48,29 @@ def export_ros2(job: ExportJob) -> ExportOutput:
         "The xacro and URDF print the placement joints with 6 significant digits "
         "(1.5708 for pi/2); the model keeps full precision.",
         "Package sources are pinned in dependencies.repos where their commit is known.",
+        f"Built for ROS 2 {job.options.ros_distro}"  # type: ignore[attr-defined]
+        " only when a build check says so."))
+
+
+def _export_authored(job: ExportJob) -> ExportOutput:
+    """A package of xacro source: one macro per authored component (#299)."""
+    from rdsa.authoring.package import files
+
+    source = job.source
+    name = f"{source.spec.id}_description"  # type: ignore[union-attr]
+    written = []
+    for path, content in files(source.spec, source.parts, name=name).items():  # type: ignore
+        file = job.destination / name / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            file.write_bytes(content)
+        else:
+            file.write_text(content, encoding="utf-8")
+        written.append(f"{name}/{path}")
+    return ExportOutput(files=tuple(sorted(written)), entry=name, assumptions=(
+        "Each component is one xacro macro written from its approved definition; numbers are "
+        "written at full precision.",
+        "urdf/<assembly>.urdf is RDSA's own expansion; xacro's is compared with it by tests.",
         f"Built for ROS 2 {job.options.ros_distro}"  # type: ignore[attr-defined]
         " only when a build check says so."))
 

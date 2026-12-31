@@ -153,6 +153,8 @@ def check_own_gripper(page: Page, out: Path) -> None:
     form.get_by_label("Mesh file").set_input_files(str(stl))
     form.get_by_label("Name").fill("Test gripper")
     add = form.get_by_role("button", name=re.compile("Add gripper"))
+    expect(add).to_be_disabled()  # an STL file does not say its unit, and none is assumed (#293)
+    form.get_by_label("Unit of the file").select_option("mm")
     expect(add).to_be_enabled()
     add.click()
     chosen = page.locator('.robot-card[aria-pressed="true"]', has_text="Test gripper")
