@@ -926,13 +926,16 @@ jobs:
       run:
         shell: bash
     steps:
+      # git first, so that checkout clones and the two vendor submodules can be fetched.
+      - name: Get git
+        run: apt-get update && apt-get install -y --no-install-recommends git
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: app
 
       - name: Get MoveIt, ros2_control, xacro and the Python of RDSA
         run: |
-          apt-get update
           apt-get install -y --no-install-recommends python3-venv ros-jazzy-xacro \
             ros-jazzy-moveit-ros-move-group ros-jazzy-moveit-kinematics \
             ros-jazzy-moveit-planners-ompl ros-jazzy-moveit-configs-utils \
@@ -952,13 +955,35 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           /tmp/rdsa/bin/python app/tests/planning/run_control.py /tmp/control
 
+      - name: Plan and execute on the mock controllers in Jazzy
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          /tmp/rdsa/bin/python app/tests/planning/run_execute.py /tmp/execute
+
+      # The catalog's UR10e and Robotiq 2F-85, from the vendored descriptions (#461).
+      - name: Plan and execute with a catalog arm and gripper in Jazzy
+        run: |
+          git config --global --add safe.directory '*'
+          git -C app submodule update --init --depth 1 vendor/ur_robot_descriptions \
+            vendor/ros2_robotiq_gripper
+          mkdir -p /tmp/vendor/src
+          cp -r app/vendor/ur_robot_descriptions \
+            app/vendor/ros2_robotiq_gripper/robotiq_description /tmp/vendor/src/
+          source /opt/ros/jazzy/setup.bash
+          (cd /tmp/vendor && colcon build --parallel-workers 1 \
+            --packages-select ur_description robotiq_description)
+          source /tmp/vendor/install/setup.bash
+          /tmp/rdsa/bin/python app/tests/planning/run_catalog.py /tmp/catalog
+
       - name: Keep the reports
         if: always()
         run: |
           mkdir -p reports
           cp /tmp/moveit/*.json reports/ || true
-          mkdir -p reports/control
-          cp /tmp/control/*.json reports/control/ || true
+          for run in control execute catalog; do
+            mkdir -p "reports/$run"
+            cp /tmp/$run/*.json "reports/$run/" || true
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

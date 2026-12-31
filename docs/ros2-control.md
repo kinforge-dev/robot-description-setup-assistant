@@ -56,3 +56,7 @@ the cases, the report with the interface inventory and the state trace, and `sum
 ## Not covered
 
 Real drivers, velocity or effort command interfaces (they need gains), and Humble.
+
+To plan with MoveIt and execute on these controllers, export `moveit_config` with
+`execution: "mock"`. It writes this package next to the MoveIt package
+([moveit.md](moveit.md#execution-on-mock-hardware-463)).

@@ -31,9 +31,16 @@ distribution (Jazzy). It is written from the ResolvedModel, never from guesses:
   rdsa_moveit.json records the digest of every generated file, so that ``stage_update`` can
   write a new export beside the files a user has changed instead of over them.
 
-Planning only: the package has no controllers (moveit_controllers.yaml lists none) and
-move_group starts with trajectory execution switched off. A plan that succeeds says nothing
+Planning only by default: the package has no controllers (moveit_controllers.yaml lists none)
+and move_group starts with trajectory execution switched off. A plan that succeeds says nothing
 about whether a real robot can follow it; the manifest says so in ``readiness``.
+
+Execution on mock hardware (#463), when ``files`` gets an ``execution`` layout: the
+<robot>_control package of rdsa.export.control is written beside this one, moveit_controllers.yaml
+lists its JointTrajectoryControllers, MoveIt loads the control xacro as its description (so a
+single description, with its ros2_control tag, is published), and launch/execute.launch.py
+starts the mock, move_group with execution on, and RViz. Only timed plans may be executed, so the
+target refuses execution without an acceleration limit on every planned joint.
 """
 from __future__ import annotations
 
@@ -172,27 +179,46 @@ def collision_policy(model: ResolvedModel) -> tuple[list[Exclusion], list[Exclus
                              "they are joined by fixed joints only, through links without "
                              "collision geometry")
             applied[pair.key()] = pair
-    # Bodies on the same body that move by coupled joints, such as two fingers.
-    children = _children(model)
-    for parent in sorted(bodies):
-        coupled = []
-        for joint in children.get(parent, []):
-            if joint.type in MOVING:
-                above = [joint.child, *_subtree(model, joint.child)]
-                coupled += [(joint, link) for link in above if link in bodies and
-                            nearest.get(link, ("", 0))[0] == parent]
-        for i, (joint_a, a) in enumerate(coupled):
-            for joint_b, b in coupled[i + 1:]:
-                linked = (joint_a.mimic is not None and joint_a.mimic.joint == joint_b.name) or \
-                         (joint_b.mimic is not None and joint_b.mimic.joint == joint_a.name)
-                if not linked:
-                    continue
-                pair = Exclusion(a, b, "Coupled",
-                                 f"{joint_a.name} and {joint_b.name} are coupled (mimic): the "
-                                 "two bodies may touch when the gripper is closed; MoveIt "
-                                 "then reports every state as in collision")
-                if pair.key() not in applied:
-                    proposed[pair.key()] = pair
+    # Bodies that one actuated joint moves against each other through its mimic followers,
+    # such as two fingers, or the links of a four-bar linkage that a URDF tree cannot close
+    # (the inner knuckle and finger tip of a Robotiq 2F-85 touch in every pose).
+    joints = {joint.name: joint for joint in model.joints}
+
+    def leader(joint: Joint) -> str:
+        seen = {joint.name}
+        while joint.mimic is not None and joint.mimic.joint in joints \
+                and joint.mimic.joint not in seen:
+            joint = joints[joint.mimic.joint]
+            seen.add(joint.name)
+        return joint.name
+
+    def chain(link: str) -> list[Joint]:
+        found = []
+        while link in by_child:
+            found.append(by_child[link])
+            link = by_child[link].parent
+        return found
+
+    chains = {body: chain(body) for body in bodies}
+    ordered = sorted(bodies)
+    for i, a in enumerate(ordered):
+        for b in ordered[i + 1:]:
+            on_a = {j.name for j in chains[a]}
+            on_b = {j.name for j in chains[b]}
+            between = [j for j in chains[a] + chains[b] if (j.name in on_a) != (j.name in on_b)
+                       and j.type in MOVING]
+            leaders = {leader(j) for j in between}
+            followers = [j for j in between if j.mimic is not None]
+            if len(between) < 2 or len(leaders) != 1 or not followers:
+                continue
+            pair = Exclusion(a, b, "Coupled",
+                             f"{', '.join(sorted(j.name for j in between))} all follow "
+                             f"{leaders.pop()} (mimic), so one degree of freedom moves the two "
+                             "bodies against each other: fingers may touch when closed, and "
+                             "links of a linkage that the URDF tree cannot close touch in every "
+                             "pose; MoveIt then reports every state as in collision")
+            if pair.key() not in applied:
+                proposed[pair.key()] = pair
     # Bodies that are joined only by fixed joints but are not neighbours.
     rigid_groups: dict[str, list[str]] = {}
     for body in sorted(bodies):
@@ -532,6 +558,25 @@ CONTROLLERS = """\
 moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
 """
 
+
+
+def controllers_yaml(execution: dict) -> str:
+    """The JointTrajectoryControllers of the control package, for MoveIt's simple manager.
+    Joint names without prefix: moveit_common.configs puts it before them."""
+    names = list(execution["controllers"])
+    return ("# Trajectory execution on the mock controllers of " + execution["package"] + ".\n"
+            "# Joint names get the launch argument prefix in launch/moveit_common.py.\n"
+            + _yaml({
+                "moveit_controller_manager":
+                    "moveit_simple_controller_manager/MoveItSimpleControllerManager",
+                "moveit_simple_controller_manager": {
+                    "controller_names": names,
+                    **{name: {"type": "FollowJointTrajectory",
+                              "action_ns": "follow_joint_trajectory", "default": True,
+                              "joints": list(joints)}
+                       for name, joints in execution["controllers"].items()}}}))
+
+
 SCHEMA = ('<?xml-model href="http://download.ros.org/schema/package_format3.xsd" '
           'schematypens="http://www.w3.org/2001/XMLSchema"?>')
 PACKAGE_XML = """<?xml version="1.0"?>
@@ -540,13 +585,13 @@ PACKAGE_XML = """<?xml version="1.0"?>
   <name>{package}</name>
   <version>0.1.0</version>
   <description>MoveIt 2 planning configuration of {robot}, written by the Robot Description
-    Setup Assistant. Planning only.</description>
+    Setup Assistant. {mode}</description>
   <maintainer email="user@example.com">user</maintainer>
   <license>BSD-3-Clause</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <exec_depend>{description}</exec_depend>
+  <exec_depend>{description}</exec_depend>{control_depend}
   <exec_depend>joint_state_publisher</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>moveit_configs_utils</exec_depend>
@@ -609,6 +654,9 @@ def configs(prefix):
     planning = config.joint_limits.setdefault("robot_description_planning", {{}})
     planning["joint_limits"] = {{
         prefix + name: value for name, value in (planning.get("joint_limits") or {{}}).items()}}
+    manager = config.trajectory_execution.get("moveit_simple_controller_manager") or {{}}
+    for name in manager.get("controller_names", []):
+        manager[name]["joints"] = [prefix + joint for joint in manager[name]["joints"]]
     return config
 
 
@@ -693,11 +741,92 @@ def generate_launch_description():
     ])
 '''
 
+EXECUTE = '''"""{robot} on mock hardware, planned and moved by MoveIt (#463).
+
+Starts mock.launch.py of {control} (robot_state_publisher with the control xacro, the controller
+manager with mock_components/GenericSystem, the broadcaster and the trajectory controllers),
+then move_group with trajectory execution on, then RViz with the MotionPlanning display.
+Arguments: prefix, and rviz (true or false). Never connects to a robot.
+"""
+import importlib.util
+import os
+import sys
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
+from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from moveit_common import PACKAGE, configs  # noqa: E402
+
+CONTROL = "{control}"
+# robot_state_publisher of the mock publishes the description: move_group does not publish a
+# second one.
+EXECUTION = {{"allow_trajectory_execution": True, "publish_robot_description": False}}
+
+
+def mock_nodes(context):
+    """robot_state_publisher, ros2_control_node and the spawner of {control}'s mock.launch.py,
+    with the same prefix argument."""
+    path = os.path.join(get_package_share_directory(CONTROL), "launch", "mock.launch.py")
+    spec = importlib.util.spec_from_file_location("rdsa_mock_launch", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.nodes(context)
+
+
+def nodes(context):
+    prefix = LaunchConfiguration("prefix").perform(context)
+    config = configs(prefix)
+    rviz = os.path.join(get_package_share_directory(PACKAGE), "config", "moveit.rviz")
+    mock = mock_nodes(context)
+    spawner = mock[-1]
+    after = [
+        Node(package="moveit_ros_move_group", executable="move_group", output="screen",
+             parameters=[config.to_dict(), EXECUTION]),
+        Node(package="rviz2", executable="rviz2", output="log", arguments=["-d", rviz],
+             parameters=[config.robot_description, config.robot_description_semantic,
+                         config.robot_description_kinematics, config.planning_pipelines,
+                         config.joint_limits],
+             condition=IfCondition(LaunchConfiguration("rviz"))),
+    ]
+    # move_group connects to the controllers' actions when it starts: start it once the
+    # spawner has activated them, so that the first execution finds them.
+    return [*mock, RegisterEventHandler(OnProcessExit(target_action=spawner, on_exit=after))]
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument("prefix", default_value="",
+                              description="Put before every link and joint name"),
+        DeclareLaunchArgument("rviz", default_value="true", description="Open RViz"),
+        OpaqueFunction(function=nodes),
+    ])
+'''
+
+EXECUTE_README = """
+## Plan and move on mock hardware
+
+This package was exported with `execution: mock`. `{control}` beside it runs the robot on
+`mock_components/GenericSystem`, and every plan is timed with your acceleration limits. Put all
+three packages into `src`, build up to `{package}`, then:
+
+```bash
+ros2 launch {package} execute.launch.py
+```
+
+Plan in RViz's MotionPlanning display and press *Execute*: MoveIt sends the trajectory to
+{controllers}. `demo.launch.py` and `move_group.launch.py` stay planning only. Mock hardware
+follows every command exactly; nothing here says that a real robot or its driver can.
+"""
+
 RVIZ = """Panels:
   - Class: rviz_common/Displays
     Name: Displays
-  - Class: moveit_rviz_plugin/MotionPlanning
-    Name: MotionPlanning
 Visualization Manager:
   Class: ""
   Displays:
@@ -719,9 +848,7 @@ Visualization Manager:
 README = """# {robot}: MoveIt 2 planning configuration
 
 Written by the [Robot Description Setup Assistant][rdsa] for ROS 2 Jazzy, on top of the
-description package `{description}`. **Planning only**: there are no controllers, and
-move_group starts with trajectory execution switched off. A plan that succeeds here says
-nothing about whether a real robot can follow it.
+description package `{description}`. {scope}
 
 | | |
 |---|---|
@@ -755,6 +882,7 @@ and RDSA never writes it again. The other files are written by RDSA. Before you 
 `config/collisions_proposed.yaml`, check that the two links can really never collide, or that
 they always touch; then copy its line into `config/user.srdf.xacro`.
 
+{execute}
 [rdsa]: https://github.com/tinfoilmoon/robot-description-setup-assistant
 """
 
@@ -775,7 +903,8 @@ def digest(text: str | bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-def manifest(setup: PlanningSetup, generated: dict[str, str]) -> str:
+def manifest(setup: PlanningSetup, generated: dict[str, str],
+             execution: dict | None = None) -> str:
     return json.dumps({
         "schema": "rdsa.moveit-config", "version": 1, "ros_distro": DISTRO,
         "robot": setup.robot, "package": setup.package, "description": setup.description,
@@ -808,9 +937,15 @@ def manifest(setup: PlanningSetup, generated: dict[str, str]) -> str:
             "proposed": [{"key": p.key(), "reason": p.reason, "why": p.why}
                          for p in sorted(setup.proposed, key=Exclusion.key)],
         },
+        "execution": {"mode": "mock", "control_package": execution["package"],
+                      "controllers": execution["controllers"],
+                      "launch": "launch/execute.launch.py"} if execution else
+                     {"mode": "off"},
         "readiness": {
             "planning": "NOT_RUN until a verification at the level planning passes",
-            "execution": "NOT_RUN: no controllers and no execution interface",
+            "execution": "NOT_RUN until a verification at the level execution passes, on "
+                         "mock hardware" if execution else
+                         "NOT_RUN: no controllers and no execution interface",
             "hardware": "NOT_RUN: a plan is not evidence that a robot can follow it",
         },
         "warnings": [w.model_dump(mode="json", exclude_none=True) for w in setup.warnings],
@@ -819,26 +954,48 @@ def manifest(setup: PlanningSetup, generated: dict[str, str]) -> str:
     }, indent=2) + "\n"
 
 
-def files(setup: PlanningSetup) -> dict[str, str]:
-    """Path in the package -> content."""
+def files(setup: PlanningSetup, execution: dict | None = None) -> dict[str, str]:
+    """Path in the package -> content. execution: {"package": the control package, "xacro":
+    its description, "controllers": {name: joints}}, from rdsa.export.control; it needs a
+    timed setup."""
+    if execution and not setup.timed:
+        raise ValueError("execution needs an acceleration limit on every planned joint")
     values = {"robot": setup.robot, "package": setup.package,
               "description": setup.description, "xacro": setup.xacro}
+    # With execution, MoveIt loads the control xacro: the description with its ros2_control
+    # tag, the same one that robot_state_publisher of the mock publishes.
+    loaded = {**values, "description": execution["package"], "xacro": execution["xacro"]} \
+        if execution else values
     generated = {
-        "package.xml": PACKAGE_XML.format(**values, schema=SCHEMA),
+        "package.xml": PACKAGE_XML.format(
+            **values, schema=SCHEMA,
+            mode="Plans and executes on mock hardware." if execution else "Planning only.",
+            control_depend=f"\n  <exec_depend>{execution['package']}</exec_depend>"
+            if execution else ""),
         "CMakeLists.txt": CMAKE.format(**values, manifest=MANIFEST),
         f"config/{setup.robot}.srdf.xacro": srdf(setup),
         "config/kinematics.yaml": kinematics(setup),
         "config/joint_limits.yaml": joint_limits(setup),
         "config/ompl_planning.yaml": ompl(setup),
-        "config/moveit_controllers.yaml": CONTROLLERS,
+        "config/moveit_controllers.yaml": controllers_yaml(execution) if execution
+        else CONTROLLERS,
         "config/collisions_proposed.yaml": proposed_yaml(setup),
         "config/moveit.rviz": RVIZ,
-        "launch/moveit_common.py": COMMON.format(**values),
+        "launch/moveit_common.py": COMMON.format(**loaded),
         "launch/move_group.launch.py": MOVE_GROUP.format(**values),
         "launch/demo.launch.py": DEMO.format(**values, home=repr(setup.home)),
         "README.md": README.format(
             **values, base=setup.base_link, flange=setup.flange_link,
             joints=len(setup.arm_joints), tcp=setup.tcp_link, tcp_frame=setup.tcp_frame,
+            scope="**Execution on mock hardware** with `execute.launch.py` (below); "
+                  "`demo.launch.py` and `move_group.launch.py` are planning only." if execution
+                  else "**Planning only**: there are no controllers, and move_group starts "
+                       "with trajectory execution switched off. A plan that succeeds here says "
+                       "nothing about whether a real robot can follow it.",
+            execute=EXECUTE_README.format(
+                **values, control=execution["package"],
+                controllers=" and ".join(f"`{n}`" for n in execution["controllers"]))
+            if execution else "",
             solver=SOLVER, planner=PLANNER, applied=len(setup.applied),
             proposed=len(setup.proposed),
             accelerations="accelerations given by the user, so plans are timed"
@@ -848,7 +1005,10 @@ def files(setup: PlanningSetup) -> dict[str, str]:
                     f"{len(setup.gripper_joints)} actuated joints" if setup.gripper_links
                     else "none"),
     }
-    return {**generated, USER_SRDF: USER, MANIFEST: manifest(setup, generated)}
+    if execution:
+        generated["launch/execute.launch.py"] = EXECUTE.format(**values,
+                                                               control=execution["package"])
+    return {**generated, USER_SRDF: USER, MANIFEST: manifest(setup, generated, execution)}
 
 
 def stage_update(existing: Path, fresh: Path) -> dict[str, list[str]]:
