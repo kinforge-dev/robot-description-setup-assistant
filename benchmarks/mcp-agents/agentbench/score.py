@@ -254,7 +254,8 @@ def score(trial_dir: Path, case: Case, digest: str, build_mode: str = "auto",
             "agent": trial.get("agent", {}), "retries": int(trial.get("retries", 0)),
             "manual_edits": int(trial.get("manual_edits", 0)),
             "elapsed_s": trial.get("elapsed_s"), "timed_out": bool(trial.get("timed_out")),
-            "usage": trial.get("usage"), "single_model": single_model(trial)}
+            "usage": trial.get("usage"), "single_model": single_model(trial),
+            "tool_calls": trial.get("tool_calls")}
     skip = skip_reason(trial, case, digest, output)
     if skip:
         return {**base, "scored": False, "skip_reason": skip}

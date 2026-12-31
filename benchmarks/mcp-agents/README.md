@@ -113,7 +113,7 @@ source install/setup.bash                       # robotiq_description and rdsa_p
 python3 $B/bench.py run --repeats 5 --time-budget 1200 --model claude-sonnet-5-6 \
   --claude-code-one-model --agent claude-code --out ~/rdsa-trials --case nominal-search --case custom-arm-valid ... \
   --command 'claude -p {prompt} --model {model} --mcp-config {mcp_config}
-             --strict-mcp-config --output-format json --permission-mode acceptEdits
+             --strict-mcp-config --output-format stream-json --verbose --permission-mode acceptEdits
              --allowedTools "mcp__rdsa,Bash,Write,Edit,Read"'
 python3 $B/bench.py score ~/rdsa-trials --out scores.json
 python3 $B/bench.py report scores.json --markdown report.md --json report.json
@@ -124,7 +124,30 @@ code, which the arm without MCP must not have. A non-interactive agent may only 
 it is allowed, so both arms get the same `--allowedTools`; `mcp__rdsa` does nothing where
 there is no RDSA server. `Bash` lets the agent run any command in its folder, so run the trials
 in a container or a throwaway account. The transcript keeps the agent's token counts
-(`usage` in Claude Code's JSON), which is how the first pair measures the cost.
+(`usage` in Claude Code's JSON, the last line of its stream), which is how the first pair
+measures the cost.
+
+### A server that can do the work
+
+Before any agent runs, `run` starts the MCP arm's server as a trial would, in an empty
+workspace of its own, and asks `get_capabilities`. It refuses to run, and spends nothing,
+unless the server has a catalog, the authoring and export tools of #300 and the
+`ros2_description` and `urdf_bundle` targets. Without ROS 2, pass
+`--catalog-file rdsa_parts/catalog.yaml`: the resolver needs a catalog even for a robot of
+the user's own (#451). On the first real pair the server had none, so its agent read that
+RDSA could do almost nothing there (#483), found no guidance for its task (#484), and wrote
+the package by hand. Each MCP trial records the server's state under
+`conditions.mcp_server`. `preflight.py` asks the server and needs the MCP SDK. The scorer
+does not need it.
+
+### Tool calls
+
+With `--output-format stream-json --verbose`, Claude Code prints each step. The trial then
+keeps every tool call with its arguments in `tool_calls.jsonl`, a local file like the
+transcript, and counts the calls by name in `trial.json` (`tool_calls`: RDSA's tools apart
+from the agent's own). The report gives the median number of RDSA calls per MCP trial and how
+many MCP trials called none of RDSA's authoring or export tools. With `--output-format json`
+the same usage and answer are read, but the calls are not counted.
 
 ### One model per trial
 

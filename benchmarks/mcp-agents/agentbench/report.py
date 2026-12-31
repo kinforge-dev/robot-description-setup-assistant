@@ -75,7 +75,19 @@ def metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "time_to_accepted_s": {"median": statistics.median(times) if times else None,
                                "of": len(times)},
         "usage": usage(scored),
+        "rdsa_calls": rdsa_calls(scored),
     }
+
+
+def rdsa_calls(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """How much the agents used RDSA: calls per trial, and the trials that called none of its
+    authoring or export tools, of the trials whose tool calls were recorded."""
+    counted = [r["tool_calls"] for r in rows if r.get("tool_calls")]
+    totals = [sum(c["rdsa"].values()) for c in counted]
+    idle = sum(1 for c in counted if not set(c["rdsa"]) - {"get_capabilities",
+                                                           "search_guidance", "get_guidance"})
+    return {"median": statistics.median(totals) if totals else None, "of": len(counted),
+            "no_work_calls": idle}
 
 
 def usage(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -186,6 +198,10 @@ def markdown(result: dict[str, Any]) -> str:
     lines.append(f"| tokens in, cached, out | {_tokens(u['mcp'])} | {_tokens(u['baseline'])} |")
     lines.append(f"| list price | {u['mcp']['list_price_usd']} USD | "
                  f"{u['baseline']['list_price_usd']} USD |")
+    c = arms["mcp"]["rdsa_calls"]
+    calls = (f"{c['median']} (of {c['of']}); {c['no_work_calls']} called no authoring or "
+             "export tool" if c["of"] else "not recorded")
+    lines.append(f"| RDSA calls per trial, median | {calls} | n/a |")
     p = result["pairs"]
     lines += ["", f"Pairs: {p['matched']} matched ({p['both']} both, {p['only_mcp']} only "
               f"with MCP, {p['only_baseline']} only without, {p['neither']} neither), "
