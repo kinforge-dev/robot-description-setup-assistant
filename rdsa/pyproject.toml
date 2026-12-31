@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rdsa"
-version = "1.0.0"
+version = "1.1.0"
 description = "Robot Description Setup Assistant: industrial robot descriptions for ROS 2 and agents"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
