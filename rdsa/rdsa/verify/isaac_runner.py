@@ -1,4 +1,4 @@
-"""Runs inside the Python of Isaac Sim, never inside RDSA (#256). EXPERIMENTAL: not yet run.
+"""Runs inside the Python of Isaac Sim, never inside RDSA (#256). EXPERIMENTAL: loads on 6.2.0.
 
     <isaac python> isaac_runner.py request.json result.json
 
@@ -94,7 +94,7 @@ def main(request_path: str, result_path: str) -> int:
         }
         save()
 
-        cache = UsdGeom.XFormCache()
+        cache = UsdGeom.XformCache()
 
         def nested_offsets():
             # A link merged into a body is a plain Xform under it: its pose in the body is static.
@@ -182,7 +182,10 @@ def main(request_path: str, result_path: str) -> int:
         save()
 
         # 3. scenario, gravity on
-        scene.set_gravity(gravity[1] if isinstance(gravity, tuple) else -9.81)
+        # get_gravity gives (direction, magnitude >= 0); set_gravity takes a signed value along
+        # the up axis, so a magnitude passed back as it is would point gravity up.
+        magnitude = abs(float(gravity[1])) if isinstance(gravity, tuple) and gravity[1] else 9.81
+        scene.set_gravity(-magnitude)
         world.reset()
         art.set_joint_positions(vector({}))
         targets = vector({})
