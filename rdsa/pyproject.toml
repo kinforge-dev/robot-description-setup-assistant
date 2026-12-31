@@ -24,6 +24,7 @@ web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
 [project.scripts]
 rdsa-mcp = "rdsa.mcp.__main__:run"
 rdsa-doctor = "rdsa.doctor.cli:run"
+rdsa-guide = "rdsa.guidance.cli:run_cli"
 rdsa = "rdsa.cli:console"
 rdsa-readiness = "rdsa.readiness.cli:run"
 
