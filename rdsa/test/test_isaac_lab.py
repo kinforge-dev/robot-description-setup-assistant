@@ -177,10 +177,12 @@ def test_another_isaac_lab_is_not_run(monkeypatch, fake):  # noqa: F811
     from rdsa.verify import isaac_lab as host
 
     monkeypatch.setenv("RDSA_ISAAC_LAB_VERSION", "2.2.1")
-    found = host.probe()
+    found = host.probe(deep=True)
     assert [d.code for d in found.missing] == ["RUNTIME_ISAAC_PAIR_MISMATCH"]
     monkeypatch.setenv("RDSA_ISAAC_LAB_VERSION", "3.0.2")
-    assert host.probe().available
+    assert host.probe(deep=True).available
+    # Listing capabilities starts no program: the Isaac Sim version stays unread.
+    assert "RUNTIME_ISAAC_SIM_UNPROBED" in {d.code for d in host.probe().missing}
 
 
 def lab_result(record: dict, **change) -> dict:

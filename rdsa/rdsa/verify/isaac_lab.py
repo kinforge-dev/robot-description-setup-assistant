@@ -28,9 +28,11 @@ ISOLATION = 1e-4  # rad or m: how far an untouched clone may move while the othe
 DETERMINISM = 1e-6
 
 
-def lab_version(python: Path) -> str | None:
+def lab_version(python: Path, deep: bool = True) -> str | None:
     if os.environ.get("RDSA_ISAAC_LAB_VERSION"):  # tests with a fake runner
         return os.environ["RDSA_ISAAC_LAB_VERSION"]
+    if not deep:
+        return None
     try:
         found = subprocess.run(
             [str(python), "-c", "import importlib.metadata as m; print(m.version('isaaclab'))"],
@@ -40,14 +42,20 @@ def lab_version(python: Path) -> str | None:
     return (found.stdout.strip() or None) if found.returncode == 0 else None
 
 
-def probe() -> Probe:
-    base = isaac.probe("runtime")
+def probe(deep: bool = False) -> Probe:
+    base = isaac.probe("runtime", deep)
     missing = list(base.missing)
     python = isaac.isaac_python()
-    version = lab_version(python) if python and python.exists() else None
+    version = lab_version(python, deep) if python and python.exists() else None
     runtimes = (*base.runtimes, Runtime(name="isaac_lab", version=version))
     if python is not None and python.exists():
-        if version is None:
+        if version is None and not deep:
+            missing.append(Diagnostic(
+                code="RUNTIME_ISAAC_LAB_UNPROBED", category="environment", severity="info",
+                expected=ISAAC_LAB_VERSION,
+                message="the Isaac Lab version is read from the Isaac Python when a "
+                        "verification runs"))
+        elif version is None:
             missing.append(Diagnostic(
                 code="RUNTIME_ISAAC_LAB_MISSING", category="environment",
                 expected=ISAAC_LAB_VERSION, message="Isaac Lab is not in the Isaac Sim Python",
@@ -63,7 +71,7 @@ def probe() -> Probe:
 
 
 def runtime_check(folder: Path, record: dict, options) -> Check:
-    found = probe()
+    found = probe(deep=True)
     if not found.available:
         return Check(id="isaac_lab_runtime", status="not_run",
                      summary="Isaac Lab did not run: " + "; ".join(
