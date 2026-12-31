@@ -33,6 +33,14 @@ SCALE = {"m": 1.0, "mm": 0.001, "cm": 0.01, "in": 0.0254}
 XACRO_NS = "http://www.ros.org/wiki/xacro"
 IDENTITY = Transform(translation_m=(0.0, 0.0, 0.0), rpy_rad=(0.0, 0.0, 0.0))
 MeshUri = Callable[[RobotDefinition, str, Geometry], str]
+MeshScale = Callable[[RobotDefinition, str, Geometry], float]
+
+
+def unit_scale(_definition: RobotDefinition, _link: str, geometry: Geometry) -> float:
+    """The scale of a mesh unit. A caller that has the files gives rdsa.geometry.ingest's
+    export_scale instead, which is 1 for a COLLADA file that states its own <unit> (#422)."""
+    assert geometry.mesh is not None and geometry.mesh.unit is not None
+    return SCALE[geometry.mesh.unit]
 
 
 def default_mesh_uri(package: str) -> MeshUri:
@@ -113,7 +121,8 @@ def check(component: Component, prefix: str = "") -> list[Diagnostic]:
 
 
 def _elements(component: Component, prefix: str, parent: str, origin: Transform | None,
-              mesh_uri: MeshUri, notes: list[str]) -> list[ET.Element]:
+              mesh_uri: MeshUri, notes: list[str],
+              mesh_scale: MeshScale = unit_scale) -> list[ET.Element]:
     """The links and joints, in order. ``origin`` None leaves the mount joint's origin out,
     for the macro's ``*origin`` block."""
     definition = component.definition
@@ -156,7 +165,7 @@ def _elements(component: Component, prefix: str, parent: str, origin: Transform 
                 shape = ET.SubElement(part, "geometry")
                 if geometry.shape == "mesh":
                     assert geometry.mesh is not None and geometry.mesh.unit is not None
-                    s = SCALE[geometry.mesh.unit]
+                    s = mesh_scale(definition, link.id, geometry)
                     ET.SubElement(shape, "mesh", {
                         "filename": mesh_uri(definition, link.id, geometry),
                         **({} if s == 1.0 else {"scale": _vec((s, s, s))})})
@@ -221,7 +230,8 @@ def _ready(component: Component, prefix: str) -> None:
 
 def expanded_urdf(component: Component, *, prefix: str = "", parent: str = "world",
                   origin: Transform = IDENTITY, mesh_uri: MeshUri | None = None,
-                  robot: str | None = None, notes: list[str] | None = None) -> str:
+                  robot: str | None = None, notes: list[str] | None = None,
+                  mesh_scale: MeshScale = unit_scale) -> str:
     """A whole URDF with one link ``parent`` and the component hung from it."""
     _ready(component, prefix)
     notes = notes if notes is not None else []
@@ -230,13 +240,13 @@ def expanded_urdf(component: Component, *, prefix: str = "", parent: str = "worl
                            f"{component.identity} "))
     ET.SubElement(root, "link", name=parent)
     for element in _elements(component, prefix, parent, origin,
-                             mesh_uri or default_mesh_uri("rdsa_custom"), notes):
+                             mesh_uri or default_mesh_uri("rdsa_custom"), notes, mesh_scale):
         root.append(element)
     return _text(root)
 
 
 def xacro_macro(component: Component, *, mesh_uri: MeshUri | None = None,
-                notes: list[str] | None = None) -> str:
+                notes: list[str] | None = None, mesh_scale: MeshScale = unit_scale) -> str:
     """One macro ``<id>`` with params ``parent *origin prefix:=''``."""
     _ready(component, "")
     notes = notes if notes is not None else []
@@ -247,7 +257,7 @@ def xacro_macro(component: Component, *, mesh_uri: MeshUri | None = None,
     macro = ET.SubElement(root, f"{{{XACRO_NS}}}macro", name=component.definition.id,
                           params="parent *origin prefix:=''")
     for element in _elements(component, "${prefix}", "${parent}", None,
-                             mesh_uri or default_mesh_uri("rdsa_custom"), notes):
+                             mesh_uri or default_mesh_uri("rdsa_custom"), notes, mesh_scale):
         macro.append(element)
     return _text(root)
 

@@ -384,23 +384,37 @@ def _geometry(geometry, entity: str, budget: list[int]  # type: ignore[no-untype
     return points, triangles
 
 
+def _dae_unit(root, entity: str) -> float | None:  # type: ignore[no-untyped-def]
+    asset = _child(root, "asset")
+    unit = _child(asset, "unit") if asset is not None else None
+    if unit is None or unit.get("meter") is None:
+        return None
+    try:
+        meter = float(unit.get("meter", ""))
+    except ValueError:
+        meter = math.nan
+    if not math.isfinite(meter) or meter <= 0:
+        raise _malformed(entity, "the COLLADA <unit meter> is not a positive number",
+                         evidence=unit.get("meter"))
+    return meter
+
+
+def dae_unit(data: bytes, entity: str, limits: Limits | None = None) -> float | None:
+    """What a COLLADA file's <asset><unit meter> says, or None if it says nothing."""
+    root = parse_xml(data, limits or Limits(), entity)
+    if _local(root.tag) != "COLLADA":
+        raise _malformed(entity, "not a COLLADA file: its root element is not <COLLADA>")
+    return _dae_unit(root, entity)
+
+
 def _dae(data: bytes, entity: str, limits: Limits, max_triangles: int) -> Decoded:
     root = parse_xml(data, limits, entity)
     if _local(root.tag) != "COLLADA":
         raise _malformed(entity, "not a COLLADA file: its root element is not <COLLADA>")
     out = Decoded("dae", welded=True)
+    out.metres_per_unit = _dae_unit(root, entity)
     asset = _child(root, "asset")
     if asset is not None:
-        unit = _child(asset, "unit")
-        if unit is not None and unit.get("meter") is not None:
-            try:
-                meter = float(unit.get("meter", ""))
-            except ValueError:
-                meter = math.nan
-            if not math.isfinite(meter) or meter <= 0:
-                raise _malformed(entity, "the COLLADA <unit meter> is not a positive number",
-                                 evidence=unit.get("meter"))
-            out.metres_per_unit = meter
         axis = _child(asset, "up_axis")
         if axis is not None and axis.text:
             out.up_axis = axis.text.strip()

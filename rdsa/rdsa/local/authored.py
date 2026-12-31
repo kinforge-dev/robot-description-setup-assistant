@@ -38,6 +38,12 @@ class Authored:
     sources: tuple[tuple[str, str], ...]  # input-relative path, sha256 at registration
     ids: dict[str, tuple[str, str]] = field(default_factory=dict)  # name -> (kind, authoring id)
     traces: dict[str, Trace] = field(default_factory=dict)  # joint or link name -> trace
+    # (link id, geometry id) -> <mesh scale>, read from the files (#422)
+    scales: dict[tuple[str, str], float] = field(default_factory=dict)
+
+    def scale(self, _definition: Any, link: str, geometry: Any) -> float:
+        """emit.MeshScale: what the files said when the part was added."""
+        return self.scales[(link, geometry.id)]
 
     def trace(self, name: str) -> Trace | None:
         return self.traces.get(name)
@@ -56,6 +62,7 @@ def add_component(workspace: Any, component: Component, folder: str, store: Loca
     """Register ``component``, whose mesh paths are relative to ``folder`` (input-relative), in
     ``store`` under ``handle``. ``definition_file`` (input-relative) is rechecked on use."""
     from rdsa.authoring import emit
+    from rdsa.geometry.ingest import export_scale
 
     definition = component.definition
     kind = KINDS.get(definition.kind)
@@ -70,6 +77,7 @@ def add_component(workspace: Any, component: Component, folder: str, store: Loca
     sources: list[tuple[str, str]] = []
     files: list[SourceFile] = []
     copied: list[tuple[str, str]] = []
+    scales: dict[tuple[str, str], float] = {}
     target = store.folder()
     try:
         if definition_file is not None:
@@ -83,7 +91,10 @@ def add_component(workspace: Any, component: Component, folder: str, store: Loca
                     continue
                 relative = _join(folder, geometry.mesh.path)
                 real = workspace.input_path(relative)  # missing, outside or linked out: refused
-                digest = _sha(real)
+                data = real.read_bytes()
+                digest = hashlib.sha256(data).hexdigest()
+                scales[(link.id, geometry.id)] = export_scale(
+                    data, geometry.mesh.path, geometry.mesh.unit or "m", relative)
                 if geometry.mesh.sha256 is not None and geometry.mesh.sha256 != digest:
                     raise DiagnosticError([Diagnostic(
                         code="MESH_CHANGED", entity=relative, expected=geometry.mesh.sha256,
@@ -106,6 +117,7 @@ def add_component(workspace: Any, component: Component, folder: str, store: Loca
     notes: list[str] = []
     urdf = emit.expanded_urdf(
         component, prefix=prefix, notes=notes, robot=definition.id,
+        mesh_scale=lambda _d, link, g: scales[(link, g.id)],
         mesh_uri=lambda d, _link, g: f"{PREFIX}{d.id}/{g.mesh.path}")  # type: ignore[union-attr]
     roles = {frame.role: names.frames[frame.id] for frame in reversed(definition.frames)}
     masses = [link.inertial.mass_kg if link.inertial else None for link in definition.links]
@@ -136,7 +148,7 @@ def add_component(workspace: Any, component: Component, folder: str, store: Loca
         notes=tuple(Diagnostic(code="LOCAL_PART_NOTE", severity="info", message=n)
                     for n in notes),
         frame_sources={role: "the definition" for role in roles},
-        authored=Authored(component, workspace, tuple(sources), ids, traces))
+        authored=Authored(component, workspace, tuple(sources), ids, traces, scales))
     try:
         store.add(handle, part)
     except DiagnosticError:
