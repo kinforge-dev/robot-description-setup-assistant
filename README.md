@@ -32,6 +32,9 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
 - **Combine.** Put an arm on a base and a gripper on its flange. The result is one robot model, with one URDF.
 - **Bring your own parts.** Add a gripper or a base from one STL, DAE or OBJ file, or an arm from its URDF and meshes, and
   combine them with the catalog. The files stay in your browser. See [docs/custom-parts.md](docs/custom-parts.md).
+- **Design your own.** In **Robot Designer**, author a robot, gripper or fixture from its links, joints and frames, with
+  undo, a diagnostic for every missing value and its source for every number. It runs in your browser. See
+  [docs/designer.md](docs/designer.md).
 - **Share it.** The address names the robot or the assembly with its turns, so **Copy link** shows a colleague the
   same thing, and Back and Forward work. Your own parts stay in your browser and are not in a link.
 - **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`, or the topic and joint prefix you choose.
