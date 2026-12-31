@@ -14,18 +14,19 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "rdsa_parts" / "catalog.yaml"
 DRAFTS = ["inspect_geometry", "create_draft", "open_draft", "edit_draft", "draft_questions",
           "finalize_draft", "list_approvals", "draft_generate"]
+ARTIFACTS = ["resolve_assembly", "export_model", "verify_artifact"]
 
 
 def test_the_operation_layer_loads_without_the_mcp_adapter():
     code = ("import json, sys, rdsa.operations, rdsa.operations.catalog, "
-            "rdsa.operations.authoring; "
+            "rdsa.operations.authoring, rdsa.operations.artifacts; "
             "print(json.dumps(sorted(m for m in sys.modules if m.startswith('rdsa.mcp')))); "
             "print(json.dumps(sorted(rdsa.operations.OPERATIONS)))")
     done = subprocess.run([sys.executable, "-c", code], cwd=ROOT / "rdsa", capture_output=True,
                           text=True, check=True)
     adapters, moved = (json.loads(line) for line in done.stdout.splitlines())
     assert adapters == []
-    assert moved == sorted(["describe_part", "search_parts", *DRAFTS])
+    assert moved == sorted(["describe_part", "search_parts", *DRAFTS, *ARTIFACTS])
 
 
 def test_the_old_names_are_the_same_objects():
@@ -48,6 +49,18 @@ def test_the_draft_operations_keep_their_old_module_name():
     assert old is new
     for name in DRAFTS:
         assert ops.OPERATIONS[name].run is getattr(new, name), name
+
+
+def test_resolve_export_and_verify_keep_their_old_names():
+    import rdsa.mcp.tools as tools
+    import rdsa.operations as ops
+    from rdsa.operations import artifacts
+
+    for name in ARTIFACTS:
+        assert ops.OPERATIONS[name].run is getattr(artifacts, name) is getattr(tools, name)
+    order = list(ops.OPERATIONS)
+    assert order.index("study_pick_place") < order.index("resolve_assembly") < order.index(
+        "export_model") < order.index("verify_artifact") < order.index("inspect_description")
 
 
 def test_a_moved_operation_answers_the_same_through_call_and_the_client():

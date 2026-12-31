@@ -129,9 +129,12 @@ importable, and passes the three tests above without writing their fixtures agai
    record of #466), `list_approvals` and `draft_generate`, live in `rdsa.operations.authoring`.
    `rdsa.mcp.authoring_tools` is that same module object under its old name, so attributes and
    test patches agree under both names.
-4. **An export**: move `export_model` and the export request cache in `Context.exported`.
-5. **A verification**: move `verify_artifact` and the job tools; `rdsa.jobs.worker` then reads
-   the version from `rdsa.operations` and its exception goes.
+4. **An export** (done) and 5. **a verification** (done): `resolve_assembly`, `export_model`
+   and `verify_artifact`, with the artifact resolver `artifact_of`, live in
+   `rdsa.operations.artifacts`; `rdsa.mcp.tools` names them as before. The job operations
+   (`list_runners`, `start_verification_job`, `job_status`, `cancel_job`) live in
+   `rdsa.operations.jobs`, which `rdsa.mcp.jobs` is under its old name. The order of
+   registration, and with it the tool list, is unchanged.
 6. **The rest**, a few tools per pull request. `rdsa.api` and `rdsa.cli` switch to
    `rdsa.operations`, and their exceptions go. `rdsa.guidance` checks names against the
    operations.

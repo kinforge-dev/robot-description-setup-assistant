@@ -277,7 +277,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
      "for these bytes.",
      "recovery": ["Export again, then verify the new artifact."],
      "next_calls": [call(EXPORT, "Export again.")],
-     "emitted_by": ["rdsa.service.artifacts", "rdsa.mcp.tools"]},
+     "emitted_by": ["rdsa.service.artifacts", "rdsa.operations.artifacts"]},
     {"code": "NETWORK_NOT_ALLOWED", "version": 1, "title": "The network is needed and not "
      "allowed", "summary": "The build and runtime levels of verify_artifact fetch the pinned "
      "sources. The user must allow it.",
