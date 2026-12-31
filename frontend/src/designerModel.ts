@@ -283,6 +283,8 @@ export function setField(d: RobotDefinition, id: string, field: string, value: u
   if (field !== "name") {
     const key = provenanceKey(found.kind, id, field);
     next.provenance = { ...(next.provenance ?? {}) };
+    // A trace of a part of the field no longer says where the new value came from.
+    for (const old of Object.keys(next.provenance)) if (old.startsWith(`${key}.`)) delete next.provenance[old];
     if (getField(item, key.split(".").slice(2).join(".")) === undefined) delete next.provenance[key];
     else next.provenance[key] = { provenance: "user" };
   }

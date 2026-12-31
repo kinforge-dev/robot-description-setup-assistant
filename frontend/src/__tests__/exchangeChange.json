@@ -1,0 +1,90 @@
+{
+  "schema": "rdsa.draft-change",
+  "version": "1.0",
+  "project_id": "cell",
+  "component": "two_link_arm",
+  "expected_revision": 2,
+  "edits": [
+    {
+      "op": "set",
+      "path": "two_link_arm/links/link1/geometry",
+      "value": [
+        {
+          "id": "body",
+          "role": "both",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/link1.stl",
+            "unit": "mm"
+          },
+          "origin": {
+            "translation_m": [
+              0,
+              0,
+              0
+            ],
+            "rpy_rad": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "op": "set",
+      "path": "two_link_arm/frames/tool/transform",
+      "value": {
+        "translation_m": [
+          0.2,
+          0.03,
+          0.05
+        ],
+        "rpy_rad": [
+          0,
+          1.5707963267948966,
+          0
+        ]
+      }
+    },
+    {
+      "op": "set",
+      "path": "two_link_arm/provenance",
+      "value": {
+        "joints.j1.limit.upper": {
+          "provenance": "user",
+          "source": "source:joint_table",
+          "formula": "180 deg as rad"
+        },
+        "joints.j1.origin.translation_m": {
+          "provenance": "user",
+          "formula": "[0, 0, 100] mm as m"
+        },
+        "frames.tool.transform": {
+          "provenance": "user",
+          "source": "cell drawing 4711 rev B"
+        },
+        "links.link1.geometry": {
+          "provenance": "user"
+        }
+      }
+    }
+  ],
+  "idempotency_key": "sha256:e5b46d179d6a6a89bbb0283a963f75209ab7b75fe0befce46ae216f3aede91ab",
+  "answers": [
+    {
+      "code": "DEFINITION_MISSING_TRANSFORM",
+      "path": "two_link_arm/frames/tool/transform",
+      "asked_at_revision": 2,
+      "source": "cell drawing 4711 rev B"
+    },
+    {
+      "code": "DEFINITION_MISSING_UNIT",
+      "path": "two_link_arm/links/link1/geometry/body/mesh/unit",
+      "asked_at_revision": 2
+    }
+  ],
+  "created_by": "rdsa robot designer",
+  "message": "Designer change on revision 2"
+}
