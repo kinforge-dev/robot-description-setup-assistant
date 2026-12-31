@@ -295,15 +295,20 @@ def test_in_memory_client_runs_the_handlers(tmp_path):
     assert slow.structured_content["summary"] == "slept"
 
 
-def test_capabilities_without_ros_say_what_works(tmp_path, monkeypatch):
+def test_capabilities_without_ros_say_what_works(tmp_path):
     """#483: optional runtimes are warnings on their targets, given once; the reply names the
     authoring route, and the missing catalog is not an error of it."""
-    import sys
-
     from rdsa.api import Client
+    from rdsa.mcp.tools import Context
+    from rdsa.targets.builtin import default_registry
 
-    monkeypatch.setitem(sys.modules, "ament_index_python", None)
-    answer = Client([], None, tmp_path).get_capabilities()
+    def no_ros():  # as without ament_index_python, also where CI has ROS sourced
+        raise ModuleNotFoundError("No module named 'ament_index_python'")
+
+    def client(outputs):
+        return Client(context=Context(load_catalog=no_ros, registry=default_registry(),
+                                      outputs=outputs))
+    answer = client(tmp_path).get_capabilities()
     assert answer.status == "ok"
     assert not [d for d in answer.diagnostics if d.severity == "error"]
     seen = [(d.code, d.entity) for d in answer.diagnostics]
@@ -317,5 +322,5 @@ def test_capabilities_without_ros_say_what_works(tmp_path, monkeypatch):
     assert any("draft_generate" in line for line in answer.result.works)
     assert any(line.startswith("exports to ") and "urdf_bundle" in line
                for line in answer.result.works)
-    read_only = Client([], None, None).get_capabilities()
+    read_only = client(None).get_capabilities()
     assert "authoring" not in read_only.summary
