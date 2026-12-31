@@ -525,6 +525,7 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .custom-triple label span { font-size: 0.78rem; }
 .custom-check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
 .custom-hint, .custom-size { margin: 0; color: var(--ink-2); font-size: 0.86rem; }
+.custom-warnings { margin: 0; padding-left: 18px; color: var(--warn, var(--ink-2)); font-size: 0.86rem; }
 .custom-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 .mounting { display: grid; gap: 8px; padding: 12px 0 4px; border-top: 1px solid var(--line); }
 .mounting h3 { margin: 0; font-size: 1rem; }
