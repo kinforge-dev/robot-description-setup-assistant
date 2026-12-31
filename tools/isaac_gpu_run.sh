@@ -44,13 +44,12 @@ if step probe; then
   done_ probe
 fi
 
-run() {  # run <step> <python file>: one verification, its evidence kept under $OUT/<step>
+run() {  # run <step> <python file>: one verification, its evidence kept under $OUT/<step>.
+  # Checks are cheap next to the installs, so they run every time and write no .done file.
   local name=$1; shift
-  if step "$name"; then
-    RDSA_ISAAC_EVIDENCE=$OUT/$name "$VENV/bin/python" "$@" > "$OUT/$name.json" \
-      2> "$OUT/$name.stderr" || true
-    done_ "$name"
-  fi
+  echo "== $name"
+  RDSA_ISAAC_EVIDENCE=$OUT/$name "$VENV/bin/python" "$@" > "$OUT/$name.json" \
+    2> "$OUT/$name.stderr" || echo "$name exited $?" >> "$OUT/$name.stderr"
 }
 run isaac_sim_fixed "$REPO/tools/isaac_gpu_check.py" isaac fixed
 run isaac_sim_floating "$REPO/tools/isaac_gpu_check.py" isaac floating
