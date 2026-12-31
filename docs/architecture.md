@@ -58,6 +58,12 @@ and `rdsa.contracts` import neither FastAPI nor the MCP SDK nor any runtime (a t
 A problem is a `DiagnosticError`; the server answers 404 for `PART_NOT_FOUND`, 409 for
 `REVISION_CONFLICT` and 422 for the others, with the same messages as before.
 
+The MCP server, the CLI and the Python API also share `rdsa.mcp.tools`, which holds the tool
+table and the session. Which module may import which, who owns what, and the order in which that
+dispatch moves to a transport-free operation layer are in
+[decision 3](decisions/0003-shared-engineering-core.md) (#465); `rdsa/test/test_boundaries.py`
+enforces the import rules.
+
 ```python
 from rdsa.catalog import Catalog
 from rdsa.service import Service

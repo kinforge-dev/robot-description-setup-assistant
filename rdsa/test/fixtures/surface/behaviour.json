@@ -1,0 +1,106 @@
+{
+ "blocked_by_policy": {
+  "python": {
+   "diagnostics": [
+    {
+     "category": "policy",
+     "code": "WORKSPACE_READ_ONLY",
+     "entity": null,
+     "path": null
+    }
+   ],
+   "exit_code": 5,
+   "needs": null,
+   "outcome": "policy_refused",
+   "result_fields": [],
+   "status": "blocked"
+  }
+ },
+ "environment_failure": {
+  "cli": {
+   "codes": [
+    "RUNTIME_CATALOG_UNAVAILABLE"
+   ],
+   "exit_code": 3,
+   "outcome": "toolchain_unavailable",
+   "status": "error"
+  },
+  "python": {
+   "diagnostics": [
+    {
+     "category": "environment",
+     "code": "RUNTIME_CATALOG_UNAVAILABLE",
+     "entity": null,
+     "path": null
+    }
+   ],
+   "exit_code": 3,
+   "needs": null,
+   "outcome": "toolchain_unavailable",
+   "result_fields": [],
+   "status": "error"
+  }
+ },
+ "missing_fact": {
+  "python": {
+   "diagnostics": [
+    {
+     "category": "input",
+     "code": "DEFINITION_MISSING_UNIT",
+     "entity": "link1.body",
+     "path": "two_link_arm/links/link1/geometry/body/mesh/unit"
+    }
+   ],
+   "exit_code": 6,
+   "needs": "two_link_arm/links/link1/geometry/body/mesh/unit",
+   "outcome": "needs_input",
+   "result_fields": [
+    "component",
+    "open",
+    "profile",
+    "project",
+    "revision"
+   ],
+   "status": "needs_input"
+  }
+ },
+ "stale_revision": {
+  "python": {
+   "diagnostics": [
+    {
+     "category": "input",
+     "code": "PROJECT_REVISION_CONFLICT",
+     "entity": "cell",
+     "path": null
+    }
+   ],
+   "exit_code": 2,
+   "needs": null,
+   "outcome": "bad_input",
+   "result_fields": [],
+   "status": "blocked"
+  }
+ },
+ "valid_read": {
+  "cli": {
+   "codes": [],
+   "exit_code": 0,
+   "outcome": "ok",
+   "status": "ok"
+  },
+  "python": {
+   "diagnostics": [],
+   "exit_code": 0,
+   "needs": null,
+   "outcome": "ok",
+   "result_fields": [
+    "catalog_revision",
+    "items",
+    "next_cursor",
+    "rejected",
+    "total"
+   ],
+   "status": "ok"
+  }
+ }
+}

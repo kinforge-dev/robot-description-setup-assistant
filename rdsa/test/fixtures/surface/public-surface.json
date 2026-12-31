@@ -1,0 +1,1919 @@
+{
+ "cli": {
+  "command_tools": {
+   "capabilities": "get_capabilities",
+   "describe": "describe_part",
+   "inspect": "inspect_description",
+   "resolve": "resolve_assembly",
+   "search": "search_parts",
+   "verify": "verify_artifact"
+  },
+  "commands": {
+   "capabilities": [
+    "--args",
+    "--set"
+   ],
+   "describe": [
+    "--args",
+    "--set"
+   ],
+   "export": [
+    "--args",
+    "--set"
+   ],
+   "inspect": [
+    "--args",
+    "--set"
+   ],
+   "replay": [
+    "--dry-run",
+    "--output-name",
+    "--refresh",
+    "--save",
+    "recipe"
+   ],
+   "resolve": [
+    "--args",
+    "--set"
+   ],
+   "schema": [
+    "name"
+   ],
+   "search": [
+    "--args",
+    "--set"
+   ],
+   "validate": [
+    "recipe"
+   ],
+   "verify": [
+    "--args",
+    "--set"
+   ]
+  },
+  "exit_codes": {
+   "artifact_problem": 4,
+   "bad_input": 2,
+   "internal_error": 70,
+   "interrupted": 130,
+   "needs_input": 6,
+   "ok": 0,
+   "policy_refused": 5,
+   "sources_changed": 7,
+   "toolchain_unavailable": 3,
+   "verification_failed": 1
+  },
+  "options": [
+   "--allow-build",
+   "--allow-network",
+   "--catalog-file",
+   "--input",
+   "--log-level",
+   "--offline-bundle",
+   "--output"
+  ]
+ },
+ "console_scripts": {
+  "rdsa": "rdsa.cli:console",
+  "rdsa-ci": "rdsa.ci.cli:run",
+  "rdsa-components": "rdsa.components.__main__:entry",
+  "rdsa-doctor": "rdsa.doctor.cli:run",
+  "rdsa-guide": "rdsa.guidance.cli:run_cli",
+  "rdsa-mcp": "rdsa.mcp.__main__:run",
+  "rdsa-offline": "rdsa.offline.__main__:run",
+  "rdsa-readiness": "rdsa.readiness.cli:run"
+ },
+ "http": [
+  "GET /api/assembly/package",
+  "GET /api/assembly/urdf",
+  "GET /api/categories",
+  "GET /api/guidance",
+  "GET /api/guidance/{entry_id}",
+  "GET /api/health",
+  "GET /api/robots",
+  "GET /api/robots/{part_id}",
+  "GET /api/robots/{part_id}/image",
+  "GET /api/robots/{part_id}/package",
+  "GET /api/robots/{part_id}/urdf",
+  "GET /api/sources/{package}",
+  "GET /meshes-opt/{relative:path}",
+  "GET /meshes/{name}/{relative:path}",
+  "POST /api/compare",
+  "POST /api/doctor",
+  "POST /api/readiness",
+  "POST /api/robots/filter",
+  "POST /api/tasks/pick-place/screen",
+  "POST /api/track",
+  "WEBSOCKET /ws/joint_states"
+ ],
+ "mcp": {
+  "tools": {
+   "apply_collision_proxy": {
+    "input": {
+     "fields": [
+      "accept_exceeding",
+      "expected_revision",
+      "project",
+      "proposal"
+     ],
+     "required": [
+      "expected_revision",
+      "project",
+      "proposal"
+     ]
+    },
+    "output": {
+     "fields": [
+      "component",
+      "geometry",
+      "path",
+      "revision",
+      "sha256"
+     ],
+     "required": [
+      "component",
+      "geometry",
+      "path",
+      "revision",
+      "sha256"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Apply a reviewed collision proxy"
+   },
+   "apply_datasheet_decisions": {
+    "input": {
+     "fields": [
+      "file",
+      "project"
+     ],
+     "required": [
+      "file",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "changed",
+      "cleared",
+      "component",
+      "project",
+      "reused",
+      "revision",
+      "sequence",
+      "statuses"
+     ],
+     "required": [
+      "component",
+      "project",
+      "revision",
+      "sequence"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Apply datasheet decisions from the Robot Designer"
+   },
+   "apply_draft_change": {
+    "input": {
+     "fields": [
+      "file",
+      "project"
+     ],
+     "required": [
+      "file",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "answered",
+      "changed",
+      "components",
+      "project",
+      "reused",
+      "revision"
+     ],
+     "required": [
+      "components",
+      "project",
+      "revision"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Apply a change from the Robot Designer"
+   },
+   "apply_repair": {
+    "input": {
+     "fields": [
+      "decision",
+      "edits",
+      "output_name",
+      "plan"
+     ],
+     "required": [
+      "decision",
+      "plan"
+     ]
+    },
+    "output": {
+     "fields": [
+      "after",
+      "applied",
+      "before",
+      "comparison",
+      "digest",
+      "new",
+      "not_removed",
+      "not_run",
+      "omitted",
+      "path",
+      "plan_id",
+      "remaining",
+      "removed",
+      "status",
+      "verification"
+     ],
+     "required": [
+      "after",
+      "applied",
+      "before",
+      "comparison",
+      "digest",
+      "new",
+      "not_removed",
+      "not_run",
+      "omitted",
+      "path",
+      "plan_id",
+      "remaining",
+      "removed",
+      "status",
+      "verification"
+     ]
+    },
+    "read_only": false,
+    "slow": true,
+    "title": "Apply a repair plan to a copy"
+   },
+   "cancel_job": {
+    "input": {
+     "fields": [
+      "job_id"
+     ],
+     "required": [
+      "job_id"
+     ]
+    },
+    "output": {
+     "fields": [
+      "artifact_digest",
+      "attempts",
+      "diagnostics",
+      "evidence",
+      "job_id",
+      "late_results_discarded",
+      "level",
+      "report",
+      "runner",
+      "status"
+     ],
+     "required": [
+      "artifact_digest",
+      "job_id",
+      "level",
+      "runner",
+      "status"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Cancel a verification job"
+   },
+   "compose_scene": {
+    "input": {
+     "fields": [
+      "include_urdf",
+      "scene"
+     ],
+     "required": [
+      "scene"
+     ]
+    },
+    "output": {
+     "fields": [
+      "diagnostics",
+      "frames",
+      "model_revisions",
+      "names",
+      "omitted",
+      "scene",
+      "schema",
+      "targets",
+      "task_poses",
+      "urdf",
+      "version"
+     ],
+     "required": [
+      "diagnostics",
+      "frames",
+      "model_revisions",
+      "names",
+      "omitted",
+      "scene",
+      "targets",
+      "task_poses"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Compose a workcell scene"
+   },
+   "create_draft": {
+    "input": {
+     "fields": [
+      "id",
+      "project",
+      "title"
+     ],
+     "required": [
+      "id",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "changed",
+      "components",
+      "project",
+      "reused",
+      "revision"
+     ],
+     "required": [
+      "components",
+      "project",
+      "revision"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Start a draft robot"
+   },
+   "datasheet_review": {
+    "input": {
+     "fields": [
+      "component",
+      "project"
+     ],
+     "required": [
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "conflicts",
+      "open_claims",
+      "project",
+      "proposals",
+      "revision",
+      "sequence"
+     ],
+     "required": [
+      "project",
+      "proposals",
+      "revision",
+      "sequence"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Read the datasheet review of a draft"
+   },
+   "decide_datasheet_values": {
+    "input": {
+     "fields": [
+      "by",
+      "component",
+      "decisions",
+      "expected_revision",
+      "project",
+      "review_sequence"
+     ],
+     "required": [
+      "by",
+      "component",
+      "decisions",
+      "expected_revision",
+      "project",
+      "review_sequence"
+     ]
+    },
+    "output": {
+     "fields": [
+      "changed",
+      "cleared",
+      "component",
+      "project",
+      "reused",
+      "revision",
+      "sequence",
+      "statuses"
+     ],
+     "required": [
+      "component",
+      "project",
+      "revision",
+      "sequence"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Approve or reject datasheet values"
+   },
+   "describe_part": {
+    "input": {
+     "fields": [
+      "catalog_revision",
+      "expand",
+      "id"
+     ],
+     "required": [
+      "id"
+     ]
+    },
+    "output": {
+     "fields": [
+      "available",
+      "brand",
+      "catalog_revision",
+      "description",
+      "frames",
+      "id",
+      "joints",
+      "links",
+      "meshes",
+      "model_revision",
+      "name",
+      "source",
+      "specifications",
+      "type",
+      "unavailable"
+     ],
+     "required": [
+      "available",
+      "brand",
+      "catalog_revision",
+      "description",
+      "frames",
+      "id",
+      "joints",
+      "links",
+      "meshes",
+      "model_revision",
+      "name",
+      "source",
+      "specifications",
+      "type",
+      "unavailable"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "Describe a catalog part"
+   },
+   "diagnose_description": {
+    "input": {
+     "fields": [
+      "compare_with",
+      "entry",
+      "filter",
+      "path",
+      "profiles",
+      "ros_lookup",
+      "target"
+     ],
+     "required": [
+      "path"
+     ]
+    },
+    "output": {
+     "fields": [
+      "checks",
+      "comparison",
+      "entry",
+      "entry_points",
+      "executed",
+      "exit_code",
+      "filter",
+      "findings",
+      "findings_dropped",
+      "groups",
+      "input",
+      "input_digest",
+      "inputs",
+      "needs_choice",
+      "next_checks",
+      "not_tested",
+      "outcome",
+      "packages",
+      "primary",
+      "profiles",
+      "schema_version",
+      "shown",
+      "status",
+      "summary",
+      "tested_scope"
+     ],
+     "required": [
+      "exit_code",
+      "input",
+      "outcome",
+      "status",
+      "summary"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "Robot Doctor: diagnose a robot description"
+   },
+   "discard_collision_proxy": {
+    "input": {
+     "fields": [
+      "project",
+      "proposal"
+     ],
+     "required": [
+      "project",
+      "proposal"
+     ]
+    },
+    "output": {
+     "fields": [
+      "proposal"
+     ],
+     "required": [
+      "proposal"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Discard a collision proxy proposal"
+   },
+   "dispose_local_part": {
+    "input": {
+     "fields": [
+      "handle"
+     ],
+     "required": [
+      "handle"
+     ]
+    },
+    "output": {
+     "fields": [
+      "id",
+      "removed_files"
+     ],
+     "required": [
+      "id",
+      "removed_files"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Dispose of a part of your own"
+   },
+   "draft_generate": {
+    "input": {
+     "fields": [
+      "base",
+      "expected_revision",
+      "file",
+      "generator",
+      "id",
+      "idempotency_key",
+      "project",
+      "tool"
+     ],
+     "required": [
+      "expected_revision",
+      "file",
+      "generator",
+      "id",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "changed",
+      "components",
+      "project",
+      "reused",
+      "revision"
+     ],
+     "required": [
+      "components",
+      "project",
+      "revision"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Start a component from a DH table or gripper parameters"
+   },
+   "draft_questions": {
+    "input": {
+     "fields": [
+      "component",
+      "expected_revision",
+      "profile",
+      "project"
+     ],
+     "required": [
+      "component",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "component",
+      "open",
+      "profile",
+      "project",
+      "revision"
+     ],
+     "required": [
+      "component",
+      "open",
+      "profile",
+      "project",
+      "revision"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Ask what a draft still lacks"
+   },
+   "edit_draft": {
+    "input": {
+     "fields": [
+      "edits",
+      "expected_revision",
+      "idempotency_key",
+      "project"
+     ],
+     "required": [
+      "edits",
+      "expected_revision",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "changed",
+      "components",
+      "project",
+      "reused",
+      "revision"
+     ],
+     "required": [
+      "components",
+      "project",
+      "revision"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Edit a draft in one checked batch"
+   },
+   "explain_component": {
+    "input": {
+     "fields": [
+      "component",
+      "workcell"
+     ],
+     "required": [
+      "component",
+      "workcell"
+     ]
+    },
+    "output": {
+     "fields": [
+      "asked",
+      "assemblies",
+      "dependencies",
+      "id",
+      "provider",
+      "release",
+      "releases_offered",
+      "revision"
+     ],
+     "required": [
+      "asked",
+      "assemblies",
+      "dependencies",
+      "id",
+      "provider",
+      "release",
+      "releases_offered",
+      "revision"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Explain a locked component"
+   },
+   "export_draft": {
+    "input": {
+     "fields": [
+      "output",
+      "project"
+     ],
+     "required": [
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "file",
+      "project",
+      "revision",
+      "sha256"
+     ],
+     "required": [
+      "file",
+      "project",
+      "revision",
+      "sha256"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Export a draft for the Robot Designer"
+   },
+   "export_model": {
+    "input": {
+     "fields": [
+      "allow_approximations",
+      "expected_revision",
+      "model",
+      "options",
+      "output_name",
+      "strict",
+      "target"
+     ],
+     "required": [
+      "model",
+      "target"
+     ]
+    },
+    "output": {
+     "fields": [
+      "artifact",
+      "assumptions",
+      "bytes",
+      "digest",
+      "entry",
+      "files",
+      "inventory",
+      "losses",
+      "model_revision",
+      "omitted",
+      "path",
+      "reused",
+      "target",
+      "unresolved"
+     ],
+     "required": [
+      "artifact",
+      "assumptions",
+      "bytes",
+      "digest",
+      "entry",
+      "files",
+      "inventory",
+      "losses",
+      "model_revision",
+      "omitted",
+      "path",
+      "reused",
+      "target",
+      "unresolved"
+     ]
+    },
+    "read_only": false,
+    "slow": true,
+    "title": "Export a resolved model"
+   },
+   "finalize_draft": {
+    "input": {
+     "fields": [
+      "component",
+      "expected_revision",
+      "folder",
+      "profile",
+      "project"
+     ],
+     "required": [
+      "component",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "handle",
+      "identity",
+      "profile",
+      "revision"
+     ],
+     "required": [
+      "handle",
+      "identity",
+      "profile",
+      "revision"
+     ]
+    },
+    "read_only": false,
+    "slow": true,
+    "title": "Approve a draft component"
+   },
+   "get_capabilities": {
+    "input": {
+     "fields": [],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "catalog",
+      "execution",
+      "geometry",
+      "privacy",
+      "readable",
+      "ros",
+      "server",
+      "targets",
+      "tools",
+      "works",
+      "workspace"
+     ],
+     "required": [
+      "catalog",
+      "readable",
+      "ros",
+      "server",
+      "targets",
+      "tools",
+      "workspace"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "What RDSA can do here"
+   },
+   "get_disclosure_policy": {
+    "input": {
+     "fields": [],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "account_required",
+      "boundaries",
+      "choices",
+      "execution",
+      "external_endpoints",
+      "grants",
+      "levels",
+      "network",
+      "private_terms",
+      "redactions",
+      "revoked",
+      "runners",
+      "telemetry"
+     ],
+     "required": [
+      "account_required",
+      "boundaries",
+      "choices",
+      "execution",
+      "external_endpoints",
+      "grants",
+      "levels",
+      "network",
+      "private_terms",
+      "redactions",
+      "revoked",
+      "runners",
+      "telemetry"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "What replies may hold"
+   },
+   "get_guidance": {
+    "input": {
+     "fields": [
+      "id"
+     ],
+     "required": [
+      "id"
+     ]
+    },
+    "output": {
+     "fields": [
+      "applies",
+      "availability",
+      "category",
+      "emitted_by",
+      "examples",
+      "facts",
+      "id",
+      "kind",
+      "losses",
+      "next_calls",
+      "recovery",
+      "related",
+      "severity",
+      "source",
+      "source_revision",
+      "summary",
+      "title",
+      "units",
+      "verify",
+      "version"
+     ],
+     "required": [
+      "id",
+      "kind",
+      "summary",
+      "title",
+      "version"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Read one guidance entry"
+   },
+   "import_datasheet": {
+    "input": {
+     "fields": [
+      "document",
+      "file",
+      "project"
+     ],
+     "required": [
+      "file",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "added",
+      "document",
+      "locator_checks",
+      "project",
+      "sequence"
+     ],
+     "required": [
+      "added",
+      "document",
+      "project",
+      "sequence"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Submit cited datasheet values for review"
+   },
+   "import_engineering_table": {
+    "input": {
+     "fields": [
+      "file",
+      "id",
+      "kind",
+      "mapping",
+      "name",
+      "project"
+     ],
+     "required": [
+      "file",
+      "id",
+      "mapping",
+      "name",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "added",
+      "document",
+      "locator_checks",
+      "project",
+      "sequence"
+     ],
+     "required": [
+      "added",
+      "document",
+      "project",
+      "sequence"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Submit the rows of a CSV table for review"
+   },
+   "import_part": {
+    "input": {
+     "fields": [
+      "entry",
+      "flange",
+      "frame_rpy_rad",
+      "frame_xyz_m",
+      "id",
+      "kind",
+      "mass_kg",
+      "mesh_rpy_rad",
+      "mesh_xyz_m",
+      "name",
+      "path",
+      "tcp",
+      "unit"
+     ],
+     "required": [
+      "kind",
+      "path"
+     ]
+    },
+    "output": {
+     "fields": [
+      "candidates",
+      "inspection_status",
+      "part"
+     ],
+     "required": [
+      "candidates",
+      "inspection_status",
+      "part"
+     ]
+    },
+    "read_only": false,
+    "slow": true,
+    "title": "Import a part of your own"
+   },
+   "inspect_description": {
+    "input": {
+     "fields": [
+      "entry",
+      "path",
+      "ros_lookup",
+      "target"
+     ],
+     "required": [
+      "path"
+     ]
+    },
+    "output": {
+     "fields": [
+      "checks",
+      "diagnostics",
+      "diagnostics_dropped",
+      "entry",
+      "entry_points",
+      "input",
+      "input_digest",
+      "inputs",
+      "needs_choice",
+      "next_checks",
+      "not_tested",
+      "packages",
+      "schema_version",
+      "status",
+      "tested_scope"
+     ],
+     "required": [
+      "input",
+      "status"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "Inspect a robot description"
+   },
+   "inspect_geometry": {
+    "input": {
+     "fields": [
+      "folder"
+     ],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "assets",
+      "digest",
+      "folder"
+     ],
+     "required": [
+      "assets",
+      "digest",
+      "folder"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "List the mesh files of a folder"
+   },
+   "job_status": {
+    "input": {
+     "fields": [
+      "job_id"
+     ],
+     "required": [
+      "job_id"
+     ]
+    },
+    "output": {
+     "fields": [
+      "artifact_digest",
+      "attempts",
+      "diagnostics",
+      "evidence",
+      "job_id",
+      "late_results_discarded",
+      "level",
+      "report",
+      "runner",
+      "status"
+     ],
+     "required": [
+      "artifact_digest",
+      "job_id",
+      "level",
+      "runner",
+      "status"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Status of a verification job"
+   },
+   "list_local_parts": {
+    "input": {
+     "fields": [],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "parts"
+     ],
+     "required": [
+      "parts"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "List your own parts"
+   },
+   "list_runners": {
+    "input": {
+     "fields": [],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "default",
+      "runners"
+     ],
+     "required": [
+      "default",
+      "runners"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "List verification runners"
+   },
+   "lock_components": {
+    "input": {
+     "fields": [
+      "accept_review",
+      "frozen",
+      "workcell"
+     ],
+     "required": [
+      "workcell"
+     ]
+    },
+    "output": {
+     "fields": [
+      "affected_assemblies",
+      "applied",
+      "changes",
+      "digest",
+      "inventory",
+      "packages",
+      "review_required"
+     ],
+     "required": [
+      "applied",
+      "digest",
+      "packages"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Lock or restore a workcell's components"
+   },
+   "open_draft": {
+    "input": {
+     "fields": [
+      "project"
+     ],
+     "required": [
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "changed",
+      "components",
+      "project",
+      "reused",
+      "revision"
+     ],
+     "required": [
+      "components",
+      "project",
+      "revision"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Open a saved draft"
+   },
+   "plan_repair": {
+    "input": {
+     "fields": [
+      "entry",
+      "inertials",
+      "mappings",
+      "path",
+      "target"
+     ],
+     "required": [
+      "path"
+     ]
+    },
+    "output": {
+     "fields": [
+      "handle",
+      "inspection_status",
+      "plan"
+     ],
+     "required": [
+      "handle",
+      "inspection_status",
+      "plan"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "Plan repairs of a robot description"
+   },
+   "preflight_offline": {
+    "input": {
+     "fields": [
+      "artifact"
+     ],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "bundle",
+      "items",
+      "missing",
+      "status"
+     ],
+     "required": [
+      "bundle",
+      "items",
+      "missing",
+      "status"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "Check the offline bundle"
+   },
+   "propose_collision_proxy": {
+    "input": {
+     "fields": [
+      "cell_m",
+      "component",
+      "contact_radius_m",
+      "folder",
+      "geometry",
+      "link",
+      "method",
+      "project",
+      "samples",
+      "tolerance_m"
+     ],
+     "required": [
+      "component",
+      "geometry",
+      "link",
+      "method",
+      "project",
+      "tolerance_m"
+     ]
+    },
+    "output": {
+     "fields": [
+      "base_revision",
+      "files",
+      "flagged",
+      "mapping",
+      "metrics",
+      "proposal",
+      "sha256"
+     ],
+     "required": [
+      "base_revision",
+      "files",
+      "flagged",
+      "mapping",
+      "metrics",
+      "proposal",
+      "sha256"
+     ]
+    },
+    "read_only": false,
+    "slow": true,
+    "title": "Propose a collision proxy for a mesh"
+   },
+   "readiness_matrix": {
+    "input": {
+     "fields": [
+      "artifact",
+      "features",
+      "options",
+      "reports",
+      "runtimes",
+      "subjects",
+      "target"
+     ],
+     "required": [
+      "target"
+     ]
+    },
+    "output": {
+     "fields": [
+      "digest",
+      "features",
+      "notice",
+      "reports",
+      "rows",
+      "schema",
+      "target",
+      "title",
+      "version"
+     ],
+     "required": [
+      "features",
+      "reports",
+      "rows",
+      "target",
+      "title"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "What the reports support, per capability"
+   },
+   "render_preview": {
+    "input": {
+     "fields": [
+      "angle_unit",
+      "azimuth_deg",
+      "distance_m",
+      "elevation_deg",
+      "height",
+      "image",
+      "joints",
+      "layers",
+      "model",
+      "spec",
+      "target_m",
+      "tcp",
+      "view",
+      "width"
+     ],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "assets_sha256",
+      "cached",
+      "camera",
+      "description",
+      "frames",
+      "image",
+      "layers",
+      "missing",
+      "model_handle",
+      "model_revision",
+      "neutral",
+      "pose",
+      "render_version",
+      "status",
+      "tcp",
+      "triangles",
+      "urdf_sha256",
+      "workspace"
+     ],
+     "required": [
+      "assets_sha256",
+      "cached",
+      "camera",
+      "description",
+      "frames",
+      "image",
+      "layers",
+      "missing",
+      "model_handle",
+      "model_revision",
+      "neutral",
+      "pose",
+      "render_version",
+      "status",
+      "tcp",
+      "triangles",
+      "urdf_sha256",
+      "workspace"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "Render a preview of a resolved model"
+   },
+   "resolve_assembly": {
+    "input": {
+     "fields": [
+      "payload_kg",
+      "payload_meaning",
+      "spec"
+     ],
+     "required": [
+      "spec"
+     ]
+    },
+    "output": {
+     "fields": [
+      "assets_sha256",
+      "checks",
+      "counts",
+      "expires_in_s",
+      "frames",
+      "handle",
+      "model_revision",
+      "name",
+      "omitted",
+      "parts",
+      "recipe_sha256",
+      "unchecked",
+      "unknowns",
+      "urdf_sha256"
+     ],
+     "required": [
+      "assets_sha256",
+      "checks",
+      "counts",
+      "expires_in_s",
+      "frames",
+      "handle",
+      "model_revision",
+      "name",
+      "omitted",
+      "parts",
+      "recipe_sha256",
+      "unchecked",
+      "unknowns",
+      "urdf_sha256"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "Resolve an assembly"
+   },
+   "revoke_disclosure": {
+    "input": {
+     "fields": [
+      "category",
+      "grant",
+      "level"
+     ],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "account_required",
+      "boundaries",
+      "choices",
+      "execution",
+      "external_endpoints",
+      "grants",
+      "levels",
+      "network",
+      "private_terms",
+      "redactions",
+      "revoked",
+      "runners",
+      "telemetry"
+     ],
+     "required": [
+      "account_required",
+      "boundaries",
+      "choices",
+      "execution",
+      "external_endpoints",
+      "grants",
+      "levels",
+      "network",
+      "private_terms",
+      "redactions",
+      "revoked",
+      "runners",
+      "telemetry"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Narrow what replies hold"
+   },
+   "screen_pick_place": {
+    "input": {
+     "fields": [
+      "catalog_revision",
+      "task"
+     ],
+     "required": [
+      "task"
+     ]
+    },
+    "output": {
+     "fields": [
+      "candidates",
+      "carried_lower_bound_kg",
+      "catalog_revision",
+      "clarifications",
+      "diagnostics",
+      "excluded",
+      "gripper",
+      "missing_terms",
+      "normalized",
+      "question",
+      "remaining",
+      "rules",
+      "schema",
+      "task_sha256",
+      "version"
+     ],
+     "required": [
+      "candidates",
+      "carried_lower_bound_kg",
+      "catalog_revision",
+      "clarifications",
+      "excluded",
+      "gripper",
+      "missing_terms",
+      "normalized",
+      "question",
+      "remaining",
+      "rules",
+      "task_sha256"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Screen arms for a pick-and-place task"
+   },
+   "search_components": {
+    "input": {
+     "fields": [
+      "text",
+      "type"
+     ],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "components",
+      "providers"
+     ],
+     "required": [
+      "components",
+      "providers"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Search components"
+   },
+   "search_guidance": {
+    "input": {
+     "fields": [
+      "available_only",
+      "cursor",
+      "kind",
+      "limit",
+      "query"
+     ],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "entries",
+      "next_cursor",
+      "revision",
+      "schema",
+      "total"
+     ],
+     "required": [
+      "entries",
+      "revision",
+      "total"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Search RDSA's guidance"
+   },
+   "search_parts": {
+    "input": {
+     "fields": [
+      "axes",
+      "brand",
+      "catalog_revision",
+      "collaborative",
+      "cursor",
+      "max_rated_payload_kg",
+      "max_reach_mm",
+      "min_rated_payload_kg",
+      "min_reach_mm",
+      "page_size",
+      "sort",
+      "text",
+      "type"
+     ],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "catalog_revision",
+      "items",
+      "next_cursor",
+      "rejected",
+      "total"
+     ],
+     "required": [
+      "catalog_revision",
+      "items",
+      "next_cursor",
+      "rejected",
+      "total"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Search catalog parts"
+   },
+   "start_verification_job": {
+    "input": {
+     "fields": [
+      "allow_network",
+      "artifact",
+      "capabilities",
+      "expected_digest",
+      "level",
+      "options",
+      "path",
+      "resources",
+      "runner",
+      "runtime",
+      "target",
+      "timeout_s"
+     ],
+     "required": [
+      "level"
+     ]
+    },
+    "output": {
+     "fields": [
+      "artifact_digest",
+      "attempts",
+      "diagnostics",
+      "evidence",
+      "job_id",
+      "late_results_discarded",
+      "level",
+      "report",
+      "runner",
+      "status"
+     ],
+     "required": [
+      "artifact_digest",
+      "job_id",
+      "level",
+      "runner",
+      "status"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Start a verification job"
+   },
+   "study_pick_place": {
+    "input": {
+     "fields": [
+      "arm",
+      "link_radius_m",
+      "obstacles",
+      "settings",
+      "task"
+     ],
+     "required": [
+      "arm",
+      "task"
+     ]
+    },
+    "output": {
+     "fields": [
+      "arm",
+      "chain",
+      "collision_backend",
+      "coverage",
+      "limitations",
+      "reused",
+      "samples",
+      "schema",
+      "settings",
+      "solved",
+      "task_sha256",
+      "transitions",
+      "version"
+     ],
+     "required": [
+      "arm",
+      "chain",
+      "collision_backend",
+      "coverage",
+      "limitations",
+      "reused",
+      "samples",
+      "settings",
+      "solved",
+      "task_sha256",
+      "transitions"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "Study the poses of a pick-and-place task"
+   },
+   "suggest_joint_axes": {
+    "input": {
+     "fields": [
+      "angle_tolerance_rad",
+      "cad",
+      "meshes",
+      "offset_tolerance_m",
+      "preview"
+     ],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "preview_matrix",
+      "suggestions"
+     ],
+     "required": [
+      "suggestions"
+     ]
+    },
+    "read_only": true,
+    "slow": true,
+    "title": "Suggest joint axes and mounting surfaces"
+   },
+   "update_component": {
+    "input": {
+     "fields": [
+      "accept_review",
+      "apply",
+      "component",
+      "constraint",
+      "workcell"
+     ],
+     "required": [
+      "component",
+      "workcell"
+     ]
+    },
+    "output": {
+     "fields": [
+      "affected_assemblies",
+      "applied",
+      "changes",
+      "digest",
+      "inventory",
+      "packages",
+      "review_required"
+     ],
+     "required": [
+      "applied",
+      "digest",
+      "packages"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Update one component"
+   },
+   "verify_artifact": {
+    "input": {
+     "fields": [
+      "allow_network",
+      "artifact",
+      "expected_digest",
+      "level",
+      "options",
+      "path",
+      "target"
+     ],
+     "required": [
+      "level"
+     ]
+    },
+    "output": {
+     "fields": [
+      "binding",
+      "blocking",
+      "checks",
+      "level",
+      "producer",
+      "required",
+      "runtimes",
+      "schema",
+      "status",
+      "subject",
+      "version"
+     ],
+     "required": [
+      "binding",
+      "checks",
+      "level",
+      "producer",
+      "required",
+      "status",
+      "subject"
+     ]
+    },
+    "read_only": false,
+    "slow": true,
+    "title": "Verify an exported artifact"
+   }
+  },
+  "version": "0.1.0"
+ },
+ "python": {
+  "rdsa.api": [
+   "Client",
+   "Out",
+   "Replay",
+   "Step",
+   "draft_arguments",
+   "draft_gaps",
+   "draft_inputs",
+   "dump",
+   "outcome",
+   "read_document",
+   "refused",
+   "versions"
+  ],
+  "rdsa.api.Client": [
+   "__enter__",
+   "__exit__",
+   "call",
+   "close",
+   "describe_part",
+   "export_model",
+   "get_capabilities",
+   "inspect_description",
+   "replay",
+   "resolve_assembly",
+   "search_parts",
+   "verify_artifact"
+  ]
+ }
+}
