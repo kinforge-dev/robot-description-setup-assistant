@@ -205,6 +205,14 @@ class Client:
             return _finish(name, True, [self._check(parsed)], recipe=parsed)
         steps: list[Step] = []
         spec = parsed.spec
+        if parsed.verify and not parsed.draft:
+            # A level this process may not run is refused before the export is written (#458);
+            # with draft steps, the check below does it with the rest.
+            try:
+                self._may_verify(parsed)
+            except DiagnosticError as error:
+                return _finish(name, False, [_failed("validate", error.diagnostics)],
+                               recipe=parsed)
         if parsed.draft:
             # The draft steps write a project before the spec is resolved: refuse what the dry
             # run refuses first, so a bad recipe leaves the output folder as it was (#454).
@@ -265,6 +273,16 @@ class Client:
                                 "the steps again.")]))
                 return None
         return handles
+
+    def _may_verify(self, recipe: Recipe) -> None:
+        """The operator's permission for the recipe's verification level, as verify_artifact
+        checks it, without running anything. The recipe's allow_network only asks; the flags of
+        this process (rdsa --allow-build, --allow-network, --offline-bundle) grant (#458)."""
+        from rdsa.service.artifacts import NETWORK_LEVELS
+
+        if recipe.verify:
+            self.context.privacy.authorize_verification(
+                recipe.verify.level, recipe.verify.allow_network, NETWORK_LEVELS)
 
     def _check(self, recipe: Recipe) -> Step:
         """The dry run, and the replay's first step when the recipe has draft steps (#454):
@@ -327,6 +345,7 @@ class Client:
                         message="the export's target has no such verification level"
                         if recipe.export else "only an export of this recipe can be verified",
                         next_action="Use a level the target lists in get_capabilities.")])
+                self._may_verify(recipe)
         except DiagnosticError as error:
             blocked = any(d.category in ("input", "policy") for d in error.diagnostics)
             return _failed("validate", error.diagnostics, "blocked" if blocked else "error")

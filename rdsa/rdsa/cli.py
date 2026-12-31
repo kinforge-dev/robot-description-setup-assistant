@@ -60,6 +60,15 @@ def parser() -> argparse.ArgumentParser:
     top.add_argument("--input", type=Path, help="folder the tools may read from")
     top.add_argument("--output", type=Path,
                      help="folder exports may be published in; without it, read-only")
+    top.add_argument("--allow-build", action="store_true",
+                     help="let verify and replay build and launch exports here (verification "
+                          "levels build and runtime); off by default, as in rdsa-mcp")
+    top.add_argument("--allow-network", action="store_true",
+                     help="let verification levels that fetch sources reach the network; "
+                          "separate from --allow-build. A recipe's allow_network only asks")
+    top.add_argument("--offline-bundle", type=Path,
+                     help="build and runtime verification from this prepared bundle, with no "
+                          "network (docs/offline.md)")
     top.add_argument("--log-level", default="WARNING")
     commands = top.add_subparsers(dest="command", required=True, metavar="command")
     for name, tool_name in COMMANDS.items():
@@ -207,6 +216,34 @@ def run(options: argparse.Namespace, client: Any) -> dict[str, Any]:
     return {"command": options.command, **replay.model_dump(mode="json", by_alias=True)}
 
 
+def context_of(options: argparse.Namespace) -> Any:
+    """The tools' context with this command's operator flags, as rdsa-mcp builds it from its
+    own (#458): nothing in a recipe or an argument can grant a build or the network."""
+    from functools import partial
+
+    from rdsa.mcp.tools import Context, load_catalog
+    from rdsa.privacy import DisclosurePolicy, local_roots
+    from rdsa.targets.builtin import default_registry
+
+    offline, bundle = None, None
+    if options.offline_bundle is not None:
+        from rdsa.verify import Offline
+
+        bundle = options.offline_bundle.resolve()
+        if not (bundle / "manifest.json").is_file():
+            raise ValueError(f"--offline-bundle {options.offline_bundle} has no manifest.json")
+        offline = Offline(sources=bundle)
+    context = Context(load_catalog=partial(load_catalog, [Path(f) for f in options.catalog_file]),
+                      registry=default_registry(offline),
+                      inputs=options.input.resolve() if options.input else None,
+                      outputs=options.output.resolve() if options.output else None,
+                      offline=bundle)
+    context.privacy = DisclosurePolicy.configured(
+        network=options.allow_network, execution=options.allow_build, program="rdsa",
+        salt=context.session, roots=local_roots(context.inputs, context.outputs))
+    return context
+
+
 def _replay_command(argv: Sequence[str]) -> str:
     import shlex
 
@@ -231,7 +268,15 @@ def main(argv: Sequence[str] | None = None, client: Any = None) -> int:
     if client is None:
         from rdsa.api import Client
 
-        client = Client(options.catalog_file, options.input, options.output)
+        try:
+            client = Client(context=context_of(options))
+        except ValueError as error:
+            print(json.dumps({"command": options.command, "outcome": "bad_input", "exit_code": 2,
+                              "diagnostics": [Diagnostic(
+                                  code="ARGUMENT_INVALID", message=str(error)[:300],
+                                  next_action="Give the folder of a prepared offline bundle."
+                              ).model_dump(mode="json")]}))
+            return 2
     with _quiet_stdout() as out:
         try:
             document = run(options, client)

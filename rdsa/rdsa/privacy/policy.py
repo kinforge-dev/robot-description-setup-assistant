@@ -156,6 +156,9 @@ class DisclosurePolicy:
     salt: str = ""  # opaque names are stable within one session only
     revoked: list[str] = field(default_factory=list)  # what the session narrowed, for the record
     redactions: int = 0  # how many replacements were made, for capabilities
+    #: The process whose flags set this policy, for the next action of a refusal: rdsa-mcp, or
+    #: the rdsa command line, which takes the same operator flags (#458).
+    program: str = "rdsa-mcp"
 
     def __post_init__(self) -> None:
         for category, level in self.levels.items():
@@ -175,7 +178,7 @@ class DisclosurePolicy:
     def configured(cls, release: Sequence[str] = (), private_terms: Iterable[str] = (),
                    grants: Sequence[str] = (), network: bool = False, execution: bool = False,
                    runners: Iterable[str] = (), roots: Mapping[str, Path] | None = None,
-                   salt: str = "") -> DisclosurePolicy:
+                   salt: str = "", program: str = "rdsa-mcp") -> DisclosurePolicy:
         """From the operator's flags. release items are category=level."""
         levels = dict(DEFAULTS)
         for item in release:
@@ -187,7 +190,8 @@ class DisclosurePolicy:
         return cls(levels=levels, private_terms=tuple(private_terms),
                    grants=tuple(Grant.parse(g) for g in grants), network=network,
                    execution=execution,
-                   runners=frozenset({"local", *runners}), roots=dict(roots or {}), salt=salt)
+                   runners=frozenset({"local", *runners}), roots=dict(roots or {}), salt=salt,
+                   program=program)
 
     # Narrowing, by the agent or the user, for this session ------------------------------------
 
@@ -234,23 +238,41 @@ class DisclosurePolicy:
                      f"rdsa-mcp with --grant {operation}:{category}:{destination}; nothing was "
                      "sent.", entity=operation)
 
+    def _again(self, flag: str) -> str:
+        if self.program == "rdsa-mcp":
+            return f"ask the user to restart rdsa-mcp with {flag}"
+        return f"run {self.program} again with {flag} before the command"
+
     def authorize_network(self, operation: str) -> None:
         """Before an operation of RDSA that reaches the network, such as fetching sources."""
         if not self.network:
-            raise _error("NETWORK_DISABLED", f"{operation} needs the network, and this server "
+            raise _error("NETWORK_DISABLED", f"{operation} needs the network, and {self.program} "
                          "was started without it", "Run the level generated or static, which "
-                         "need no network; or ask the user to restart rdsa-mcp with "
-                         "--allow-network. An agent's allow_network alone is not enough.",
-                         entity=operation)
+                         f"need no network; or {self._again('--allow-network')}. A request's "
+                         "allow_network alone is not enough.", entity=operation)
 
     def authorize_execution(self, operation: str) -> None:
         """Before RDSA builds or launches anything (#322). Separate from the network: allowing
         a build never allows a download, and allowing downloads never allows a build."""
         if not self.execution:
             raise _error("OPERATION_NOT_ALLOWED", f"{operation} builds and runs the package, "
-                         "and this server was started without --allow-build",
-                         "Run the level generated or static, which run nothing; or ask the user "
-                         "to restart rdsa-mcp with --allow-build.", entity=operation)
+                         f"and {self.program} was started without --allow-build",
+                         "Run the level generated or static, which run nothing; or "
+                         f"{self._again('--allow-build')}.", entity=operation)
+
+    def authorize_verification(self, level: str, allow_network: bool,
+                               network_levels: Iterable[str] = ("build", "runtime")) -> bool:
+        """The operator's permission for one verification level, checked without running
+        anything: by verify_artifact before it runs, and by a recipe's dry run and replay before
+        they write (#458). True when the level builds or launches. A request's allow_network
+        only asks for the network; the operator's flags grant it."""
+        if level not in network_levels:
+            return False
+        operation = f"verify_artifact {level}"
+        if allow_network:
+            self.authorize_network(operation)
+        self.authorize_execution(operation)
+        return True
 
     def authorize_runner(self, runner: str) -> None:
         if runner not in self.runners:
