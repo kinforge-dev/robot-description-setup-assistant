@@ -76,6 +76,18 @@ are moved to staging and removed; undo reaches back as far as the kept ones.
 opens (`PROJECT_RECOVERED`). The next save starts from that one with the next free number. A project with no
 readable revision is refused (`PROJECT_NO_VALID_REVISION`).
 
+Verifying a revision means hashing its files and validating its definitions, so it is done once per process and
+then reused while the revision folder is unchanged (#403). With every result the process keeps a signature of the
+folder: the path, mode, size, inode, modification time and change time (in ns) of each entry, as `lstat` gives
+them. A rewritten file changes its change time even when its size stays and its modification time is set back; a
+replaced one changes its inode; an added, removed or linked file changes the list. Any of these verifies the
+revision again, so damage is found as before. A file changed less than 50 ms before it was verified (2 s on a file
+system with whole-second times, such as FAT) is not trusted yet and is verified again next time, as git does with
+"racy" files. History, undo and retention use only a short summary of each revision (its op and the blobs it
+uses); a whole revision is read for the head and for the revision an undo, redo or conflict needs. The cache is
+shared by every `ProjectStore` of the process and bounded (2,048 summaries, two whole revisions: the head and the one a save just wrote). An edit at
+revision 105 of the #300 demo robot takes the same 0.04 s as one at revision 6; before, it took 0.97 s.
+
 Each asset is `embedded`, `bound` (the referenced file has the recorded bytes), `missing`
 (`PROJECT_ASSET_MISSING`) or `changed` (`PROJECT_ASSET_CHANGED`). A missing file is relinked: identical bytes at a
 new path give a `relink` revision with the same digest, so every component and every result keeps its identity.

@@ -435,3 +435,93 @@ def _write_sample(name: str, value: object) -> None:
         path.write_bytes(data)
     elif path.exists():
         assert path.read_bytes() == data, f"{name} is out of date: RDSA_WRITE_CASES=1"
+
+
+# Verified revisions are reused (#403) -------------------------------------------------------
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """Counts full verifications; the racy window is off, so each one is cached at once."""
+    monkeypatch.setattr(store_module, "RACY_NS", 0)
+    monkeypatch.setattr(store_module, "RACY_FINE_NS", 0)
+    store_module._VERIFIED.clear()
+    store_module._RECENT.clear()
+    calls: list[int] = []
+    real = ProjectStore._verify_revision
+
+    def verify(self, folder, number):
+        calls.append(number)
+        return real(self, folder, number)
+
+    monkeypatch.setattr(ProjectStore, "_verify_revision", verify)
+    yield calls
+    store_module._VERIFIED.clear()
+    store_module._RECENT.clear()
+
+
+def test_an_edit_verifies_only_new_revisions(store, counted):
+    base = project(store)
+    for name in ("a", "b", "c", "d", "e", "f", "g", "h"):
+        base = store.save("demo", base, components=[arm(name=name)]).revision.number
+    counted.clear()
+    fresh = ProjectStore(store.workspace, clock=fixed_clock)  # a store per call, as MCP does
+    opened = fresh.open("demo")
+    saved = fresh.save("demo", opened.revision, components=[arm(name="i")])
+    assert counted == [saved.revision.number]  # only the revision just written
+    assert fresh.open("demo").history == tuple(range(1, saved.revision.number + 1))
+
+
+@pytest.mark.parametrize("change", ["rewrite", "same_size_backdated", "replace", "add", "link"])
+def test_a_verified_revision_changed_later_is_still_damaged(store, counted, change):
+    base = project(store)
+    store.save("demo", base, components=[arm(name="Verified once")])
+    store.open("demo")  # verifies and caches every revision
+    where = store.workspace.output_root / "demo/revisions" / f"r{base + 1:06d}"
+    component = where / "components/two_link_arm.json"
+    if change == "rewrite":
+        component.write_text("{}")
+    elif change == "same_size_backdated":
+        info = component.stat()
+        data = component.read_bytes()
+        component.write_bytes(data.replace(b"Verified once", b"Verified twice"[:13]))
+        os.utime(component, ns=(info.st_atime_ns, info.st_mtime_ns))
+        assert component.stat().st_size == info.st_size
+    elif change == "replace":
+        copy = where / "copy"
+        copy.write_bytes(component.read_bytes().replace(b"Verified once", b"Verified 1nce"))
+        os.replace(copy, component)
+    elif change == "add":
+        (where / "components/extra.json").write_text("{}")
+    else:
+        component.unlink()
+        component.symlink_to(where / "revision.json")
+    opened = store.open("demo")
+    assert opened.revision == base
+    assert "PROJECT_REVISION_DAMAGED" in [d.code for d in opened.diagnostics]
+
+
+def test_a_revision_changed_within_the_racy_window_is_not_cached(store, monkeypatch):
+    store_module._VERIFIED.clear()
+    store_module._RECENT.clear()
+    project(store)
+    monkeypatch.setattr(store_module, "RACY_FINE_NS", 10**15)
+    monkeypatch.setattr(store_module, "RACY_NS", 10**15)
+    store.open("demo")
+    assert store_module._VERIFIED._held == {}
+    monkeypatch.setattr(store_module, "RACY_FINE_NS", 0)
+    monkeypatch.setattr(store_module, "RACY_NS", 0)
+    store.open("demo")
+    assert len(store_module._VERIFIED._held) == 3
+    store_module._VERIFIED.clear()
+    store_module._RECENT.clear()
+
+
+def test_the_cache_is_bounded():
+    cache = store_module._Verified(maximum=2)
+    old = store_module.Signature(b"a", 1, True)
+    for number in range(5):
+        cache.put(("p", number), old, ProjectError("PROJECT_X", "x"))
+    assert list(cache._held) == [("p", 3), ("p", 4)]
+    assert cache.get(("p", 4), old).code == "PROJECT_X"
+    assert cache.get(("p", 4), store_module.Signature(b"b", 1, True)) is None
