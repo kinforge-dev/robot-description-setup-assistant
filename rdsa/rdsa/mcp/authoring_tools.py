@@ -145,6 +145,8 @@ class QuestionsInput(Model):
     project: str
     component: str
     profile: PROFILE = "urdf"
+    expected_revision: int | None = Field(default=None, ge=1, description="The revision you "
+                                          "reviewed; another one is PROJECT_REVISION_CONFLICT")
 
 
 class QuestionsOut(Model):
@@ -159,9 +161,10 @@ def draft_questions(context: Context, args: QuestionsInput) -> Envelope:
     from rdsa.authoring import drafts
 
     store = _store(context, write=False)
-    found = drafts.questions(store, args.project, args.component, args.profile)
+    opened = drafts.snapshot(store, args.project, args.expected_revision)  # one revision (#449)
+    found = drafts.questions(store, args.project, args.component, args.profile, opened)
     out = QuestionsOut(project=args.project, component=args.component, profile=args.profile,
-                       revision=store.open(args.project).revision, open=len(found))
+                       revision=opened.revision, open=len(found))
     if not found:
         return Envelope[QuestionsOut](status="ok", summary=short(
             f"{args.component} has every fact {args.profile} needs"), result=out)
@@ -179,6 +182,10 @@ class FinalizeInput(Model):
     component: str
     profile: Literal["urdf", "planning", "dynamic"] = "urdf"
     folder: str = Field(default=".", description="Input-relative folder the mesh paths start in")
+    expected_revision: int | None = Field(
+        default=None, ge=1, description="The revision you reviewed. Another one is "
+        "PROJECT_REVISION_CONFLICT and nothing is approved; omitted, the newest is approved "
+        "and the answer names it")
 
 
 class FinalizeOut(Model):
@@ -193,8 +200,9 @@ def finalize_draft(context: Context, args: FinalizeInput) -> Envelope:
     from rdsa.local.authored import add_component
 
     store = _store(context, write=True)
-    revision = store.open(args.project).revision
-    component = drafts.finalize(store, args.project, args.component, args.profile)
+    opened = drafts.snapshot(store, args.project, args.expected_revision)  # one revision (#449)
+    revision = opened.revision
+    component = drafts.finalize(store, args.project, args.component, args.profile, opened)
     handle = context.handles.issue("local", component.identity, session=context.session,
                                    workspace=context.workspace)
     try:
@@ -228,7 +236,8 @@ register(Tool(
     input=QuestionsInput, output=QuestionsOut, run=draft_questions))
 register(Tool(
     name="finalize_draft", title="Approve a draft component", description="Approves a "
-    "component that has every fact the profile needs, and adds it as a part of your own: the "
+    "component that has every fact the profile needs, at one revision (give expected_revision "
+    "to pin the one you reviewed), and adds it as a part of your own: the "
     "handle goes in an AssemblySpec as {\"kind\": \"local\", \"handle\": ...}.",
     input=FinalizeInput, output=FinalizeOut, run=finalize_draft, read_only=False, slow=True))
 

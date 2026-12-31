@@ -174,6 +174,12 @@ def apply(documents: Mapping[str, dict[str, Any]], edits: Sequence[Edit]
                     "DRAFT_INVALID_EDIT", f"{parts[1]} of a component is not edited",
                     "Create a component under the new id instead.", observed=edit.path)])
             node, last = _walk(out[component], parts[1:], edit.path)
+            if not isinstance(node, (dict, list)):  # the path goes on below a value (#456)
+                parent = "/".join(parts[:-1])
+                raise DiagnosticError([problem(
+                    "DRAFT_INVALID_PATH", f"{parent} is a {type(node).__name__} value, so it "
+                    f"has no field {last}", f"Set {parent} itself, without /{last}.",
+                    observed=edit.path, expected=parent)])
             if edit.op == "set":
                 if isinstance(node, list):
                     node[_find(node, last, edit.path)] = _value(edit)
@@ -275,9 +281,27 @@ def edit(store: Any, name: str, expected_revision: int, edits: Sequence[Edit], *
 # Questions and approval ------------------------------------------------------------------------
 
 
-def questions(store: Any, name: str, component: str, profile: str) -> list[Diagnostic]:
-    """What ``profile`` still needs of the component, each with an entity path to set."""
+def snapshot(store: Any, name: str, expected_revision: int | None = None) -> Any:
+    """One opened revision of a draft, which readiness, approval, identity and the revision an
+    answer reports all read (#449). With expected_revision, another head is
+    PROJECT_REVISION_CONFLICT."""
     opened = store.open(name)
+    if expected_revision is not None and opened.revision != expected_revision:
+        from rdsa.project.store import ProjectError
+
+        raise ProjectError("PROJECT_REVISION_CONFLICT", "the draft is not at the revision you "
+                           "reviewed", entity=name, path="expected_revision",
+                           expected=expected_revision, observed=opened.revision,
+                           next_action="Open the draft again, review the newest revision and "
+                                       "call again with it. Nothing was approved.")
+    return opened
+
+
+def questions(store: Any, name: str, component: str, profile: str,
+              opened: Any = None) -> list[Diagnostic]:
+    """What ``profile`` still needs of the component, each with an entity path to set. Of the
+    revision opened, when the caller gives it, so that its answer names the same revision."""
+    opened = opened if opened is not None else store.open(name)
     definition = opened.head.components.get(component)
     if definition is None:
         raise DiagnosticError([problem("DRAFT_UNKNOWN_ENTITY", f"the draft has no component "
@@ -287,10 +311,14 @@ def questions(store: Any, name: str, component: str, profile: str) -> list[Diagn
             for q in D.readiness(definition, profile).questions]
 
 
-def finalize(store: Any, name: str, component: str, profile: str) -> D.Component:
+def finalize(store: Any, name: str, component: str, profile: str,
+             opened: Any = None) -> D.Component:
     """The approved component, or DiagnosticError with the questions still open. RDSA fills in
-    no fact here: approval is a separate call from every edit, and only answers count."""
-    open_ = questions(store, name, component, profile)
+    no fact here: approval is a separate call from every edit, and only answers count. The
+    questions and the approval read one revision, opened (#449): an edit saved in between
+    cannot put another revision's geometry under this one's number."""
+    opened = opened if opened is not None else store.open(name)
+    open_ = questions(store, name, component, profile, opened)
     if open_:
         raise DiagnosticError(open_)
-    return D.approve(store.open(name).head.components[component], profile)
+    return D.approve(opened.head.components[component], profile)

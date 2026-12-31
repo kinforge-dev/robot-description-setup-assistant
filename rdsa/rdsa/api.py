@@ -151,6 +151,16 @@ class Client:
                               outputs=Path(outputs).resolve() if outputs else None)
         self.context = context
 
+    def close(self) -> None:
+        """Remove the session's scratch folders and part copies; the folders given stay."""
+        self.context.close()
+
+    def __enter__(self) -> Client:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
     def call(self, tool: str, arguments: Mapping[str, Any] | None = None) -> Envelope:
         found = TOOLS.get(tool)
         if found is None:

@@ -128,7 +128,7 @@ def test_a_target_that_cannot_keep_a_coupling_says_so_and_offers_the_calls():
 def test_the_shipped_guidance_is_current():
     index = build(here())
     assert check(index) == []
-    assert len(index.examples) == 3
+    assert len(index.examples) == 4
     for entry in index.entries.values():
         for call in entry.next_calls:
             assert call.tool in TOOLS
@@ -394,3 +394,41 @@ def test_guidance_over_a_real_stdio_client(tmp_path):
         "diagnose_description"
     assert unknown.is_error and unknown.structured_content["diagnostics"][0]["code"] == \
         "GUIDANCE_NOT_FOUND"
+
+
+@pytest.mark.parametrize("query", ["custom arm", "DH table", "dh", "draft", "create_draft",
+                                   "author", "build a robot from a DH table",
+                                   "custom arm gripper DH table URDF package"])
+def test_the_authoring_route_is_found_by_the_words_an_agent_uses(query):
+    """#484: an agent that searched for these got 0 entries and wrote the robot by hand."""
+    page = build(here()).search(query)
+    assert page.entries[0].id == "example:author-robot-from-dh-table"
+
+
+def test_the_authoring_route_lists_its_calls_in_order():
+    entry = build(here()).get("example:author-robot-from-dh-table")
+    assert entry.availability.status == "available"
+    tools = [call.tool for call in entry.next_calls]
+    assert tools[0] == "create_draft" and tools[-3:] == ["resolve_assembly", "export_model",
+                                                         "verify_artifact"]
+    assert "finalize_draft" in tools and "draft_generate" in tools
+
+
+def test_a_sentence_ranks_entries_with_more_of_its_words_first():
+    index = build(here())
+    page = index.search("missing collision mesh")
+    shown = [c.id for c in page.entries]
+    assert "example:inspect-missing-collision-mesh" in shown[:3]
+    assert shown.index("example:inspect-missing-collision-mesh") < shown.index(
+        "example:author-robot-from-dh-table")  # all three words before one of them
+    assert index.search("the of a").total == index.search("").total  # only stop words
+
+
+def test_an_empty_page_says_what_to_search_instead():
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import Context
+
+    context = Context(load_catalog=lambda: (_ for _ in ()).throw(RuntimeError("none")))
+    answer = server.call(context, TOOLS["search_guidance"], {"query": "zzqx"})
+    assert answer.result.total == 0
+    assert "example:author-robot-from-dh-table" in answer.summary

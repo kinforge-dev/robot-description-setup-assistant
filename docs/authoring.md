@@ -290,6 +290,12 @@ can carry a `unit` such as `mm` or `deg`, which the loader converts once.
   (`WORKSPACE_READ_ONLY`). A new session starts with no handles and opens only the draft it
   names.
 - `finalize_draft` fills in no fact. Approval is a call of its own, separate from every edit.
+  It reads one revision of the draft for the questions, the approval and the revision it
+  reports, so an edit saved meanwhile cannot mix two revisions. Give `expected_revision` to
+  approve only the revision you reviewed: another one is `PROJECT_REVISION_CONFLICT`, and no
+  handle is made (#449). `draft_questions` takes `expected_revision` too.
+- A path that goes on below a value, such as `arm/joints/j1/name/value` where `name` is text,
+  is `DRAFT_INVALID_PATH` for that edit (`edits[<n>]`), and the batch writes nothing (#456).
 
 The tests are in `rdsa/test/test_drafts.py`. They include a real stdio client that creates a
 draft, gets the missing-unit question, answers it, finalizes and resolves, and a check that

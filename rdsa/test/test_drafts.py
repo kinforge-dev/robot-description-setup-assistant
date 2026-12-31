@@ -220,3 +220,137 @@ def test_a_real_stdio_client_drafts_answers_and_resolves(folders):
     assert asked["status"] == "needs_input" and asked["needs"]["field"] == UNIT
     assert final["status"] == "ok", final
     assert resolved["status"] == "ok", resolved
+
+
+FLANGE = "two_link_arm/frames/flange/transform/translation_m"
+
+
+def answered(c: Client) -> int:
+    revision = created(c)
+    answer = c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                   "edits": [{"op": "set", "path": UNIT, "value": "mm"}]})
+    assert answer.status == "ok", answer.diagnostics
+    return answer.result.revision
+
+
+def edit_after_first_open(monkeypatch, c: Client, revision: int):
+    """Once: right after the first ProjectStore.open returns, another editor saves the flange
+    at x = 0.4 m. Nested calls see the real open."""
+    original = ProjectStore.open
+    state = {"armed": True}
+
+    def open_then_edit(self, name, *args, **kwargs):
+        found = original(self, name, *args, **kwargs)
+        if state["armed"]:
+            state["armed"] = False
+            moved = c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                          "edits": [{"op": "set", "path": FLANGE,
+                                                     "value": [0.4, 0, 0]}]})
+            assert moved.status == "ok", moved.diagnostics
+        return found
+    monkeypatch.setattr(ProjectStore, "open", open_then_edit)
+
+
+def flange_of(c: Client, handle: str):
+    resolved = c.call("resolve_assembly", {"spec": {"id": "cell", "instances": [
+        {"id": "arm", "source": {"kind": "local", "handle": handle}, "transform": ZERO}]}})
+    assert resolved.status == "ok", resolved.diagnostics
+    return next(f for f in resolved.result.frames if f.name == "arm.flange").xyz_m
+
+
+def test_finalize_approves_the_revision_it_reports(folders, monkeypatch):
+    """#449: an edit saved while finalize_draft runs cannot pair revision 3's number with
+    revision 4's flange."""
+    c = client(folders)
+    revision = answered(c)
+    edit_after_first_open(monkeypatch, c, revision)
+    final = c.call("finalize_draft", {"project": "cell", "component": "two_link_arm",
+                                      "folder": "arm"})
+    assert final.status == "ok", final.diagnostics
+    monkeypatch.undo()
+    expected = {3: (0.2, 0.0, 0.1), 4: (0.4, 0.0, 0.1)}[final.result.revision]
+    assert flange_of(c, final.result.handle) == pytest.approx(expected)
+    assert f"at revision {final.result.revision}" in final.summary
+
+
+def test_a_stale_expected_revision_approves_nothing(folders):
+    c = client(folders)
+    revision = answered(c)
+    c.call("edit_draft", {"project": "cell", "expected_revision": revision, "edits": [
+        {"op": "set", "path": FLANGE, "value": [0.4, 0, 0]}]})
+    before = sorted(p.relative_to(folders[1]) for p in folders[1].rglob("*"))
+    handles = len(c.context.handles._held) if hasattr(c.context.handles, "_held") \
+        else None
+    refused = c.call("finalize_draft", {"project": "cell", "component": "two_link_arm",
+                                        "folder": "arm", "expected_revision": revision})
+    assert refused.status == "blocked" and refused.result is None
+    assert [(d.code, d.expected, d.observed) for d in refused.diagnostics] == [
+        ("PROJECT_REVISION_CONFLICT", revision, revision + 1)]
+    assert sorted(p.relative_to(folders[1]) for p in folders[1].rglob("*")) == before
+    if handles is not None:
+        assert len(c.context.handles._held) == handles
+    pinned = c.call("finalize_draft", {"project": "cell", "component": "two_link_arm",
+                                       "folder": "arm", "expected_revision": revision + 1})
+    assert pinned.status == "ok" and pinned.result.revision == revision + 1
+    assert flange_of(c, pinned.result.handle) == pytest.approx((0.4, 0.0, 0.1))
+
+
+def test_questions_report_the_revision_they_read(folders, monkeypatch):
+    """#449: draft_questions read its answers and its revision from one snapshot."""
+    c = client(folders)
+    revision = created(c)  # the unit is still open at this revision
+    original = ProjectStore.open
+    state = {"armed": True}
+
+    def open_then_answer(self, name, *args, **kwargs):
+        found = original(self, name, *args, **kwargs)
+        if state["armed"]:
+            state["armed"] = False
+            c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                  "edits": [{"op": "set", "path": UNIT, "value": "mm"}]})
+        return found
+    monkeypatch.setattr(ProjectStore, "open", open_then_answer)
+    asked = c.call("draft_questions", {"project": "cell", "component": "two_link_arm"})
+    monkeypatch.undo()
+    # Either the old revision with its open question, or the new one with none: never mixed.
+    assert (asked.result.revision, asked.result.open) in ((revision, 1), (revision + 1, 0))
+    stale = c.call("draft_questions", {"project": "cell", "component": "two_link_arm",
+                                       "expected_revision": revision})
+    assert stale.diagnostics[0].code == "PROJECT_REVISION_CONFLICT"
+
+
+@pytest.mark.parametrize("path,value", [
+    ("two_link_arm/joints/j1/name/value", "test"),  # below text
+    ("two_link_arm/joints/j1/limit/effort/value", 1.0),  # below a number
+])
+def test_a_path_below_a_value_is_a_correctable_diagnostic(folders, path, value):
+    """#456: not INTERNAL_TOOL_ERROR; the batch keeps its revision, and the fixed edit at the
+    same expected revision is accepted."""
+    c = client(folders)
+    revision = answered(c)
+    refused = c.call("edit_draft", {"project": "cell", "expected_revision": revision, "edits": [
+        {"op": "set", "path": FLANGE, "value": [0.3, 0, 0]},
+        {"op": "set", "path": path, "value": value}]})
+    assert refused.status == "blocked", refused.diagnostics
+    assert [(d.code, d.path) for d in refused.diagnostics] == [("DRAFT_INVALID_PATH",
+                                                                 "edits[1]")]
+    assert refused.diagnostics[0].next_action.startswith("Set ")
+    assert c.call("open_draft", {"project": "cell"}).result.revision == revision
+    frame = ProjectStore(Workspace(*folders)).open("cell").head.components[
+        "two_link_arm"].frames
+    assert next(f for f in frame if f.id == "flange").transform.translation_m[0] != 0.3
+    fixed = c.call("edit_draft", {"project": "cell", "expected_revision": revision, "edits": [
+        {"op": "set", "path": FLANGE, "value": [0.3, 0, 0]}]})
+    assert fixed.status == "ok", fixed.diagnostics
+
+
+@pytest.mark.parametrize("leaf", ["text", 3, 2.5, True])
+def test_every_kind_of_value_refuses_a_path_below_it(leaf):
+    """#456 at the batch boundary, for text, whole numbers, numbers and booleans."""
+    document = {"links": [{"id": "a", "flag": leaf}]}
+    out, changed, found = drafts.apply({"c": document}, [
+        drafts.Edit("set", "c/links/a/name", "ok"),
+        drafts.Edit("set", "c/links/a/flag/value", 1)])
+    assert [(d.code, d.path, d.observed) for d in found] == [
+        ("DRAFT_INVALID_PATH", "edits[1]", "c/links/a/flag/value")]
+    assert document == {"links": [{"id": "a", "flag": leaf}]}  # the input is untouched
