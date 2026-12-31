@@ -43,6 +43,9 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
 - **Diagnose a description someone gave you.** Robot Doctor (`rdsa-doctor`, the MCP tool `diagnose_description` and
   the Robot Doctor page of the local app) reads a URDF or package without running it and says what fails, where, what
   probably causes what and what to do next. See [docs/doctor.md](docs/doctor.md).
+- **Review a change.** `python3 -m rdsa.changes before.urdf after.urdf` says what changed in the mechanics of a robot
+  (joints, axes, masses, collision meshes) and how far its tool moves at the poses you name. See
+  [docs/model-diff.md](docs/model-diff.md).
 - **Look up what a finding means.** `rdsa-guide` and the MCP tools `search_guidance` and `get_guidance` explain
   each diagnostic code, what each target keeps, and reviewed example calls, offline. See [docs/guidance.md](docs/guidance.md).
 

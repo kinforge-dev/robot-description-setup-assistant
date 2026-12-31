@@ -94,6 +94,12 @@ group of pull requests only once the checks that `master` requires passed on all
 is made required must also run on `merge_group`: a check that never reports keeps the queue waiting. Mesh bundles and
 releases still come only from a push to `master`.
 
+The organization gets 20 runners at a time, so jobs wait for each other. In the queue only `lint`, `changes` and
+`build-and-test` run: the other jobs (`docker`, `mcp-install`, `clean-workspace`, `simulator-models`) gate nothing
+there, and they run on the pull request and again on the push to `master`. A job that becomes required must run on
+`merge_group` again, because GitHub counts a skipped job as passed. `lint` and `mcp-install` do not depend on the ROS
+version, so the Humble run (`humble.yml`, and the Humble half of `weekly.yml` and `release.yml`) leaves them to Jazzy.
+
 ## Tools
 
 | File | Purpose |

@@ -126,6 +126,10 @@ class InstanceRecord(Contract):
     license: str | None
     pinned: str | None = Field(default=None, description="The revision the spec asked for")
     specifications: dict[str, Quantity] = Field(default_factory=dict)
+    # An authored component (#297): its RobotDefinition identity, and each resolved link, joint
+    # and frame name to "link:<id>", "joint:<id>" or "frame:<id>" of the definition.
+    component: str | None = None
+    entities: dict[str, str] = Field(default_factory=dict)
 
 
 class Extension(Contract):

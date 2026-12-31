@@ -1,0 +1,8 @@
+# The planar arm of #295: links of 0.3 m and 0.2 m, standard (distal) DH.
+# At q = (90 deg, -90 deg) the flange is at (0.2, 0.3, 0) m.
+# convention: standard
+# length_unit: mm
+# angle_unit: deg
+joint,type,a,alpha,d,theta,lower,upper,velocity,effort
+j1,revolute,300,0,0,0,-170,170,180,50
+j2,revolute,200,0,0,0,-170,170,180,30

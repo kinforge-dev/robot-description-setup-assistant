@@ -18,6 +18,7 @@ import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 
@@ -53,6 +54,7 @@ class LocalPart:
     folder: Path  # the private copy
     notes: tuple[Diagnostic, ...] = ()  # warnings carried forward
     frame_sources: dict[str, str] = field(default_factory=dict)  # frame -> who chose it
+    authored: Any = None  # rdsa.local.authored.Authored of a RobotDefinition (#297)
 
     @property
     def expanded_only(self) -> bool:

@@ -12,6 +12,12 @@ function file(name: string, text: string): File {
   return made;
 }
 
+/** Once the mesh is read, says what unit its numbers are in. */
+async function chooseUnit(unit: string) {
+  await waitFor(() => expect(screen.getByLabelText(/unit of the file/i)).toBeEnabled());
+  fireEvent.change(screen.getByLabelText(/unit of the file/i), { target: { value: unit } });
+}
+
 describe("the form of your own gripper", () => {
   it("says plainly that a file is no mesh, and offers nothing to add (#186)", async () => {
     render(<CustomPartForm type="end_effector" onAdd={vi.fn()} onCancel={vi.fn()} />);
@@ -31,6 +37,7 @@ describe("the form of your own gripper", () => {
     const stl = "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n";
     render(<CustomPartForm type="end_effector" onAdd={vi.fn()} onCancel={vi.fn()} />);
     fireEvent.change(screen.getByLabelText(/mesh file/i), { target: { files: [file("ok.stl", stl)] } });
+    await chooseUnit("mm");
     await waitFor(() => expect(screen.getByRole("button", { name: /add gripper/i })).toBeEnabled());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toBeEnabled();
@@ -65,6 +72,7 @@ describe("the snap and the result (#205)", () => {
     fireEvent.change(screen.getByLabelText(/mesh file/i), {
       target: { files: [file("box.stl", BOX)] },
     });
+    await chooseUnit("mm");
     await waitFor(() => expect(screen.getByRole("button", { name: /add gripper/i })).toBeEnabled());
     expect(screen.getByLabelText("Name")).toHaveValue("box");
     expect(await screen.findByText(/Size: 10 × 20 × 30 mm/)).toBeInTheDocument();
@@ -87,9 +95,10 @@ describe("the snap and the result (#205)", () => {
     fireEvent.change(screen.getByLabelText(/mesh file/i), {
       target: { files: [file("box.stl", BOX)] },
     });
+    await chooseUnit("mm");
     await waitFor(() => expect(screen.getByRole("button", { name: /add base/i })).toBeEnabled());
     await waitFor(() => expect(triple(/where the arm goes/i)).toEqual(["0", "0", "30"]));
-    fireEvent.change(screen.getByLabelText(/unit of the file/i), { target: { value: "0.01" } });
+    fireEvent.change(screen.getByLabelText(/unit of the file/i), { target: { value: "cm" } });
     await waitFor(() => expect(triple(/where the arm goes/i)).toEqual(["0", "0", "300"]));
   });
 
@@ -98,6 +107,60 @@ describe("the snap and the result (#205)", () => {
     render(<CustomPartForm type="end_effector" onAdd={vi.fn()} onCancel={onCancel} />);
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(onCancel).toHaveBeenCalled();
+  });
+});
+
+const dae = (unit: string) =>
+  '<?xml version="1.0"?><COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">' +
+  `<asset>${unit}<up_axis>Z_UP</up_axis></asset>` +
+  '<library_images><image id="i"><init_from>skin.png</init_from></image></library_images>' +
+  '<library_geometries><geometry id="g"><mesh><source id="p">' +
+  '<float_array id="pa" count="9">0 0 0 10 0 0 0 20 30</float_array>' +
+  '<technique_common><accessor source="#pa" count="3" stride="3"><param name="X" type="float"/>' +
+  '<param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>' +
+  '<vertices id="v"><input semantic="POSITION" source="#p"/></vertices>' +
+  '<triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>' +
+  "</mesh></geometry></library_geometries>" +
+  '<library_visual_scenes><visual_scene id="s"><node id="n"><instance_geometry url="#g"/></node>' +
+  '</visual_scene></library_visual_scenes><scene><instance_visual_scene url="#s"/></scene></COLLADA>';
+
+describe("the unit of a mesh is never assumed (#293)", () => {
+  it("waits for the unit of an STL file before it shows a size or adds the part", async () => {
+    render(<CustomPartForm type="end_effector" onAdd={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/mesh file/i), { target: { files: [file("box.stl", BOX)] } });
+    expect(await screen.findByText(/choose the unit of the file to see its size/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/unit of the file/i)).toHaveValue("");
+    expect(screen.getByRole("button", { name: /add gripper/i })).toBeDisabled();
+    await chooseUnit("in");
+    expect(await screen.findByText(/Size: 254 × 508 × 762 mm/)).toBeInTheDocument();
+  });
+
+  it("uses a COLLADA file's own unit once, and names a texture that is missing", async () => {
+    const onAdd = vi.fn();
+    render(<CustomPartForm type="end_effector" onAdd={onAdd} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/mesh file/i), {
+      target: { files: [file("part.dae", dae('<unit meter="0.001"/>'))] },
+    });
+    expect(await screen.findByText(/Size: 10 × 20 × 30 mm/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/unit of the file/i)).toBeDisabled();
+    expect(screen.getByLabelText(/unit of the file/i)).toHaveDisplayValue(/1 unit = 0.001 m/);
+    expect(screen.getByRole("list", { name: /about this mesh/i })).toHaveTextContent(
+      "The texture skin.png that this file names is missing",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /add gripper/i }));
+    expect(onAdd.mock.calls[0][0]).toMatchObject({ mesh: "part.dae", scale: 1 });
+  });
+
+  it("asks the unit of a COLLADA file without <unit> and writes it as the URDF scale", async () => {
+    const onAdd = vi.fn();
+    render(<CustomPartForm type="end_effector" onAdd={onAdd} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/mesh file/i), { target: { files: [file("part.dae", dae(""))] } });
+    await chooseUnit("cm");
+    // 10 × 20 × 30 cm, in whichever order the snap turns it.
+    const size = await screen.findByText(/^Size: /);
+    expect(size.textContent!.match(/\d+/g)!.map(Number).sort((a, b) => a - b)).toEqual([100, 200, 300]);
+    fireEvent.click(screen.getByRole("button", { name: /add gripper/i }));
+    expect(onAdd.mock.calls[0][0]).toMatchObject({ scale: 0.01 });
   });
 });
 

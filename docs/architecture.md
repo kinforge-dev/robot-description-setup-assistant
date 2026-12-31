@@ -48,6 +48,7 @@ flowchart LR
     MCP["mcp (stdio)"] --> Service
     CLI["cli"] --> Service
     Service --> Contracts["contracts: spec, definition, model, diagnostics, evidence"]
+    Geometry["geometry: mesh files, units, link frames (#293)"] --> Contracts
     Service --> Assembly["assembly, resolve, export"]
     Assembly --> Catalog["catalog"]
 ```

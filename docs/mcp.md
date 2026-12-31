@@ -186,6 +186,8 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `start_verification_job` | #269 | **Starts** a worker process (or a configured container or approved remote runner) that verifies an artifact; the worker writes only in a temporary folder, and reports may go to `evidence_dir`. Returns at once. [jobs.md](jobs.md) |
 | `job_status` | #269 | Reads the job's state and report. |
 | `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
+| `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
+| `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
 
 ### inspect_description
 
@@ -207,6 +209,16 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   every required check passed. A selected profile is required, so a runtime that is not
   installed leaves it `not_run`. The probable primary faults are repeated as diagnostics.
 - A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### screen_pick_place
+
+- Input: `task`, an `rdsa.pick-place-task` 1.x (schemas/pick-place-task-1.schema.json), and
+  optionally `catalog_revision`. A task that does not validate is `error` with one
+  `TASK_INVALID` diagnostic per field.
+- `ok`, or `needs_input` when a field is missing: `needs.field` is the one field that leaves the
+  most arms undecided, such as `task.adapters[0].mass_kg` or `task.tool.tcp`. The result is
+  complete either way, with every clarification in `clarifications`.
+- Advisory: candidates are worth a pose study, nothing more. See docs/pick-place.md.
 
 ### search_guidance and get_guidance
 
