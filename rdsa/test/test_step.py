@@ -19,11 +19,11 @@ from pathlib import Path
 import pytest
 from rdsa.cancel import run_with_stop
 from rdsa.contracts.diagnostics import DiagnosticError
-from rdsa.geometry import step
+from rdsa.geometry import formats, step
 from rdsa.workspace import Workspace
 
 FIXTURE = Path(__file__).parent / "fixtures" / "cad" / "gripper.step"
-HAS_OCP = importlib.util.find_spec("OCP") is not None
+HAS_OCP = formats.reader_state().state == "ready"  # installed and able to run (#459)
 needs_ocp = pytest.mark.skipif(not HAS_OCP, reason="the optional STEP reader is not installed")
 
 
@@ -150,7 +150,8 @@ def test_settings_and_source_identity_survive_save_and_reopen(roots):
 
 
 def test_broken_and_external_inputs_are_refused_before_the_kernel(roots, monkeypatch):
-    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: object())  # as if present
+    # as if a working reader were installed
+    monkeypatch.setattr(formats, "reader_state", lambda: formats.ReaderState("ready"))
     (roots.input_root / "notes.step").write_text("hello")
     text = FIXTURE.read_text().replace(
         "DATA;", "DATA;\n#99999 = DOCUMENT_FILE('part.stp','',$,#1,'','');", 1)

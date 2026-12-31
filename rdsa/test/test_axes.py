@@ -5,7 +5,6 @@ angular and positional error of each proposed axis, so the PR can record them.
 """
 from __future__ import annotations
 
-import importlib.util
 import math
 
 import pytest
@@ -22,7 +21,7 @@ from axis_shapes import (
 )
 from rdsa.contracts.definition import Joint
 from rdsa.contracts.diagnostics import DiagnosticError
-from rdsa.geometry import axes
+from rdsa.geometry import axes, formats
 
 
 def angle_between(a, b) -> float:
@@ -239,7 +238,7 @@ def test_browser_cases_match():
 
 # Analytic faces from a STEP file (needs the optional reader) -----------------------------------
 
-needs_ocp = pytest.mark.skipif(importlib.util.find_spec("OCP") is None,
+needs_ocp = pytest.mark.skipif(formats.reader_state().state != "ready",
                                reason="the optional CAD reader is not installed")
 
 HINGE_STEP = """

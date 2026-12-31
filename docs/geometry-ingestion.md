@@ -190,7 +190,12 @@ step.stale(step.load(step.save(result)), work)       # None, or STEP_SOURCE_CHAN
   subassembly into one candidate when the engineer asks. Joints, axes and limits come from the engineer (#292).
 - **Deterministic meshes.** The chordal (`linear_m`) and angular deflection are part of the result, with the STEP
   file's sha256 and size. The same file and settings give the same triangles; `save` and `load` keep all of it.
-- **Refusals.** `STEP_READER_UNAVAILABLE`, `STEP_TOO_LARGE`, `STEP_NOT_STEP`, `STEP_EXTERNAL_REFERENCE` (a file that
+- **Reader check.** An installed OCP is not enough: the first `get_capabilities` or import runs the worker with
+  `--probe`, which makes exactly the imports a read makes, and keeps the answer per interpreter and OCP install.
+  A binding that cannot run them (such as `cadquery-ocp` 7.8.1.1.post1) is shown as unavailable with the import error
+  and the supported install, and imports are refused with `STEP_READER_INCOMPATIBLE` or `IGES_READER_INCOMPATIBLE`
+  before the user's file is read (#459).
+- **Refusals.** `STEP_READER_UNAVAILABLE`, `STEP_READER_INCOMPATIBLE`, `STEP_TOO_LARGE`, `STEP_NOT_STEP`, `STEP_EXTERNAL_REFERENCE` (a file that
   names other files is refused before the kernel starts; nothing is fetched), `STEP_UNREADABLE`,
   `STEP_WORKER_FAILED`, `STEP_GROUP_INVALID`, `STEP_OCCURRENCE_NOT_FOUND`, `JOB_TIMEOUT` and `JOB_CANCELLED`.
 
