@@ -25,8 +25,17 @@ env:
   # run.sh and bootstrap.sh expect the repo at <workspace>/src/<repo>.
   REPO: src/robot-description-setup-assistant
 
+# Runners are few (20 jobs at a time for the whole organization), so every job here waits behind
+# all the others (#382):
+# - Jobs that do not depend on the ROS version (lint, mcp-install) run only in the Jazzy run;
+#   the Humble run (humble.yml, weekly.yml, release.yml) would run the very same steps again.
+# - The merge queue (merge_group) waits only for the checks that master requires: lint and
+#   build-and-test. The other jobs run on the pull request and again on the push to master, so
+#   in the queue they would only take runners from the required ones. A check that becomes
+#   required must run on merge_group again: GitHub counts a skipped job as passed.
 jobs:
   lint:
+    if: (inputs.ros || 'jazzy') == 'jazzy'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -312,7 +321,7 @@ jobs:
     needs: changes
     if: >-
       ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
-      && (inputs.ros || 'jazzy') == 'jazzy' }}
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75 # mostly 5 minutes, but it waits for new meshes
     steps:
@@ -408,7 +417,9 @@ jobs:
   # pip, started from outside the checkout, through a real MCP stdio client.
   mcp-install:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -441,6 +452,11 @@ jobs:
             echo "::error::this environment has ROS"; exit 1
           fi
           /opt/rdsa/bin/rdsa-mcp --help > /dev/null
+          # Robot Doctor (#311): the clean fixture passes (0), the broken one fails (1).
+          fixtures="$GITHUB_WORKSPACE/rdsa/test/fixtures/doctor"
+          /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_clean_arm"
+          status=0; /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" || status=$?
+          if [ "$status" != 1 ]; then echo "::error::rdsa-doctor exited $status, not 1"; exit 1; fi
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
@@ -481,7 +497,7 @@ jobs:
     needs: [changes, build-and-test, docker]
     if: >-
       ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
-      && (inputs.ros || 'jazzy') == 'jazzy' }}
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     container: ros:jazzy
@@ -571,7 +587,7 @@ jobs:
     needs: [changes, build-and-test]
     if: >-
       ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
-      && (inputs.ros || 'jazzy') == 'jazzy' }}
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container: ros:jazzy

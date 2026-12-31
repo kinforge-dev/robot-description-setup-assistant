@@ -1,0 +1,479 @@
+{
+  "$defs": {
+    "Coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "title": "Base",
+          "type": "string"
+        },
+        "feasible": {
+          "title": "Feasible",
+          "type": "integer"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        },
+        "skipped": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Skipped",
+          "type": "array"
+        },
+        "worst_margin": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Worst Margin"
+        },
+        "failing_waypoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Failing Waypoint"
+        },
+        "cycle": {
+          "description": "pass: every waypoint feasible and every transition sampled clear; never extrapolated from endpoints",
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Cycle",
+          "type": "string"
+        },
+        "path_planning": {
+          "default": "not_run",
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Path Planning",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base",
+        "feasible",
+        "total",
+        "skipped",
+        "worst_margin",
+        "failing_waypoint",
+        "cycle"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
+    "Sample": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "base": {
+          "title": "Base",
+          "type": "string"
+        },
+        "waypoint": {
+          "title": "Waypoint",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "feasible",
+            "collision",
+            "excluded",
+            "unresolved",
+            "not_found",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "seed_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed Index"
+        },
+        "q": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Witness, rad or m",
+          "title": "Q"
+        },
+        "fk_position_residual_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Independent FK to the target",
+          "title": "Fk Position Residual M"
+        },
+        "fk_orientation_residual_rad": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fk Orientation Residual Rad"
+        },
+        "joint_margin": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Smallest distance to a limit",
+          "title": "Joint Margin"
+        },
+        "manipulability": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manipulability"
+        },
+        "near_singular": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Near Singular"
+        },
+        "contacts": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Contacts",
+          "type": "array"
+        },
+        "collision": {
+          "description": "pass: no contact at this state; unknown: no backend; not_run: no configuration",
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Collision",
+          "type": "string"
+        },
+        "seconds": {
+          "default": 0.0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "base",
+        "waypoint",
+        "status",
+        "collision"
+      ],
+      "title": "Sample",
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "description": "Everything that decides a result. Recorded in the study, part of every sample's key.",
+      "properties": {
+        "solver": {
+          "const": "dls-numeric-1",
+          "default": "dls-numeric-1",
+          "title": "Solver",
+          "type": "string"
+        },
+        "seeds": {
+          "default": 8,
+          "description": "Zero, then random in the limits",
+          "maximum": 256,
+          "minimum": 1,
+          "title": "Seeds",
+          "type": "integer"
+        },
+        "seed": {
+          "default": 0,
+          "description": "Of the random seeds",
+          "title": "Seed",
+          "type": "integer"
+        },
+        "max_iterations": {
+          "default": 200,
+          "description": "Per seed",
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Max Iterations",
+          "type": "integer"
+        },
+        "time_budget_s": {
+          "default": 2.0,
+          "description": "Per sample, all seeds",
+          "exclusiveMinimum": 0,
+          "title": "Time Budget S",
+          "type": "number"
+        },
+        "damping": {
+          "default": 0.05,
+          "exclusiveMinimum": 0,
+          "title": "Damping",
+          "type": "number"
+        },
+        "position_tolerance_m": {
+          "default": 0.0001,
+          "description": "Where the waypoint gives none",
+          "exclusiveMinimum": 0,
+          "title": "Position Tolerance M",
+          "type": "number"
+        },
+        "orientation_tolerance_rad": {
+          "default": 0.001,
+          "description": "Where the waypoint gives none",
+          "exclusiveMinimum": 0,
+          "title": "Orientation Tolerance Rad",
+          "type": "number"
+        },
+        "joint_margin_rad": {
+          "default": 0.05,
+          "description": "Below it: a warning",
+          "minimum": 0,
+          "title": "Joint Margin Rad",
+          "type": "number"
+        },
+        "manipulability_floor": {
+          "default": 0.001,
+          "description": "sqrt(det(J Jt)) below it: near singular",
+          "minimum": 0,
+          "title": "Manipulability Floor",
+          "type": "number"
+        },
+        "path_resolution_rad": {
+          "default": 0.05,
+          "description": "Largest joint step between path samples",
+          "exclusiveMinimum": 0,
+          "title": "Path Resolution Rad",
+          "type": "number"
+        }
+      },
+      "title": "Settings",
+      "type": "object"
+    },
+    "Transition": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "title": "Base",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "string"
+        },
+        "status": {
+          "description": "pass: every sampled state clear. Not a path guarantee",
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "samples": {
+          "title": "Samples",
+          "type": "integer"
+        },
+        "blocked_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fraction of the way",
+          "title": "Blocked At"
+        },
+        "contacts": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Contacts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "base",
+        "start",
+        "end",
+        "status",
+        "samples"
+      ],
+      "title": "Transition",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "rdsa.pose-study",
+      "default": "rdsa.pose-study",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "title": "Version",
+      "type": "string"
+    },
+    "arm": {
+      "title": "Arm",
+      "type": "string"
+    },
+    "chain": {
+      "description": "Digest of the joints from base to flange",
+      "title": "Chain",
+      "type": "string"
+    },
+    "task_sha256": {
+      "title": "Task Sha256",
+      "type": "string"
+    },
+    "settings": {
+      "$ref": "#/$defs/Settings"
+    },
+    "collision_backend": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Collision Backend"
+    },
+    "samples": {
+      "items": {
+        "$ref": "#/$defs/Sample"
+      },
+      "title": "Samples",
+      "type": "array"
+    },
+    "transitions": {
+      "items": {
+        "$ref": "#/$defs/Transition"
+      },
+      "title": "Transitions",
+      "type": "array"
+    },
+    "coverage": {
+      "items": {
+        "$ref": "#/$defs/Coverage"
+      },
+      "title": "Coverage",
+      "type": "array"
+    },
+    "reused": {
+      "description": "Samples taken from the previous study, same key",
+      "title": "Reused",
+      "type": "integer"
+    },
+    "solved": {
+      "title": "Solved",
+      "type": "integer"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "arm",
+    "chain",
+    "task_sha256",
+    "settings",
+    "collision_backend",
+    "samples",
+    "transitions",
+    "coverage",
+    "reused",
+    "solved",
+    "limitations"
+  ],
+  "title": "PoseStudy",
+  "type": "object"
+}
