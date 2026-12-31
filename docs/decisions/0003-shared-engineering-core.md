@@ -84,7 +84,7 @@ Arrows point from a caller to what it uses. Nothing in the core points to an ada
    for #467 (`rdsa.api`, `rdsa.cli`, `rdsa.guidance.index`, `rdsa.guidance.run` twice and
    `rdsa.jobs.worker`, all on `rdsa.mcp.tools`); the migration below removed them all. Two stay:
    the optional preview renderer imports numpy. A new break fails the test, and so does a listed one that no longer happens.
-3. **What callers see is recorded.** `test_public_surface.py` keeps the 49 tool names with their
+3. **What callers see is recorded.** `test_public_surface.py` keeps every tool name with its
    titles, read-only and slow flags, input and output field names and required fields; every
    CLI option and command; the exit codes; the public names of `rdsa.api` and the methods of
    `Client`; every HTTP route; the console scripts. `test_baseline_behaviour.py` keeps five
@@ -99,7 +99,7 @@ Arrows point from a caller to what it uses. Nothing in the core points to an ada
 
 | Interface | Reaches | Differs on purpose |
 |---|---|---|
-| MCP (`rdsa-mcp`) | all 49 tools, the preview resource | the only interface with MCP annotations and resources |
+| MCP (`rdsa-mcp`) | every tool, the preview resource | the only interface with MCP annotations and resources |
 | Python (`rdsa.api.Client`) | all tools through `call()`, seven named methods, `replay` | returns Python objects; no disclosure filter, since nothing leaves the process |
 | CLI (`rdsa`) | six tools as commands, plus `export`, `replay`, `validate`, `schema` | drafts and the other tools only through recipes; one JSON document and an exit code |
 | HTTP (`rdsa.server`) | the browser's routes, which call `rdsa.service` | not tool-shaped; status 404, 409, 422 from diagnostics |

@@ -159,3 +159,50 @@ def test_the_old_module_names_are_the_new_modules():
                      ("proxy_tools", "proxies"), ("target_tools", "compatibility")]:
         assert (importlib.import_module(f"rdsa.mcp.{old}")
                 is importlib.import_module(f"rdsa.operations.{new}")), old
+
+
+def test_a_malformed_edit_is_refused_alike_called_directly_and_in_a_recipe(tmp_path):
+    """#467 point 4: a direct call and a recorded step check the same input model, so they
+    name the same fields with the same messages; only the code and the path's prefix differ."""
+    import pytest
+    from rdsa.api import draft_arguments
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.contracts.recipe import DraftStep
+    from rdsa.operations import call, operations
+    from rdsa.operations.session import Session
+
+    bad = {"project": "p", "expected_revision": "first", "edits": [], "surplus": 1}
+    with Session(load_catalog=lambda: None, outputs=tmp_path) as session:
+        direct = call(session, operations()["edit_draft"], bad)
+    with pytest.raises(DiagnosticError) as recorded:
+        draft_arguments([DraftStep(tool="edit_draft", arguments=bad)])
+    assert direct.status == "error"
+    assert {d.code for d in direct.diagnostics} == {"ARGUMENT_INVALID"}
+    assert {d.code for d in recorded.value.diagnostics} == {"RECIPE_INVALID"}
+    called = {(d.path, d.message) for d in direct.diagnostics}
+    replayed = {(d.path.removeprefix("draft[0].arguments."), d.message)
+                for d in recorded.value.diagnostics}
+    assert called == replayed and len(called) == 3
+
+
+def test_an_error_reply_goes_through_the_disclosure_policy_like_a_result(tmp_path):
+    """#467 point 4: MCP filters the whole envelope, so the diagnostics of a refusal are
+    redacted as a result would be."""
+    import pytest
+
+    pytest.importorskip("mcp")
+    from rdsa.mcp import server
+    from rdsa.operations import call, operations
+    from rdsa.operations.session import Session
+
+    secret = tmp_path / "customer-cell"
+    secret.mkdir()
+    with Session(load_catalog=lambda: None, inputs=tmp_path) as session:
+        refused = call(session, operations()["inspect_geometry"], {"folder": "../elsewhere"})
+        assert refused.status in ("blocked", "error") and refused.diagnostics
+        first = refused.diagnostics[0]
+        refused.diagnostics[0] = first.model_copy(update={"message": f"{first.message} "
+                                                          f"({secret})", "entity": str(secret)})
+        sent = server._result(refused, session.privacy).structured_content
+    assert str(tmp_path) not in json.dumps(sent)
+    assert sent["diagnostics"][0]["code"] == refused.diagnostics[0].code
