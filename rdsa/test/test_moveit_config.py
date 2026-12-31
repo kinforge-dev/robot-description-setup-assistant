@@ -60,9 +60,9 @@ def cell(tmp_path_factory):
          "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, TURN]}}]}})
     counter = iter(range(1000))
 
-    def export(options=None, status="ok"):
+    def export(options=None, status="ok", target="moveit_config"):
         answer = client.call("export_model", {
-            "model": model["result"]["handle"], "target": "moveit_config",
+            "model": model["result"]["handle"], "target": target,
             "options": options or {}, "output_name": f"m{next(counter)}"}).model_dump(
                 mode="json")
         if status != "ok":

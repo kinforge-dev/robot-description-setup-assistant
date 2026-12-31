@@ -308,3 +308,178 @@ def moveit_config() -> Target:
         target_version="jazzy", options=MoveItOptions, support=SUPPORT, notes=NOTES,
         export=export_moveit,
         verifier=Verifier(levels=LEVELS, verify=verify, probe=probe, runtime=runtime))
+
+
+# ros2_control with mock hardware (#258) --------------------------------------------------------
+
+CONTROL_LEVELS: dict[str, tuple[str, ...]] = {
+    "generated": ("files", "static"),
+    "mock": ("files", "static", "build", "controllers", "interfaces", "trajectory", "mimic",
+             "publishers", "duplicate"),
+}
+CONTROL_PACKAGES = ("controller_manager", "hardware_interface", "joint_trajectory_controller",
+                    "joint_state_broadcaster")
+CONTROL_SCRIPT = Path(__file__).resolve().parents[1] / "verify" / "control_check.py"
+
+
+class ControlOptions(Options):
+    ros_distro: Literal["jazzy"] = "jazzy"
+    hardware: str = Field(default="mock", description="Only mock: a real driver is refused "
+                          "with the inputs it would need")
+    update_rate_hz: int = Field(default=100, ge=1, le=10000, description="Of the controller "
+                                "manager; a setting, not a property of the robot")
+    controllers: tuple[Literal["arm", "gripper"], ...] | None = Field(
+        default=None, description="Default: arm, and gripper when the tool has joints")
+
+
+def export_control(job: ExportJob) -> ExportOutput:
+    import xml.etree.ElementTree as ET
+
+    from rdsa.export import control
+    from rdsa.export.moveit import plan_setup
+
+    from .builtin import export_ros2
+
+    options: ControlOptions = job.options  # type: ignore[assignment]
+    control.refuse_driver(options.hardware)  # before anything is written
+    description = export_ros2(job)
+    package = job.destination / (description.entry or "")
+    xacros = sorted((package / "urdf").glob("*.urdf.xacro"))
+    urdf = (package / "urdf" / xacros[0].name.replace(".urdf.xacro", ".urdf")).read_text(
+        encoding="utf-8")
+    links = {link.get("name", "") for link in ET.fromstring(urdf).iter("link")}
+    setup = plan_setup(job.model, description=package.name, xacro=xacros[0].name,
+                       urdf_links=links)
+    wanted = options.controllers if options.controllers is not None else (
+        ("arm", "gripper") if setup.gripper_joints else ("arm",))
+    layout = control.plan(setup, options.update_rate_hz, tuple(wanted))
+    name, written_files = control.files(setup, layout)
+    written = list(description.files)
+    for path, content in written_files.items():
+        file = job.destination / name / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content, encoding="utf-8")
+        written.append(f"{name}/{path}")
+    return ExportOutput(files=tuple(sorted(written)), entry=name, assumptions=(
+        *description.assumptions,
+        "Mock hardware only (mock_components/GenericSystem): never connects to a robot.",
+        "Position commands; no gains, credentials, addresses or calibration are generated.",
+        "Mimic joints have state interfaces only; the mock moves them with their leader.",
+        f"Update rate {options.update_rate_hz} Hz: a setting of the controller manager."))
+
+
+def _control_folders(path: Path) -> tuple[Path, Path]:
+    if (path / "package.xml").is_file():
+        path = path.parent
+    found = [p.parent for p in path.glob("*_control/package.xml")]
+    if len(found) != 1:
+        raise DiagnosticError([Diagnostic(
+            code="ARTIFACT_NOT_FOUND", entity=path.name,
+            message="no single *_control package here",
+            next_action="Give the folder that export_model wrote.")])
+    return path, found[0]
+
+
+def control_cases(urdf: str, manifest: dict) -> dict:
+    """Targets a quarter of the way from the initial state to each upper limit."""
+    import xml.etree.ElementTree as ET
+
+    joints = {j["name"]: j for j in manifest["joints"]}
+    targets: dict[str, dict[str, float]] = {}
+    limits = {}
+    for controller, names in manifest["controllers"].items():
+        targets[controller] = {}
+        for name in names:
+            joint = joints[name]
+            lower = joint["lower"] if joint["lower"] is not None else -math.pi
+            upper = joint["upper"] if joint["upper"] is not None else math.pi
+            limits[name] = [lower, upper]
+            targets[controller][name] = joint["initial"] + 0.25 * (upper - joint["initial"])
+    mimic = {}
+    for joint in ET.fromstring(urdf).iter("joint"):
+        found = joint.find("mimic")
+        if found is not None and joint.get("name") in joints:
+            mimic[joint.get("name")] = [found.get("joint"), float(found.get("multiplier", 1)),
+                                        float(found.get("offset", 0))]
+    return {"prefixes": ["", "rdsa_"],
+            "commanded": [j["name"] for j in manifest["joints"] if j["command"]],
+            "states_only": [j["name"] for j in manifest["joints"] if not j["command"]],
+            "controllers": manifest["controllers"], "targets": targets, "limits": limits,
+            "mimic": mimic, "tolerance": {"position": 1e-3}, "duration_s": 2.0}
+
+
+def run_control(export: Path, cases: dict, workspace: Path | None = None) -> dict:
+    with tempfile.TemporaryDirectory(prefix="rdsa-control-", dir=workspace) as root:
+        cases_file = Path(root) / "cases.json"
+        cases_file.write_text(json.dumps(cases), encoding="utf-8")
+        out = Path(root) / "report.json"
+        python = shutil.which("python3") or "python3"
+        done = subprocess.run([python, str(CONTROL_SCRIPT), str(export), str(Path(root) / "ws"),
+                               str(cases_file), str(out)], capture_output=True, text=True,
+                              check=False, timeout=3600)
+        if not out.is_file():
+            return {"steps": [{"id": "build", "status": "fail",
+                               "summary": "control_check.py wrote nothing",
+                               "log": (done.stdout + done.stderr)[-4000:]}], "versions": []}
+        return json.loads(out.read_text(encoding="utf-8"))
+
+
+def control_ready(distro: str = "jazzy") -> list[Diagnostic]:
+    found = [d for d in ros_ready(distro) if d.entity not in MOVEIT_PACKAGES]
+    root = Path(os.environ.get("RDSA_ROS_ROOT", "/opt/ros")) / distro
+    if (root / "setup.bash").is_file():
+        found += [Diagnostic(code="RUNTIME_MISSING", category="environment", entity=name,
+                             message=f"{name} is not installed",
+                             next_action=f"apt install ros-{distro}-{name.replace('_', '-')}")
+                  for name in CONTROL_PACKAGES if not (root / "share" / name).is_dir()]
+    return found
+
+
+def hardware_check() -> Check:
+    return Check(id="hardware", status="not_run", required=False,
+                 summary="mock hardware only: nothing here is evidence that a real robot or "
+                         "its driver works")
+
+
+def control_verify(path: Path, level: str, options: Options) -> list[Check]:
+    from rdsa.export import control
+
+    export, package = _control_folders(path)
+    manifest = json.loads((package / control.MANIFEST).read_text(encoding="utf-8"))
+    urdf = _urdf(export, manifest)
+    changed = [Diagnostic(code="PACKAGE_FILE_CHANGED", severity="warning", entity=p,
+                          category="artifact", message=f"{p} is not as written")
+               for p, want in manifest["generated"].items()
+               if not (package / p).is_file() or control.digest(
+                   (package / p).read_text(encoding="utf-8")) != want]
+    checks = [_check("files", changed, f"{len(manifest['generated'])} generated files"),
+              _check("static", control.check_static(package, urdf),
+                     "joints, interfaces and controllers against the URDF")]
+    if level == "mock":
+        absent = control_ready(getattr(options, "ros_distro", "jazzy"))
+        if absent:
+            checks += [Check(id=id_, status="not_run", summary="the runtime is missing",
+                             diagnostics=tuple(absent))
+                       for id_ in CONTROL_LEVELS["mock"] if id_ not in ("files", "static")]
+        else:
+            report = run_control(export, control_cases(urdf, manifest))
+            report["steps"] = [s for s in report["steps"] if s["id"] not in ("hardware",
+                                                                              "trace")]
+            checks += as_checks(report)
+    return [*checks, hardware_check()]
+
+
+def control_probe(level: str) -> Probe:
+    if level == "generated":
+        return Probe(available=True)
+    missing = control_ready()
+    return Probe(available=not missing, missing=tuple(missing))
+
+
+def ros2_control_mock() -> Target:
+    return Target(
+        id="ros2_control_mock", format="ROS 2 packages", version="rdsa.control/1",
+        title="ros2_control with mock hardware, beside its description package",
+        target_version="jazzy", options=ControlOptions, support=SUPPORT, notes=NOTES,
+        export=export_control,
+        verifier=Verifier(levels=CONTROL_LEVELS, verify=control_verify, probe=control_probe))
