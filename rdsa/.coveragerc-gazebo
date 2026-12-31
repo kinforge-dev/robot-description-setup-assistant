@@ -1,9 +1,12 @@
 [run]
-# The Gazebo export (#254) and the PyBullet profile (#260), which the job gazebo-models measures
-# with Gazebo Harmonic and PyBullet installed.
-# gazebo_runner.py and pybullet_runner.py run in their runtime's own Python, in a process of its own: its effects are what
+# The Gazebo export (#254), the PyBullet profile (#260) and the experimental Webots export
+# (#262), which the job gazebo-models measures with Gazebo Harmonic, PyBullet and Webots
+# installed.
+# gazebo_runner.py, pybullet_runner.py and webots_runner.py run in their runtime's own Python, in a process of its own: its effects are what
 # the tests check, but no coverage is taken there.
 include =
     */rdsa/export/sdf.py
     */rdsa/verify/gazebo_model.py
     */rdsa/verify/pybullet_bundle.py
+    */rdsa/export/webots.py
+    */rdsa/verify/webots_model.py

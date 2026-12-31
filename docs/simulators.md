@@ -1,7 +1,8 @@
-# MuJoCo, OpenUSD and Gazebo exports (#253, #255, #254)
+# MuJoCo, OpenUSD, Gazebo and Webots exports (#253, #255, #254, #262)
 
-RDSA writes the model of an assembly for MuJoCo (`mjcf`), as an OpenUSD stage (`usd_stage`)
-and as a Gazebo model directory (`sdf`), and checks each from its own files, on a CPU. All
+RDSA writes the model of an assembly for MuJoCo (`mjcf`), as an OpenUSD stage (`usd_stage`),
+as a Gazebo model directory (`sdf`) and, experimental, as a Webots PROTO (`webots_proto`), and
+checks each from its own files, on a CPU. All
 start from the URDF bundle (`urdf_bundle`, docs/targets.md): only files whose license allows it
 are copied, and the licenses go with the export. Isaac Sim itself is the verifier of #256 and
 needs an NVIDIA GPU.
@@ -180,6 +181,107 @@ What PyBullet does differently, all in the loss report:
   `getBasePositionAndOrientation` gives the base's centre of mass. The verifier turns both back
   to the URDF link frame. Poses come back in single precision, about 1e-7 m.
 
+## Webots: `webots_proto`, experimental (#262)
+
+An experimental target: its format is `rdsa.webots/0`, `get_capabilities` lists it as
+"Webots PROTO (experimental)", and webots.json says `"experimental": true`. Options: `root`
+`fixed` only. The export is a folder that can be moved anywhere:
+
+```text
+<name>/protos/<Proto>.proto    the robot; every mesh URL relative to it
+<name>/protos/meshes/...       the meshes of the bundle, and scaled copies of collision STLs
+<name>/worlds/<name>.wbt       a minimal world that opens the PROTO: no floor, no controller
+<name>/webots.json             what each link and joint became, losses, assumptions
+<name>/physical.json           #251's record of each inertial
+<name>/reference/<name>.urdf   the URDF it was made from
+<name>/licenses/...            the licenses of the bundle
+```
+
+The PROTO header names the format and the model revision. Its fields are `translation`,
+`rotation`, `name`, `controller` (`"<none>"`), `controllerArgs`, `supervisor` and
+`selfCollision`. No controller, gain or control mode is chosen.
+
+### Support matrix
+
+| Feature | Support | What Webots gets |
+| --- | --- | --- |
+| fixed root | supported | the Robot node is the root link; it and the links fixed to it are static Solids without Physics |
+| floating root | unsupported | refused by the options |
+| `revolute`, `continuous` | mapped | HingeJoint, axis and anchor in the parent's frame, child Solid at the joint origin; a RotationalMotor (URDF limits as `minPosition`/`maxPosition`, effort as `maxTorque`, velocity as `maxVelocity`) and a PositionSensor named after the joint |
+| `prismatic` | mapped | SliderJoint with a LinearMotor (`maxForce`) and a PositionSensor |
+| `fixed` | mapped | the child Solid nested in its parent; a link without an inertial inside a moving body is a Pose in that body |
+| `mimic` | unsupported | Webots has no joint coupling. A strict export stops (`TARGET_FEATURE_UNSUPPORTED`); non-strict makes the joint independent, with a loss and `MIMIC_NOT_SUPPORTED` |
+| `planar`, `floating` joints, closed loops | unsupported | refused |
+| inertial of a moving link | mapped | Physics: mass, centre of mass, inertia turned into the link's axes |
+| moving link without an inertial | refused | `INERTIAL_MISSING`: Webots needs the Physics of every moving Solid |
+| inertial of a static link | mapped | not written: Webots never moves a static Solid; physical.json keeps it |
+| box, cylinder, sphere, capsule | preserved | the Webots primitive (Webots cylinders and capsules lie along Z, as URDF) |
+| collision mesh | mapped | a Mesh in the bounding object; a scaled STL becomes a scaled copy, since a bounding object cannot be scaled |
+| scaled DAE or OBJ collision mesh | refused | `COLLISION_SCALE_UNSUPPORTED` |
+| visual mesh | mapped | a Mesh in a Shape, with the URDF colour as a PBRAppearance; a DAE or OBJ without a URDF colour is a CadShape, which keeps the colours of the file |
+| textures | unsupported | not carried |
+| TCP frames (`*.tcp`) | mapped | a Pose node on its link |
+| Gazebo, transmission and other extensions | unsupported | not carried |
+| sensors, controllers, damping, friction, joint stops | not written | no value is invented |
+
+### The verifier
+
+`verify_artifact` levels: `files` (`wb_files`), `load` (and `wb_load`, `wb_inventory`,
+`wb_scale`), `kinematics` (and `wb_poses`) and `simulation` (and `wb_simulation`). Webots runs
+in fast mode without rendering under `xvfb-run`, in a process group with a time limit (180 s),
+with a clean environment and its own HOME. Webots is found at `RDSA_WEBOTS_HOME`, else
+`/usr/local/webots` of the release .deb; without it every check after `wb_files` is `not_run`,
+with `RUNTIME_MISSING` as the reason.
+
+The export is copied to a scratch folder beside a check world, which holds the PROTO twice: as
+delivered, by its relative EXTERNPROTO path, which must open as a Robot (`PROTO_NOT_LOADED`
+otherwise), and its body as a plain node, its fields bound to their defaults, which a probe
+robot measures. Webots answers a lookup inside a PROTO (`getFromProtoDef`) by searching all of
+it: three minutes for the acceptance arm against milliseconds outside a PROTO. The probe is a
+supervisor whose controller is `rdsa/rdsa/verify/webots_runner.py`, with Webots' own Python
+module only.
+
+| Check | What |
+| --- | --- |
+| `wb_files` | webots.json, the PROTO and the world are there; the world opens the PROTO; every mesh URL is a file inside the export |
+| `wb_load` | no error in the log of the run and no node skipped (`MESH_NOT_LOADED`, `WEBOTS_NODE_REFUSED`) |
+| `wb_inventory` | every Solid, Pose, joint and frame is there; each joint's axis, anchor and motor limits and each moving Solid's mass as the reference URDF gives them, worked out from the URDF |
+| `wb_scale` | six rays at each link with collision geometry, from outside its box towards its centre, cast by a distance sensor in Webots and worked out here from the URDF and the mesh files; 1 mm |
+| `wb_poses` | every link frame over the joint vectors of #252; joints set with `setJointPosition`, mimic joints commanded by the probe |
+| `wb_simulation` | gravity on, no controller, 250 steps of 2 ms: static links stay, the state stays finite, and every child of a fixed joint or hinge stays where its parent holds it (`LINK_DETACHED`) |
+
+The first version of the writer made every link a Solid. On the acceptance arm, the gravity run
+showed the gripper falling away from the wrist: `flange` and `tool0`, without inertials, were
+Solids without Physics between the wrist and the gripper, and Webots makes a Solid with Physics
+whose parent Solid has none a body of its own. They are Poses now, and `LINK_DETACHED` is a
+negative control.
+
+### Measured on the acceptance assembly
+
+Webots R2025a (the release .deb, sha256 `6253d58c...0b0657`), Ubuntu 24.04, no GPU, from a moved
+copy of the bundle of the UR10e with a Robotiq 2F-85 on a 600 mm pedestal, turned 90 degrees:
+22 Solids (7 static) and 4 links as Poses, 12 joints, 32 mesh URLs. The largest pose error is
+below 1e-11 m and 3e-12 rad over 9 joint vectors and 25 frames; the tool poses against
+`tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json` are within 4.7e-6 m (the 1.5708 of the
+xacro); 99 rays agree within 4e-7 m; under gravity the passive arm moves 0.3 mm on its motors
+and the mount does not move. The whole check, with seven negative controls, takes about 20 s.
+A strict export stops on the five mimic joints of the 2F-85.
+
+### Recommendation: keep it experimental, with this subset
+
+Go for fixed-base arms and tools without joint couplings: everything RDSA can say about them
+maps to Webots and is measured in a real Webots run. No-go for a general option yet:
+
+- grippers with mimic joints, which most catalog grippers are, need a controller to hold the
+  coupling; a coupling written by RDSA would be invented controller configuration;
+- mobile bases need a floating root, which is not in the subset;
+- visual DAE meshes are not measured (the rays see collision geometry only), and textures are
+  not carried;
+- catalog meshes in millimetres with a scale are rescaled only for STL collisions.
+
+Promote it when a controller convention for mimic joints is chosen and a second fixture (a
+gripper alone, a mobile base) passes the same checks.
+
 ## Poses
 
 Every simulator verifier compares its runtime with the reference URDF through the shared
@@ -235,7 +337,18 @@ that builds:
 4. PyBullet, in the image's Python 3.11: `rdsa/test/test_pybullet.py`, and
    `tests/acceptance/check_pybullet.py` on the same moved bundle, with the tool poses against the
    same file and two negative controls: the turn reversed (named at `ur10e_turn_joint`) and a
-   mesh taken out (`BUNDLE_FILE_MISSING`). `reports-gazebo/pybullet.json` is its loss report.
+   mesh taken out (`BUNDLE_FILE_MISSING`). `reports-gazebo/pybullet.json` is its loss report;
+5. Webots R2025a from its release .deb, pinned by sha256, under xvfb: `rdsa/test/test_webots.py`
+   (coverage at least 90 % of `export/webots.py` and `verify/webots_model.py` with the rest), and
+   `tests/acceptance/check_webots.py` on the same moved bundle: the strict refusal of the mimic
+   joints, the non-strict export at the level `simulation`, the tool poses against the same file,
+   and negative controls that must fail: the turn reversed, a mesh taken out (`MESH_MISSING`),
+   the Physics of `forearm_link` taken out (`INERTIAL_MISSING`), `tool0` renamed
+   (`LINK_MISSING`), `tool0` as a Solid without Physics (`LINK_DETACHED` of the gripper), and the
+   bounding object of `upper_arm_link` pointed at a copy 1.5 times too large
+   (`GEOMETRY_SCALE_MISMATCH`). `reports-gazebo/webots.json` has the version, the artifact
+   digest and files, the inventory as written and as loaded, the pose errors, the rays, the
+   gravity run, the log and every check; `webots-model.json` is the export's manifest.
 
 The artifact `reports-gazebo` has `gazebo.json` (Gazebo, SDFormat, physics and Python versions,
 the artifact digest, the model inventory as written and as loaded, the pose errors per vector,
