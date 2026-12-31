@@ -110,6 +110,7 @@ cannot read, and a JSON or YAML key given twice. Each diagnostic has the path of
 | geometry | for each geometry: its origin; for a mesh, the file and its unit; for a primitive, its size |
 | drive | effort and velocity limits of revolute and prismatic joints, which URDF requires |
 | collision | a collision shape on every link that moves |
+| (all but geometry) | no closed chain: joints kept under `extensions["rdsa.closed_chain"]` give `DEFINITION_CLOSED_CHAIN` (see [authoring.md](authoring.md)) |
 | inertial | mass, centre of mass and inertia of every link but the root (the mount carries the root), and principal moments that are positive and satisfy the triangle inequality |
 
 | Profile | Facets | Targets |
@@ -134,7 +135,8 @@ incomplete draft never gets one.
 `identity(definition)` is the SHA-256 of the canonical JSON: the normalized document with sorted keys and
 no unknown values. The same content has the same identity whether it was read from JSON or YAML, in any key
 order. Leaving a value out and writing `null` give the same identity. Writing `0` does not. A changed label
-changes the identity, because it changes the file.
+changes the identity, because it changes the file. A [project](projects.md) stores definitions with
+`to_json` and records each one's identity in every revision.
 
 ## Versions
 
@@ -144,9 +146,14 @@ document into the current one, and `migrate_file(source, destination)` writes th
 refuses to write over any file, so the source stays as it was. `assembly.json` v1 and AssemblySpec 1.x
 are unchanged by this contract.
 
+## Mesh files
+
+[geometry-ingestion.md](geometry-ingestion.md) reads the files that `geometry[].mesh.path` names: their units, sidecars,
+measurements and link frames.
+
 ## Not in this version
 
 - Turning a RobotDefinition into a `ResolvedModel` and an AssemblySpec source (#297), and into xacro (#299).
 - Reading mesh files, their units and their bounds (#293), and project files with revisions and undo (#294).
-- DH tables (#295) and gripper templates (#296). These write a RobotDefinition. They are not separate formats.
+- Gripper templates (#296) write a RobotDefinition, like DH tables ([authoring.md](authoring.md), #295). They are not separate formats.
 - The browser twin does not compute the identity, because JavaScript prints some floats differently from Python.

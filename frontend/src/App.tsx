@@ -2,6 +2,7 @@ import { Link } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchCategories,
+  filterRobots,
   filterRobotsPage,
   type CategoryInfo,
   type PartType,
@@ -16,6 +17,9 @@ import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
 import { DoctorView } from "./DoctorView";
 import { FilterPanel } from "./FilterPanel";
+import { screenTask } from "./pickPlace";
+import { TaskResults } from "./TaskResults";
+import { EMPTY_TASK, taskOf, type TaskForm } from "./taskForm";
 import { Logo } from "./Logo";
 import type { SavedPose } from "./pose";
 import { buildRobotFilter, formFor, type FilterForm } from "./robotFilter";
@@ -120,6 +124,29 @@ export function App() {
   // Of the whole catalog, for the start screen.
   const [catalogSize, setCatalogSize] = useState(0);
   const [filter, setFilter] = useState<FilterForm>(restored.filter);
+  // A pick-and-place task screens every arm of the catalog (#326).
+  const [taskForm, setTaskForm] = useState<TaskForm>(EMPTY_TASK);
+  const task = useMemo(() => taskOf(taskForm), [taskForm]);
+  const [allArms, setAllArms] = useState<RobotConfig[] | null>(null);
+  const [armsError, setArmsError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!task || allArms) return;
+    let current = true;
+    filterRobots({ type: "arm" })
+      .then((arms) => current && setAllArms(arms))
+      .catch((e) => current && setArmsError(reason(e)));
+    return () => {
+      current = false;
+    };
+  }, [task, allArms]);
+  const screen = useMemo(
+    () => (task && allArms ? screenTask(task, allArms) : null),
+    [task, allArms],
+  );
+  const armsById = useMemo(
+    () => new Map((allArms ?? []).map((r) => [r.id, r])),
+    [allArms],
+  );
   const [typeFilter, setTypeFilter] = useState<PartType | "">(
     restored.typeFilter,
   );
@@ -471,6 +498,8 @@ export function App() {
             type={typeFilter}
             form={filter}
             onChange={setFilter}
+            task={taskForm}
+            onTaskChange={setTaskForm}
           />
           <main>
             <div
@@ -515,6 +544,14 @@ export function App() {
                   Try again
                 </button>
               </div>
+            ) : task && (typeFilter === "" || typeFilter === "arm") ? (
+              screen ? (
+                <TaskResults screen={screen} robots={armsById} onSelect={setSelected} />
+              ) : (
+                <p className="pose-note" role="status">
+                  {armsError ? `The arms could not be loaded. ${armsError}` : "Screening the arms…"}
+                </p>
+              )
             ) : (
               <RobotGrid
                 robots={robots}
