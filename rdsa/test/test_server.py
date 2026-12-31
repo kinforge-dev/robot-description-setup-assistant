@@ -563,3 +563,7 @@ def test_compare_gives_the_mechanical_difference_of_two_urdfs():
     assert bad.status_code == 422
     assert client.post("/api/compare", json={"before": "", "after": "", "x": 1}).status_code \
         == 422
+    bomb = ('<?xml version="1.0"?><!DOCTYPE robot [<!ENTITY a "aaaaaaaaaa">'
+            '<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><robot name="&b;"/>')
+    refused = client.post("/api/compare", json={"before": bomb, "after": base.format(z=0)})
+    assert refused.status_code == 422 and "document type" in refused.json()["detail"]

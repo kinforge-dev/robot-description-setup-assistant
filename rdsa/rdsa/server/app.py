@@ -342,8 +342,12 @@ def create_app(
         mesh is sent: the page gives the sha256 of each mesh it has, and a mesh without one is
         reported as unread."""
         from rdsa.changes import compare_urdf
+        from rdsa.workspace.safe_xml import parse_xml
 
         try:
+            # Text from the page: no document type, so no entity can expand (an XML bomb).
+            for text in (wanted.before, wanted.after):
+                parse_xml(text.encode("utf-8"))
             diff = compare_urdf(wanted.before, wanted.after,
                                 before_digests=wanted.before_meshes,
                                 after_digests=wanted.after_meshes, rename=wanted.rename,
