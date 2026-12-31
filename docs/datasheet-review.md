@@ -240,3 +240,20 @@ and changes nothing in the model by itself. Its replay of the review is tested a
   RobotDefinition contract to decide.
 - Two values that differ only by a datasheet's rounding (150 deg/s and 2.62 rad/s) disagree: RDSA does not
   decide that they mean the same.
+
+## End to end with an imported assembly (#288)
+
+`rdsa/test/test_epic_288.py` runs the epic's acceptance in one go. It imports
+`rdsa/test/fixtures/cad/gripper.step`, where the two fingers are two occurrences of one part. It
+confirms each finger's fixed mount from the geometry suggestions; a sliding finger is refused,
+because mount evidence does not support it. It then imports two mass tables that disagree on
+the finger (supplier 50 g, CAD export 62 g) and approves the supplier's value for both
+occurrences, superseding the CAD values. The review then lists exactly what is still open: the
+palm's mass is undecided, and both finger masses are `not_measured`, since they are a document's
+claim. It needs the optional STEP reader. The CI step that installs the reader sets
+`RDSA_REQUIRE_STEP=1`, so there the test fails instead of skipping when the reader is missing.
+
+```bash
+pip install -r rdsa/requirements-step.txt
+cd rdsa && RDSA_REQUIRE_STEP=1 python3 -m pytest test/test_epic_288.py
+```
