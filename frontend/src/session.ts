@@ -8,7 +8,7 @@ import type { SavedPose } from "./pose";
 import { ID_ORDER, isMoved, offsetFits, type Offset, type Offsets } from "./parts";
 import { EMPTY_FORM, type FilterForm } from "./robotFilter";
 
-export type View = "start" | "catalog" | "builder";
+export type View = "start" | "catalog" | "builder" | "doctor";
 export type { AssemblyParts } from "./parts";
 import type { AssemblyParts } from "./parts";
 
@@ -24,7 +24,7 @@ export interface Session {
 
 const KEY = "rdsa-session";
 const VERSION = 1;
-const VIEWS: readonly View[] = ["start", "catalog", "builder"];
+const VIEWS: readonly View[] = ["start", "catalog", "builder", "doctor"];
 const TYPES = ID_ORDER;
 
 export const EMPTY_SESSION: Session = {

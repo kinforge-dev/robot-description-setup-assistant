@@ -1,0 +1,164 @@
+{
+  "schema": "rdsa.pose-study",
+  "version": "1.0",
+  "arm": "analytic",
+  "chain": "sha256:99d5fd23043d243e",
+  "task_sha256": "sha256:c2b69ef0576f9042c6ad2c6d03da590a1ea4925ffd5e86b5b9498ba7f6a027f4",
+  "settings": {
+    "solver": "dls-numeric-1",
+    "seeds": 6,
+    "seed": 0,
+    "max_iterations": 150,
+    "time_budget_s": 30.0,
+    "damping": 0.05,
+    "position_tolerance_m": 0.0001,
+    "orientation_tolerance_rad": 0.001,
+    "joint_margin_rad": 0.05,
+    "manipulability_floor": 0.001,
+    "path_resolution_rad": 0.05
+  },
+  "collision_backend": "segment-boxes-1 (capsule radius 0.04 m, 8 samples/segment)",
+  "samples": [
+    {
+      "key": "sha256:28a04ef1d2c673942f794369",
+      "base": "floor",
+      "waypoint": "approach",
+      "status": "feasible",
+      "seed_index": 0,
+      "q": [
+        0.799998,
+        0.599991,
+        0.900016,
+        -0.516427,
+        -8e-06,
+        0.516427
+      ],
+      "fk_position_residual_m": 3.87e-06,
+      "fk_orientation_residual_rad": 1.43e-06,
+      "joint_margin": 2.1,
+      "manipulability": 1.17e-06,
+      "near_singular": true,
+      "contacts": [],
+      "collision": "pass",
+      "seconds": 0.0,
+      "reason": ""
+    },
+    {
+      "key": "sha256:b4c88fcd999e3f3fc7a5b271",
+      "base": "floor",
+      "waypoint": "pick",
+      "status": "feasible",
+      "seed_index": 0,
+      "q": [
+        -0.8,
+        0.699998,
+        0.800004,
+        0.406792,
+        -2e-06,
+        -0.406792
+      ],
+      "fk_position_residual_m": 8.23e-07,
+      "fk_orientation_residual_rad": 2.99e-07,
+      "joint_margin": 2.2,
+      "manipulability": 2.78e-07,
+      "near_singular": true,
+      "contacts": [],
+      "collision": "pass",
+      "seconds": 0.0,
+      "reason": ""
+    },
+    {
+      "key": "sha256:04e412aebb8559ec0cc33466",
+      "base": "pedestal",
+      "waypoint": "approach",
+      "status": "feasible",
+      "seed_index": 1,
+      "q": [
+        0.8,
+        1.87356,
+        -1.220505,
+        -0.0,
+        0.846945,
+        0.0
+      ],
+      "fk_position_residual_m": 2.78e-06,
+      "fk_orientation_residual_rad": 2.13e-07,
+      "joint_margin": 1.13,
+      "manipulability": 0.137,
+      "near_singular": false,
+      "contacts": [],
+      "collision": "pass",
+      "seconds": 0.0,
+      "reason": ""
+    },
+    {
+      "key": "sha256:86b659e1b9f5909e53ab2fa6",
+      "base": "pedestal",
+      "waypoint": "pick",
+      "status": "not_found",
+      "seed_index": 5,
+      "q": null,
+      "fk_position_residual_m": null,
+      "fk_orientation_residual_rad": null,
+      "joint_margin": null,
+      "manipulability": null,
+      "near_singular": null,
+      "contacts": [],
+      "collision": "not_run",
+      "seconds": 0.0,
+      "reason": "6 seeds, no solution within limits"
+    }
+  ],
+  "transitions": [
+    {
+      "base": "floor",
+      "start": "approach",
+      "end": "pick",
+      "status": "fail",
+      "samples": 33,
+      "blocked_at": 0.3125,
+      "contacts": [
+        "post"
+      ]
+    },
+    {
+      "base": "pedestal",
+      "start": "approach",
+      "end": "pick",
+      "status": "not_run",
+      "samples": 0,
+      "blocked_at": null,
+      "contacts": []
+    }
+  ],
+  "coverage": [
+    {
+      "base": "floor",
+      "feasible": 2,
+      "total": 2,
+      "skipped": [],
+      "worst_margin": 2.099984,
+      "failing_waypoint": null,
+      "cycle": "fail",
+      "path_planning": "not_run"
+    },
+    {
+      "base": "pedestal",
+      "feasible": 1,
+      "total": 2,
+      "skipped": [],
+      "worst_margin": 1.12644,
+      "failing_waypoint": "pick",
+      "cycle": "unknown",
+      "path_planning": "not_run"
+    }
+  ],
+  "reused": 0,
+  "solved": 4,
+  "limitations": [
+    "Feasible is reachability of that configuration under this model and these tolerances; it is not a motion plan.",
+    "Collisions are observed only at sampled states with the stated backend; a clear sample says nothing about the space between samples.",
+    "A seed policy can miss solutions: not_found and unresolved are unknown, not impossible.",
+    "Payload, wrist load, speed, cycle time and the manufacturer's and commissioning review are outside this study."
+  ]
+}
