@@ -151,6 +151,81 @@ before reading. That is about 1.6 KB per triangle, so the default limit of 1 mil
 Catalog meshes are simplified far below that. Reproduce with a strip of triangles written by `struct` and
 `resource.getrusage`, as in the PR that added this page.
 
+## STEP assemblies (#308)
+
+A CAD assembly places one finger twice. Flattened into one mesh, the robot loses which bodies move together and that the
+two fingers are the same part. `rdsa.geometry.step` reads a STEP file into its definitions and placements, without
+making a joint.
+
+```python
+from rdsa.geometry import step
+from rdsa.workspace import Workspace
+
+step.support()                                     # each format and whether this computer reads it; imports no kernel
+work = Workspace("cad", "out")
+result, meshes = step.import_step(work, "gripper.step", step.Tessellation(linear_m=0.0005, angular_rad=0.5))
+[(o.path, o.name, o.definition) for o in result.occurrences]  # finger_left and finger_right share 0:1:1:4
+step.placed_points(result, meshes, "0:1:1:1/0:1:1:1:1/0:1:1:2:3")  # that finger's points in the root frame, m
+step.candidates(result, group=["0:1:1:1/0:1:1:1:1"])  # rigid candidates; the gripper as one, on request
+step.export_meshes(work, "gripper", result, meshes)   # meshes/<definition>.stl in metres and import.json
+step.stale(step.load(step.save(result)), work)       # None, or STEP_SOURCE_CHANGED once the file changed
+```
+
+- **Definitions and occurrences.** A definition is a reusable shape: its name, part or assembly, colour, box in metres,
+  and for a part one display mesh in its own frame. An occurrence is one placement, with its local and world 4x4
+  matrix. Its key is the chain of XCAF component entries (`0:1:1:1/0:1:1:1:1/0:1:1:2:3`), which stays unique when two
+  components have the same name. A mesh is stored once per definition and placed by the matrix, so no placement or
+  scale is applied twice.
+- **Units once.** OpenCascade converts the file's unit to metres while reading; `file_units` records which unit the
+  file declared (`millimetre` for the fixture). Nothing scales the result again.
+- **Rigid candidates only.** Every part occurrence is a candidate rigid body. `candidates(group=[...])` merges a fixed
+  subassembly into one candidate when the engineer asks. Joints, axes and limits come from the engineer (#292).
+- **Deterministic meshes.** The chordal (`linear_m`) and angular deflection are part of the result, with the STEP
+  file's sha256 and size. The same file and settings give the same triangles; `save` and `load` keep all of it.
+- **Refusals.** `STEP_READER_UNAVAILABLE`, `STEP_TOO_LARGE`, `STEP_NOT_STEP`, `STEP_EXTERNAL_REFERENCE` (a file that
+  names other files is refused before the kernel starts; nothing is fetched), `STEP_UNREADABLE`,
+  `STEP_WORKER_FAILED`, `STEP_GROUP_INVALID`, `STEP_OCCURRENCE_NOT_FOUND`, `JOB_TIMEOUT` and `JOB_CANCELLED`.
+
+### The reader runs in a worker
+
+The kernel never loads in RDSA's process. `import_step` copies the file into a private temporary folder and starts
+[`step_worker.py`](../rdsa/rdsa/geometry/step_worker.py) with `python -I` in its own process group, with an address-space
+limit (3 GiB by default), a time limit (300 s), a minimal environment and stderr to a file. On time-out or cancellation
+the whole group is killed and the folder removed. The workspace is only read; `export_meshes` is the one call that
+writes, under the output root.
+
+### Choosing the kernel
+
+| | OpenCascade via `cadquery-ocp-novtk` 8.0.1.2 (chosen) | `cadquery-ocp` (with VTK) | FreeCAD, Gmsh, commercial SDKs |
+|---|---|---|---|
+| Licence | Apache-2.0 bindings, LGPL-2.1 OpenCascade with its exception | same, plus VTK (BSD) | LGPL or GPL; commercial terms |
+| Install | `pip install -r rdsa/requirements-step.txt`, 49-78 MB wheel, about 410 MB installed | about 640 MB more for VTK | system packages or a licence |
+| Platforms | Python 3.11-3.14; Linux x86-64 and aarch64 (glibc 2.28), macOS x86-64 and arm64, Windows x86-64 | same | varies |
+| Output | same triangles for the same file and deflection | same | not checked |
+
+On Linux the wheel links `libgl1` and `libx11-6` (`apt install libgl1 libx11-6` in a bare container). ROS 2 Humble's
+Python 3.10 has no wheel, so there `support()` reports STEP as unavailable and everything else works. CI runs the
+whole suite without the reader, then installs it and runs `rdsa/test/test_step.py` on Jazzy.
+
+Measured in the cloud container (Linux 6.18, Python 3.13): importing the 35 KB fixture takes 0.8 s, almost all of it
+the worker starting the kernel, and the worker peaks at 266 MiB. The fixture is
+[`rdsa/test/fixtures/cad/gripper.step`](../rdsa/test/fixtures/cad/gripper.step), written by `make_gripper_step.py` beside
+it: a tool assembly placing a gripper at (100, 20, 50) mm turned 90 degrees about z, holding a palm and one finger
+definition placed twice with different offsets and turns.
+
+### Other formats
+
+| Format | Status | Why |
+|---|---|---|
+| STL, OBJ, DAE | read, no dependency | `rdsa.geometry.decode` |
+| STEP (.step, .stp) | read with the optional reader | this section |
+| IGES (.igs, .iges) | not supported | OpenCascade reads it, but RDSA maps no IGES structure yet; export STEP |
+| glTF, GLB | not supported | not read yet; export STEP, or STL, OBJ or DAE per part |
+| PLY | not supported | not read yet; export STL or OBJ |
+| Native CAD (SLDPRT, SLDASM, IPT, IAM, CATPart, PRT, F3D) | not supported | needs the vendor's software; export STEP from it |
+
+`step.support()` returns the same table, so a host can show what is missing and how to install it.
+
 ## Not done here
 
 - Simplification (#268) and portable output (#247) use the inventory; they are not part of it.
