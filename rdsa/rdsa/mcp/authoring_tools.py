@@ -83,6 +83,41 @@ class DraftOut(Model):
     reused: bool = Field(default=False, description="An identical retry: nothing new was saved")
 
 
+class FrameOut(Model):
+    id: str = Field(description="A link id, or the id of a named frame such as tcp or pad_left")
+    kind: Literal["link", "frame"]
+    link: str = Field(description="The link the frame is on; for a link, itself")
+    translation_m: tuple[float, float, float]
+    rpy_rad: tuple[float, float, float]
+
+
+class GenerateOut(DraftOut):
+    frames: list[FrameOut] = Field(default_factory=list, description=(
+        "Where each link frame and named frame of the new component is, in its root link's "
+        "frame with every joint at zero. Mesh and inertial origins are given in the link "
+        "frame, so this is where a mesh drawn in the root frame needs its origin."))
+
+
+def _frames(definition: Any) -> list[FrameOut]:
+    """Read from the definition itself (#502), so nothing is guessed."""
+    from rdsa.authoring import frames as F
+    from rdsa.contracts.diagnostics import DiagnosticError
+
+    try:
+        poses = F.link_poses(definition)
+    except DiagnosticError:
+        return []
+    def frame(id: str, kind: Any, link: str, pose: Any) -> FrameOut:
+        found = F.to_transform(pose, digits=12)
+        return FrameOut(id=id, kind=kind, link=link, translation_m=found.translation_m,
+                        rpy_rad=found.rpy_rad or (0.0, 0.0, 0.0))
+
+    out = [frame(link.id, "link", link.id, poses[link.id]) for link in definition.links]
+    out += [frame(item.id, "frame", item.link, F.frame_pose(definition, item.id, poses=poses))
+            for item in definition.frames if item.transform is not None and item.link in poses]
+    return out
+
+
 class CreateInput(Model):
     project: str = Field(description="Folder name of the draft under the output folder")
     id: str = Field(description="Project id: lower case letters, digits and _")
@@ -328,17 +363,20 @@ def draft_generate(context: Context, args: GenerateInput) -> Envelope:
     applied = drafts.edit(store, args.project, args.expected_revision, [
         drafts.Edit("create", args.id, definition.dump())], key=args.idempotency_key,
         message=f"{args.generator} {args.file}")
-    return Envelope[DraftOut](status="ok", summary=short(
-        f"{args.id} from {args.file}: revision {applied.revision}"),
+    frames = _frames(definition)
+    return Envelope[GenerateOut](status="ok", summary=short(
+        f"{args.id} from {args.file}: revision {applied.revision}; "
+        f"{sum(f.kind == 'link' for f in frames)} link frames in result.frames"),
         diagnostics=[d for d in found if d.severity != "error"] + list(applied.warnings),
-        result=DraftOut(project=args.project, revision=applied.revision,
-                        components=list(applied.components), changed=list(applied.changed),
-                        reused=applied.reused))
+        result=GenerateOut(project=args.project, revision=applied.revision,
+                           components=list(applied.components), changed=list(applied.changed),
+                           reused=applied.reused, frames=frames))
 
 
 register(Tool(
     name="draft_generate", title="Start a component from a DH table or gripper parameters",
     description="WRITES one new revision with a component built from an input file: a DH "
     "table (CSV that declares convention, length_unit and angle_unit) or the parameters of "
-    "two parallel jaws. Geometry and mass are added afterwards with edit_draft.",
-    input=GenerateInput, output=DraftOut, run=draft_generate, read_only=False))
+    "two parallel jaws. Geometry and mass are added afterwards with edit_draft. Returns where "
+    "each link frame and named frame is, in the root link's frame at zero joint values.",
+    input=GenerateInput, output=GenerateOut, run=draft_generate, read_only=False))

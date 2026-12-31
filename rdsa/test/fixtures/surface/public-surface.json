@@ -278,6 +278,7 @@
     "output": {
      "fields": [
       "exports",
+      "frames",
       "handles",
       "model",
       "model_revision",
@@ -647,6 +648,7 @@
      "fields": [
       "changed",
       "components",
+      "frames",
       "project",
       "reused",
       "revision"

@@ -134,6 +134,8 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 
 Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels with only `available` and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
 
+Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made.
+
 New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
 
@@ -370,8 +372,22 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   with the same arguments and the answering edits added continues: the draft is opened, a
   component it has is not generated again, and `finalize_draft` gives the same handle.
 - It guesses nothing: a mesh without a unit is the same question as in `draft_questions`.
+- `frames` gives, for each component it generated, where each link frame and named frame
+  (`tcp`, `pad_left`, ...) is in that component's root link frame, with every joint at zero.
+  This is the same list `draft_generate` returns. Mesh and inertial origins are given in the
+  link frame, so call it once without `edits` to read the frames, then again with them.
 - Why (#500): in benchmark #437 an agent took eleven calls in a row for this route, each a
   model turn. With `build_robot` it is one call, two with one question.
+
+### draft_generate
+
+- Input: `project`, `expected_revision`, `id`, `generator` (`dh_table` or `parallel_jaws`),
+  `file`, and for a DH table `base` and optionally `tool`.
+- Writes one new revision with the component. Its answer lists the component's `frames`: each
+  link and named frame with its `link`, `translation_m` and `rpy_rad` in the root link frame
+  at zero joint values. They come from the definition that was written.
+- Why (#502): in benchmark #437 an agent searched the disk for the jaws generator's source to
+  learn where the finger frames are, and its search used half of the run's time.
 
 ### resolve_assembly
 
