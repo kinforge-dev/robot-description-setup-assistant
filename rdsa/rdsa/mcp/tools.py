@@ -32,6 +32,7 @@ from rdsa.applications.pose_study import Box, PoseStudy, Settings
 from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import VerificationReport
+from rdsa.contracts.scene import SceneReport
 from rdsa.doctor import DoctorInput, DoctorReport
 from rdsa.guidance.model import Entry, Page
 from rdsa.inspection.report import InspectionReport
@@ -445,6 +446,36 @@ register(Tool(
     "stay unknown; the one most useful missing field comes back as needs. Advisory: no "
     "inverse kinematics, wrist load or collision check.",
     input=ScreenInput, output=Screen, run=screen_pick_place))
+
+
+# compose_scene (#263) --------------------------------------------------------------------------
+
+
+class SceneInput(Model):
+    scene: dict[str, Any] = Field(description="An rdsa.scene 1.x (schemas/scene-1.schema.json): "
+                                  "robots, fixtures, sensor frames and task poses in one world")
+    include_urdf: bool = Field(default=False, description="Return the cell URDF as text too")
+
+
+def compose_scene(context: Context, args: SceneInput) -> Envelope:
+    result: SceneReport = context.service().compose_scene(args.scene, args.include_urdf)
+    robots = len(result.names)
+    whole = [t.target for t in result.targets if t.holds == "whole_cell"]
+    summary = (f"{result.scene}: {len(result.frames)} frames, {robots} robots resolved; "
+               f"whole cell in {', '.join(whole)}, other targets per robot or not at all")
+    errors = [d for d in result.diagnostics if d.severity == "error"]
+    return Envelope[SceneReport](status="error" if errors else "ok", summary=short(summary),
+                                 diagnostics=list(result.diagnostics), result=result)
+
+
+register(Tool(
+    name="compose_scene", title="Compose a workcell scene",
+    description="Check a workcell scene (several robot instances with their own TF prefix and "
+    "namespace, fixtures, sensor frames and task poses under one world) and compose it once: "
+    "every frame in world, each robot's assembly resolved and prefixed into one cell URDF, the "
+    "name map per robot, and which export targets hold the whole cell, one robot at a time or "
+    "none. Fixtures are envelopes, sensors frames only. Writes nothing.",
+    input=SceneInput, output=SceneReport, run=compose_scene))
 
 
 # study_pick_place (#327) -----------------------------------------------------------------------

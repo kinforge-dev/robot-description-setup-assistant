@@ -1,0 +1,3091 @@
+{
+  "arm": "<?xml version=\"1.0\"?>\n<robot name=\"demo_arm\">\n  <material name=\"grey\"><color rgba=\"0.5 0.5 0.5 1\"/></material>\n  <link name=\"base_link\"><visual><geometry><box size=\"0.1 0.1 0.1\"/></geometry>\n    <material name=\"grey\"/></visual></link>\n  <link name=\"upper\"/>\n  <link name=\"fore\"/>\n  <link name=\"tool0\"/>\n  <link name=\"finger\"/>\n  <joint name=\"shoulder\" type=\"revolute\"><parent link=\"base_link\"/><child link=\"upper\"/>\n    <origin xyz=\"0 0 0.1\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <joint name=\"elbow\" type=\"revolute\"><parent link=\"upper\"/><child link=\"fore\"/>\n    <origin xyz=\"0.4 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 1 0\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <joint name=\"flange\" type=\"fixed\"><parent link=\"fore\"/><child link=\"tool0\"/>\n    <origin xyz=\"0.3 0 0\" rpy=\"0 0 0\"/></joint>\n  <joint name=\"finger_joint\" type=\"revolute\"><parent link=\"fore\"/><child link=\"finger\"/>\n    <origin xyz=\"0 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 1 0\"/>\n    <mimic joint=\"elbow\" multiplier=\"1\" offset=\"0\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <transmission name=\"shoulder_trans\"><joint name=\"shoulder\"/></transmission>\n</robot>\n",
+  "cases": [
+    {
+      "name": "two_arms",
+      "scene": {
+        "schema": "rdsa.scene",
+        "version": "1.0",
+        "id": "two_arm_cell",
+        "units": {
+          "length": "m",
+          "angle": "rad"
+        },
+        "entities": [
+          {
+            "id": "left_pedestal",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "fixture",
+            "role": "pedestal",
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true,
+            "frames": {},
+            "parent": null
+          },
+          {
+            "id": "right_pedestal",
+            "transform": {
+              "translation_m": [
+                0.0,
+                -0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "fixture",
+            "role": "pedestal",
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true,
+            "frames": {},
+            "parent": null
+          },
+          {
+            "id": "left",
+            "parent": {
+              "entity": "left_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "robot",
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "frames": {}
+                }
+              ],
+              "outputs": []
+            },
+            "prefix": "left_",
+            "namespace": "left",
+            "joints": {}
+          },
+          {
+            "id": "right",
+            "parent": {
+              "entity": "right_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                3.141592653589793
+              ]
+            },
+            "label": "",
+            "kind": "robot",
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "frames": {}
+                }
+              ],
+              "outputs": []
+            },
+            "prefix": "right_",
+            "namespace": "right",
+            "joints": {}
+          },
+          {
+            "id": "table",
+            "transform": {
+              "translation_m": [
+                0.8,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            },
+            "label": "",
+            "kind": "fixture",
+            "role": "table",
+            "shape": {
+              "type": "box",
+              "size_m": [
+                1.2,
+                0.6,
+                0.75
+              ]
+            },
+            "locked": false,
+            "frames": {
+              "slot_1": {
+                "translation_m": [
+                  0.2,
+                  0.1,
+                  0.0
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            },
+            "parent": null
+          },
+          {
+            "id": "camera",
+            "parent": {
+              "entity": "table",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "rpy_rad": [
+                3.141592653589793,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "sensor",
+            "sensor": "camera",
+            "extrinsics": "user_supplied"
+          },
+          {
+            "id": "pick",
+            "parent": {
+              "entity": "table",
+              "frame": "slot_1"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.75
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "target"
+          }
+        ]
+      },
+      "robots": {
+        "left": "<?xml version=\"1.0\"?>\n<robot name=\"demo_arm\">\n  <material name=\"grey\"><color rgba=\"0.5 0.5 0.5 1\"/></material>\n  <link name=\"base_link\"><visual><geometry><box size=\"0.1 0.1 0.1\"/></geometry>\n    <material name=\"grey\"/></visual></link>\n  <link name=\"upper\"/>\n  <link name=\"fore\"/>\n  <link name=\"tool0\"/>\n  <link name=\"finger\"/>\n  <joint name=\"shoulder\" type=\"revolute\"><parent link=\"base_link\"/><child link=\"upper\"/>\n    <origin xyz=\"0 0 0.1\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <joint name=\"elbow\" type=\"revolute\"><parent link=\"upper\"/><child link=\"fore\"/>\n    <origin xyz=\"0.4 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 1 0\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <joint name=\"flange\" type=\"fixed\"><parent link=\"fore\"/><child link=\"tool0\"/>\n    <origin xyz=\"0.3 0 0\" rpy=\"0 0 0\"/></joint>\n  <joint name=\"finger_joint\" type=\"revolute\"><parent link=\"fore\"/><child link=\"finger\"/>\n    <origin xyz=\"0 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 1 0\"/>\n    <mimic joint=\"elbow\" multiplier=\"1\" offset=\"0\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <transmission name=\"shoulder_trans\"><joint name=\"shoulder\"/></transmission>\n</robot>\n",
+        "right": "<?xml version=\"1.0\"?>\n<robot name=\"demo_arm\">\n  <material name=\"grey\"><color rgba=\"0.5 0.5 0.5 1\"/></material>\n  <link name=\"base_link\"><visual><geometry><box size=\"0.1 0.1 0.1\"/></geometry>\n    <material name=\"grey\"/></visual></link>\n  <link name=\"upper\"/>\n  <link name=\"fore\"/>\n  <link name=\"tool0\"/>\n  <link name=\"finger\"/>\n  <joint name=\"shoulder\" type=\"revolute\"><parent link=\"base_link\"/><child link=\"upper\"/>\n    <origin xyz=\"0 0 0.1\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <joint name=\"elbow\" type=\"revolute\"><parent link=\"upper\"/><child link=\"fore\"/>\n    <origin xyz=\"0.4 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 1 0\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <joint name=\"flange\" type=\"fixed\"><parent link=\"fore\"/><child link=\"tool0\"/>\n    <origin xyz=\"0.3 0 0\" rpy=\"0 0 0\"/></joint>\n  <joint name=\"finger_joint\" type=\"revolute\"><parent link=\"fore\"/><child link=\"finger\"/>\n    <origin xyz=\"0 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 1 0\"/>\n    <mimic joint=\"elbow\" multiplier=\"1\" offset=\"0\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <transmission name=\"shoulder_trans\"><joint name=\"shoulder\"/></transmission>\n</robot>\n"
+      },
+      "frames": [
+        {
+          "name": "left_pedestal",
+          "entity": "left_pedestal",
+          "kind": "fixture",
+          "frame": "origin",
+          "parent": "world",
+          "source": "scene",
+          "xyz": [
+            0.0,
+            0.6,
+            0.0
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "left_pedestal_top",
+          "entity": "left_pedestal",
+          "kind": "fixture",
+          "frame": "top",
+          "parent": "left_pedestal",
+          "source": "derived",
+          "xyz": [
+            0.0,
+            0.6,
+            0.5
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "right_pedestal",
+          "entity": "right_pedestal",
+          "kind": "fixture",
+          "frame": "origin",
+          "parent": "world",
+          "source": "scene",
+          "xyz": [
+            0.0,
+            -0.6,
+            0.0
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "right_pedestal_top",
+          "entity": "right_pedestal",
+          "kind": "fixture",
+          "frame": "top",
+          "parent": "right_pedestal",
+          "source": "derived",
+          "xyz": [
+            0.0,
+            -0.6,
+            0.5
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "table",
+          "entity": "table",
+          "kind": "fixture",
+          "frame": "origin",
+          "parent": "world",
+          "source": "scene",
+          "xyz": [
+            0.8,
+            0.0,
+            0.0
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.707106781,
+            0.707106781
+          ]
+        },
+        {
+          "name": "table_top",
+          "entity": "table",
+          "kind": "fixture",
+          "frame": "top",
+          "parent": "table",
+          "source": "derived",
+          "xyz": [
+            0.8,
+            0.0,
+            0.75
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.707106781,
+            0.707106781
+          ]
+        },
+        {
+          "name": "table_slot_1",
+          "entity": "table",
+          "kind": "fixture",
+          "frame": "slot_1",
+          "parent": "table",
+          "source": "scene",
+          "xyz": [
+            0.7,
+            0.2,
+            0.0
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.707106781,
+            0.707106781
+          ]
+        },
+        {
+          "name": "left",
+          "entity": "left",
+          "kind": "robot",
+          "frame": "origin",
+          "parent": "left_pedestal_top",
+          "source": "scene",
+          "xyz": [
+            0.0,
+            0.6,
+            0.5
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "right",
+          "entity": "right",
+          "kind": "robot",
+          "frame": "origin",
+          "parent": "right_pedestal_top",
+          "source": "scene",
+          "xyz": [
+            0.0,
+            -0.6,
+            0.5
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ]
+        },
+        {
+          "name": "camera",
+          "entity": "camera",
+          "kind": "sensor",
+          "frame": "origin",
+          "parent": "table_top",
+          "source": "scene",
+          "xyz": [
+            0.8,
+            0.0,
+            1.75
+          ],
+          "quaternion_xyzw": [
+            0.707106781,
+            0.707106781,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "pick",
+          "entity": "pick",
+          "kind": "target",
+          "frame": "origin",
+          "parent": "table_slot_1",
+          "source": "scene",
+          "xyz": [
+            0.7,
+            0.2,
+            0.75
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.707106781,
+            0.707106781
+          ]
+        }
+      ],
+      "links": [
+        "camera",
+        "left",
+        "left_base_link",
+        "left_finger",
+        "left_fore",
+        "left_pedestal",
+        "left_pedestal_top",
+        "left_tool0",
+        "left_upper",
+        "pick",
+        "right",
+        "right_base_link",
+        "right_finger",
+        "right_fore",
+        "right_pedestal",
+        "right_pedestal_top",
+        "right_tool0",
+        "right_upper",
+        "table",
+        "table_slot_1",
+        "table_top",
+        "world"
+      ],
+      "tool_poses": {
+        "left_tool0": [
+          0.7,
+          0.6,
+          0.6
+        ],
+        "right_tool0": [
+          -0.7,
+          -0.6,
+          0.6
+        ]
+      },
+      "omitted": [
+        "left_pedestal: the pedestal is a box envelope, not its real shape",
+        "right_pedestal: the pedestal is a box envelope, not its real shape",
+        "table: the table is a box envelope, not its real shape",
+        "left: its transmission elements stay in its own package",
+        "right: its transmission elements stay in its own package",
+        "camera: a camera frame only, no sensor data"
+      ],
+      "capabilities": [
+        {
+          "target": "cell_urdf",
+          "holds": "whole_cell",
+          "note": "One URDF of every entity and robot under one world link (this module). Fixtures as envelopes or meshes, sensors as frames; controllers stay per robot.",
+          "robots": [
+            "left",
+            "right"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of camera"
+          ]
+        },
+        {
+          "target": "ros2_description",
+          "holds": "per_robot",
+          "note": "One package per robot entity, from its assembly. Launch them in the robots' namespaces and place them with the cell's TF.",
+          "robots": [
+            "left",
+            "right"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of camera",
+            "5 fixtures, sensors and targets"
+          ]
+        },
+        {
+          "target": "portable_urdf",
+          "holds": "per_robot",
+          "note": "One bundle per robot entity. The cell URDF can go beside them.",
+          "robots": [
+            "left",
+            "right"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of camera",
+            "5 fixtures, sensors and targets"
+          ]
+        },
+        {
+          "target": "mjcf",
+          "holds": "per_robot",
+          "note": "One MuJoCo model per robot entity (#253); a cell model is not written yet.",
+          "robots": [
+            "left",
+            "right"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of camera",
+            "5 fixtures, sensors and targets"
+          ]
+        },
+        {
+          "target": "usd",
+          "holds": "per_robot",
+          "note": "One OpenUSD stage per robot entity (#255); a cell stage is not written yet.",
+          "robots": [
+            "left",
+            "right"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of camera",
+            "5 fixtures, sensors and targets"
+          ]
+        },
+        {
+          "target": "sdf",
+          "holds": "unsupported",
+          "note": "No SDF exporter yet (#254). Use the cell URDF.",
+          "robots": [],
+          "omits": [
+            "sensor behaviour and plugins of camera"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "station",
+      "scene": {
+        "schema": "rdsa.scene",
+        "version": "1.0",
+        "id": "palletizing",
+        "units": {
+          "length": "m",
+          "angle": "rad"
+        },
+        "entities": [
+          {
+            "id": "station_a",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "group",
+            "parent": null
+          },
+          {
+            "id": "station_a_conveyor",
+            "parent": {
+              "entity": "station_a",
+              "frame": "origin"
+            },
+            "transform": {
+              "translation_m": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "fixture",
+            "role": "conveyor",
+            "shape": {
+              "type": "box",
+              "size_m": [
+                2.0,
+                0.5,
+                0.8
+              ]
+            },
+            "locked": false,
+            "frames": {}
+          },
+          {
+            "id": "station_a_camera",
+            "parent": {
+              "entity": "station_a_conveyor",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.6
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "sensor",
+            "sensor": "camera",
+            "extrinsics": "measured"
+          },
+          {
+            "id": "station_a_pick",
+            "parent": {
+              "entity": "station_a_conveyor",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.5,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "target"
+          },
+          {
+            "id": "station_a_pedestal",
+            "parent": {
+              "entity": "station_a",
+              "frame": "origin"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.8,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "fixture",
+            "role": "pedestal",
+            "shape": {
+              "type": "cylinder",
+              "radius_m": 0.2,
+              "height_m": 0.4
+            },
+            "locked": true,
+            "frames": {}
+          },
+          {
+            "id": "station_a_arm",
+            "parent": {
+              "entity": "station_a_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "label": "",
+            "kind": "robot",
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "frames": {}
+                }
+              ],
+              "outputs": []
+            },
+            "prefix": "station_a_",
+            "namespace": "station_a",
+            "joints": {}
+          }
+        ]
+      },
+      "robots": {
+        "station_a_arm": "<?xml version=\"1.0\"?>\n<robot name=\"demo_arm\">\n  <material name=\"grey\"><color rgba=\"0.5 0.5 0.5 1\"/></material>\n  <link name=\"base_link\"><visual><geometry><box size=\"0.1 0.1 0.1\"/></geometry>\n    <material name=\"grey\"/></visual></link>\n  <link name=\"upper\"/>\n  <link name=\"fore\"/>\n  <link name=\"tool0\"/>\n  <link name=\"finger\"/>\n  <joint name=\"shoulder\" type=\"revolute\"><parent link=\"base_link\"/><child link=\"upper\"/>\n    <origin xyz=\"0 0 0.1\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <joint name=\"elbow\" type=\"revolute\"><parent link=\"upper\"/><child link=\"fore\"/>\n    <origin xyz=\"0.4 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 1 0\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <joint name=\"flange\" type=\"fixed\"><parent link=\"fore\"/><child link=\"tool0\"/>\n    <origin xyz=\"0.3 0 0\" rpy=\"0 0 0\"/></joint>\n  <joint name=\"finger_joint\" type=\"revolute\"><parent link=\"fore\"/><child link=\"finger\"/>\n    <origin xyz=\"0 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 1 0\"/>\n    <mimic joint=\"elbow\" multiplier=\"1\" offset=\"0\"/>\n    <limit lower=\"-3\" upper=\"3\" effort=\"1\" velocity=\"1\"/></joint>\n  <transmission name=\"shoulder_trans\"><joint name=\"shoulder\"/></transmission>\n</robot>\n"
+      },
+      "frames": [
+        {
+          "name": "station_a",
+          "entity": "station_a",
+          "kind": "group",
+          "frame": "origin",
+          "parent": "world",
+          "source": "scene",
+          "xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "station_a_conveyor",
+          "entity": "station_a_conveyor",
+          "kind": "fixture",
+          "frame": "origin",
+          "parent": "station_a",
+          "source": "scene",
+          "xyz": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "station_a_conveyor_top",
+          "entity": "station_a_conveyor",
+          "kind": "fixture",
+          "frame": "top",
+          "parent": "station_a_conveyor",
+          "source": "derived",
+          "xyz": [
+            1.0,
+            0.0,
+            0.8
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "station_a_pedestal",
+          "entity": "station_a_pedestal",
+          "kind": "fixture",
+          "frame": "origin",
+          "parent": "station_a",
+          "source": "scene",
+          "xyz": [
+            0.0,
+            0.8,
+            0.0
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "station_a_pedestal_top",
+          "entity": "station_a_pedestal",
+          "kind": "fixture",
+          "frame": "top",
+          "parent": "station_a_pedestal",
+          "source": "derived",
+          "xyz": [
+            0.0,
+            0.8,
+            0.4
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "station_a_camera",
+          "entity": "station_a_camera",
+          "kind": "sensor",
+          "frame": "origin",
+          "parent": "station_a_conveyor_top",
+          "source": "scene",
+          "xyz": [
+            1.0,
+            0.0,
+            1.4
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "station_a_pick",
+          "entity": "station_a_pick",
+          "kind": "target",
+          "frame": "origin",
+          "parent": "station_a_conveyor_top",
+          "source": "scene",
+          "xyz": [
+            1.5,
+            0.0,
+            0.8
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "station_a_arm",
+          "entity": "station_a_arm",
+          "kind": "robot",
+          "frame": "origin",
+          "parent": "station_a_pedestal_top",
+          "source": "scene",
+          "xyz": [
+            0.0,
+            0.8,
+            0.4
+          ],
+          "quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "links": [
+        "station_a",
+        "station_a_arm",
+        "station_a_base_link",
+        "station_a_camera",
+        "station_a_conveyor",
+        "station_a_conveyor_top",
+        "station_a_finger",
+        "station_a_fore",
+        "station_a_pedestal",
+        "station_a_pedestal_top",
+        "station_a_pick",
+        "station_a_tool0",
+        "station_a_upper",
+        "world"
+      ],
+      "tool_poses": {
+        "station_a_tool0": [
+          0.7,
+          0.8,
+          0.5
+        ]
+      },
+      "omitted": [
+        "station_a_conveyor: the conveyor is a box envelope, not its real shape",
+        "station_a_conveyor: no belt motion",
+        "station_a_pedestal: the pedestal is a cylinder envelope, not its real shape",
+        "station_a_camera: a camera frame only, no sensor data",
+        "station_a_arm: its transmission elements stay in its own package"
+      ],
+      "capabilities": [
+        {
+          "target": "cell_urdf",
+          "holds": "whole_cell",
+          "note": "One URDF of every entity and robot under one world link (this module). Fixtures as envelopes or meshes, sensors as frames; controllers stay per robot.",
+          "robots": [
+            "station_a_arm"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of station_a_camera",
+            "belt motion of station_a_conveyor"
+          ]
+        },
+        {
+          "target": "ros2_description",
+          "holds": "per_robot",
+          "note": "One package per robot entity, from its assembly. Launch them in the robots' namespaces and place them with the cell's TF.",
+          "robots": [
+            "station_a_arm"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of station_a_camera",
+            "belt motion of station_a_conveyor",
+            "4 fixtures, sensors and targets"
+          ]
+        },
+        {
+          "target": "portable_urdf",
+          "holds": "per_robot",
+          "note": "One bundle per robot entity. The cell URDF can go beside them.",
+          "robots": [
+            "station_a_arm"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of station_a_camera",
+            "belt motion of station_a_conveyor",
+            "4 fixtures, sensors and targets"
+          ]
+        },
+        {
+          "target": "mjcf",
+          "holds": "per_robot",
+          "note": "One MuJoCo model per robot entity (#253); a cell model is not written yet.",
+          "robots": [
+            "station_a_arm"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of station_a_camera",
+            "belt motion of station_a_conveyor",
+            "4 fixtures, sensors and targets"
+          ]
+        },
+        {
+          "target": "usd",
+          "holds": "per_robot",
+          "note": "One OpenUSD stage per robot entity (#255); a cell stage is not written yet.",
+          "robots": [
+            "station_a_arm"
+          ],
+          "omits": [
+            "sensor behaviour and plugins of station_a_camera",
+            "belt motion of station_a_conveyor",
+            "4 fixtures, sensors and targets"
+          ]
+        },
+        {
+          "target": "sdf",
+          "holds": "unsupported",
+          "note": "No SDF exporter yet (#254). Use the cell URDF.",
+          "robots": [],
+          "omits": [
+            "sensor behaviour and plugins of station_a_camera",
+            "belt motion of station_a_conveyor"
+          ]
+        }
+      ]
+    }
+  ],
+  "refused": [
+    {
+      "name": "refused_0",
+      "scene": {
+        "schema": "rdsa.scene",
+        "version": "1.0",
+        "id": "two_arm_cell",
+        "units": {
+          "length": "m",
+          "angle": "rad"
+        },
+        "entities": [
+          {
+            "kind": "fixture",
+            "id": "left_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "fixture",
+            "id": "right_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                -0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "robot",
+            "id": "left",
+            "parent": {
+              "entity": "left_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "left_",
+            "namespace": "left"
+          },
+          {
+            "kind": "robot",
+            "id": "right",
+            "parent": {
+              "entity": "right_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                3.141592653589793
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "right_",
+            "namespace": "right"
+          },
+          {
+            "kind": "fixture",
+            "id": "table",
+            "role": "table",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.8,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                1.2,
+                0.6,
+                0.75
+              ]
+            },
+            "frames": {
+              "slot_1": {
+                "translation_m": [
+                  0.2,
+                  0.1,
+                  0.0
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            }
+          },
+          {
+            "kind": "sensor",
+            "id": "camera",
+            "sensor": "camera",
+            "extrinsics": "user_supplied",
+            "parent": {
+              "entity": "table",
+              "frame": "lens"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "rpy_rad": [
+                3.141592653589793,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "kind": "target",
+            "id": "pick",
+            "parent": {
+              "entity": "table",
+              "frame": "slot_1"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.75
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ]
+      },
+      "codes": [
+        "SCENE_MISSING_FRAME"
+      ],
+      "expect": "SCENE_MISSING_FRAME"
+    },
+    {
+      "name": "refused_1",
+      "scene": {
+        "schema": "rdsa.scene",
+        "version": "1.0",
+        "id": "two_arm_cell",
+        "units": {
+          "length": "m",
+          "angle": "rad"
+        },
+        "entities": [
+          {
+            "kind": "fixture",
+            "id": "left_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "fixture",
+            "id": "right_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                -0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "robot",
+            "id": "left",
+            "parent": {
+              "entity": "left_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "left_",
+            "namespace": "left"
+          },
+          {
+            "kind": "robot",
+            "id": "right",
+            "parent": {
+              "entity": "right_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                3.141592653589793
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "right_",
+            "namespace": "left"
+          },
+          {
+            "kind": "fixture",
+            "id": "table",
+            "role": "table",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.8,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                1.2,
+                0.6,
+                0.75
+              ]
+            },
+            "frames": {
+              "slot_1": {
+                "translation_m": [
+                  0.2,
+                  0.1,
+                  0.0
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            }
+          },
+          {
+            "kind": "sensor",
+            "id": "camera",
+            "sensor": "camera",
+            "extrinsics": "user_supplied",
+            "parent": {
+              "entity": "table",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "rpy_rad": [
+                3.141592653589793,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "kind": "target",
+            "id": "pick",
+            "parent": {
+              "entity": "table",
+              "frame": "slot_1"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.75
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ]
+      },
+      "codes": [
+        "SCENE_DUPLICATE_NAMESPACE"
+      ],
+      "expect": "SCENE_DUPLICATE_NAMESPACE"
+    },
+    {
+      "name": "refused_2",
+      "scene": {
+        "schema": "rdsa.scene",
+        "version": "1.0",
+        "id": "two_arm_cell",
+        "units": {
+          "length": "m",
+          "angle": "rad"
+        },
+        "entities": [
+          {
+            "kind": "fixture",
+            "id": "left_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "fixture",
+            "id": "right_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                -0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "robot",
+            "id": "left",
+            "parent": {
+              "entity": "left_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "left_",
+            "namespace": "left"
+          },
+          {
+            "kind": "robot",
+            "id": "right",
+            "parent": {
+              "entity": "right_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                3.141592653589793
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "left_",
+            "namespace": "right"
+          },
+          {
+            "kind": "fixture",
+            "id": "table",
+            "role": "table",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.8,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                1.2,
+                0.6,
+                0.75
+              ]
+            },
+            "frames": {
+              "slot_1": {
+                "translation_m": [
+                  0.2,
+                  0.1,
+                  0.0
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            }
+          },
+          {
+            "kind": "sensor",
+            "id": "camera",
+            "sensor": "camera",
+            "extrinsics": "user_supplied",
+            "parent": {
+              "entity": "table",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "rpy_rad": [
+                3.141592653589793,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "kind": "target",
+            "id": "pick",
+            "parent": {
+              "entity": "table",
+              "frame": "slot_1"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.75
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ]
+      },
+      "codes": [
+        "SCENE_DUPLICATE_PREFIX"
+      ],
+      "expect": "SCENE_DUPLICATE_PREFIX"
+    },
+    {
+      "name": "refused_3",
+      "scene": {
+        "schema": "rdsa.scene",
+        "version": "1.0",
+        "id": "two_arm_cell",
+        "units": {
+          "length": "m",
+          "angle": "rad"
+        },
+        "entities": [
+          {
+            "kind": "fixture",
+            "id": "left_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "fixture",
+            "id": "right_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                -0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "robot",
+            "id": "left",
+            "parent": {
+              "entity": "left_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "left_",
+            "namespace": "left"
+          },
+          {
+            "kind": "robot",
+            "id": "right",
+            "parent": {
+              "entity": "right_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                3.141592653589793
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "right_",
+            "namespace": "right"
+          },
+          {
+            "kind": "fixture",
+            "id": "table",
+            "role": "table",
+            "parent": {
+              "entity": "camera",
+              "frame": "origin"
+            },
+            "transform": {
+              "translation_m": [
+                0.8,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                1.2,
+                0.6,
+                0.75
+              ]
+            },
+            "frames": {
+              "slot_1": {
+                "translation_m": [
+                  0.2,
+                  0.1,
+                  0.0
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            }
+          },
+          {
+            "kind": "sensor",
+            "id": "camera",
+            "sensor": "camera",
+            "extrinsics": "user_supplied",
+            "parent": {
+              "entity": "table",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "rpy_rad": [
+                3.141592653589793,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "kind": "target",
+            "id": "pick",
+            "parent": {
+              "entity": "table",
+              "frame": "slot_1"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.75
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ]
+      },
+      "codes": [
+        "SCENE_CYCLE"
+      ],
+      "expect": "SCENE_CYCLE"
+    },
+    {
+      "name": "refused_4",
+      "scene": {
+        "schema": "rdsa.scene",
+        "version": "1.0",
+        "id": "two_arm_cell",
+        "units": {
+          "length": "mm",
+          "angle": "rad"
+        },
+        "entities": [
+          {
+            "kind": "fixture",
+            "id": "left_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "fixture",
+            "id": "right_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                -0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "robot",
+            "id": "left",
+            "parent": {
+              "entity": "left_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "left_",
+            "namespace": "left"
+          },
+          {
+            "kind": "robot",
+            "id": "right",
+            "parent": {
+              "entity": "right_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                3.141592653589793
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "right_",
+            "namespace": "right"
+          },
+          {
+            "kind": "fixture",
+            "id": "table",
+            "role": "table",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.8,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                1.2,
+                0.6,
+                0.75
+              ]
+            },
+            "frames": {
+              "slot_1": {
+                "translation_m": [
+                  0.2,
+                  0.1,
+                  0.0
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            }
+          },
+          {
+            "kind": "sensor",
+            "id": "camera",
+            "sensor": "camera",
+            "extrinsics": "user_supplied",
+            "parent": {
+              "entity": "table",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "rpy_rad": [
+                3.141592653589793,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "kind": "target",
+            "id": "pick",
+            "parent": {
+              "entity": "table",
+              "frame": "slot_1"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.75
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ]
+      },
+      "codes": [
+        "SCENE_INVALID_UNIT"
+      ],
+      "expect": "SCENE_INVALID_UNIT"
+    },
+    {
+      "name": "refused_5",
+      "scene": {
+        "schema": "rdsa.scene",
+        "version": "1.0",
+        "id": "two_arm_cell",
+        "units": {
+          "length": "m",
+          "angle": "rad"
+        },
+        "entities": [
+          {
+            "kind": "fixture",
+            "id": "left_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "fixture",
+            "id": "right_pedestal",
+            "role": "pedestal",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.0,
+                -0.6,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                0.3,
+                0.3,
+                0.5
+              ]
+            },
+            "locked": true
+          },
+          {
+            "kind": "robot",
+            "id": "left",
+            "parent": {
+              "entity": "left_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "left_",
+            "namespace": "left"
+          },
+          {
+            "kind": "robot",
+            "id": "right",
+            "parent": {
+              "entity": "right_pedestal",
+              "frame": "top"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                3.141592653589793
+              ]
+            },
+            "assembly": {
+              "schema": "rdsa.assembly-spec",
+              "version": "1.0",
+              "instances": [
+                {
+                  "id": "arm",
+                  "source": {
+                    "kind": "catalog",
+                    "part": "demo_arm"
+                  },
+                  "transform": {
+                    "translation_m": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "rpy_rad": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "prefix": "right_",
+            "namespace": "right"
+          },
+          {
+            "kind": "fixture",
+            "id": "table",
+            "role": "table",
+            "parent": null,
+            "transform": {
+              "translation_m": [
+                0.8,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                1.5707963267948966
+              ]
+            },
+            "shape": {
+              "type": "box",
+              "size_m": [
+                1.2,
+                0.6,
+                0.75
+              ]
+            },
+            "frames": {
+              "slot_1": {
+                "translation_m": [
+                  0.2,
+                  0.1,
+                  0.0
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            }
+          },
+          {
+            "kind": "sensor",
+            "id": "camera",
+            "sensor": "camera",
+            "extrinsics": "user_supplied",
+            "parent": {
+              "entity": "left",
+              "frame": "tool0"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "rpy_rad": [
+                3.141592653589793,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "kind": "target",
+            "id": "pick",
+            "parent": {
+              "entity": "table",
+              "frame": "slot_1"
+            },
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.75
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ]
+      },
+      "codes": [
+        "SCENE_MOVING_PARENT"
+      ],
+      "expect": "SCENE_MOVING_PARENT"
+    }
+  ],
+  "duplicate": {
+    "scene": {
+      "schema": "rdsa.scene",
+      "version": "1.0",
+      "id": "palletizing",
+      "units": {
+        "length": "m",
+        "angle": "rad"
+      },
+      "entities": [
+        {
+          "id": "station_a",
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "group",
+          "parent": null
+        },
+        {
+          "id": "station_a_conveyor",
+          "parent": {
+            "entity": "station_a",
+            "frame": "origin"
+          },
+          "transform": {
+            "translation_m": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "fixture",
+          "role": "conveyor",
+          "shape": {
+            "type": "box",
+            "size_m": [
+              2.0,
+              0.5,
+              0.8
+            ]
+          },
+          "locked": false,
+          "frames": {}
+        },
+        {
+          "id": "station_a_camera",
+          "parent": {
+            "entity": "station_a_conveyor",
+            "frame": "top"
+          },
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.6
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "sensor",
+          "sensor": "camera",
+          "extrinsics": "measured"
+        },
+        {
+          "id": "station_a_pick",
+          "parent": {
+            "entity": "station_a_conveyor",
+            "frame": "top"
+          },
+          "transform": {
+            "translation_m": [
+              0.5,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "target"
+        },
+        {
+          "id": "station_a_pedestal",
+          "parent": {
+            "entity": "station_a",
+            "frame": "origin"
+          },
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.8,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "fixture",
+          "role": "pedestal",
+          "shape": {
+            "type": "cylinder",
+            "radius_m": 0.2,
+            "height_m": 0.4
+          },
+          "locked": true,
+          "frames": {}
+        },
+        {
+          "id": "station_a_arm",
+          "parent": {
+            "entity": "station_a_pedestal",
+            "frame": "top"
+          },
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "robot",
+          "assembly": {
+            "schema": "rdsa.assembly-spec",
+            "version": "1.0",
+            "instances": [
+              {
+                "id": "arm",
+                "source": {
+                  "kind": "catalog",
+                  "part": "demo_arm"
+                },
+                "transform": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                },
+                "frames": {}
+              }
+            ],
+            "outputs": []
+          },
+          "prefix": "station_a_",
+          "namespace": "station_a",
+          "joints": {}
+        }
+      ]
+    },
+    "group": "station_a",
+    "new": "station_b",
+    "result": {
+      "schema": "rdsa.scene",
+      "version": "1.0",
+      "id": "palletizing",
+      "units": {
+        "length": "m",
+        "angle": "rad"
+      },
+      "entities": [
+        {
+          "id": "station_a",
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "group",
+          "parent": null
+        },
+        {
+          "id": "station_a_conveyor",
+          "parent": {
+            "entity": "station_a",
+            "frame": "origin"
+          },
+          "transform": {
+            "translation_m": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "fixture",
+          "role": "conveyor",
+          "shape": {
+            "type": "box",
+            "size_m": [
+              2.0,
+              0.5,
+              0.8
+            ]
+          },
+          "locked": false,
+          "frames": {}
+        },
+        {
+          "id": "station_a_camera",
+          "parent": {
+            "entity": "station_a_conveyor",
+            "frame": "top"
+          },
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.6
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "sensor",
+          "sensor": "camera",
+          "extrinsics": "measured"
+        },
+        {
+          "id": "station_a_pick",
+          "parent": {
+            "entity": "station_a_conveyor",
+            "frame": "top"
+          },
+          "transform": {
+            "translation_m": [
+              0.5,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "target"
+        },
+        {
+          "id": "station_a_pedestal",
+          "parent": {
+            "entity": "station_a",
+            "frame": "origin"
+          },
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.8,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "fixture",
+          "role": "pedestal",
+          "shape": {
+            "type": "cylinder",
+            "radius_m": 0.2,
+            "height_m": 0.4
+          },
+          "locked": true,
+          "frames": {}
+        },
+        {
+          "id": "station_a_arm",
+          "parent": {
+            "entity": "station_a_pedestal",
+            "frame": "top"
+          },
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "robot",
+          "assembly": {
+            "schema": "rdsa.assembly-spec",
+            "version": "1.0",
+            "instances": [
+              {
+                "id": "arm",
+                "source": {
+                  "kind": "catalog",
+                  "part": "demo_arm"
+                },
+                "transform": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                },
+                "frames": {}
+              }
+            ],
+            "outputs": []
+          },
+          "prefix": "station_a_",
+          "namespace": "station_a",
+          "joints": {}
+        },
+        {
+          "id": "station_b",
+          "transform": {
+            "translation_m": [
+              0.0,
+              3.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "group",
+          "parent": null
+        },
+        {
+          "id": "station_b_conveyor",
+          "parent": {
+            "entity": "station_b",
+            "frame": "origin"
+          },
+          "transform": {
+            "translation_m": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "fixture",
+          "role": "conveyor",
+          "shape": {
+            "type": "box",
+            "size_m": [
+              2.0,
+              0.5,
+              0.8
+            ]
+          },
+          "locked": false,
+          "frames": {}
+        },
+        {
+          "id": "station_b_camera",
+          "parent": {
+            "entity": "station_b_conveyor",
+            "frame": "top"
+          },
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.6
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "sensor",
+          "sensor": "camera",
+          "extrinsics": "measured"
+        },
+        {
+          "id": "station_b_pick",
+          "parent": {
+            "entity": "station_b_conveyor",
+            "frame": "top"
+          },
+          "transform": {
+            "translation_m": [
+              0.5,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "target"
+        },
+        {
+          "id": "station_b_pedestal",
+          "parent": {
+            "entity": "station_b",
+            "frame": "origin"
+          },
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.8,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "fixture",
+          "role": "pedestal",
+          "shape": {
+            "type": "cylinder",
+            "radius_m": 0.2,
+            "height_m": 0.4
+          },
+          "locked": true,
+          "frames": {}
+        },
+        {
+          "id": "station_b_arm",
+          "parent": {
+            "entity": "station_b_pedestal",
+            "frame": "top"
+          },
+          "transform": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "label": "",
+          "kind": "robot",
+          "assembly": {
+            "schema": "rdsa.assembly-spec",
+            "version": "1.0",
+            "instances": [
+              {
+                "id": "arm",
+                "source": {
+                  "kind": "catalog",
+                  "part": "demo_arm"
+                },
+                "transform": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                },
+                "frames": {}
+              }
+            ],
+            "outputs": []
+          },
+          "prefix": "station_b_",
+          "namespace": "station_b",
+          "joints": {}
+        }
+      ]
+    }
+  }
+}
