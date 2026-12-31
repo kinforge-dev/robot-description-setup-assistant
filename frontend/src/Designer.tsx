@@ -339,7 +339,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
     setIsolated(null);
     setPreview(null);
     setNotice(
-      `Opened ${o.definition.name ?? o.definition.id}${o.revision != null ? `, revision ${o.revision}` : ""}. It stays in this browser.${o.note ? ` ${o.note}` : ""}`,
+      `Opened ${o.definition.name || o.definition.id}${o.revision != null ? `, revision ${o.revision}` : ""}. It stays in this browser.${o.note ? ` ${o.note}` : ""}`,
     );
   };
 
@@ -585,6 +585,29 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawer]);
 
+  // A project of several components asks which to open, on the start screen too (#426).
+  const chooser = choosing && (
+      <Dialog title="Which component?" onClose={() => setChoosing(null)} actions={<button type="button" className="button" onClick={() => setChoosing(null)}>Cancel</button>}>
+        <ul className="delete-list">
+          {choosing.map((o) => (
+            <li key={o.definition.id}>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => {
+                  setChoosing(null);
+                  open(o);
+                }}
+              >
+                {o.definition.name || o.definition.id}
+              </button>{" "}
+              <code>{o.definition.id}</code>
+            </li>
+          ))}
+        </ul>
+      </Dialog>
+  );
+
   // Compare two revisions (#313): a mode of the Designer, with its own files.
   if (compare && onCompare) return <Compare onClose={() => onCompare(false)} />;
 
@@ -618,6 +641,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
           )}
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         </div>
+        {chooser}
       </div>
     );
   }
@@ -1180,27 +1204,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
           }}
         />
       )}
-      {choosing && (
-        <Dialog title="Which component?" onClose={() => setChoosing(null)} actions={<button type="button" className="button" onClick={() => setChoosing(null)}>Cancel</button>}>
-          <ul className="delete-list">
-            {choosing.map((o) => (
-              <li key={o.definition.id}>
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => {
-                    setChoosing(null);
-                    open(o);
-                  }}
-                >
-                  {o.definition.name ?? o.definition.id}
-                </button>{" "}
-                <code>{o.definition.id}</code>
-              </li>
-            ))}
-          </ul>
-        </Dialog>
-      )}
+      {chooser}
     </div>
   );
 }

@@ -305,7 +305,13 @@ export function DesignerViewport(props: Props) {
   const partial = status.unplaced.length + status.meshesMissing.length;
 
   return (
-    <section className={`designer-viewport${props.picking ? " picking" : ""}`} aria-label="3D view">
+    <section
+      className={`designer-viewport${props.picking ? " picking" : ""}`}
+      aria-label="3D view"
+      // Read by tools/perf/browser.py (#333): the view is usable once every mesh is drawn.
+      data-meshes-shown={status.meshesShown}
+      data-meshes-missing={status.meshesMissing.length}
+    >
       <div ref={mountRef} className="viewer-canvas" />
       <p className="sr-only" aria-live="polite">
         Selected in the 3D view: {labelOf(selected)}
