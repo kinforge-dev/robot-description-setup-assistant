@@ -3,6 +3,7 @@ tests, and, where Webots R2025a and xvfb-run are installed, the verifier in a fr
 Webots. CI runs the Webots half in the job gazebo-models."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
 import shutil
@@ -205,7 +206,7 @@ def test_without_webots_the_runtime_checks_are_not_run(bundle, tmp_path, monkeyp
 
 
 def test_the_expected_rays_hit_primitives_where_geometry_says(bundle, tmp_path):
-    import numpy
+    numpy = pytest.importorskip("numpy")
 
     turned = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
     box = ("a", "box", {"size": (0.2, 0.4, 0.6)}, (turned, (1.0, 0.0, 0.0)))
@@ -223,6 +224,10 @@ def test_the_expected_rays_hit_primitives_where_geometry_says(bundle, tmp_path):
                              (1, 0, 0)) == math.inf
     folder = export(bundle, tmp_path)
     manifest = json.loads((folder / "webots.json").read_text())
+    if importlib.util.find_spec("trimesh") is None:  # no mesh reader (Humble's Python 3.10)
+        assert webots_model.expected_rays((folder / "reference" / "fixture.urdf").read_text(),
+                                          folder, manifest) is None
+        return
     rays = webots_model.expected_rays((folder / "reference" / "fixture.urdf").read_text(),
                                       folder, manifest)
     assert rays and {r["link"] for r in rays} <= {"pedestal", "arm"}
