@@ -221,7 +221,7 @@ def context_of(options: argparse.Namespace) -> Any:
     own (#458): nothing in a recipe or an argument can grant a build or the network."""
     from functools import partial
 
-    from rdsa.mcp.tools import Context, load_catalog
+    from rdsa.operations.session import Context, load_catalog
     from rdsa.privacy import DisclosurePolicy, local_roots
     from rdsa.targets.builtin import default_registry
 

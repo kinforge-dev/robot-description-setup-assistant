@@ -116,13 +116,20 @@ importable, and passes the three tests above without writing their fixtures agai
    `search_parts` and `describe_part` live in `rdsa.operations.catalog`. `rdsa.mcp.tools`
    re-exports all of them under their old names (`Tool`, `TOOLS` are the same objects), so no
    caller changed, and the surface and baseline fixtures are unchanged. `operations()` still
-   imports `rdsa.mcp.tools` to load the operations not moved yet: that exception goes in step 5.
-2. **An approval**: move `draft_questions` and `finalize_draft`, together with the session parts
+   imports `rdsa.mcp.tools` to load the operations not moved yet: that exception goes in step 6.
+2. **The session** (done): `rdsa.operations.session.Session` (old name `Context`, re-exported
+   by `rdsa.mcp.tools`) is what one client works with. `Session.config()` gives the operator's
+   configuration alone as a frozen `Config` (catalog, targets, folders, renderer, components,
+   offline bundle, policy levels), which no call changes; `new_session()` gives another session
+   with the same configuration and none of this one's handles, exports, parts, repairs, jobs or
+   scratch folders, and a disclosure policy no wider than this one's; `with Session(...)` closes
+   it. `rdsa.api` and `rdsa.cli` build their session from `rdsa.operations.session`.
+3. **An approval**: move `draft_questions` and `finalize_draft`, together with the session parts
    they use (project handles, the store). Coordinate with #466, which changes approval itself.
-3. **An export**: move `export_model` and the export request cache in `Context.exported`.
-4. **A verification**: move `verify_artifact` and the job tools; `rdsa.jobs.worker` then reads
+4. **An export**: move `export_model` and the export request cache in `Context.exported`.
+5. **A verification**: move `verify_artifact` and the job tools; `rdsa.jobs.worker` then reads
    the version from `rdsa.operations` and its exception goes.
-5. **The rest**, a few tools per pull request. `rdsa.api` and `rdsa.cli` switch to
+6. **The rest**, a few tools per pull request. `rdsa.api` and `rdsa.cli` switch to
    `rdsa.operations`, and their exceptions go. `rdsa.guidance` checks names against the
    operations.
 
@@ -135,7 +142,7 @@ opens in the old one and the other way round.
 Example: step 1 moves `search_parts` and a bug shows up in the CLI's search. Reverting the pull
 request puts `search_parts` back into `rdsa.mcp.tools`; the surface fixture is the same before
 and after, so the revert needs no fixture change, and the boundary test still passes because
-`rdsa.cli`'s exception was only removed in step 5.
+`rdsa.cli`'s exception was only removed in step 6.
 
 ## Consequences
 

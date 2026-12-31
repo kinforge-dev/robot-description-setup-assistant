@@ -39,8 +39,9 @@ from rdsa.contracts.recipe import (
     finalized,
     with_handles,
 )
-from rdsa.mcp.tools import TOOLS, Context, load_catalog  # the session moves in #467
+from rdsa.mcp.tools import TOOLS  # the operations not moved yet (#467)
 from rdsa.operations import Envelope, call, short
+from rdsa.operations.session import Context, load_catalog
 
 # What a run came to, and the exit code of the CLI for it. One table, so a script, CI and the
 # Python caller read the same thing.
@@ -302,8 +303,8 @@ class Client:
         each draft component standing in for the handle its finalize_draft step will give.
         What needs the finalized components (their frames, masses and meshes) is deferred to
         the replay and listed in the result."""
-        from rdsa.mcp.tools import with_payload
         from rdsa.operations import Needs
+        from rdsa.operations.session import with_payload
         from rdsa.service.resolved import ResolveInput
 
         arguments = {"spec": recipe.spec, "payload_kg": recipe.payload_kg,

@@ -208,7 +208,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
      "summary": "payload_kg with its meaning sets a task field that the spec's task already "
      "sets to another value.",
      "units": ["kg"], "recovery": ["Keep one of them: remove payload_kg or the task field."],
-     "related": ["question:payload_meaning"], "emitted_by": ["rdsa.mcp.tools"]},
+     "related": ["question:payload_meaning"], "emitted_by": ["rdsa.operations.session"]},
     # Targets ------------------------------------------------------------------------------
     {"code": "TARGET_FEATURE_UNSUPPORTED", "version": 1,
      "title": "The target cannot hold a feature of the model",
@@ -246,7 +246,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
     {"code": "WORKSPACE_NO_INPUT", "version": 1, "title": "The server reads no files",
      "summary": "rdsa-mcp was started without an input folder, so it reads no files of yours.",
      "recovery": ["The user restarts rdsa-mcp with --input <folder>. An agent cannot widen "
-                  "this itself."], "emitted_by": ["rdsa.mcp.tools"]},
+                  "this itself."], "emitted_by": ["rdsa.operations.session"]},
     {"code": "WORKSPACE_READ_ONLY", "version": 1, "title": "The server writes nothing",
      "summary": "rdsa-mcp was started without an output folder, so nothing can be exported.",
      "recovery": ["The user restarts rdsa-mcp with --output <folder>."],
@@ -332,7 +332,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
      "recovery": ["Source a ROS 2 workspace with the robot packages, or start rdsa-mcp with "
                   "--catalog-file.",
                   "An assembly of your own components (source.kind local) needs no catalog."],
-     "related": ["example:author-robot-from-dh-table"], "emitted_by": ["rdsa.mcp.tools"]},
+     "related": ["example:author-robot-from-dh-table"], "emitted_by": ["rdsa.operations.session"]},
     # Drafts and the authoring route (#492) ---------------------------------------------------
     {"code": "DH_MISSING_BASE", "version": 1, "title": "A DH table does not say where frame 0 "
      "is", "summary": "draft_generate with generator dh_table needs the base transform: where "

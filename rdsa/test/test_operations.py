@@ -54,3 +54,40 @@ def test_invalid_arguments_are_refused_the_same_way():
         found = call(client.context, operations()["describe_part"], {"identifier": "x"})
     assert found.status == "error"
     assert {d.code for d in found.diagnostics} == {"ARGUMENT_INVALID"}
+
+
+def test_a_session_keeps_configuration_apart_from_what_it_owns(tmp_path):
+    from rdsa.operations.session import Config, Context, Session
+
+    assert Context is Session
+    inputs, outputs = tmp_path / "in", tmp_path / "out"
+    inputs.mkdir()
+    outputs.mkdir()
+    first = Session(load_catalog=lambda: None, inputs=inputs, outputs=outputs)
+    first.exported["request"] = "artifact-1"
+    first.repairs["a.urdf"] = 2
+    scratch = first._scratch_root("input")
+    second = first.new_session()
+
+    assert isinstance(first.config(), Config)
+    assert first.config() == second.config()
+    assert second.session != first.session
+    assert second.privacy.salt == second.session
+    assert second.handles is not first.handles and second.local is not first.local
+    assert not second.exported and not second.repairs and not second._scratch
+    with second:
+        pass
+    assert scratch.is_dir()  # closing one session leaves the other's folders
+    first.close()
+    assert not scratch.exists() and inputs.is_dir() and outputs.is_dir()
+
+
+def test_a_new_session_is_never_wider_than_the_one_it_came_from(tmp_path):
+    from rdsa.operations.session import Session
+
+    first = Session(load_catalog=lambda: None)
+    first.privacy.levels["path"] = "release"
+    second = first.new_session()
+    second.privacy.levels["path"] = "opaque"
+    assert first.privacy.levels["path"] == "release"
+    assert second.config() != first.config()
