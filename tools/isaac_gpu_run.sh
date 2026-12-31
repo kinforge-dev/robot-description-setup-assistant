@@ -23,6 +23,12 @@ if [ "${ISAAC_EULA:-}" != accepted ]; then
 fi
 export OMNI_KIT_ACCEPT_EULA=YES
 
+if step system; then  # libraries Isaac Sim's kit loads that Ubuntu's cloud images leave out
+  sudo apt-get update -q > "$OUT/system.log" 2>&1
+  sudo apt-get install -y -q python3.12-venv libgomp1 libglu1-mesa libxt6 >> "$OUT/system.log" 2>&1
+  done_ system
+fi
+
 if step gpu; then
   nvidia-smi > "$OUT/nvidia-smi.txt"; free -g > "$OUT/memory.txt"; df -h / > "$OUT/disk.txt"
   done_ gpu
@@ -39,15 +45,13 @@ if step install_sim; then
 fi
 export RDSA_ISAAC_SIM_PYTHON=$VENV/bin/python PYTHONPATH=$REPO/rdsa
 
-if step probe; then
-  "$VENV/bin/python" -m rdsa.verify.isaac > "$OUT/probe.json"
-  done_ probe
-fi
+"$VENV/bin/python" -m rdsa.verify.isaac > "$OUT/probe.json" || true  # every run, cheap
 
 run() {  # run <step> <python file>: one verification, its evidence kept under $OUT/<step>.
   # Checks are cheap next to the installs, so they run every time and write no .done file.
   local name=$1; shift
   echo "== $name"
+  rm -rf "${OUT:?}/$name"  # a check starts from an empty folder, also on a rerun
   RDSA_ISAAC_EVIDENCE=$OUT/$name "$VENV/bin/python" "$@" > "$OUT/$name.json" \
     2> "$OUT/$name.stderr" || echo "$name exited $?" >> "$OUT/$name.stderr"
 }
