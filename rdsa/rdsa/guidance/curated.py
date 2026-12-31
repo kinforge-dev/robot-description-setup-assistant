@@ -280,7 +280,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
                   "valid call (search_guidance with kind example)."],
      "next_calls": [{"tool": "search_guidance", "arguments": {"kind": "example"},
                      "why": "Find a reviewed, valid call of the tool."}],
-     "emitted_by": ["rdsa.mcp.server", "rdsa.mcp.tools"]},
+     "emitted_by": ["rdsa.mcp.tools", "rdsa.cli"]},
     # Runtimes -----------------------------------------------------------------------------
     {"code": "RUNTIME_MUJOCO_UNAVAILABLE", "version": 1, "title": "MuJoCo is not installed",
      "summary": "The mujoco profile was asked for, but MuJoCo is not installed, so the model "

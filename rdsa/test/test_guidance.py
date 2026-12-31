@@ -112,7 +112,10 @@ def test_a_target_that_cannot_keep_a_coupling_says_so_and_offers_the_calls():
     assert "feature:<observed>" in " ".join(consent.recovery)
     calls = {c.arguments["target"]: c for c in entry.next_calls}
     assert calls["coupled_sim"].arguments["allow_approximations"] == ["joint.mimic"]
-    assert calls["ros2_description"].arguments.get("allow_approximations") is None
+    held = [t for t, s in support.items() if s in ("preserved", "mapped")]
+    kept = [c for t, c in calls.items() if t != "coupled_sim"]
+    assert len(kept) == 1 and kept[0].arguments["target"] in held
+    assert kept[0].arguments.get("allow_approximations") is None
     for call in entry.next_calls:
         ExportInput.model_validate({**call.arguments, **call.sample})
     loop = {s.target: s.support for s in index.get("feature:kinematic.closed_loop").losses}

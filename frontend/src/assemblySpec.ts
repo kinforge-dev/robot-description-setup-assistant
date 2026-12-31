@@ -73,6 +73,14 @@ export function quaternion([roll, pitch, yaw]: number[]): [
 
 export function rpy([x, y, z, w]: number[]): [number, number, number] {
   const sp = Math.max(-1, Math.min(1, 2 * (w * y - z * x)));
+  if (Math.abs(sp) >= 1 - 1e-12) {
+    // Pitch of +-pi/2: roll and yaw turn about one axis; put all of the turn in yaw.
+    return [
+      0,
+      Math.sign(sp) * (Math.PI / 2),
+      Math.atan2(-2 * (x * y - w * z), 1 - 2 * (x * x + z * z)),
+    ];
+  }
   return [
     Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)),
     Math.asin(sp),
