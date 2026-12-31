@@ -303,6 +303,7 @@ class Capabilities(Model):
     server: dict[str, Any]
     catalog: CatalogState
     ros: RosState
+    works: list[str] = []  # what this installation can do, in words (#483)
     readable: list[str]
     targets: list[dict[str, Any]]
     workspace: WorkspaceState
@@ -324,7 +325,8 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
                                revision=service.catalog_revision,
                                source=getattr(service.catalog, "source", "installed packages"))
     except DiagnosticError as error:
-        missing += error.diagnostics
+        # Not an error here: only catalog parts need it, the authoring route does not (#483).
+        missing += [d.model_copy(update={"severity": "warning"}) for d in error.diagnostics]
         catalog = CatalogState(available=False, source="none")
     ros = RosState(distro=os.environ.get("ROS_DISTRO") or None,
                    ament_index=importlib.util.find_spec("ament_index_python") is not None,
@@ -336,9 +338,7 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
             message="xacro is not on the PATH, so catalog parts cannot be expanded here",
             next_action="Source ROS 2 (Jazzy or Humble) and the robot packages."))
     targets = context.registry.capabilities() if context.registry is not None else []
-    for target in targets:
-        for problem in target["export"]["missing"]:
-            missing.append(Diagnostic.model_validate(problem))
+    missing += _target_runtimes(targets)
     workspace = WorkspaceState(
         inputs=str(context.inputs) if context.inputs else None,
         outputs=str(context.outputs) if context.outputs else None,
@@ -372,9 +372,10 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
             message="RDSA reaches no other computer here; verification levels that fetch "
                     "sources are refused", next_action="The user can restart rdsa-mcp with "
                     "--allow-network for build and runtime verification."))
+    works = _works_here(context, catalog, targets)
     result = Capabilities(
         server={"name": SERVER, "version": VERSION, "session": context.session},
-        catalog=catalog, ros=ros,
+        catalog=catalog, ros=ros, works=works,
         readable=["assembly-spec 1.x", "assembly.json 1", "URDF", "ROS 2 package folder",
                   "package ZIP", "STL, OBJ or COLLADA mesh of a part of your own"],
         targets=targets, workspace=workspace, tools=sorted(TOOLS), execution=execution,
@@ -382,8 +383,55 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
     summary = (f"{catalog.parts} catalog parts" if catalog.available else "no catalog") + \
         f", ROS {ros.distro or 'not sourced'}, {len(targets)} targets, " + \
         ("exports allowed" if workspace.writable else "read-only")
+    if workspace.writable:  # the route that works, before what is missing (#483)
+        exports = [t["id"] for t in targets if t["export"]["available"]]
+        summary += ". Works here: authoring from raw geometry and DH tables" + (
+            "" if catalog.available else " (no catalog needed)") + (
+            f"; exports to {', '.join(exports)}" if exports else "")
     return Envelope[Capabilities](status="ok", summary=short(summary), diagnostics=missing,
                                   result=result)
+
+
+def _target_runtimes(targets: list[dict[str, Any]]) -> list[Diagnostic]:
+    """What each target lacks, once per missing runtime with the targets it holds back. An
+    optional module one target needs is a warning on that target, not an error of the server
+    (#483)."""
+    found: dict[tuple[str, str | None], tuple[Diagnostic, list[str]]] = {}
+    for target in targets:
+        for problem in target["export"]["missing"]:
+            diagnostic = Diagnostic.model_validate(problem)
+            key = (diagnostic.code, diagnostic.entity or diagnostic.message)
+            found.setdefault(key, (diagnostic, []))[1].append(target["id"])
+    out = []
+    for diagnostic, ids in found.values():
+        names = ", ".join(ids)
+        out.append(diagnostic.model_copy(update={
+            "severity": "warning",
+            "message": f"{diagnostic.message}; only {names} cannot be exported here "
+                       "because of it"}))
+    return out
+
+
+def _works_here(context: Context, catalog: CatalogState,
+                targets: list[dict[str, Any]]) -> list[str]:
+    """What this installation can do, in words, so a client sees the route that works and not
+    only what is missing (#483)."""
+    exports = [t["id"] for t in targets if t["export"]["available"]]
+    works = ["inspection of URDFs, ROS 2 packages and meshes" if context.inputs else
+             "inspection of URDFs and ROS 2 packages (no input folder: none of your files)"]
+    if context.outputs is not None:
+        works.append("authoring a robot from raw geometry, DH tables and gripper parameters "
+                     "(create_draft, draft_generate, edit_draft, draft_questions, "
+                     "finalize_draft), then resolve_assembly with source.kind local, "
+                     "export_model and verify_artifact; search_guidance 'author a robot' has "
+                     "the steps")
+        if exports:
+            works.append(f"exports to {', '.join(exports)}")
+    else:
+        works.append("no drafts or exports: start with --output <folder> for them")
+    if catalog.available:
+        works.append(f"assemblies of the {catalog.parts} catalog parts")
+    return works
 
 
 TOOLS: dict[str, Tool] = {}
@@ -399,8 +447,9 @@ def register(tool: Tool) -> Tool:
 register(Tool(
     name="get_capabilities", title="What RDSA can do here",
     description="List the catalog, the sourced ROS 2 distribution, the formats RDSA reads, the "
-                "targets it can write and verify, the workspace folders and what is missing. "
-                "Starts no simulator and scans no folders. Call it first.",
+                "targets it can write and verify, the workspace folders, what works here (works) "
+                "and what is missing. Optional runtimes one target needs are warnings on that "
+                "target. Starts no simulator and scans no folders. Call it first.",
     input=CapabilitiesInput, output=Capabilities, run=get_capabilities))
 
 
@@ -1059,8 +1108,9 @@ register(Tool(
 # search_guidance and get_guidance (#325) -------------------------------------------------------
 
 class GuidanceSearch(Model):
-    query: str = Field(default="", max_length=200, description="Words in the id, title or "
-                       "summary, such as collision mesh or mimic")
+    query: str = Field(default="", max_length=200, description="Words or a sentence, such as "
+                       "collision mesh, mimic or build a robot from a DH table; any word finds "
+                       "an entry, those with more of them come first")
     kind: Literal["diagnostic", "question", "feature", "target", "profile", "frame",
                   "example"] | None = None
     available_only: bool = Field(default=False, description="Only what this installation can "
@@ -1086,6 +1136,9 @@ def search_guidance(context: Context, args: GuidanceSearch) -> Envelope:
     page = _guidance(context).search(args.query, args.kind, args.available_only, args.cursor,
                                      args.limit)
     more = f"; next_cursor {page.next_cursor}" if page.next_cursor else ""
+    if not page.total:  # a hint instead of an empty page (#484)
+        more = ("; search with other words, an empty query lists everything, and "
+                "example:author-robot-from-dh-table is the route for a robot of your own")
     return Envelope[Page](status="ok", summary=short(
         f"{page.total} entries, {len(page.entries)} shown{more}"), result=page)
 
@@ -1111,7 +1164,9 @@ register(Tool(
     name="search_guidance", title="Search RDSA's guidance",
     description="Lists reviewed guidance of this installation: what a diagnostic code means and "
     "how to recover, the questions RDSA asks, what each target does with a model feature, "
-    "targets, execution profiles, named frames and reviewed example calls. Each entry says "
+    "targets, execution profiles, named frames and reviewed example calls, such as "
+    "example:author-robot-from-dh-table, the route from a DH table and meshes to a verified "
+    "URDF bundle or ROS 2 package (create_draft to verify_artifact). Each entry says "
     "whether it is available here. Pages of at most 50, with a cursor. Offline; reads no files.",
     input=GuidanceSearch, output=Page, run=search_guidance))
 register(Tool(

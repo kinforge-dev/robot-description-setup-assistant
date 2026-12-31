@@ -188,7 +188,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 
 | Tool | Since | Reads or writes |
 | --- | --- | --- |
-| `get_capabilities` | #240 | Reads nothing. Catalog size and revision, ROS distro, xacro and colcon on the PATH, targets and what each needs, the input and output folders. Call it first. |
+| `get_capabilities` | #240 | Reads nothing. Catalog size and revision, ROS distro, xacro and colcon on the PATH, targets and what each needs, the input and output folders, and `works`: what this installation can do, such as the authoring route and the targets that export here. A missing optional runtime is one `warning` that names the targets it holds back (#483). Call it first. |
 | `search_parts` | #241 | The catalog. Kind, brand, rated payload, reach, axes, collaborative and words; pages. |
 | `describe_part` | #241 | The catalog and, with ROS, the part's own xacro and meshes. |
 | `resolve_assembly` | #243 | Runs xacro on the catalog parts and reads their meshes. Writes nothing. |
@@ -291,10 +291,14 @@ what was sent.
 
 ### search_guidance and get_guidance
 
-- `search_guidance`: `query` (words), `kind` (`diagnostic`, `question`, `feature`, `target`,
+- `search_guidance`: `query` (words or a sentence: any word finds an entry, as a whole word
+  or the start of one, and entries with more of the words come first; words such as "a" and
+  "the" are left out), `kind` (`diagnostic`, `question`, `feature`, `target`,
   `profile`, `frame`, `example`), `available_only`, `limit` (at most 50) and `cursor` (the
   `next_cursor` of the page before). A cursor of another index revision is
-  `GUIDANCE_CURSOR_STALE`.
+  `GUIDANCE_CURSOR_STALE`. An empty page says what to search instead.
+  `example:author-robot-from-dh-table` lists the authoring route, `create_draft` to
+  `verify_artifact`, as its `next_calls` (#484).
 - `get_guidance`: `id`, such as `diagnostic:MESH_MISSING`, `feature:joint.mimic` or a bare
   code. An id that does not exist is `error` with `GUIDANCE_NOT_FOUND` and the nearest ids in
   `expected`; nothing is made up for a code without curated text.

@@ -317,22 +317,42 @@ def _examples(here: Installation, revision: str, extra: Iterable[dict[str, Any]]
                     "GUIDANCE_EXAMPLE_STALE", f"example {example.id} no longer fits the schema "
                     f"of {example.tool}: {error.errors()[0]['msg']}", "internal",
                     entity=example.id))
+        then, stale = _calls(example.then, here)
+        reasons += stale
         found[example.id] = example
         entries.append(Entry(
             id=f"example:{example.id}", kind="example", version=example.version,
             title=example.title,
-            summary=f"{example.tool} answers {example.expect.status}"
-                    + (f" with {', '.join(example.expect.codes)}" if example.expect.codes
-                       else "")
-                    + (f", asking for {example.expect.needs_field}"
-                       if example.expect.needs_field else "") + ".",
+            summary=example.summary or (
+                f"{example.tool} answers {example.expect.status}"
+                + (f" with {', '.join(example.expect.codes)}" if example.expect.codes else "")
+                + (f", asking for {example.expect.needs_field}"
+                   if example.expect.needs_field else "") + "."),
             next_calls=(NextCall(tool=example.tool, arguments=example.arguments,
-                                 why="The reviewed call."),),
+                                 why="The reviewed call."), *then),
             related=example.shows, applies=example.requires,
             facts={"expect": example.expect.model_dump(mode="json"),
                    "input_root": example.input_root, "schema_digest": example.schema_digest},
             source="curated", source_revision=revision, availability=_availability(reasons)))
     return entries, found
+
+
+# Words that would match nearly every entry, left out of a search.
+STOP_WORDS = frozenset({"a", "an", "and", "the", "of", "to", "in", "on", "for", "from", "with",
+                        "by", "at", "is", "it", "my", "i", "me", "how", "do", "can", "or",
+                        "into", "this", "that", "what", "use"})
+
+
+def _score(entry: Entry, words: list[str]) -> int:
+    """How many of the words an entry has: in its id, title, summary or the tools of its next
+    calls, as a whole word or the start of one; create_draft also counts as create and draft."""
+    if not words:
+        return 0
+    text = " ".join((entry.id, entry.title, entry.summary,
+                     *(call.tool for call in entry.next_calls))).lower()
+    tokens = {*re.split(r"\W+", text), *re.split(r"[\W_]+", text)} - {""}
+    return sum(1 for word in words if word in tokens or (len(word) >= 3 and any(
+        token.startswith(word) for token in tokens)))
 
 
 class Index:
@@ -366,17 +386,20 @@ class Index:
 
     def search(self, query: str = "", kind: str | None = None, available_only: bool = False,
                cursor: str | None = None, limit: int = PAGE) -> Page:
-        words = [w for w in re.split(r"\W+", query.lower()) if w]
-        rows = []
+        words = [w for w in dict.fromkeys(re.split(r"\W+", query.lower()))
+                 if w and w not in STOP_WORDS]
+        scored = []
         for entry in self.entries.values():
             if kind and entry.kind != kind:
                 continue
             if available_only and entry.availability.status != "available":
                 continue
-            text = " ".join((entry.id, entry.title, entry.summary)).lower()
-            if all(w in text for w in words):
-                rows.append(entry)
-        rows.sort(key=lambda e: (KINDS.index(e.kind), e.id))
+            score = _score(entry, words)
+            if score or not words:
+                scored.append((score, entry))
+        # Any word finds an entry (#484); the entries with more of the words come first.
+        scored.sort(key=lambda pair: (-pair[0], KINDS.index(pair[1].kind), pair[1].id))
+        rows = [entry for _score_, entry in scored]
         start = 0
         if cursor:
             start = self.offset(cursor)

@@ -103,6 +103,12 @@ class Example(Contract):
     shows: tuple[str, ...] = Field(default=(), description="Entry ids it is an example of")
     requires: Requires = Requires()
     schema_digest: str = Field(description="Of the tool's input schema when it was reviewed")
+    # A route of several calls: what follows the reviewed call, as NextCall mappings (#484).
+    # Each is checked against its tool's schema like any suggested call, but only the first
+    # call is run by CI.
+    then: tuple[dict[str, Any], ...] = ()
+    summary: str | None = Field(default=None, description="What the route is for, in the words "
+                                "a user would search with; default: the expected answer")
 
 
 class Card(Contract):

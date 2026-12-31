@@ -293,3 +293,29 @@ def test_in_memory_client_runs_the_handlers(tmp_path):
     names, slow = run(main)
     assert "get_capabilities" in names
     assert slow.structured_content["summary"] == "slept"
+
+
+def test_capabilities_without_ros_say_what_works(tmp_path, monkeypatch):
+    """#483: optional runtimes are warnings on their targets, given once; the reply names the
+    authoring route, and the missing catalog is not an error of it."""
+    import sys
+
+    from rdsa.api import Client
+
+    monkeypatch.setitem(sys.modules, "ament_index_python", None)
+    answer = Client([], None, tmp_path).get_capabilities()
+    assert answer.status == "ok"
+    assert not [d for d in answer.diagnostics if d.severity == "error"]
+    seen = [(d.code, d.entity) for d in answer.diagnostics]
+    assert len(seen) == len(set(seen))  # each missing runtime once
+    catalog = next(d for d in answer.diagnostics if d.code == "RUNTIME_CATALOG_UNAVAILABLE")
+    assert "local" in catalog.next_action and "drafts" in catalog.next_action
+    for d in answer.diagnostics:
+        if d.code == "RUNTIME_MISSING":
+            assert "cannot be exported here" in d.message
+    assert "authoring from raw geometry and DH tables" in answer.summary
+    assert any("draft_generate" in line for line in answer.result.works)
+    assert any(line.startswith("exports to ") and "urdf_bundle" in line
+               for line in answer.result.works)
+    read_only = Client([], None, None).get_capabilities()
+    assert "authoring" not in read_only.summary
