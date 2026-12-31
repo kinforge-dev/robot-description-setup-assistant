@@ -28,6 +28,7 @@ import { RobotGrid } from "./RobotGrid";
 import { RobotView } from "./RobotView";
 import { loadSession, saveSession, type Session, type View } from "./session";
 import { linkOf, readLink, type LinkState } from "./shareLink";
+import { loadDraft } from "./designerSession";
 import { StartScreen } from "./StartScreen";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
@@ -419,6 +420,8 @@ export function App() {
       <StartScreen
         onBegin={() => setView("catalog")}
         onBuild={() => setView("builder")}
+        onDesign={() => setView("designer")}
+        draft={designerDraft()}
         theme={theme}
         onThemeToggle={themeToggle}
         robotCount={catalogSize}
@@ -588,4 +591,11 @@ export function App() {
       )}
     </div>
   );
+}
+
+/** The Robot Designer draft still in this tab, for the start screen's Resume (#332). */
+function designerDraft(): { name: string; unsaved: boolean } | null {
+  const draft = loadDraft();
+  if (!draft) return null;
+  return { name: draft.definition.name || draft.definition.id, unsaved: draft.baseline !== JSON.stringify(draft.definition) };
 }

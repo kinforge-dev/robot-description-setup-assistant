@@ -11,13 +11,17 @@
 import * as THREE from "three";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import type { Geometry, RobotDefinition, Transform } from "./robotDefinition";
+import { checkInertia } from "./physical";
+import type { Geometry, Link, RobotDefinition, Transform } from "./robotDefinition";
 
 export const UNIT_SCALE: Record<string, number> = { m: 1, cm: 0.01, mm: 0.001, in: 0.0254 };
 const ACCENT = 0x187a44;
 const AXIS = 0xd97706;
 const BONE = 0x8b949e;
 const BODY = 0xb8c0c6;
+const COLLISION = 0xc2410c;
+const MASS = 0x1f2937;
+const WRONG = 0xdc2626;
 
 /** A transform of the definition as a matrix: R = Rz Ry Rx, as URDF; or a quaternion. */
 export function matrixOf(t: Transform | undefined): THREE.Matrix4 {
@@ -36,8 +40,25 @@ export interface Placement {
   unplaced: string[];
 }
 
-/** Forward kinematics at the reference pose, from the root. */
-export function place(d: RobotDefinition): Placement {
+/** The motion of a joint at a value: a turn about its axis (rad) or a slide along it (m). */
+function motion(type: string, axis: [number, number, number] | undefined, value: number): THREE.Matrix4 {
+  const m = new THREE.Matrix4();
+  if (!value || !axis || type === "fixed") return m;
+  const a = new THREE.Vector3(...axis).normalize();
+  if (type === "prismatic") return m.makeTranslation(a.multiplyScalar(value));
+  return m.makeRotationAxis(a, value);
+}
+
+/**
+ * Forward kinematics from the root, at the reference pose or at given joint values (#302). A
+ * coupled joint follows its lead: multiplier * lead + offset.
+ */
+export function place(d: RobotDefinition, values: Record<string, number> = {}): Placement {
+  const valueOf = (id: string, depth = 0): number => {
+    const j = (d.joints ?? []).find((x) => x.id === id);
+    if (j?.coupling && depth < 16) return j.coupling.multiplier * valueOf(j.coupling.joint, depth + 1) + (j.coupling.offset ?? 0);
+    return values[id] ?? 0;
+  };
   const links = new Map<string, THREE.Matrix4>();
   if (d.root && (d.links ?? []).some((l) => l.id === d.root)) links.set(d.root, new THREE.Matrix4());
   for (let grew = true; grew; ) {
@@ -46,7 +67,7 @@ export function place(d: RobotDefinition): Placement {
       const parent = links.get(j.parent);
       if (!parent || links.has(j.child) || !j.origin) continue;
       if (!(d.links ?? []).some((l) => l.id === j.child)) continue;
-      links.set(j.child, parent.clone().multiply(matrixOf(j.origin)));
+      links.set(j.child, parent.clone().multiply(matrixOf(j.origin)).multiply(motion(j.type, j.axis, valueOf(j.id))));
       grew = true;
     }
   }
@@ -65,6 +86,46 @@ export interface SceneOptions {
   isolated: string | null;
   /** The bytes of mesh files by the path the definition gives, as opened from a project. */
   meshes?: ReadonlyMap<string, Uint8Array>;
+  /** Joint values to draw at (#302); the reference pose where none is given. */
+  values?: Record<string, number>;
+  /** Drawn see-through, without pick targets: the pose before an edit (#302). */
+  ghost?: boolean;
+  /** Names beside the triads of frames and joints (#302). */
+  labels?: boolean;
+  labelOf?: (id: string) => string;
+  /** What is drawn (#303): visual and collision geometry, and the mass overlay. */
+  layers?: Layers;
+}
+
+export interface Layers {
+  visual: boolean;
+  collision: boolean;
+  /** Centre of mass, principal axes of inertia and the equivalent uniform ellipsoid. */
+  inertia: boolean;
+}
+export const DEFAULT_LAYERS: Layers = { visual: true, collision: true, inertia: false };
+
+/** A name that always faces the camera. None where the browser draws no 2D canvas (tests). */
+function label(text: string): THREE.Sprite | null {
+  const canvas = typeof document === "undefined" ? null : document.createElement("canvas");
+  const context = canvas?.getContext?.("2d") ?? null;
+  if (!canvas || !context) return null;
+  const size = 28;
+  context.font = `600 ${size}px sans-serif`;
+  canvas.width = Math.ceil(context.measureText(text).width) + 16;
+  canvas.height = size + 12;
+  context.font = `600 ${size}px sans-serif`;
+  context.fillStyle = "rgba(255,255,255,0.85)";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#14171c";
+  context.fillText(text, 8, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }));
+  const height = 0.014;
+  sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
+  sprite.center.set(0, 0);
+  sprite.renderOrder = 12;
+  return sprite;
 }
 
 function material(color: number, selected: boolean, transparent = false) {
@@ -99,7 +160,7 @@ function triad(length: number, entity: string, selected: boolean): THREE.Group {
     group.add(arrow);
   }
   // Something the pointer can hit: arrows are lines.
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(length * 0.16 * scale, 12, 8), material(selected ? ACCENT : 0x6b7280, selected));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(length * (selected ? 0.12 : 0.16), 16, 12), material(selected ? ACCENT : 0x6b7280, selected));
   knob.userData.entity = entity;
   knob.renderOrder = 11;
   group.add(knob);
@@ -122,7 +183,7 @@ function meshGeometry(g: Geometry, bytes: Uint8Array): THREE.BufferGeometry | nu
   return null;
 }
 
-function shape(g: Geometry, link: string, selected: boolean, options: SceneOptions, status: SceneStatus): THREE.Object3D | null {
+function shape(g: Geometry, link: string, selected: boolean, options: SceneOptions, status: SceneStatus, as: "visual" | "collision"): THREE.Object3D | null {
   let geometry: THREE.BufferGeometry | null = null;
   let scale = 1;
   if (g.shape === "box" && g.size_m) geometry = new THREE.BoxGeometry(...g.size_m);
@@ -131,7 +192,7 @@ function shape(g: Geometry, link: string, selected: boolean, options: SceneOptio
     geometry = new THREE.CylinderGeometry(g.radius_m, g.radius_m, g.length_m, 24);
     geometry.rotateX(Math.PI / 2); // URDF cylinders lie along z
   } else if (g.shape === "mesh") {
-    const where = `${link}/${g.id}`;
+    const where = `${link}/${g.id}${as === "collision" ? " (collision)" : ""}`;
     const unit = g.mesh?.unit;
     const bytes = g.mesh?.path ? options.meshes?.get(g.mesh.path) : undefined;
     if (!unit || !(unit in UNIT_SCALE)) {
@@ -155,13 +216,64 @@ function shape(g: Geometry, link: string, selected: boolean, options: SceneOptio
     status.meshesShown += 1;
   }
   if (!geometry) return null;
-  const mesh = new THREE.Mesh(geometry, material(BODY, selected, g.role === "collision"));
+  // Collision is an orange wireframe, never the selection green, and only what is really there.
+  const mesh = new THREE.Mesh(
+    geometry,
+    as === "collision" ? new THREE.MeshBasicMaterial({ color: selected ? ACCENT : COLLISION, wireframe: true, transparent: true, opacity: 0.9 }) : material(BODY, selected),
+  );
+  if (as === "collision") mesh.userData.collision = true;
   mesh.scale.setScalar(scale);
   const holder = new THREE.Group();
   holder.applyMatrix4(matrixOf(g.origin));
   holder.add(mesh);
   mesh.userData.entity = link;
+  mesh.userData.geometry = true; // a place on the part, which picking may hit (#302)
   return holder;
+}
+
+/**
+ * The centre of mass with the principal axes of inertia, and the uniform solid ellipsoid with
+ * the same mass and inertia. A tensor no body has gets a red marker and no ellipsoid.
+ */
+function massOverlay(link: Link, index: number, selected: boolean): THREE.Object3D | null {
+  const com = link.inertial?.center_of_mass;
+  if (!com) return null;
+  const group = new THREE.Group();
+  group.applyMatrix4(matrixOf(com));
+  group.name = `mass:${link.id}`;
+  const check = checkInertia(link, index);
+  const bad = check.diagnostics.length > 0;
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.008, 16, 12), new THREE.MeshBasicMaterial({ color: bad ? WRONG : MASS, depthTest: false }));
+  marker.renderOrder = 13;
+  marker.userData.entity = link.id;
+  marker.userData.mass = bad ? "invalid" : "com";
+  group.add(marker);
+  if (check.principal && !bad) {
+    const axes = new THREE.Matrix4().setFromMatrix3(check.principal.axes);
+    const holder = new THREE.Group();
+    holder.applyMatrix4(axes);
+    holder.name = "principal";
+    for (const [i, color] of [[0, 0xe5484d], [1, 0x30a46c], [2, 0x3e63dd]] as const) {
+      const dir = new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0);
+      const length = check.ellipsoid ? Math.max(check.ellipsoid[i] * 1.2, 0.02) : 0.04;
+      const points = [dir.clone().multiplyScalar(-length), dir.clone().multiplyScalar(length)];
+      const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineDashedMaterial({ color, dashSize: 0.006, gapSize: 0.004, depthTest: false }));
+      line.computeLineDistances();
+      line.renderOrder = 12;
+      holder.add(line);
+    }
+    if (check.ellipsoid && check.ellipsoid.every((a) => a > 0)) {
+      const ellipsoid = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 24, 16),
+        new THREE.MeshBasicMaterial({ color: selected ? ACCENT : MASS, wireframe: true, transparent: true, opacity: 0.35 }),
+      );
+      ellipsoid.scale.set(...check.ellipsoid);
+      ellipsoid.name = "ellipsoid";
+      holder.add(ellipsoid);
+    }
+    group.add(holder);
+  }
+  return group;
 }
 
 /** Whether an entity is drawn, given hidden ids and one isolated entity with its neighbours. */
@@ -181,7 +293,7 @@ export function buildScene(d: RobotDefinition, options: SceneOptions): { root: T
   const root = new THREE.Group();
   root.rotation.x = -Math.PI / 2;
   root.name = "designer";
-  const { links, unplaced } = place(d);
+  const { links, unplaced } = place(d, options.values);
   const status: SceneStatus = { unplaced: [...unplaced], meshesShown: 0, meshesMissing: [] };
   for (const link of d.links ?? []) {
     const pose = links.get(link.id);
@@ -191,9 +303,17 @@ export function buildScene(d: RobotDefinition, options: SceneOptions): { root: T
     group.userData.entity = link.id;
     const selected = options.selected === link.id;
     group.add(triad(0.05, link.id, selected));
+    const layers = options.layers ?? DEFAULT_LAYERS;
     for (const g of link.geometry ?? []) {
-      const object = shape(g, link.id, selected, options, status);
+      // A "both" geometry is drawn once: as the visual where visuals are on, else as collision.
+      const as = g.role === "collision" ? "collision" : g.role === "visual" ? "visual" : layers.visual ? "visual" : "collision";
+      if (as === "visual" ? !layers.visual : !layers.collision) continue;
+      const object = shape(g, link.id, selected, options, status, as);
       if (object) group.add(object);
+    }
+    if (layers.inertia && !options.ghost) {
+      const mass = massOverlay(link, (d.links ?? []).indexOf(link), selected);
+      if (mass) group.add(mass);
     }
     root.add(group);
   }
@@ -216,6 +336,11 @@ export function buildScene(d: RobotDefinition, options: SceneOptions): { root: T
       bone.userData.entity = joint.id;
       root.add(bone);
     }
+    const name = options.labels && !options.ghost ? label(options.labelOf?.(joint.id) ?? joint.id) : null;
+    if (name) {
+      name.position.copy(to).add(new THREE.Vector3(0.015, 0, 0.015));
+      root.add(name);
+    }
     if (joint.axis && joint.type !== "fixed" && Math.hypot(...joint.axis) > 0) {
       const direction = new THREE.Vector3(...joint.axis).normalize().transformDirection(child);
       const arrow = new THREE.ArrowHelper(direction, to, selected ? 0.16 : 0.11, selected ? ACCENT : AXIS, 0.03, 0.018);
@@ -237,7 +362,24 @@ export function buildScene(d: RobotDefinition, options: SceneOptions): { root: T
     if (!shown(d, frame.id, options)) continue;
     const group = triad(frame.role === "tcp" || frame.role === "flange" ? 0.09 : 0.07, frame.id, options.selected === frame.id);
     group.applyMatrix4(at.clone().multiply(matrixOf(frame.transform)));
+    const name = options.labels && !options.ghost ? label(options.labelOf?.(frame.id) ?? frame.id) : null;
+    if (name) {
+      name.position.set(0.012, 0.012, 0.012);
+      group.add(name);
+    }
     root.add(group);
+  }
+  if (options.ghost) {
+    root.name = "designer-ghost";
+    root.traverse((o) => {
+      delete o.userData.entity;
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m) {
+        m.transparent = true;
+        m.opacity = 0.25;
+        m.depthWrite = false;
+      }
+    });
   }
   return { root, status };
 }
