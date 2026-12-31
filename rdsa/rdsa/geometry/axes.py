@@ -255,7 +255,11 @@ def mesh_features(body: Body, tolerances: Tolerances | None = None) -> list[Feat
         feature = _fit(body.id, members, tris, points, normals, areas, tol)  # type: ignore[arg-type]
         if feature is not None:
             found.append(feature)
-    found.sort(key=lambda f: (f.kind, -f.area_m2, f.origin, f.direction))
+    # Rounded, so that the last bits of a sum (which differ between Python versions) do not
+    # reorder equal surfaces: the same geometry gives the same feature ids everywhere.
+    found.sort(key=lambda f: (f.kind, -round(f.area_m2, 12),
+                              tuple(round(v, 9) + 0.0 for v in f.origin),
+                              tuple(round(v, 9) + 0.0 for v in f.direction)))
     return [f.model_copy(update={"id": f"{body.id}#{f.kind}:{n}"}) for n, f in
             enumerate(found)]
 
@@ -410,7 +414,9 @@ def suggest(bodies: Iterable[Body], features: Iterable[Feature] = (),
     for pair, shared in sorted(by_pair.items()):
         if len(shared) > 1:  # several separate axes: no single rotation is free
             ids = tuple(sorted(f.id for axis in shared for f in axis[0] if f.body in pair))
-            members, direction, point, angle, offset, support = shared[0]
+            # The centre of the pattern, the same whichever axis was found first.
+            direction = shared[0][1]
+            point = tuple(sum(a[2][k] for a in shared) / len(shared) for k in range(3))
             candidates.append(Candidate(
                 id="axc-" + _digest(ALGORITHM, key, [digests.get(b) for b in pair], ids,
                                     "fixed")[:16],
