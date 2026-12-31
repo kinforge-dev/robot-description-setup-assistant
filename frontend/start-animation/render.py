@@ -29,7 +29,7 @@ from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
 RESOURCES = HERE.parent / "resources"
-WEBSITE = "https://sshaizkhan.github.io/robot-description-setup-assistant/"
+WEBSITE = "https://tinfoilmoon.github.io/robot-description-setup-assistant/"
 VIEW = 1200  # pixels, square, before cutting to the robots and letters
 FPS = 20
 WIDTH = 900  # of the pictures

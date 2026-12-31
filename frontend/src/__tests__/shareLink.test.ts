@@ -9,6 +9,8 @@ describe("the address of what the page shows (#214)", () => {
     expect(linkOf({ view: "start" })).toBe("#/");
     expect(linkOf(catalog)).toBe("#/catalog");
     expect(linkOf({ view: "builder", assembly: {}, turns: {} })).toBe("#/build");
+    expect(linkOf({ view: "doctor" })).toBe("#/doctor");
+    expect(readLink("#/doctor")).toEqual({ view: "doctor" });
   });
 
   it("names a robot, the filters, and the parts with their turns", () => {
@@ -63,5 +65,28 @@ describe("the address of what the page shows (#214)", () => {
       turns: {},
     });
     expect(readLink("#/catalog?type=leg&sort=price")).toEqual(catalog);
+  });
+});
+
+describe("a link never names the user's own parts (#319)", () => {
+  const own = "custom_acme_secret_gripper_k3j9";
+  it("leaves them out of what it writes", () => {
+    const link = linkOf({
+      view: "builder",
+      assembly: { arm: "ur5e", end_effector: own },
+      turns: { [own]: 90, ur5e: 45 },
+      offsets: { [own]: [0, 0, 25, 0, 0] },
+    });
+    expect(link).toBe("#/build?arm=ur5e&turn.ur5e=45");
+    expect(linkOf({ ...catalog, robot: own })).toBe("#/catalog");
+  });
+
+  it("ignores them in what it reads", () => {
+    expect(readLink(`#/build?arm=ur5e&end_effector=${own}&turn.${own}=90`)).toEqual({
+      view: "builder",
+      assembly: { arm: "ur5e" },
+      turns: {},
+    });
+    expect(readLink(`#/robot/${own}`)).toEqual({ ...catalog });
   });
 });

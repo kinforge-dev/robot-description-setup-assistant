@@ -45,6 +45,19 @@ def test_humble_is_tested_before_a_merge_and_a_release():
     assert "needs.humble.result == 'success'" in release
 
 
+def test_the_required_checks_run_in_the_merge_queue():
+    """#378: master requires lint and build-and-test; a queued group waits for them."""
+    ci = (GITHUB / "workflows/ci.yml").read_text()
+    triggers = ci.split("\njobs:", 1)[0]
+    assert re.search(r"^  merge_group:", triggers, re.M)
+    for job in ["lint", "build-and-test"]:
+        assert re.search(rf"^  {job}:", ci, re.M), job
+    # The mesh bundle and the release come only from master itself.
+    assert "github.ref == 'refs/heads/master' && github.event_name != 'pull_request'" in ci
+    release = (GITHUB / "workflows/release.yml").read_text()
+    assert "github.event.workflow_run.event == 'push'" in release
+
+
 def test_the_image_is_made_of_pinned_parts():
     """#198: base images by digest, Python packages by exact version."""
     root = GITHUB.parent
@@ -62,6 +75,9 @@ def test_the_image_is_made_of_pinned_parts():
 def test_the_website_uses_the_image_of_its_release():
     website = (GITHUB / "workflows/website.yml").read_text()
     assert 'docker pull "$image"' in website and 'docker tag "$image" rdsa' in website
+    # #380: releases from before the move to an organization are still found under the old owner.
+    assert '"ghcr.io/$GITHUB_REPOSITORY:${REF#v}"' in website
+    assert '"ghcr.io/sshaizkhan/robot-description-setup-assistant:${REF#v}"' in website
 
 
 def test_rdsa_mcp_is_installed_and_checked_without_ros():
@@ -84,3 +100,19 @@ def test_rdsa_mcp_is_installed_and_checked_without_ros():
     assert "rdsa-mcp --input /in --output /out" in (root / "docker/image.sh").read_text()
     pinned = (root / "rdsa/requirements-image.txt").read_text()
     assert re.search(r"^mcp==", pinned, re.M)
+
+
+def test_the_merge_queue_runs_only_what_it_waits_for():
+    """Runners are few: in the queue only the required checks run, and the Humble run repeats
+    no job that does not depend on ROS. A required job skipped there would count as passed."""
+    yaml = pytest.importorskip("yaml")
+    jobs = yaml.safe_load((GITHUB / "workflows/ci.yml").read_text())["jobs"]
+    required = {"lint", "build-and-test"}
+    for name in required | {"changes"}:  # build-and-test needs changes
+        assert "merge_group" not in str(jobs[name].get("if", "")), name
+    assert "humble" not in str(jobs["build-and-test"].get("if", ""))
+    for name, job in jobs.items():
+        if name not in required | {"changes", "publish-meshes"}:
+            assert "github.event_name != 'merge_group'" in str(job.get("if", "")), name
+    for name in ["lint", "mcp-install"]:
+        assert "(inputs.ros || 'jazzy') == 'jazzy'" in str(jobs[name]["if"]), name
