@@ -510,3 +510,76 @@ def test_edit_draft_shows_the_shapes_of_a_geometry_and_an_inertial():
     for word in ("links/<link>/geometry", "links/<link>/inertial", "mass_kg", "center_of_mass",
                  "ixx", "translation_m", "rpy_rad", "role"):
         assert word in VALUE_SHAPES and word in text
+
+
+def _demo_draft(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    server.call(context, TOOLS["create_draft"], {"project": "p", "id": "p"})
+    server.call(context, TOOLS["draft_generate"], {
+        "project": "p", "expected_revision": 1, "id": "demo_arm", "generator": "dh_table",
+        "file": "arm/dh.csv", "base": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}})
+    server.call(context, TOOLS["draft_generate"], {
+        "project": "p", "expected_revision": 2, "id": "demo_jaws",
+        "generator": "parallel_jaws", "file": "gripper/jaws.yaml"})
+    return context
+
+
+def test_an_origin_given_in_a_frame_of_its_link_is_written_in_the_link_frame(tmp_path):
+    """#505: data drawn in DH frame 3 or at a pad needs no rotation math from the agent."""
+    from rdsa.authoring import frames as F
+    from rdsa.mcp import server
+    from rdsa.mcp.authoring_tools import _store
+    from rdsa.mcp.tools import TOOLS
+
+    context = _demo_draft(tmp_path)
+    given = {"translation_m": [0.01, 0.02, 0.03], "rpy_rad": [0.1, 0.2, 0.3]}
+    edited = server.call(context, TOOLS["edit_draft"], {
+        "project": "p", "expected_revision": 3, "edits": [
+            {"op": "set", "path": "demo_arm/links/link_3/geometry", "value": [
+                {"id": "body", "role": "both", "shape": "mesh", "in_frame": "dh_3",
+                 "mesh": {"path": "arm/meshes/link_3.obj", "unit": "mm"}, "origin": given}]},
+            {"op": "set", "path": "demo_arm/links/link_3/inertial", "value": {
+                "mass_kg": 2.7, "in_frame": "dh_3", "center_of_mass": given,
+                "inertia": {"ixx": 1e-3, "ixy": 0, "ixz": 0, "iyy": 1e-3, "iyz": 0,
+                            "izz": 1e-3}}},
+            {"op": "set", "path": "demo_jaws/links/finger_right/geometry", "value": [
+                {"id": "body", "role": "both", "shape": "mesh", "in_frame": "pad_right",
+                 "mesh": {"path": "gripper/meshes/finger.obj", "unit": "mm"}}]}]})
+    assert edited.status == "ok", edited.diagnostics
+    head = _store(context, write=False).open("p").head.components
+    arm, jaws = head["demo_arm"], head["demo_jaws"]
+    link_3 = next(link for link in arm.links if link.id == "link_3")
+    dh_3 = next(f for f in arm.frames if f.id == "dh_3")
+    want = F.to_transform(F.times(F.from_transform(dh_3.transform),
+                                  F.from_transform(F.Transform(**given))))
+    for got in (link_3.geometry[0].origin, link_3.inertial.center_of_mass):
+        assert got.translation_m == pytest.approx(want.translation_m, abs=1e-12)
+        assert got.rpy_rad == pytest.approx(want.rpy_rad, abs=1e-12)
+    finger = next(link for link in jaws.links if link.id == "finger_right")
+    assert finger.geometry[0].origin.rpy_rad[2] == pytest.approx(3.141592653589793)
+
+
+@pytest.mark.parametrize("frame,code", [("dh_4", "FRAME_ON_OTHER_LINK"),
+                                        ("nowhere", "ARGUMENT_UNKNOWN_FRAME")])
+def test_an_origin_in_a_frame_of_another_link_or_none_is_refused(tmp_path, frame, code):
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    context = _demo_draft(tmp_path)
+    refused = server.call(context, TOOLS["edit_draft"], {
+        "project": "p", "expected_revision": 3, "edits": [
+            {"op": "set", "path": "demo_arm/links/link_3/inertial", "value": {
+                "mass_kg": 2.7, "in_frame": frame}}]})
+    assert refused.status != "ok"
+    assert refused.diagnostics[0].code == code
