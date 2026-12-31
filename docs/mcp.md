@@ -134,7 +134,7 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 
 Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels with only `available` and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
 
-Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema.
+Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema. Since #505, a geometry entry or an inertial may name `in_frame`.
 
 New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
@@ -396,7 +396,7 @@ The schema of `edit_draft` describes the two values agents set most (#503):
 - `<component>/links/<link>/geometry`: a list of `{id, role, shape, mesh: {path, unit}, origin}`, with `role` one of `visual`, `collision` or `both`. The mesh `path` starts in the folder `finalize_draft` is given.
 - `<component>/links/<link>/inertial`: `{mass_kg, center_of_mass, inertia: {ixx, ixy, ixz, iyy, iyz, izz}}`, with the inertia in kg m² about the centre of mass.
 
-Origins are in the link frame, which `draft_generate` returns.
+Origins are in the link frame, which `draft_generate` returns. To give an origin in another frame of the same link, add `in_frame` to the geometry entry or the inertial, such as `"in_frame": "dh_3"` for a mesh drawn in DH frame 3 (#505). RDSA then writes it in the link frame. A frame on another link is refused with `FRAME_ON_OTHER_LINK`, because its place depends on the joints in between. Where each generator puts its link frames, and what to do when nothing says which frame the data is in, is the guidance entry `question:mesh_frame`.
 
 ### resolve_assembly
 

@@ -225,6 +225,34 @@ def geometry_origin_from_assembly(definition: RobotDefinition, link: str,
     return to_transform(times(inverse(poses[link]), at_zero))
 
 
+def in_link_frame(definition: RobotDefinition, link: str, frame: str,
+                  transform: Transform) -> Transform:
+    """A transform given in the named frame ``frame``, written in the frame of ``link`` (#505).
+    The frame must be on that link, or be the link itself, so the result does not depend on any
+    joint value. Raises DiagnosticError otherwise."""
+    if frame == link:
+        return transform
+    found = next((f for f in definition.frames if f.id == frame), None)
+    if found is None:
+        raise DiagnosticError([Diagnostic(
+            code="ARGUMENT_UNKNOWN_FRAME", entity=frame, path="in_frame",
+            expected=[f.id for f in definition.frames if f.link == link] + [link],
+            message=f"{definition.id} has no frame {frame}",
+            next_action="Name a frame of this link, such as one draft_generate listed.")])
+    if found.link != link:
+        raise DiagnosticError([Diagnostic(
+            code="FRAME_ON_OTHER_LINK", entity=frame, path="in_frame", expected=link,
+            observed=found.link, message=f"{frame} is on {found.link}, not on {link}; where it "
+            "is from here depends on the joints between them",
+            next_action=f"Give the origin in a frame on {link}, or in {link} itself.")])
+    if found.transform is None:
+        raise DiagnosticError([Diagnostic(
+            code="DEFINITION_MISSING_TRANSFORM", entity=frame, path="in_frame",
+            message=f"where {frame} is on {link} is unknown",
+            next_action="Give the frame's transform first, or the origin in the link frame.")])
+    return to_transform(times(from_transform(found.transform), from_transform(transform)))
+
+
 # Reference poses ---------------------------------------------------------------------------
 
 

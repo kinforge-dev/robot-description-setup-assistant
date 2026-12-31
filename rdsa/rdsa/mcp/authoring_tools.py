@@ -174,7 +174,9 @@ VALUE_SHAPES = (
     "cylinder and sphere take size_m, radius_m and length_m instead of mesh. "
     "<component>/links/<link>/inertial takes {mass_kg, center_of_mass: {translation_m, "
     "rpy_rad}, inertia: {ixx, ixy, ixz, iyy, iyz, izz} in kg m^2 about the centre of mass}. "
-    "Origins are in the link frame that draft_generate's frames give.")
+    "Origins are in the link frame that draft_generate's frames give. To give one in another "
+    "frame of the same link, such as dh_3, add in_frame: \"dh_3\" to the geometry entry or "
+    "the inertial; RDSA writes it in the link frame. See question:mesh_frame.")
 
 
 class EditIn(Model):
@@ -192,13 +194,64 @@ class EditInput(Model):
                                         "first answer again; same key, other request: refused")
 
 
+IDENTITY = {"translation_m": [0.0, 0.0, 0.0], "rpy_rad": [0.0, 0.0, 0.0]}
+
+
+def _framed(value: Any) -> bool:
+    items = value if isinstance(value, list) else [value]
+    return any(isinstance(item, dict) and "in_frame" in item for item in items)
+
+
+def _placed(definition: Any, link: str, key: str, item: Any) -> Any:
+    from rdsa.authoring import frames as F
+    from rdsa.contracts.spec import Transform
+
+    if not isinstance(item, dict) or "in_frame" not in item:
+        return item
+    item = dict(item)
+    frame = item.pop("in_frame")
+    given = Transform(**(item.get(key) or IDENTITY))
+    item[key] = F.in_link_frame(definition, link, frame, given).model_dump(exclude_none=True)
+    return item
+
+
+def _in_link_frames(components: Any, edits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Origins given in a named frame of their link, written in the link frame (#505)."""
+    import re
+    from functools import partial
+
+    from rdsa.contracts.diagnostics import DiagnosticError
+
+    out = []
+    for i, edit in enumerate(edits):
+        value = edit.get("value")
+        if not _framed(value):
+            out.append(edit)
+            continue
+        found = re.fullmatch(r"([^/]+)/links/([^/]+)/(geometry|inertial)", edit["path"])
+        if found is None or found.group(1) not in components:
+            raise DiagnosticError([Diagnostic(
+                code="ARGUMENT_INVALID", path=f"edits.{i}.value.in_frame",
+                message="in_frame is read in a value set at <component>/links/<link>/geometry "
+                "or /inertial of a component the draft has",
+                next_action="Move in_frame there, or give the origin in the link frame.")])
+        component, link, field = found.groups()
+        key = "origin" if field == "geometry" else "center_of_mass"
+        place = partial(_placed, components[component], link, key)
+        out.append({**edit, "value": [place(v) for v in value] if isinstance(value, list)
+                    else place(value)})
+    return out
+
+
 def edit_draft(context: Context, args: EditInput) -> Envelope:
     from rdsa.authoring import drafts
 
     store = _store(context, write=True)
+    edits = [e.model_dump() for e in args.edits]
+    if any(_framed(e.get("value")) for e in edits):
+        edits = _in_link_frames(store.open(args.project).head.components, edits)
     applied = drafts.edit(store, args.project, args.expected_revision,
-                          [drafts.Edit(**e.model_dump()) for e in args.edits],
-                          key=args.idempotency_key)
+                          [drafts.Edit(**e) for e in edits], key=args.idempotency_key)
     return Envelope[DraftOut](status="ok", summary=short(
         f"revision {applied.revision}: {len(applied.changed)} paths"
         + (" (an identical retry)" if applied.reused else "")),
@@ -492,7 +545,7 @@ def draft_generate(context: Context, args: GenerateInput) -> Envelope:
         f"{args.id} from {args.file}: revision {applied.revision}; "
         f"{sum(f.kind == 'link' for f in frames)} link frames in result.frames; set meshes at "
         f"{args.id}/links/<link>/geometry and masses at {args.id}/links/<link>/inertial "
-        "with edit_draft"),
+        "with edit_draft. Which frame is your data in: question:mesh_frame"),
         diagnostics=[d for d in found if d.severity != "error"] + list(applied.warnings),
         result=GenerateOut(project=args.project, revision=applied.revision,
                            components=list(applied.components), changed=list(applied.changed),
