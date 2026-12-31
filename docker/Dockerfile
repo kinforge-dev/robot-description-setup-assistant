@@ -33,7 +33,7 @@ RUN . /opt/ros/jazzy/setup.sh \
   && colcon build --merge-install --parallel-workers 2 --cmake-args -DBUILD_TESTING=OFF
 
 FROM ros:jazzy-ros-core@sha256:885b17f20c86b1217a9d4f4caee65069828fa0141d8d64e1bb3b85fa8af61765
-LABEL org.opencontainers.image.source=https://github.com/sshaizkhan/robot-description-setup-assistant
+LABEL org.opencontainers.image.source=https://github.com/kinforge-dev/robot-description-setup-assistant
 LABEL org.opencontainers.image.description="Browse industrial robots in 3D and download ROS 2 packages"
 LABEL org.opencontainers.image.licenses=BSD-3-Clause
 RUN apt-get update \

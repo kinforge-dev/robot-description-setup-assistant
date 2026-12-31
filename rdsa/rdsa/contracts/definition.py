@@ -134,7 +134,7 @@ class Joint(Spec):
 class Frame(Spec):
     id: str = Field(pattern=ID_PATTERN)
     name: str = ""
-    role: Literal["mount", "flange", "tcp", "attachment", "reference"]
+    role: Literal["mount", "flange", "tcp", "attachment", "reference", "contact"]
     link: str = Field(description="Link id")
     transform: Transform | None = None
 
@@ -146,6 +146,38 @@ class Source(Spec):
     sha256: str | None = None
     license: str | None = None
     note: str | None = None
+
+
+class Command(Spec):
+    """How a gripper is commanded (#296). ``aperture``: the gap between the contact pads, m.
+    ``angle``: the opening angle of one finger, rad. The leader joint takes
+    ``per_finger * (command - closed)``: 0.5 for two jaws that share an aperture."""
+
+    kind: Literal["aperture", "angle"]
+    joint: str = Field(description="The leader joint the command drives")
+    closed: float | None = Field(default=None, description="Command when closed")
+    open: float | None = Field(default=None, description="Command when fully open")
+    per_finger: float | None = Field(default=None, description="Leader value per command unit")
+
+
+class Specifications(Spec):
+    """What a tool can do. Each is unknown until a source gives it: a coupling of joints says
+    nothing about force or whether a grasp holds."""
+
+    payload_kg: float | None = Field(default=None, ge=0, description="Workpiece capacity")
+    grasp_force_n: float | None = Field(default=None, ge=0)
+    stroke_m: float | None = Field(default=None, ge=0, description="Per jaw, as rated")
+    actuator: str | None = Field(default=None, description="Such as pneumatic or servo")
+
+
+class EndEffector(Spec):
+    type: Literal["rigid", "parallel", "angular", "custom"]
+    command: Command | None = None
+    contacts: tuple[str, ...] = Field(default=(), description="Frame ids of contact pads")
+    states: dict[str, dict[str, float]] = Field(
+        default_factory=dict, description="Named poses: joint id to value, such as open")
+    reference_state: str | None = Field(default=None, description="The state meshes are in")
+    specifications: Specifications = Field(default_factory=Specifications)
 
 
 class RobotDefinition(Spec):
@@ -161,6 +193,7 @@ class RobotDefinition(Spec):
     frames: tuple[Frame, ...] = ()
     sources: tuple[Source, ...] = ()
     provenance: dict[str, Trace] = Field(default_factory=dict)
+    end_effector: EndEffector | None = None
     extensions: dict[str, Any] = Field(default_factory=dict)
     notes: str = ""
 
@@ -541,6 +574,46 @@ def structure(definition: RobotDefinition) -> list[Diagnostic]:
             found.append(_unknown("DEFINITION_UNKNOWN_LINK", f"frames[{i}].link", frame.link,
                                   "link"))
     found += _provenance(definition, ids)
+    found += _end_effector(definition, joints)
+    return found
+
+
+def _end_effector(definition: RobotDefinition, joints: Mapping[str, Joint]) -> list[Diagnostic]:
+    tool = definition.end_effector
+    if tool is None:
+        return []
+    found = []
+    frames = {frame.id for frame in definition.frames}
+    if tool.command is not None:
+        lead = joints.get(tool.command.joint)
+        if lead is None:
+            found.append(_unknown("DEFINITION_UNKNOWN_JOINT", "end_effector.command.joint",
+                                  tool.command.joint, "joint"))
+        elif lead.coupling is not None or lead.type == "fixed":
+            found.append(_error("DEFINITION_COMMAND_JOINT",
+                                f"{lead.id} cannot take the command: it is "
+                                + ("coupled" if lead.coupling else "fixed"),
+                                path="end_effector.command.joint", entity=lead.id,
+                                next_action="Command a moving joint that follows no other."))
+    for i, contact in enumerate(tool.contacts):
+        if contact not in frames:
+            found.append(_unknown("DEFINITION_UNKNOWN_FRAME", f"end_effector.contacts[{i}]",
+                                  contact, "frame"))
+    for name, values in tool.states.items():
+        for joint_id in values:
+            joint = joints.get(joint_id)
+            if joint is None:
+                found.append(_unknown("DEFINITION_UNKNOWN_JOINT",
+                                      f"end_effector.states.{name}.{joint_id}", joint_id, "joint"))
+            elif joint.coupling is not None:
+                found.append(_error("DEFINITION_STATE_COUPLED",
+                                    f"{joint_id} follows {joint.coupling.joint}: a state gives "
+                                    "the leader only", path=f"end_effector.states.{name}."
+                                    f"{joint_id}", entity=joint_id))
+    if tool.reference_state is not None and tool.reference_state not in tool.states:
+        found.append(_error("DEFINITION_UNKNOWN_STATE", f"no state {tool.reference_state}",
+                            path="end_effector.reference_state", entity=tool.reference_state,
+                            expected=sorted(tool.states)))
     return found
 
 
@@ -696,8 +769,19 @@ def _ask(code: str, message: str, path: str, entity: str | None, action: str,
                       next_action=action, **extra)
 
 
+CLOSED_CHAIN = "rdsa.closed_chain"  # extensions key of joints that would close a loop
+
+
 def _kinematic(d: RobotDefinition) -> list[Diagnostic]:
     found = []
+    if d.extensions.get(CLOSED_CHAIN):
+        loop = [j.get("id") for j in d.extensions[CLOSED_CHAIN] if isinstance(j, Mapping)]
+        found.append(Diagnostic(
+            code="DEFINITION_CLOSED_CHAIN", path=f"extensions.{CLOSED_CHAIN}",
+            observed=loop, message="the component has a closed kinematic chain, which a tree "
+            "cannot hold; the joints that close it are kept, not used",
+            next_action="Model it as a tree with coupled joints, or wait for closed-chain "
+                        "support. No profile is ready while it is there."))
     if not d.links:
         found.append(_ask("DEFINITION_MISSING_LINKS", "the definition has no links", "links",
                           None, "Add the links of the component."))

@@ -65,6 +65,25 @@ export function zipFiles(files: Record<string, Uint8Array | string>): Blob {
   });
 }
 
+/** The member names of a zip file in the order of its directory, repeats included. */
+export function zipNames(zip: Uint8Array): string[] {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let end = zip.length - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error("this is no zip file");
+  const count = view.getUint16(end + 10, true);
+  let entry = view.getUint32(end + 16, true);
+  const decoder = new TextDecoder();
+  const names: string[] = [];
+  for (let n = 0; n < count; n++) {
+    if (view.getUint32(entry, true) !== 0x02014b50) throw new Error("a broken zip file");
+    const nameLength = view.getUint16(entry + 28, true);
+    names.push(decoder.decode(zip.subarray(entry + 46, entry + 46 + nameLength)));
+    entry += 46 + nameLength + view.getUint16(entry + 30, true) + view.getUint16(entry + 32, true);
+  }
+  return names;
+}
+
 /** Path -> content of a zip file, stored or deflated, as Python's zipfile writes them. */
 export async function unzipFiles(zip: Uint8Array): Promise<Record<string, Uint8Array>> {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
