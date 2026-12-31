@@ -1,0 +1,48 @@
+{
+  "assets": [
+    {
+      "path": "LICENSE",
+      "role": "license",
+      "sha256": "668d1836f88e8903f0799106e97131046a8922992f8a475a11d34ff935c9b8d3",
+      "size": 64
+    },
+    {
+      "path": "meshes/pedestal.stl",
+      "role": "mesh",
+      "sha256": "103f3f629c7809aba43b7f614ba2e8ca62878ca584b2f7e9ee24878204e53add",
+      "size": 142
+    }
+  ],
+  "dependencies": {},
+  "description": "Sample base pedestal 1.0.0",
+  "frames": {
+    "flange": "pedestal_top",
+    "mount": "pedestal_base"
+  },
+  "interfaces": [],
+  "name": "pedestal",
+  "namespace": "acme",
+  "origins": [
+    {
+      "kind": "directory",
+      "note": "sample release for the RDSA tests"
+    }
+  ],
+  "redistribution": {
+    "license": "BSD-3-Clause",
+    "policy": "allowed"
+  },
+  "release": "1.0.0",
+  "requires_schema": {
+    "rdsa.robot-definition": "^1.0"
+  },
+  "revision": "sha256:198c045f24aa9246d19a26e1baff87d1fb45f8e526779625510083356e54c869",
+  "schema": "rdsa.component",
+  "type": "base",
+  "units": {
+    "angle": "rad",
+    "length": "m",
+    "mass": "kg"
+  },
+  "version": "1.0"
+}

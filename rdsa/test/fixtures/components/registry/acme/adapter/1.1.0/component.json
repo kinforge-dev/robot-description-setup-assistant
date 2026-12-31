@@ -1,0 +1,50 @@
+{
+  "assets": [
+    {
+      "path": "LICENSE",
+      "role": "license",
+      "sha256": "668d1836f88e8903f0799106e97131046a8922992f8a475a11d34ff935c9b8d3",
+      "size": 64
+    },
+    {
+      "path": "meshes/adapter.stl",
+      "role": "mesh",
+      "sha256": "16ed4fd34408f0c7d6aea4e880fd6f33e198d0b99460e7a9df70dbfe4eda23cf",
+      "size": 140
+    }
+  ],
+  "dependencies": {},
+  "description": "Sample adapter adapter 1.1.0",
+  "frames": {
+    "flange": "adapter_flange",
+    "mount": "adapter_base"
+  },
+  "interfaces": [
+    "iso9409-50"
+  ],
+  "name": "adapter",
+  "namespace": "acme",
+  "origins": [
+    {
+      "kind": "directory",
+      "note": "sample release for the RDSA tests"
+    }
+  ],
+  "redistribution": {
+    "license": "BSD-3-Clause",
+    "policy": "allowed"
+  },
+  "release": "1.1.0",
+  "requires_schema": {
+    "rdsa.robot-definition": "^1.0"
+  },
+  "revision": "sha256:949d3685e442c3c69c4d6fac17ab4262ec5eb189d728a1af2b3d235761f61e28",
+  "schema": "rdsa.component",
+  "type": "adapter",
+  "units": {
+    "angle": "rad",
+    "length": "m",
+    "mass": "kg"
+  },
+  "version": "1.0"
+}
