@@ -150,6 +150,97 @@ closed. **Back to the reference pose** ends the preview.
 | `DESIGNER_JAWS_INVERTED` | The pads move together as the command opens |
 | `DESIGNER_APERTURE_MISMATCH` | The pad distance differs from the command by more than 1 µm (check `per_finger`) |
 
+## Debugging playground (#305)
+
+**Playground** in the bar opens a panel below the 3D view. It plays a timestamped joint trajectory
+on the definition: play, pause, step one sample (the buttons, or `,` and `.`), scrub, speed from
+0.25× to 4×, and bookmarks. Playback only poses the drawing. Nothing is sent to a robot or a driver,
+and the definition is not changed.
+
+A trajectory is a `rdsa.trajectory` 1.0 file (`schemas/trajectory-1.schema.json`). It states
+everything, and nothing is guessed:
+
+```json
+{
+  "schema": "rdsa.trajectory", "version": "1.0", "name": "sweep",
+  "frame": "base_link",
+  "joint_names": ["j1", "j2"],
+  "units": {"time": "s", "angle": "rad", "length": "mm"},
+  "interpolation": "linear",
+  "points": [{"t": 0.0, "positions": [0.2, 0.0]}, {"t": 0.02, "positions": [0.213351, 0.0]}],
+  "tcp": {"frame": "tcp", "origin": "independent_measurement", "positions": [[735.05, 149.002, 50.0], [732.995, 158.802, 50.0]]}
+}
+```
+
+- `frame` must be the definition's root link. `joint_names` are joint ids of joints that move and do
+  not follow another. A movable joint that the file leaves out is drawn at 0, and the page says so.
+- `interpolation` is `linear` (a straight line in joint space between samples) or `hold` (the
+  sample before). At a sample's own time, the values are exactly that sample's, so scrubbing back
+  gives the same numbers.
+- `tcp` is optional: a recorded position of a frame per sample, in `units.length`, with where it
+  comes from.
+- A file is refused, with every problem listed, if a time stamp is not a number or is not later
+  than the one before (samples are never re-sorted), if a joint is unknown (a joint given by its
+  name gets its id suggested), or if a unit or the interpolation is missing. Files of more than
+  200,000 samples are refused.
+
+Each finding links to its sample. A click moves the cursor there and selects the joint in the tree,
+the inspector and the 3D view.
+
+| Code | Points to |
+|---|---|
+| `TRAJECTORY_LIMIT` | The first sample of each run outside a joint's position limits |
+| `TRAJECTORY_VELOCITY` | The first jump between two samples faster than a joint's velocity limit |
+| `TRAJECTORY_NEAR_SINGULAR` | The worst sample of each run where σmin / σmax is below the threshold |
+| `TRAJECTORY_TCP_MISMATCH` | The first sample where the recorded frame is more than 1 mm from the model's. When turning one joint's axis around matches every checked sample, that joint is named as reversed |
+
+**Jacobian.** It is the geometric Jacobian of the followed frame (the TCP, else the flange; another
+one can be chosen in Analysis settings). It is expressed in the root link's frame, with that
+frame's origin as the reference point, and is differentiated through the same forward kinematics
+that draws the robot, so coupled joints are included. Only the chosen task rows are used: planar
+(vx, vy), position, position with wz, or all six. Angular rows are multiplied by a characteristic
+length L (0.5 m by default) so that all rows are in metres. The page shows σmin, σmax, their ratio
+and the numeric rank. A pose is called near singular below 0.05. L and the threshold are settings
+of the check, not properties of the robot.
+
+**What is not checked, and the page says so.** On a long trajectory the checks look at an even
+spread of at most 2,000 samples and the last one. Limits and velocities are checked at every
+sample. Nothing is checked between samples. Collision is `NOT_RUN`: the page has no collision
+backend, so no contact pair is computed at any sample. Reach is not offered, because it needs an
+inverse kinematics solver. A check still running is cancelled when the trajectory, the definition
+or a setting changes, and a cancelled run never writes its result.
+
+With reduced motion set in the system, playback steps from sample to sample with no frames in
+between.
+
+The sample **Planar two-link arm, with a motion** (links of 0.40 m, TCP 0.35 m past the elbow) has
+its elbow axis turned around on purpose. **Sample motion** loads its recorded sweep, and the page
+then shows these findings:
+- Stretched out at the start: rank 1 of 2, near singular from sample 0.
+- The recorded TCP leaves the model's at sample 51, and j2 is named as the reversed axis.
+- j1 is over its 1.0 rad limit from sample 79 for 43 samples.
+- At 2.5 s the arm is bent and well conditioned (σmin / σmax 0.34).
+
+Turning j2's axis to +z removes the mismatch.
+
+The service reads and checks the same files in `rdsa/rdsa/authoring/trajectory.py`.
+`rdsa/test/test_trajectory.py` compares both readers with hand-derived planar values. It also
+writes `frontend/src/__tests__/trajectoryCases.json` (with `RDSA_WRITE_CASES=1`), which the page's
+test reads, so both readers must find the same codes at the same samples.
+
+Measured on 2026-12-31 in headless Chromium with software WebGL, on 4 Xeon vCPUs at 2.3 GHz with
+15 GB of RAM, for a 50 s trajectory of 50,001 samples at 1 kHz:
+
+| Measure | Result |
+|---|---|
+| Load and check | 0.5 s, 1,925 samples checked |
+| JavaScript heap growth after loading | 7 MB |
+| Scrub to a new time | about 90 ms |
+| Playback | 13 frames per second |
+
+The 201-sample sample motion plays at 14 frames per second. A GPU is faster: here, drawing is
+software rendering.
+
 ## Keyboard
 
 | Key | Where | Does |
@@ -162,6 +253,7 @@ closed. **Back to the reference pose** ends the preview.
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Anywhere but a text field | Undo, redo |
 | Ctrl+S | Anywhere | Save |
 | Escape | 3D view | Cancel a handle preview or a pick |
+| `,` and `.` | Playground | Previous, next sample |
 
 On screens up to 900 px wide, Parts and Properties are drawers that the toolbar opens. Escape closes
 one and focus goes back to its button; the selection stays.
@@ -183,6 +275,7 @@ one and focus goes back to its button; the selection stays.
 |---|---|
 | Open, edit, undo, check and save a definition file | This page, also on the website without a service |
 | Open a project ZIP and see its meshes | This page |
+| Play a trajectory, check limits and conditioning (Playground) | This page; collision checks need the local service |
 | Answer a draft's questions and write a change file for the agent | This page, with no connection to the agent |
 | Apply a change file to a draft, refusing one made on an old revision | Local service or an MCP client (`apply_draft_change`) |
 | Approve a draft and use it in Assembly Builder | Local service or an MCP client (`finalize_draft`) |
@@ -207,12 +300,14 @@ claim that the robot loads in a simulator or matches the hardware.
   `rdsa/rdsa/mcp/exchange_tools.py`.
 - `frontend/src/physical.ts`, `DesignerPhysical.tsx`: principal inertia, the equivalent ellipsoid,
   mass checks, replaced sourced values, gripper aperture (#303).
+- `frontend/src/trajectory.ts`, `kinematics.ts`, `DesignerPlayground.tsx`: trajectory files, the
+  checks, the Jacobian and the playground (#305).
 - `frontend/src/designerExample.json`: the two-link fixture of #292
   (`schemas/examples/robot-definition/two_link_arm.normalized.json`; a test keeps them equal).
 
 ## Samples, starting over and problem reports (#332)
 
-The empty Designer lists three samples (synthetic, CC0-1.0), each with a problem it has on
+The empty Designer lists four samples (synthetic, CC0-1.0), each with a problem it has on
 purpose. **Start over** goes back to them. When there are unsaved changes, it and **Open** ask
 first and offer to download the draft as it is. **Report a problem** shows a report without ids,
 names or files before saving it. `docs/getting-started.md` walks through all three ways in.

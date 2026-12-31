@@ -75,7 +75,7 @@ need ROS 2 and `allow_network`. Without them they are `not_run`, never `pass`.
 ## 2. Create from geometry
 
 **Inputs:**
-- In the browser: the three samples in the Robot Designer. They are synthetic, made for RDSA and
+- In the browser: the four samples in the Robot Designer. They are synthetic, made for RDSA and
   CC0-1.0, and need no account.
 - For the agent: the demo robot of #300, `python3 tools/demo_robot.py <folder>` (see
   `docs/demo-robot.md` once #300 has merged).

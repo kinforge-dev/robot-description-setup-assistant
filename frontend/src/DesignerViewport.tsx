@@ -7,6 +7,7 @@ import { parentWorld, stored } from "./frameEdit";
 import { disposeObject3D } from "./materials";
 import type { RobotDefinition, Vector3 } from "./robotDefinition";
 import type { AxisLine } from "./DesignerAxisCandidates";
+import type { Trail } from "./DesignerPlayground";
 import { useStage } from "./useStage";
 import { visibleBox } from "./useModel";
 
@@ -41,6 +42,54 @@ interface Props {
   previewNote?: string | null;
   /** Suggested joint axes (#309), in the root link's frame; the active one is drawn bold. */
   axisLines?: readonly AxisLine[];
+  /** The playground's TCP trail and the point at its cursor (#305). */
+  trail?: Trail | null;
+}
+
+const TRAIL = 0x2563eb;
+const RECORDED = 0xdb2777;
+
+/** A trail as lines in the root link's frame, turned like the scene; breaks where a point is unknown. */
+export function trailObject(trail: Trail): THREE.Group {
+  const group = new THREE.Group();
+  group.rotation.x = -Math.PI / 2;
+  group.name = "playground-trail";
+  const line = (points: (Vector3 | null)[], color: number, name: string) => {
+    let run: THREE.Vector3[] = [];
+    const flush = () => {
+      if (run.length > 1) {
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(run), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }));
+        l.renderOrder = 10;
+        l.name = name;
+        group.add(l);
+      }
+      run = [];
+    };
+    for (const p of points) {
+      if (p && p.every(Number.isFinite)) run.push(new THREE.Vector3(...p));
+      else flush();
+    }
+    flush();
+  };
+  line(trail.points, TRAIL, "trail");
+  if (trail.recorded) line(trail.recorded, RECORDED, "recorded");
+  if (trail.at) {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 16, 12), new THREE.MeshBasicMaterial({ color: TRAIL, depthTest: false }));
+    dot.position.set(...trail.at);
+    dot.renderOrder = 11;
+    dot.name = "trail-cursor";
+    group.add(dot);
+  }
+  return group;
+}
+
+/**
+ * Free an object's materials after the next frame is drawn. A rebuild of the scene (each step of
+ * playback, #305) makes materials of the same kind again: freed at once, the renderer would
+ * drop and recompile their shader programs every frame.
+ */
+function disposeLater(o: THREE.Object3D) {
+  requestAnimationFrame(() => requestAnimationFrame(() => disposeObject3D(o)));
 }
 
 /** A click, not the end of a drag that turned the camera. */
@@ -113,13 +162,27 @@ export function DesignerViewport(props: Props) {
       for (const r of [root, ghost]) {
         if (!r) continue;
         r.removeFromParent();
-        disposeObject3D(r);
+        disposeLater(r);
       }
       if (rootRef.current === root) rootRef.current = null;
     };
   }, [shown, definition, ghosted, selected, hidden, isolated, meshes, values, labels, layers, stageRef]);
 
   useEffect(() => stageRef.current?.showGrid(showGrid), [showGrid, stageRef]);
+
+  const trail = props.trail ?? null;
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !trail) return;
+    const group = trailObject(trail);
+    stage.scene.add(group);
+    stage.redraw();
+    return () => {
+      group.removeFromParent();
+      disposeObject3D(group);
+      stage.redraw();
+    };
+  }, [trail, stageRef]);
 
   const pickRef = useRef({ picking: props.picking, onPick: props.onPick, onSelect });
   pickRef.current = { picking: props.picking, onPick: props.onPick, onSelect };
@@ -250,7 +313,19 @@ export function DesignerViewport(props: Props) {
       {(preview || props.previewNote) && (
         <div className="designer-preview-badge" role="status">
           <span>
-            {props.previewNote ?? "Preview of an edit, not applied."} The see-through model is the pose before.
+            {props.previewNote ?? "Preview of an edit, not applied."} {trail ? "See-through: the reference pose." : "The see-through model is the pose before."}
+            {trail && (
+              <span className="playground-legend">
+                {" "}
+                <span className="swatch trail" /> path of the followed frame at the checked samples
+                {trail.recorded && (
+                  <>
+                    , <span className="swatch recorded" /> recorded path
+                  </>
+                )}
+                .
+              </span>
+            )}
           </span>
           {preview && props.onApply && (
             <span className="button-row">
