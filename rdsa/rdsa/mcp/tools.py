@@ -346,7 +346,7 @@ def _short_target(target: dict[str, Any]) -> dict[str, Any]:
     a reply in every later turn (#499)."""
     keep = {k: target[k] for k in ("id", "title", "format", "version") if k in target}
     keep["export"] = target["export"]
-    keep["verify"] = {level: state.get("available", False)
+    keep["verify"] = {level: {"available": state.get("available", False)}
                       for level, state in (target.get("verify") or {}).items()}
     keep["options"] = sorted((target.get("options") or {}).get("properties", {}))
     return keep

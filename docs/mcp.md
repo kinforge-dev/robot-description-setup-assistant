@@ -132,7 +132,7 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 | `render_preview` sent the PNG as image content, and `rdsa://preview/…` served it | The reply keeps the description and the image's digest, size and URI, without the picture. Reading the resource gives `OPERATION_RENDER_WITHHELD` | `--release render=release` |
 | `start_verification_job` `build`/`runtime` ran when the call had `allow_network: true` | As for `verify_artifact`, the server must also have `--allow-build` and `--allow-network` | Add `--allow-build --allow-network` |
 
-Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels as true or false and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
+Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels with only `available` and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
 
 New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
