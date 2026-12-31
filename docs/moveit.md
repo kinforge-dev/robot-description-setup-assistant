@@ -90,7 +90,8 @@ It uploads `reports-moveit-config`: the cases, each report and `summary.json`.
 
 ## Not covered
 
-- Execution, controllers and hardware (see #258 for ros2_control with mock hardware).
+- Execution, controllers and hardware. ros2_control with mock hardware is the target
+  `ros2_control_mock` ([ros2-control.md](ros2-control.md)).
 - Humble: MoveIt 2.5 has other planning-pipeline parameters; the target is for Jazzy only.
 - Collision pairs that never collide in any pose ("Never" in the Setup Assistant) need sampling
   with a collision checker; RDSA proposes only pairs it can explain from the tree.
