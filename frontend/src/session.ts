@@ -20,6 +20,8 @@ export interface Session {
   turns: Record<string, number>;
   offsets?: Offsets; // by part id (#218)
   pose: SavedPose | null;
+  /** The Designer shows its comparison of two revisions (#313). */
+  compare?: boolean;
 }
 
 const KEY = "rdsa-session";
@@ -111,6 +113,7 @@ export function parseSession(text: string | null): Session {
     turns,
     ...(Object.keys(offsets).length && { offsets }),
     pose,
+    ...(raw.compare === true && { compare: true }),
   };
 }
 
