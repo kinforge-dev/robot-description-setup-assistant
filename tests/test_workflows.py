@@ -62,6 +62,9 @@ def test_the_image_is_made_of_pinned_parts():
 def test_the_website_uses_the_image_of_its_release():
     website = (GITHUB / "workflows/website.yml").read_text()
     assert 'docker pull "$image"' in website and 'docker tag "$image" rdsa' in website
+    # #380: releases from before the move to kinforge-dev are still found under the old owner.
+    assert '"ghcr.io/$GITHUB_REPOSITORY:${REF#v}"' in website
+    assert '"ghcr.io/sshaizkhan/robot-description-setup-assistant:${REF#v}"' in website
 
 
 def test_rdsa_mcp_is_installed_and_checked_without_ros():
