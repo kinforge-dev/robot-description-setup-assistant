@@ -2,11 +2,12 @@
 """The #300 milestone: a custom arm and gripper from raw geometry and specifications, through a
 real MCP client, with no robot XML, catalog arm or browser.
 
-    python3 tests/acceptance/authored_robot.py OUT
+    python3 tests/acceptance/authored_robot.py OUT [--server COMMAND...]
 
 OUT must be empty. It writes the synthetic robot of tools/demo_robot.py to OUT/source, starts
-`python -m rdsa.mcp` over stdio with that folder as input and OUT/work as output, and runs the
-steps below. Then it moves the urdf_bundle, removes the source folder and checks the moved
+`python -m rdsa.mcp` from the checkout over stdio (or COMMAND, such as an installed
+`rdsa-mcp`, #332) with that folder as input and OUT/work as output, and runs the steps
+below. Then it moves the urdf_bundle, removes the source folder and checks the moved
 bundle again. OUT/report.json holds each call's tool, status and summary, the identities of
 the fixture and of every output, and no path outside OUT.
 
@@ -123,7 +124,7 @@ async def delivery(call: Call) -> dict[str, Any]:
     return out
 
 
-def main(out: Path) -> dict[str, Any]:
+def main(out: Path, command: list[str] | None = None) -> dict[str, Any]:
     import anyio
     from mcp import Client
     from mcp.client.stdio import StdioServerParameters
@@ -136,12 +137,15 @@ def main(out: Path) -> dict[str, Any]:
     calls: list[dict[str, Any]] = []
 
     def server() -> StdioServerParameters:
-        return StdioServerParameters(
-            command=sys.executable, args=[
-                "-m", "rdsa.mcp", "--input", str(source), "--output", str(work),
-                # The resolver loads a catalog; only the bases' catalog, and no part of it is used.
-                "--catalog-file", str(ROOT / "rdsa_parts" / "catalog.yaml")],
-            cwd=str(ROOT / "rdsa"))
+        folders = ["--input", str(source), "--output", str(work),
+                   # The resolver loads a catalog; only the bases' catalog, and no part of it
+                   # is used.
+                   "--catalog-file", str(ROOT / "rdsa_parts" / "catalog.yaml")]
+        if command:  # an installed server, run from outside the checkout
+            return StdioServerParameters(command=command[0], args=[*command[1:], *folders],
+                                         cwd=str(out))
+        return StdioServerParameters(command=sys.executable,
+                                     args=["-m", "rdsa.mcp", *folders], cwd=str(ROOT / "rdsa"))
 
     async def session(steps: Callable[[Call], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
         async with Client(server()) as client:
@@ -170,10 +174,15 @@ def main(out: Path) -> dict[str, Any]:
     return report
 
 
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    result = main(Path(sys.argv[1]).resolve())
-    print(json.dumps({"moved_bundle": result["moved_bundle"], "verified": {
+def outcome(result: dict[str, Any]) -> dict[str, Any]:
+    return {"moved_bundle": result["moved_bundle"], "verified": {
         t: [result["delivery"][t]["level"], result["delivery"][t]["status"]]
-        for t in ("ros2_description", "urdf_bundle")}}))
+        for t in ("ros2_description", "urdf_bundle")}}
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if len(args) < 1 or (len(args) > 1 and (args[1] != "--server" or len(args) < 3)):
+        sys.exit(__doc__)
+    result = main(Path(args[0]).resolve(), args[2:] or None)
+    print(json.dumps(outcome(result)))
