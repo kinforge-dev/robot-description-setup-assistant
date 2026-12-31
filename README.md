@@ -49,6 +49,8 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
 - **Review a change.** `python3 -m rdsa.changes before.urdf after.urdf` says what changed in the mechanics of a robot
   (joints, axes, masses, collision meshes) and how far its tool moves at the poses you name. See
   [docs/model-diff.md](docs/model-diff.md).
+- **Check robots in your CI.** `rdsa-ci` and a reusable GitHub workflow fail a pull request that breaks a robot model
+  or moves it from its reviewed baseline, without running anything of the contribution. See [docs/ci.md](docs/ci.md).
 - **See what your reports support.** `rdsa-readiness` (and the MCP tool `readiness_matrix`) projects stored
   verification, Doctor, physics and runtime reports into a matrix per target: geometry, kinematics, dynamics, runtime,
   paired runtimes and gripper motion, each with its evidence and whether it is still current. See

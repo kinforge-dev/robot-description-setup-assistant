@@ -1,0 +1,47 @@
+# .gitlab-ci.yml of a repository of robot descriptions: rdsa-ci for merge requests (static,
+# untrusted) and the default branch (trusted, with the policy's execution profiles). See
+# docs/ci.md (#315).
+#
+# NOT EXERCISED on a GitLab runner. RDSA's tests check only that it is valid YAML with this
+# structure and runs the same rdsa-ci command as the GitHub workflow.
+stages: [robots]
+
+variables:
+  RDSA_VERSION: master # pin a release tag or commit of RDSA
+  GIT_DEPTH: "0" # the merge request's base commit, to read the trusted policy and baseline
+
+.rdsa:
+  image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git
+    - python3 -m venv /opt/rdsa
+    - /opt/rdsa/bin/pip install "rdsa @ git+https://github.com/sshaizkhan/robot-description-setup-assistant@${RDSA_VERSION}#subdirectory=rdsa"
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths: [rdsa-evidence/]
+    reports:
+      junit: rdsa-evidence/junit.xml
+
+robots:static:
+  extends: .rdsa
+  stage: robots
+  timeout: 15m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - BASE="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+    - /opt/rdsa/bin/rdsa-ci check ${BASE:+--base-rev "$BASE"} --evidence rdsa-evidence
+
+# Only on the protected default branch: reviewed code. Fork merge requests never reach it.
+robots:runtime:
+  extends: .rdsa
+  stage: robots
+  timeout: 30m
+  needs: ["robots:static"]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - /opt/rdsa/bin/pip install mujoco==4.2.0
+    - /opt/rdsa/bin/rdsa-ci check --mode trusted --evidence rdsa-evidence

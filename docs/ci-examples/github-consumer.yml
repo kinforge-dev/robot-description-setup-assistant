@@ -1,0 +1,25 @@
+# .github/workflows/robots.yml of a repository of robot descriptions: rdsa-ci on every pull
+# request (static, untrusted, also from forks) and on every push to the default branch
+# (trusted, with the policy's execution profiles). See docs/ci.md (#315).
+#
+# Exercised: RDSA's own CI calls the same reusable workflow on rdsa/test/fixtures/ci_consumer.
+# Pin @<tag> to a release of RDSA; @master is for trying it out.
+name: Robots
+
+on:
+  pull_request: # never pull_request_target: a fork must not get a write token or secrets
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  robots:
+    uses: sshaizkhan/robot-description-setup-assistant/.github/workflows/rdsa-check.yml@master
+    with:
+      rdsa-version: master
+      # Profiles run only on reviewed code. A GPU runner, such as a self-hosted
+      # [self-hosted, gpu] label, is opt-in through runtime-runner and never the default.
+      trusted: ${{ github.event_name != 'pull_request' }}

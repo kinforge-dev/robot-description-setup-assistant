@@ -1,0 +1,158 @@
+# Robot regression checks for a repository of robot descriptions (#315). Docs: docs/ci.md.
+#
+# A consumer calls sshaizkhan/robot-description-setup-assistant/.github/workflows/rdsa-check.yml
+# at a release tag from a job of its own workflow: docs/ci-examples/github-consumer.yml.
+#
+# The static job runs for every pull request, also from forks: a read-only token, no secrets,
+# and rdsa-ci in untrusted mode, which runs nothing of the contribution. Policy and baseline are
+# read from the base commit, so a contribution cannot accept its own failures. The runtime job
+# runs the policy's execution profiles only when the caller passes trusted: true, which it does
+# for reviewed code only (a push to the default branch, a manual run).
+name: rdsa robot checks
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: The repository folder that holds rdsa-ci.yaml
+        type: string
+        default: .
+      policy:
+        description: The policy file, relative to working-directory
+        type: string
+        default: rdsa-ci.yaml
+      rdsa-version:
+        description: The RDSA revision to install (a tag or commit of this repository)
+        type: string
+        default: master
+      rdsa-from-checkout:
+        description: Install rdsa from ./rdsa of the checked-out repository (RDSA's own CI)
+        type: boolean
+        default: false
+      use-pr-base:
+        description: In a pull request, read policy and baseline from its base commit. Keep true
+        type: boolean
+        default: true
+      trusted:
+        description: Also run the policy's execution profiles. Only for reviewed code
+        type: boolean
+        default: false
+      runtime-runner:
+        description: Runner of the runtime job. A GPU runner is opt-in, never the default
+        type: string
+        default: ubuntu-24.04
+      runtime-timeout-minutes:
+        type: number
+        default: 30
+      retention-days:
+        description: How long the evidence is kept
+        type: number
+        default: 14
+      expected-exit:
+        description: The exit code that counts as success; 0 except in negative controls
+        type: number
+        default: 0
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the base commit, to read the trusted policy and baseline
+          persist-credentials: false
+
+      - name: Install rdsa
+        working-directory: .
+        env:
+          RDSA_VERSION: ${{ inputs.rdsa-version }}
+          FROM_CHECKOUT: ${{ inputs.rdsa-from-checkout }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rdsa"
+          if [ "$FROM_CHECKOUT" = true ]; then
+            "$RUNNER_TEMP/rdsa/bin/pip" install ./rdsa -c rdsa/requirements-image.txt
+          else
+            source="git+https://github.com/sshaizkhan/robot-description-setup-assistant@$RDSA_VERSION"
+            "$RUNNER_TEMP/rdsa/bin/pip" install "rdsa @ $source#subdirectory=rdsa"
+          fi
+
+      - name: Check the robots in untrusted mode
+        env:
+          BASE: ${{ inputs.use-pr-base && github.event.pull_request.base.sha || '' }}
+          POLICY: ${{ inputs.policy }}
+          EXPECTED: ${{ inputs.expected-exit }}
+        run: |
+          set +e
+          "$RUNNER_TEMP/rdsa/bin/rdsa-ci" --policy "$POLICY" check ${BASE:+--base-rev "$BASE"} \
+            --evidence "$RUNNER_TEMP/evidence" > /dev/null
+          code=$?
+          echo "rdsa-ci exited $code, expected $EXPECTED"
+          [ "$code" = "$EXPECTED" ]
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: rdsa-evidence-static
+          path: ${{ runner.temp }}/evidence
+          retention-days: ${{ inputs.retention-days }}
+          overwrite: true
+
+  runtime:
+    if: ${{ inputs.trusted }}
+    needs: static
+    runs-on: ${{ inputs.runtime-runner }}
+    timeout-minutes: ${{ inputs.runtime-timeout-minutes }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install rdsa and the pinned runtimes
+        working-directory: .
+        env:
+          RDSA_VERSION: ${{ inputs.rdsa-version }}
+          FROM_CHECKOUT: ${{ inputs.rdsa-from-checkout }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rdsa"
+          if [ "$FROM_CHECKOUT" = true ]; then
+            "$RUNNER_TEMP/rdsa/bin/pip" install ./rdsa -c rdsa/requirements-image.txt
+          else
+            source="git+https://github.com/sshaizkhan/robot-description-setup-assistant@$RDSA_VERSION"
+            "$RUNNER_TEMP/rdsa/bin/pip" install "rdsa @ $source#subdirectory=rdsa"
+          fi
+          "$RUNNER_TEMP/rdsa/bin/pip" install mujoco==4.2.0
+
+      - name: Check the robots in trusted mode, with the policy's profiles
+        env:
+          POLICY: ${{ inputs.policy }}
+          EXPECTED: ${{ inputs.expected-exit }}
+        run: |
+          set +e
+          "$RUNNER_TEMP/rdsa/bin/rdsa-ci" --policy "$POLICY" check --mode trusted \
+            --evidence "$RUNNER_TEMP/evidence" > /dev/null
+          code=$?
+          echo "rdsa-ci exited $code, expected $EXPECTED"
+          [ "$code" = "$EXPECTED" ]
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: rdsa-evidence-runtime
+          path: ${{ runner.temp }}/evidence
+          retention-days: ${{ inputs.retention-days }}
+          overwrite: true
