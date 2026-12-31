@@ -18,7 +18,7 @@ import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
 import { DoctorView } from "./DoctorView";
 import { FilterPanel } from "./FilterPanel";
-import { Designer } from "./lazy";
+import { Designer, TrackView } from "./lazy";
 import { screenTask } from "./pickPlace";
 import { TaskResults } from "./TaskResults";
 import { EMPTY_TASK, taskOf, type TaskForm } from "./taskForm";
@@ -61,7 +61,12 @@ function startOf(): { session: Session; robot: string | null } {
   const session = loadSession();
   const link = readLink(window.location.hash);
   if (!link) return { session, robot: null };
-  if (link.view === "start" || link.view === "designer" || link.view === "doctor")
+  if (
+    link.view === "start" ||
+    link.view === "designer" ||
+    link.view === "doctor" ||
+    link.view === "track"
+  )
     return { session: { ...session, view: link.view }, robot: null };
   if (link.view === "catalog") {
     const { filter, typeFilter } = link;
@@ -478,6 +483,13 @@ export function App() {
           >
             Robot Doctor
           </button>
+          <button
+            type="button"
+            aria-current={view === "track" ? "page" : undefined}
+            onClick={() => setView("track")}
+          >
+            <span className="nav-long">Recorded</span> Path
+          </button>
         </nav>
         <div className="header-tools">
           <button
@@ -499,6 +511,8 @@ export function App() {
         <Designer />
       ) : view === "doctor" ? (
         <DoctorView />
+      ) : view === "track" ? (
+        <TrackView />
       ) : view === "builder" ? (
         <Builder
           parts={assembly}

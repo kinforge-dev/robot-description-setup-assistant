@@ -541,3 +541,23 @@ def test_where_a_package_comes_from(client):
     assert set(answer) == {"package", "license", "repository", "commit"}
     assert answer["package"] == "acme_descriptions"
     assert client.get("/api/sources/nothing_here").status_code == 404
+
+
+def test_track_compares_a_posted_recording():
+    """#330: the recording is read for the request; a document type is refused. Needs no ROS."""
+    from test_tracking import MODEL, csv_text, mapping_data, record
+    client = TestClient(create_app(Catalog([], [])))
+    jrows, orows = record(tool=(0.0, 0.0, 0.015))
+    body = {"urdf": MODEL, "mapping": mapping_data(), "joints_csv": csv_text(jrows),
+            "observations_csv": csv_text(orows)}
+    answer = client.post("/api/track", json=body)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["schema"] == "rdsa.tcp-track"
+    assert answer.json()["conclusion"]["position"] == "supported"
+    bomb = '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa">]><robot name="&a;"/>'
+    assert client.post("/api/track", json=body | {"urdf": bomb}).status_code == 422
+    asked = dict(body, mapping=mapping_data() | {"origin": None})
+    assert client.post("/api/track", json=asked).status_code == 422
+    assert client.post("/api/track", json={"urdf": MODEL}).status_code == 400
+    assert client.post("/api/track", json=body,
+                       headers={"origin": "http://elsewhere.example"}).status_code == 403

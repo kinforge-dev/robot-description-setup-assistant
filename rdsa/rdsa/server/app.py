@@ -45,6 +45,7 @@ MESH_FILES = {".dae", ".stl", ".obj", ".mtl", ".glb", ".gltf", ".bin", ".ply",
 DOCTOR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.(urdf|zip)")
 READINESS_BYTES = 16 * 1024 * 1024  # reports a page posts to /api/readiness
 DOCTOR_UPLOAD_BYTES = 64 * 1024 * 1024
+TRACK_BYTES = 64 * 1024 * 1024  # a model and recordings the page posts to /api/track
 TOPIC_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -218,6 +219,41 @@ def create_app(
             raise HTTPException(400, f"not a readiness request: {type(error).__name__}"
                                 ) from error
         return Response(matrix.model_dump_json(by_alias=True), media_type="application/json")
+
+    @app.post("/api/track")
+    async def track(request: Request) -> Response:
+        """A recorded TCP path against a model (#330): {urdf, mapping, joints_csv,
+        observations_csv, holdout_joints_csv?, holdout_observations_csv?, calibration?,
+        tolerance?}. The recordings are read for this request only, and never stored."""
+        import json
+
+        from rdsa.applications.tracking import track_text
+        from rdsa.resolve import read_urdf
+
+        origin = request.headers.get("origin")
+        if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+            raise HTTPException(403, "recordings are taken only from this app's own page")
+        body = await request.body()
+        if len(body) > TRACK_BYTES:
+            raise HTTPException(413, f"the request is larger than {TRACK_BYTES} bytes")
+        try:
+            data = json.loads(body)
+            text = {key: data.get(key) for key in ("holdout_joints_csv",
+                                                    "holdout_observations_csv")}
+            if not all(isinstance(v, str | None) for v in text.values()):
+                raise TypeError("a recording is not text")
+            model = read_urdf(str(data["urdf"]))
+            result = await run_in_threadpool(
+                track_text, model, dict(data["mapping"]), str(data["joints_csv"]),
+                str(data["observations_csv"]), calibration=data.get("calibration"),
+                tolerance=data.get("tolerance"), **text)
+        except DiagnosticError as error:
+            raise HTTPException(422, {"diagnostics": [d.model_dump(mode="json",
+                                                                   exclude_none=True)
+                                                      for d in error.diagnostics]}) from error
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise HTTPException(400, f"not a track request: {type(error).__name__}") from error
+        return Response(result.model_dump_json(by_alias=True), media_type="application/json")
 
     @app.get("/api/guidance")
     def guidance_search(q: str = "", kind: str | None = None, cursor: str | None = None,
