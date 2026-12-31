@@ -55,7 +55,8 @@ CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.d
 
 ### Acceptance checks of exported packages
 
-[`tests/acceptance/`](../tests/acceptance) has the checks of #246, #247 and #266, which CI runs on Jazzy in the job
+[docs/acceptance.md](acceptance.md) lists the whole release gate of #266. [`tests/acceptance/`](../tests/acceptance) has the
+checks of #246, #247 and #266 on exported packages, which CI runs on Jazzy in the job
 `clean-workspace`. With the description packages sourced and `rdsa/` on the Python path:
 
 ```bash
@@ -64,6 +65,13 @@ python3 tests/acceptance/ros_acceptance.py /tmp/exports /tmp/reports   # in a RO
 python3 tests/acceptance/check_bundle.py /tmp/exports/bundle/ur10e_robotiq_2f85_pedestal_large \
   --expect tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json  # anywhere, without ROS
 ```
+
+`export_packages.py` gets the arm, the assembly and the bundle from `rdsa-mcp`, through a real MCP client over stdio
+(`resolve_assembly`, `export_model`, `verify_artifact`), so every later check runs on what an agent receives. It also
+needs the `mcp` package of `rdsa/requirements-mcp.txt`. It stops if a ROS 2 package from `export_model` differs in any
+byte from the one the app downloads. `exports.json` keeps every call and answer. The bundle copies licenses only where
+it finds them beside the installed meshes. A workspace built with `--symlink-install`, as `bootstrap.sh` builds it, has
+them. A plain `colcon build` does not install them, so the bundle reports `ASSET_NOT_REDISTRIBUTABLE`.
 
 The expected poses of `ur10e_robotiq_2f85_pedestal_large.json` come from `expectations.py`, which works them out from
 the Denavit-Hartenberg table of Universal Robots and never reads a URDF. `ros_acceptance.py` checks that a package
@@ -80,6 +88,11 @@ A change of only text and pictures, such as `docs/`, `README.md` or the issue fo
 paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skips only when CI passed on the commit
 before. License files always build, because the mesh bundle carries them. Lint and the check of the pull request
 description always run.
+
+`ci.yml` also runs for GitHub's merge queue (the `merge_group` event), and there it always builds. The queue merges a
+group of pull requests only once the checks that `master` requires passed on all of them together, so any check that
+is made required must also run on `merge_group`: a check that never reports keeps the queue waiting. Mesh bundles and
+releases still come only from a push to `master`.
 
 ## Tools
 
