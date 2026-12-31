@@ -1,0 +1,9 @@
+component,property,value,unit,qualifier,printed
+rx2,joints.j1.limit.velocity,150,deg/s,maximum,150 °/s
+rx2,joints.j2.limit.velocity,180,deg/s,maximum,180 °/s
+rx2,joints.j1.limit.effort,40,N m,rated,40 Nm
+rx2,joints.j1.motor.rated_speed,3000,rpm,rated,3000 min-1
+rx2,joints.j1.transmission.ratio,100,,nominal,100:1
+rx2,joints.j1.limit.velocity,150,deg/s,maximum,150 °/s
+rx2,joints.j2.limit.effort,25,,rated,25
+rx2,joints.j2.motor.peak_torque,=B4*2,N m,maximum,

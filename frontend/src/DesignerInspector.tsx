@@ -14,8 +14,6 @@ import {
   provenanceKey,
   type EntityKind,
 } from "./designerModel";
-import { DesignerPlacement, type PlacementProps } from "./DesignerPlacement";
-import { parentProblem } from "./frameEdit";
 import { MESH_UNITS, type RobotDefinition } from "./robotDefinition";
 
 export type LengthUnit = "m" | "mm";
@@ -126,7 +124,7 @@ function NumberField({ label, field, source, was, value, q, units, onPreview, on
   );
 }
 
-export function VectorField({ label, field, source, was, value, q, units, onPreview, onCommit }: Common & FieldEvents & { value: number[] | undefined; q: Quantity; units: Units }) {
+function VectorField({ label, field, source, was, value, q, units, onPreview, onCommit }: Common & FieldEvents & { value: number[] | undefined; q: Quantity; units: Units }) {
   const initial = [0, 1, 2].map((i) => (value?.[i] === undefined ? "" : show(value[i], q, units)));
   const key = initial.join(" ");
   const [texts, setTexts] = useState(initial);
@@ -253,6 +251,17 @@ function TextField({ label, field, value, source, onCommit }: Common & Pick<Fiel
   );
 }
 
+/** An orientation given as a quaternion: shown as given, not turned into angles that would round it. */
+function Quaternion({ value }: { value: number[] }) {
+  return (
+    <p className="field">
+      <span className="field-label">Orientation (quaternion x, y, z, w)</span>
+      <code>{value.join(", ")}</code>
+      <span className="field-meta">Given as a quaternion. This page edits roll, pitch and yaw only, so it leaves it as it is.</span>
+    </p>
+  );
+}
+
 interface InspectorProps extends FieldEvents {
   definition: RobotDefinition;
   baseline: RobotDefinition | null;
@@ -260,8 +269,6 @@ interface InspectorProps extends FieldEvents {
   units: Units;
   onUnits: (units: Units) => void;
   onSelect: (id: string) => void;
-  /** For placing joints and frames (#302). */
-  placement: Pick<PlacementProps, "basis" | "onBasis" | "picking" | "onPick" | "shownAt" | "onShowAt" | "handles" | "onHandles">;
 }
 
 /** What the definition says about where a value comes from. */
@@ -275,7 +282,7 @@ function sourceText(d: RobotDefinition, kind: EntityKind, id: string, field: str
   return parts.join(" ");
 }
 
-export function DesignerInspector({ definition: d, baseline, selected, units, onUnits, onSelect, onPreview, onCommit, placement }: InspectorProps) {
+export function DesignerInspector({ definition: d, baseline, selected, units, onUnits, onSelect, onPreview, onCommit }: InspectorProps) {
   const found = selected === COMPONENT ? null : findEntity(d, selected);
   const was = (field: string, value: unknown, q?: Quantity): string | null => {
     if (!baseline) return null;
@@ -384,7 +391,12 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
         {head}
         <SelectField label="Role" field="role" value={item.role} source={src("role")} options={FRAME_ROLES.map((r) => ({ value: r, label: r }))} onCommit={onCommit} />
         <SelectField label="On link" field="link" value={item.link} source={src("link")} was={was("link", item.link)} options={linkOptions} onCommit={onCommit} />
-        <DesignerPlacement definition={d} id={item.id} units={units} source={src} was={was} {...placement} {...events} />
+        <VectorField label="Position" field="transform.translation_m" q="length" units={units} value={item.transform?.translation_m} source={src("transform.translation_m")} was={was("transform.translation_m", item.transform?.translation_m, "length")} {...events} />
+        {item.transform?.quaternion_xyzw ? (
+          <Quaternion value={item.transform.quaternion_xyzw} />
+        ) : (
+          <VectorField label="Roll, pitch, yaw" field="transform.rpy_rad" q="angle" units={units} value={item.transform?.rpy_rad} source={src("transform.rpy_rad")} was={was("transform.rpy_rad", item.transform?.rpy_rad, "angle")} {...events} />
+        )}
         {unitBar}
       </div>
     );
@@ -395,14 +407,19 @@ export function DesignerInspector({ definition: d, baseline, selected, units, on
     <div className="inspector-body">
       {head}
       <SelectField label="Type" field="type" value={item.type} source={src("type")} was={was("type", item.type)} options={JOINT_TYPES.map((t) => ({ value: t, label: t }))} onCommit={onCommit} />
-      <SelectField label="Parent link" field="parent" value={item.parent} source={src("parent")} was={was("parent", item.parent)} options={linkOptions.filter((o) => !parentProblem(d, item.id, o.value))} onCommit={onCommit} />
+      <SelectField label="Parent link" field="parent" value={item.parent} source={src("parent")} was={was("parent", item.parent)} options={linkOptions.filter((o) => o.value !== item.child)} onCommit={onCommit} />
       <p className="field">
         <span className="field-label">Child link</span>
         <button type="button" className="link-button" onClick={() => onSelect(item.child)}>
           {item.child}
         </button>
       </p>
-      <DesignerPlacement definition={d} id={item.id} units={units} source={src} was={was} {...placement} {...events} />
+      <VectorField label="Origin position" field="origin.translation_m" q="length" units={units} value={item.origin?.translation_m} source={src("origin.translation_m")} was={was("origin.translation_m", item.origin?.translation_m, "length")} {...events} />
+      {item.origin?.quaternion_xyzw ? (
+        <Quaternion value={item.origin.quaternion_xyzw} />
+      ) : (
+        <VectorField label="Origin roll, pitch, yaw" field="origin.rpy_rad" q="angle" units={units} value={item.origin?.rpy_rad} source={src("origin.rpy_rad")} was={was("origin.rpy_rad", item.origin?.rpy_rad, "angle")} {...events} />
+      )}
       {item.type !== "fixed" && (
         <VectorField label="Axis" field="axis" q="ratio" units={units} value={item.axis} source={src("axis")} was={was("axis", item.axis)} {...events} />
       )}

@@ -358,6 +358,16 @@ class _Inspection:
                         package = self.mesh(shapes[0], file, entity, f"{kind} mesh", check)
                         if package:
                             used_packages.add(package)
+        for texture in robot.iter("texture"):  # never downloaded (#319)
+            uri = texture.get("filename") or ""
+            scheme, colon, _ = uri.partition("://")
+            if colon and scheme not in ("package", "file"):
+                self.add("geometry.visual", "NETWORK_FETCH_REFUSED", f"{scheme}:// textures "
+                         "are never downloaded, so this one was not checked", "warning",
+                         path=where, role="texture", observed=uri,
+                         next_action="Put the texture in a package next to the description "
+                                     "and use package://; nothing was fetched.")
+                self.mark("geometry.visual", "unknown")
         undeclared = sorted(used_packages - {owner} - set(
             self.package_info[owner].dependencies if owner in self.package_info else ()))
         if owner and undeclared:

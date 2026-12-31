@@ -1,0 +1,1341 @@
+{
+  "catalog": [
+    {
+      "id": "arm_20kg",
+      "type": "arm",
+      "brand": "synthetic",
+      "package": "synthetic_descriptions",
+      "specifications": {
+        "axes": 6,
+        "payload_kg": 20,
+        "reach_mm": 2000,
+        "weight_kg": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "arm_21kg",
+      "type": "arm",
+      "brand": "synthetic",
+      "package": "synthetic_descriptions",
+      "specifications": {
+        "axes": 6,
+        "payload_kg": 21,
+        "reach_mm": 2000,
+        "weight_kg": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "arm_25kg_short",
+      "type": "arm",
+      "brand": "synthetic",
+      "package": "synthetic_descriptions",
+      "specifications": {
+        "axes": 6,
+        "payload_kg": 25,
+        "reach_mm": 1600,
+        "weight_kg": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "arm_30kg_mid",
+      "type": "arm",
+      "brand": "synthetic",
+      "package": "synthetic_descriptions",
+      "specifications": {
+        "axes": 6,
+        "payload_kg": 30,
+        "reach_mm": 1700,
+        "weight_kg": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "arm_50kg_long",
+      "type": "arm",
+      "brand": "synthetic",
+      "package": "synthetic_descriptions",
+      "specifications": {
+        "axes": 6,
+        "payload_kg": 50,
+        "reach_mm": 2600,
+        "weight_kg": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "arm_no_payload",
+      "type": "arm",
+      "brand": "synthetic",
+      "package": "synthetic_descriptions",
+      "specifications": {
+        "axes": 6,
+        "payload_kg": 0.0,
+        "reach_mm": 2500,
+        "weight_kg": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "arm_no_reach",
+      "type": "arm",
+      "brand": "synthetic",
+      "package": "synthetic_descriptions",
+      "specifications": {
+        "axes": 6,
+        "payload_kg": 30,
+        "reach_mm": 0.0,
+        "weight_kg": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "scara_30kg",
+      "type": "arm",
+      "brand": "synthetic",
+      "package": "synthetic_descriptions",
+      "specifications": {
+        "axes": 4,
+        "payload_kg": 30,
+        "reach_mm": 2500,
+        "weight_kg": 0.0,
+        "collaborative": false
+      }
+    },
+    {
+      "id": "vacuum_6kg",
+      "type": "end_effector",
+      "brand": "synthetic",
+      "package": "synthetic_descriptions",
+      "specifications": {
+        "axes": 0,
+        "payload_kg": 20,
+        "reach_mm": 0.0,
+        "weight_kg": 6,
+        "collaborative": false
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "draft",
+      "task": {
+        "schema": "rdsa.pick-place-task",
+        "version": "1.0",
+        "id": "conveyor_to_pallet_draft",
+        "units": {
+          "length": "mm",
+          "angle": "deg"
+        },
+        "workpiece": {
+          "mass_kg": 15,
+          "size": [
+            400,
+            300,
+            300
+          ]
+        },
+        "tool": {
+          "gripper": "vacuum_6kg"
+        },
+        "adapters": [
+          {
+            "id": "adapter_plate"
+          }
+        ],
+        "bases": [
+          {
+            "id": "floor",
+            "pose": {
+              "xyz": [
+                0,
+                0,
+                0
+              ],
+              "rpy": [
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        ],
+        "surfaces": [
+          {
+            "id": "conveyor",
+            "top_z": 850,
+            "note": "belt top"
+          },
+          {
+            "id": "pallet",
+            "top_z": 150,
+            "note": "stack up to 2100 mm"
+          }
+        ],
+        "waypoints": [
+          {
+            "id": "pick",
+            "kind": "pick",
+            "frame": "workpiece",
+            "surface": "conveyor",
+            "pose": {
+              "xyz": [
+                1500,
+                -600,
+                850
+              ]
+            }
+          },
+          {
+            "id": "place_top",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 5,
+            "pose": {
+              "xyz": [
+                200,
+                1400,
+                1775
+              ]
+            }
+          }
+        ],
+        "arm": {
+          "axes": 6
+        },
+        "notes": "Synthetic example of #326; no real cell."
+      },
+      "carried_lower_bound_kg": 21.0,
+      "gripper": "pass",
+      "question": "adapters[0].mass_kg",
+      "clarifications": [
+        "adapters[0].mass_kg",
+        "tool.tcp",
+        "workpiece.grasp",
+        "waypoints[0].pose.rpy",
+        "waypoints[1].pose.rpy"
+      ],
+      "flange_in_world": {
+        "pick": null,
+        "place_top": null
+      },
+      "candidates": {
+        "arm_21kg": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "unknown",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_25kg_short": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "unknown",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_30kg_mid": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "unknown",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_50kg_long": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "unknown",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_no_payload": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "unknown",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_no_reach": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "unknown",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_20kg": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "fail",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "scara_30kg": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "fail",
+            "arm_payload": "unknown",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        }
+      }
+    },
+    {
+      "name": "complete",
+      "task": {
+        "schema": "rdsa.pick-place-task",
+        "version": "1.0",
+        "id": "conveyor_to_pallet",
+        "units": {
+          "length": "mm",
+          "angle": "deg"
+        },
+        "workpiece": {
+          "mass_kg": 15,
+          "size": [
+            400,
+            300,
+            300
+          ],
+          "grasp": {
+            "xyz": [
+              0,
+              0,
+              300
+            ],
+            "rpy": [
+              180,
+              0,
+              0
+            ]
+          }
+        },
+        "tool": {
+          "gripper": "vacuum_6kg",
+          "tcp": {
+            "xyz": [
+              0,
+              0,
+              300
+            ],
+            "rpy": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "adapters": [
+          {
+            "id": "adapter_plate",
+            "mass_kg": 1.5
+          }
+        ],
+        "bases": [
+          {
+            "id": "floor",
+            "pose": {
+              "xyz": [
+                0,
+                0,
+                0
+              ],
+              "rpy": [
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "id": "pedestal_500",
+            "pose": {
+              "xyz": [
+                -800,
+                0,
+                500
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "note": "500 mm pedestal, 0.8 m back"
+          }
+        ],
+        "surfaces": [
+          {
+            "id": "conveyor",
+            "top_z": 850,
+            "note": "belt top"
+          },
+          {
+            "id": "pallet",
+            "top_z": 150,
+            "note": "stack up to 2100 mm"
+          }
+        ],
+        "waypoints": [
+          {
+            "id": "approach",
+            "kind": "approach",
+            "frame": "tcp",
+            "pose": {
+              "xyz": [
+                1500,
+                -600,
+                1350
+              ],
+              "rpy": [
+                180,
+                0,
+                0
+              ]
+            },
+            "tolerance": {
+              "position": 1,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "pick",
+            "kind": "pick",
+            "frame": "workpiece",
+            "surface": "conveyor",
+            "pose": {
+              "xyz": [
+                1500,
+                -600,
+                850
+              ],
+              "rpy": [
+                0,
+                0,
+                0
+              ]
+            },
+            "tolerance": {
+              "position": 1,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "retreat",
+            "kind": "retreat",
+            "frame": "tcp",
+            "pose": {
+              "xyz": [
+                1500,
+                -600,
+                1450
+              ],
+              "rpy": [
+                180,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "id": "place_0",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 0,
+            "pose": {
+              "xyz": [
+                200,
+                1400,
+                150
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 2,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_1",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 1,
+            "pose": {
+              "xyz": [
+                200,
+                1400,
+                475
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 2,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_2",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 2,
+            "pose": {
+              "xyz": [
+                200,
+                1400,
+                800
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 2,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_3",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 3,
+            "pose": {
+              "xyz": [
+                200,
+                1400,
+                1125
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 2,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_4",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 4,
+            "pose": {
+              "xyz": [
+                200,
+                1400,
+                1450
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 2,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_5",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 5,
+            "pose": {
+              "xyz": [
+                200,
+                1400,
+                1775
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 2,
+              "orientation": 2
+            }
+          }
+        ],
+        "arm": {
+          "axes": 6
+        },
+        "notes": "Synthetic example of #326; no real cell."
+      },
+      "carried_lower_bound_kg": 22.5,
+      "gripper": "pass",
+      "question": null,
+      "clarifications": [],
+      "flange_in_world": {
+        "approach": [
+          1.5,
+          -0.6,
+          1.6500000000000001,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          -1.0,
+          -1.2246467991473532e-16,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "pick": [
+          1.5,
+          -0.6,
+          1.45,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          -1.0,
+          -1.2246467991473532e-16,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "retreat": [
+          1.5,
+          -0.6,
+          1.75,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          -1.0,
+          -1.2246467991473532e-16,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_0": [
+          0.19999999999999998,
+          1.4,
+          0.75,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_1": [
+          0.19999999999999998,
+          1.4,
+          1.075,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_2": [
+          0.19999999999999998,
+          1.4,
+          1.4000000000000001,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_3": [
+          0.19999999999999998,
+          1.4,
+          1.725,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_4": [
+          0.19999999999999998,
+          1.4,
+          2.05,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_5": [
+          0.19999999999999998,
+          1.4,
+          2.3749999999999996,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ]
+      },
+      "candidates": {
+        "arm_30kg_mid": {
+          "status": "candidate",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "pass",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_50kg_long": {
+          "status": "candidate",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "pass",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_no_payload": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "unknown",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_no_reach": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "pass",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_20kg": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "fail",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_21kg": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "fail",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_25kg_short": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "pass",
+            "reach_screen": "fail",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "scara_30kg": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "fail",
+            "arm_payload": "pass",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        }
+      }
+    },
+    {
+      "name": "complete in metres",
+      "task": {
+        "schema": "rdsa.pick-place-task",
+        "version": "1.0",
+        "id": "conveyor_to_pallet_m",
+        "units": {
+          "length": "m",
+          "angle": "deg"
+        },
+        "workpiece": {
+          "mass_kg": 15,
+          "size": [
+            0.4,
+            0.3,
+            0.3
+          ],
+          "grasp": {
+            "xyz": [
+              0.0,
+              0.0,
+              0.3
+            ],
+            "rpy": [
+              180,
+              0,
+              0
+            ]
+          }
+        },
+        "tool": {
+          "gripper": "vacuum_6kg",
+          "tcp": {
+            "xyz": [
+              0.0,
+              0.0,
+              0.3
+            ],
+            "rpy": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "adapters": [
+          {
+            "id": "adapter_plate",
+            "mass_kg": 1.5
+          }
+        ],
+        "bases": [
+          {
+            "id": "floor",
+            "pose": {
+              "xyz": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy": [
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "id": "pedestal_500",
+            "pose": {
+              "xyz": [
+                -0.8,
+                0.0,
+                0.5
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "note": "500 mm pedestal, 0.8 m back"
+          }
+        ],
+        "surfaces": [
+          {
+            "id": "conveyor",
+            "top_z": 0.85,
+            "note": "belt top"
+          },
+          {
+            "id": "pallet",
+            "top_z": 0.15,
+            "note": "stack up to 2100 mm"
+          }
+        ],
+        "waypoints": [
+          {
+            "id": "approach",
+            "kind": "approach",
+            "frame": "tcp",
+            "pose": {
+              "xyz": [
+                1.5,
+                -0.6,
+                1.35
+              ],
+              "rpy": [
+                180,
+                0,
+                0
+              ]
+            },
+            "tolerance": {
+              "position": 0.001,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "pick",
+            "kind": "pick",
+            "frame": "workpiece",
+            "surface": "conveyor",
+            "pose": {
+              "xyz": [
+                1.5,
+                -0.6,
+                0.85
+              ],
+              "rpy": [
+                0,
+                0,
+                0
+              ]
+            },
+            "tolerance": {
+              "position": 0.001,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "retreat",
+            "kind": "retreat",
+            "frame": "tcp",
+            "pose": {
+              "xyz": [
+                1.5,
+                -0.6,
+                1.45
+              ],
+              "rpy": [
+                180,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "id": "place_0",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 0,
+            "pose": {
+              "xyz": [
+                0.2,
+                1.4,
+                0.15
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 0.002,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_1",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 1,
+            "pose": {
+              "xyz": [
+                0.2,
+                1.4,
+                0.475
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 0.002,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_2",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 2,
+            "pose": {
+              "xyz": [
+                0.2,
+                1.4,
+                0.8
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 0.002,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_3",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 3,
+            "pose": {
+              "xyz": [
+                0.2,
+                1.4,
+                1.125
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 0.002,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_4",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 4,
+            "pose": {
+              "xyz": [
+                0.2,
+                1.4,
+                1.45
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 0.002,
+              "orientation": 2
+            }
+          },
+          {
+            "id": "place_5",
+            "kind": "place",
+            "frame": "workpiece",
+            "surface": "pallet",
+            "stack_level": 5,
+            "pose": {
+              "xyz": [
+                0.2,
+                1.4,
+                1.775
+              ],
+              "rpy": [
+                0,
+                0,
+                90
+              ]
+            },
+            "tolerance": {
+              "position": 0.002,
+              "orientation": 2
+            }
+          }
+        ],
+        "arm": {
+          "axes": 6
+        },
+        "notes": "Synthetic example of #326; no real cell."
+      },
+      "carried_lower_bound_kg": 22.5,
+      "gripper": "pass",
+      "question": null,
+      "clarifications": [],
+      "flange_in_world": {
+        "approach": [
+          1.5,
+          -0.6,
+          1.6500000000000001,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          -1.0,
+          -1.2246467991473532e-16,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "pick": [
+          1.5,
+          -0.6,
+          1.45,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          -1.0,
+          -1.2246467991473532e-16,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "retreat": [
+          1.5,
+          -0.6,
+          1.75,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          -1.0,
+          -1.2246467991473532e-16,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_0": [
+          0.19999999999999998,
+          1.4,
+          0.75,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_1": [
+          0.19999999999999998,
+          1.4,
+          1.075,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_2": [
+          0.19999999999999998,
+          1.4,
+          1.4000000000000001,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_3": [
+          0.19999999999999998,
+          1.4,
+          1.725,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_4": [
+          0.19999999999999998,
+          1.4,
+          2.05,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ],
+        "place_5": [
+          0.19999999999999998,
+          1.4,
+          2.3749999999999996,
+          6.123233995736766e-17,
+          1.0,
+          1.2246467991473532e-16,
+          1.0,
+          -6.123233995736766e-17,
+          -7.498798913309288e-33,
+          0.0,
+          1.2246467991473532e-16,
+          -1.0
+        ]
+      },
+      "candidates": {
+        "arm_30kg_mid": {
+          "status": "candidate",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "pass",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_50kg_long": {
+          "status": "candidate",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "pass",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_no_payload": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "unknown",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_no_reach": {
+          "status": "incomplete",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "pass",
+            "reach_screen": "unknown",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_20kg": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "fail",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_21kg": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "fail",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "arm_25kg_short": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "pass",
+            "arm_payload": "pass",
+            "reach_screen": "fail",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        },
+        "scara_30kg": {
+          "status": "excluded",
+          "checks": {
+            "filter:axes": "fail",
+            "arm_payload": "pass",
+            "reach_screen": "pass",
+            "wrist_load": "unknown",
+            "pose_study": "not_run"
+          }
+        }
+      }
+    }
+  ]
+}

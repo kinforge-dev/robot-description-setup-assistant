@@ -10,8 +10,9 @@
 from __future__ import annotations
 
 import json
+from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from rdsa.contracts.diagnostics import Check, Diagnostic, DiagnosticError
 
@@ -83,7 +84,10 @@ def export_bundle(job: ExportJob) -> ExportOutput:
 
     source = _source(job, "a URDF bundle")
     name = _name(job, source)
-    bundle = portable_bundle(source.urdf, name, revision=getattr(source, "revision", None))
+    where = {key: getattr(source, key) for key in ("resolve", "licenses")
+             if callable(getattr(source, key, None))}  # a model with parts of the user's own
+    bundle = portable_bundle(source.urdf, name, revision=getattr(source, "revision", None),
+                             **where)
     if not bundle.complete and not job.options.allow_incomplete:  # type: ignore[attr-defined]
         raise DiagnosticError([d.model_copy(update={"next_action": (
             d.next_action or "") + " Or allow an incomplete bundle with allow_incomplete."})
@@ -181,25 +185,31 @@ def _stop():
     return stop_requested()
 
 
-def ros_verify(path: Path, level: str, options: Options) -> list[Check]:
+def ros_verify(path: Path, level: str, options: Options, offline: Any = None) -> list[Check]:
     from rdsa.verify import ros2_package
 
     distro: Literal["jazzy", "humble"] = getattr(options, "ros_distro", "jazzy")
-    return ros2_package(_package(path), level, distro, stop=_stop())
+    return ros2_package(_package(path), level, distro, stop=_stop(), offline=offline)
 
 
-def ros_probe(level: str, distro: str = "jazzy") -> Probe:
+def ros_probe(level: str, distro: str = "jazzy", offline: Any = None) -> Probe:
     from rdsa.verify import ros_missing, ros_runtimes
 
     if level == "generated":
         return Probe(available=True)
-    missing = ros_missing(distro)
+    missing = ros_missing(distro, offline)
     return Probe(available=not missing, runtimes=ros_runtimes(distro), missing=tuple(missing))
 
 
-def ros_verifier() -> Verifier:
+def ros_verifier(offline: Any = None) -> Verifier:
+    """offline: rdsa.verify.Offline, to build from a bundle instead of the network (#322)."""
     from rdsa.verify import ROS_LEVELS
 
+    if offline is not None:
+        return Verifier(levels=ROS_LEVELS, verify=partial(ros_verify, offline=offline),
+                        probe=partial(ros_probe, offline=offline),
+                        runtime=lambda: __import__("rdsa.verify", fromlist=["ros_runtimes"])
+                        .ros_runtimes("jazzy"))
     return Verifier(levels=ROS_LEVELS, verify=ros_verify, probe=ros_probe,
                     runtime=lambda: __import__("rdsa.verify", fromlist=["ros_runtimes"])
                     .ros_runtimes("jazzy"))
