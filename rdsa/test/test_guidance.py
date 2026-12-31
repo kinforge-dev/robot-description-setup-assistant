@@ -432,3 +432,42 @@ def test_an_empty_page_says_what_to_search_instead():
     answer = server.call(context, TOOLS["search_guidance"], {"query": "zzqx"})
     assert answer.result.total == 0
     assert "example:author-robot-from-dh-table" in answer.summary
+
+
+@pytest.mark.parametrize("query,first", [
+    ("how to add meshes and mass properties to a draft", "example:author-robot-from-dh-table"),
+    ("mass properties", "example:author-robot-from-dh-table"),
+    ("DH_MISSING_BASE", "diagnostic:DH_MISSING_BASE"),
+    ("PROJECT_REVISION_CONFLICT", "diagnostic:PROJECT_REVISION_CONFLICT"),
+    ("DRAFT_INVALID_PATH", "diagnostic:DRAFT_INVALID_PATH")])
+def test_the_authoring_diagnostics_and_bindings_are_found(query, first):
+    """#492: what the second #437 benchmark agent searched for, and the codes it got."""
+    assert build(here()).search(query).entries[0].id == first
+
+
+def test_the_routes_edit_call_binds_a_mesh_and_masses_on_a_generated_arm(tmp_path):
+    """#492: the edit_draft call of the route is one a DH-generated arm accepts as given."""
+    import sys
+
+    sys.path.insert(0, str(REPO / "tools"))
+    import demo_robot
+    from rdsa.api import Client
+
+    source, out = tmp_path / "source", tmp_path / "out"
+    demo_robot.write(source)
+    out.mkdir()
+    c = Client([], source, out)
+    assert c.call("create_draft", {"project": "robot", "id": "robot"}).status == "ok"
+    refused = c.call("draft_generate", {"project": "robot", "expected_revision": 1, "id": "arm",
+                                        "generator": "dh_table", "file": "arm/dh.csv"})
+    assert refused.diagnostics[0].code == "DH_MISSING_BASE"
+    entry = build(here()).get("DH_MISSING_BASE")
+    fix = entry.next_calls[0]
+    made = c.call("draft_generate", {**fix.arguments, "project": "robot",
+                                     "expected_revision": 1, "id": "arm", "file": "arm/dh.csv"})
+    assert made.status == "ok", made.diagnostics
+    route = build(here()).get("example:author-robot-from-dh-table")
+    edit = next(n for n in route.next_calls if n.tool == "edit_draft")
+    bound = c.call("edit_draft", {**edit.arguments, "expected_revision": made.result.revision})
+    assert bound.status == "ok", bound.diagnostics
+    assert bound.result.changed == ["arm/links/link_1/geometry", "arm/links/link_1/inertial"]

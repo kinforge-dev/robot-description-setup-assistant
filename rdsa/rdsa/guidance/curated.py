@@ -23,6 +23,20 @@ EXPORT = {"tool": "export_model", "fill": {"model": "the handle resolve_assembly
           "sample": {"model": "mdl_0123", "target": "urdf"}}
 
 
+OPEN_DRAFT = {"tool": "open_draft", "fill": {"project": "the draft's project"},
+              "sample": {"project": "robot"}}
+EDIT_DRAFT = {"tool": "edit_draft", "fill": {
+    "project": "the draft's project",
+    "expected_revision": "result.revision of the last draft call",
+    "edits": "the batch, such as set <component>/links/<link>/geometry"},
+    "sample": {"project": "robot", "expected_revision": 2, "edits": [
+        {"op": "set", "path": "arm/links/link_1/inertial", "value": {"mass_kg": 1.0}}]}}
+DRAFT_GENERATE = {"tool": "draft_generate", "fill": {
+    "project": "the draft's project", "expected_revision": "result.revision of the last call",
+    "id": "the new component's id", "file": "the DH table, relative to the input folder"},
+    "sample": {"project": "robot", "expected_revision": 1, "id": "arm", "file": "arm/dh.csv"}}
+
+
 def call(base: dict[str, Any], why: str, **arguments: Any) -> dict[str, Any]:
     fill = {k: v for k, v in base.get("fill", {}).items() if k not in arguments}
     sample = {k: v for k, v in base.get("sample", {}).items() if k in fill}
@@ -315,7 +329,55 @@ DIAGNOSTICS: list[dict[str, Any]] = [
      "loaded", "summary": "Catalog tools need the ROS robot packages or a --catalog-file. "
      "Inspection and Doctor work without them.",
      "recovery": ["Source a ROS 2 workspace with the robot packages, or start rdsa-mcp with "
-                  "--catalog-file."], "emitted_by": ["rdsa.mcp.tools"]},
+                  "--catalog-file.",
+                  "An assembly of your own components (source.kind local) needs no catalog."],
+     "related": ["example:author-robot-from-dh-table"], "emitted_by": ["rdsa.mcp.tools"]},
+    # Drafts and the authoring route (#492) ---------------------------------------------------
+    {"code": "DH_MISSING_BASE", "version": 1, "title": "A DH table does not say where frame 0 "
+     "is", "summary": "draft_generate with generator dh_table needs the base transform: where "
+     "DH frame 0 sits on the arm's mount. RDSA does not assume the identity, because a wrong "
+     "base moves every frame of the arm.",
+     "recovery": ["Pass base with translation_m and rpy_rad, also when it is the identity: "
+                  "{\"translation_m\": [0, 0, 0], \"rpy_rad\": [0, 0, 0]}.",
+                  "Ask the user where frame 0 is if the datasheet does not say."],
+     "next_calls": [{**call(DRAFT_GENERATE, "The same call with base given.",
+                            generator="dh_table"),
+                     "arguments": {"generator": "dh_table", "base": {
+                         "translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}}}],
+     "related": ["example:author-robot-from-dh-table"], "emitted_by": ["rdsa.authoring.dh"]},
+    {"code": "PROJECT_REVISION_CONFLICT", "version": 1, "title": "The draft is at another "
+     "revision than the call expected", "summary": "Every call that writes a draft, and "
+     "finalize_draft or draft_questions with expected_revision, names the revision it starts "
+     "from. Each successful edit_draft or draft_generate makes a new one, so the next call must "
+     "pass the revision the last answer gave. observed.head is the current revision. Nothing "
+     "was written.",
+     "recovery": ["Pass result.revision of the last successful draft call as "
+                  "expected_revision.",
+                  "If someone else changed the draft, open it and review the change before "
+                  "editing again."],
+     "next_calls": [call(OPEN_DRAFT, "The current revision and components.")],
+     "related": ["example:author-robot-from-dh-table"],
+     "emitted_by": ["rdsa.project.store", "rdsa.authoring.drafts"]},
+    {"code": "DRAFT_INVALID_PATH", "version": 1, "title": "An edit path does not lead to a "
+     "field", "summary": "An edit_draft path is <component>/<field>/<id or field>/...: items "
+     "of lists by their id, fields by name. The path goes outside the component, or on below "
+     "a value such as a name or a number. path says which edit (edits[n]); no edit of the "
+     "batch was written.",
+     "recovery": ["Set the value at the path in expected instead of below it.",
+                  "Bind a mesh with set <component>/links/<link>/geometry and a list of "
+                  "geometry items; set mass properties with set "
+                  "<component>/links/<link>/inertial."],
+     "next_calls": [call(EDIT_DRAFT, "The corrected batch, at the same expected_revision.")],
+     "related": ["example:author-robot-from-dh-table", "diagnostic:DRAFT_UNKNOWN_ENTITY"],
+     "emitted_by": ["rdsa.authoring.drafts"]},
+    {"code": "DRAFT_UNKNOWN_ENTITY", "version": 1, "title": "An edit names an id the draft "
+     "does not have", "summary": "A path segment inside a list is an item's id, such as "
+     "arm/links/link_1, not its position. The component or item named is not in the draft.",
+     "recovery": ["open_draft lists the components; draft_questions names fields by their "
+                  "full path.",
+                  "Add the item first, with op add and a value that has an id."],
+     "next_calls": [call(OPEN_DRAFT, "The draft's components.")],
+     "related": ["diagnostic:DRAFT_INVALID_PATH"], "emitted_by": ["rdsa.authoring.drafts"]},
 ]
 
 QUESTIONS: list[dict[str, Any]] = [

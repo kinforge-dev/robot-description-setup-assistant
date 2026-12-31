@@ -397,8 +397,10 @@ class Index:
             score = _score(entry, words)
             if score or not words:
                 scored.append((score, entry))
-        # Any word finds an entry (#484); the entries with more of the words come first.
-        scored.sort(key=lambda pair: (-pair[0], KINDS.index(pair[1].kind), pair[1].id))
+        # Any word finds an entry (#484); the entries with more of the words come first, and
+        # among equals a reviewed route (an example) before the codes it explains (#492).
+        scored.sort(key=lambda pair: (-pair[0], not (pair[0] and pair[1].kind == "example"),
+                                      KINDS.index(pair[1].kind), pair[1].id))
         rows = [entry for _score_, entry in scored]
         start = 0
         if cursor:
