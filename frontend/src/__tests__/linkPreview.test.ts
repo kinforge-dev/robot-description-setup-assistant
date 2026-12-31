@@ -13,7 +13,7 @@ describe("a link to the website (#220)", () => {
     expect(meta("property", "og:title")).toBe("Robot Description Setup Assistant");
     expect(meta("name", "twitter:card")).toBe("summary_large_image");
     const image = meta("property", "og:image")!;
-    expect(image).toMatch(/^https:\/\/velvetanvil\.github\.io\/robot-description-setup-assistant\//);
+    expect(image).toMatch(/^https:\/\/tinfoilmoon\.github\.io\/robot-description-setup-assistant\//);
     const name = image.split("/").pop();
     // The website serves the files of public/.
     expect(Object.keys(import.meta.glob("../../public/*.png"))).toContain(`../../public/${name}`);

@@ -18,7 +18,7 @@
 #
 # Env:
 #   RDSA_REPO_SLUG   owner/repo to download release assets from
-#                    (default velvetanvil/robot-description-setup-assistant)
+#                    (default tinfoilmoon/robot-description-setup-assistant)
 #   MESH_JOBS        packages to convert at the same time (default 1: needs little RAM)
 #   GH_TOKEN         optional, for a private repo or many requests
 set -eo pipefail
@@ -28,7 +28,7 @@ OUT="$HERE/meshes-opt"
 HASH_FILE="$OUT/.bundle-hash"
 ARCHIVE="$HERE/meshes-opt.tar.gz"
 CONVERTER="$HERE/tools/optimize_meshes.py"
-REPO_SLUG="${RDSA_REPO_SLUG:-velvetanvil/robot-description-setup-assistant}"
+REPO_SLUG="${RDSA_REPO_SLUG:-tinfoilmoon/robot-description-setup-assistant}"
 
 say() { echo "[mesh-bundle] $*"; }
 mesh_files() { python3 "$HERE/tools/mesh_files.py" "$@"; }

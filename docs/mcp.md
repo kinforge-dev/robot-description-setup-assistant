@@ -21,7 +21,7 @@ runs only while an MCP client keeps it open, and it has no network endpoint.
 ### Without ROS
 
 ```bash
-git clone https://github.com/velvetanvil/robot-description-setup-assistant.git
+git clone https://github.com/tinfoilmoon/robot-description-setup-assistant.git
 python3 -m venv ~/.rdsa-mcp
 ~/.rdsa-mcp/bin/pip install './robot-description-setup-assistant/rdsa[mcp]'
 ~/.rdsa-mcp/bin/rdsa-mcp --help
