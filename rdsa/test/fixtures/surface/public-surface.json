@@ -258,6 +258,45 @@
     "slow": true,
     "title": "Apply a repair plan to a copy"
    },
+   "build_robot": {
+    "input": {
+     "fields": [
+      "components",
+      "edits",
+      "id",
+      "profile",
+      "project",
+      "targets",
+      "verify"
+     ],
+     "required": [
+      "components",
+      "id",
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "exports",
+      "handles",
+      "model",
+      "model_revision",
+      "project",
+      "revision",
+      "steps",
+      "stopped_at",
+      "tcp_xyz_m"
+     ],
+     "required": [
+      "project",
+      "revision",
+      "stopped_at"
+     ]
+    },
+    "read_only": false,
+    "slow": true,
+    "title": "Build a robot from a DH table and meshes in one call"
+   },
    "cancel_job": {
     "input": {
      "fields": [
@@ -840,7 +879,9 @@
    },
    "get_capabilities": {
     "input": {
-     "fields": [],
+     "fields": [
+      "detail"
+     ],
      "required": []
     },
     "output": {
