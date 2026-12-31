@@ -130,6 +130,13 @@ def _norm(a: Sequence[float]) -> float:
     return math.sqrt(_dot(a, a))
 
 
+def _angle(a: Sequence[float], b: Sequence[float], unsigned: bool = False) -> float:
+    """The angle between two directions; atan2 keeps it exact near 0, where acos loses half the
+    digits (acos(1 - 1e-16) is 1.5e-8), so the same axes give 0 on every platform."""
+    dot = _dot(a, b)
+    return math.atan2(_norm(_cross(a, b)), abs(dot) if unsigned else dot)
+
+
 def _unit(a: Sequence[float]) -> Vector:
     n = _norm(a)
     return (a[0] / n, a[1] / n, a[2] / n) if n > 0 else (0.0, 0.0, 0.0)
@@ -388,7 +395,7 @@ def suggest(bodies: Iterable[Body], features: Iterable[Feature] = (),
         direction = _canonical(_unit(tuple(sum(d[k] for d in dirs) for k in range(3))))
         point = tuple(sum(f.origin[k] for f in members) / len(members) for k in range(3))
         point = _sub(point, tuple(_dot(point, direction) * direction[k] for k in range(3)))
-        angle = max(math.acos(min(1.0, abs(_dot(d, direction)))) for d in dirs)
+        angle = max(_angle(d, direction, unsigned=True) for d in dirs)
         offset = max(_line_distance(point, direction, f.origin) for f in members)
         support = sum((f.extent_m[1] - f.extent_m[0]) for f in members if f.extent_m)
         axes.append((members, direction, point, angle, offset, support))
@@ -462,8 +469,7 @@ def _mounts(found: list[Feature], digests: dict[str, str], tol: Tolerances) -> l
                 kind="mount", status="suggested", bodies=pair,  # type: ignore[arg-type]
                 parent_options=pair, origin=a.origin, direction=a.direction, features=ids,
                 offset_error_m=abs(_dot(_sub(b.origin, a.origin), a.direction)),
-                angle_error_rad=math.acos(max(-1.0, min(1.0, -_dot(a.direction,
-                                                                   b.direction)))),
+                angle_error_rad=_angle(a.direction, tuple(-v for v in b.direction)),
                 reason=f"a face of {a.body} lies on a face of {b.body}: a mounting surface"))
     return out
 
