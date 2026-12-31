@@ -32,12 +32,14 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Generic, Literal, TypeVar
 
 from rdsa.contracts import definition as rd
 from rdsa.contracts import spec as assembly_spec
@@ -63,6 +65,7 @@ NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 REVISION_DIR = re.compile(r"^r(\d{6,})$")
 DEFAULT_RETENTION = 200
 
+T = TypeVar("T")
 Op = Literal["create", "edit", "undo", "redo", "relink", "refresh", "migrate", "import"]
 Mode = Literal["embedded", "reference"]
 AssetState = Literal["embedded", "bound", "missing", "changed"]
@@ -82,6 +85,12 @@ class ProjectError(DiagnosticError):
     @property
     def code(self) -> str:
         return self.diagnostics[0].code
+
+    def again(self) -> ProjectError:
+        """A new error with the same diagnostics, without this one's traceback."""
+        fresh = ProjectError.__new__(ProjectError)
+        DiagnosticError.__init__(fresh, self.diagnostics)
+        return fresh
 
 
 def _sha256(data: bytes) -> str:
@@ -166,6 +175,25 @@ def _content(components: Mapping[str, rd.RobotDefinition],
     return {"components": {key: rd.identity(value) for key, value in sorted(components.items())},
             "assembly": digest_of(assembly.dump()) if assembly is not None else None,
             "assets": {key: value.content() for key, value in sorted(assets.items())}}
+
+
+@dataclass(frozen=True)
+class Kept:
+    """A revision that verified, by what history, undo and retention need of its record."""
+
+    number: int
+    op: str
+    embedded: frozenset[str]  # SHA-256 of the blobs it uses
+
+
+_SHARED: dict[frozenset[str], frozenset[str]] = {}
+
+
+def _kept(revision: Revision) -> Kept:
+    used = frozenset(a.sha256 for a in revision.assets.values() if a.mode == "embedded")
+    if len(_SHARED) > 4096:
+        _SHARED.clear()
+    return Kept(revision.number, revision.op, _SHARED.setdefault(used, used))
 
 
 @dataclass(frozen=True)
@@ -301,14 +329,52 @@ class ProjectStore:
 
     def _numbers(self, folder: Path) -> list[int]:
         found = []
-        for entry in (folder / REVISIONS).iterdir():
-            match = REVISION_DIR.fullmatch(entry.name)
-            if match and entry.is_dir() and not entry.is_symlink():
-                found.append(int(match.group(1)))
+        with os.scandir(folder / REVISIONS) as entries:
+            for entry in entries:
+                match = REVISION_DIR.fullmatch(entry.name)
+                if match and entry.is_dir(follow_symlinks=False):
+                    found.append(int(match.group(1)))
         return sorted(found)
 
     def _read_revision(self, folder: Path, number: int) -> Revision:
         """The revision, checked against its own hashes. ProjectError if it is damaged."""
+        key, signature = _key(folder, number)
+        if signature is None:
+            return self._verify_revision(folder, number)
+        recent = _RECENT.get(key, signature)
+        if isinstance(recent, Revision):
+            return recent
+        known = _VERIFIED.get(key, signature)
+        if isinstance(known, ProjectError):
+            raise known.again()
+        return self._remember(folder, number, key, signature)
+
+    def _kept(self, folder: Path, number: int) -> Kept:
+        """A revision that is verified: in full the first time, then again only once a file of
+        it changes (#403). ProjectError if it is damaged."""
+        key, signature = _key(folder, number)
+        if signature is None:
+            return _kept(self._verify_revision(folder, number))
+        known = _VERIFIED.get(key, signature)
+        if isinstance(known, ProjectError):
+            raise known.again()
+        if known is not None:
+            return known
+        return _kept(self._remember(folder, number, key, signature))
+
+    def _remember(self, folder: Path, number: int, key: tuple[str, int],
+                  signature: Signature) -> Revision:
+        try:
+            revision = self._verify_revision(folder, number)
+        except ProjectError as error:
+            _VERIFIED.put(key, signature, error)
+            raise
+        _VERIFIED.put(key, signature, _kept(revision))
+        _RECENT.put(key, signature, revision)
+        return revision
+
+    def _verify_revision(self, folder: Path, number: int) -> Revision:
+        """Read every file of the revision and check it against its record."""
         where = folder / REVISIONS / f"r{number:06d}"
         shown = f"{REVISIONS}/r{number:06d}"
 
@@ -359,18 +425,19 @@ class ProjectStore:
             raise damaged("its content does not match its digest")
         return revision
 
-    def _valid(self, folder: Path) -> tuple[list[Revision], list[Diagnostic]]:
-        revisions, found = [], []
+    def _valid(self, folder: Path) -> tuple[list[Kept], list[Diagnostic]]:
+        """Every undamaged revision, oldest first, by its verified record."""
+        kept, found = [], []
         for number in self._numbers(folder):
             try:
-                revisions.append(self._read_revision(folder, number))
+                kept.append(self._kept(folder, number))
             except ProjectError as error:
                 found += [d.model_copy(update={"severity": "warning"})
                           for d in error.diagnostics]
-        return revisions, found
+        return kept, found
 
     @staticmethod
-    def _stacks(revisions: list[Revision]) -> tuple[list[int], list[int]]:
+    def _stacks(revisions: list[Kept]) -> tuple[list[int], list[int]]:
         """Replay the ops: the undo stack (current last) and the redo stack (next last)."""
         done: list[int] = []  # revisions whose content was current, oldest first
         undone: list[int] = []
@@ -409,7 +476,7 @@ class ProjectStore:
                                "readable", "artifact", entity=name,
                                next_action="Restore the project folder from a backup or an "
                                            "archive.")
-        head = revisions[-1]
+        head = self._read_revision(folder, revisions[-1].number)
         if found and head.number != self._numbers(folder)[-1]:
             found.append(problem("PROJECT_RECOVERED", f"opened revision {head.number}, the "
                                  "newest undamaged one", "artifact", severity="warning",
@@ -506,7 +573,7 @@ class ProjectStore:
                 extra: Mapping[str, Any] | None = None) -> Saved:
         folder = self.folder(name)
         revisions, _ = self._valid(folder)
-        head = revisions[-1] if revisions else None
+        head = self._read_revision(folder, revisions[-1].number) if revisions else None
         self._expect(folder, head, base, touched)
         found = self._check_components(components, assets)
         if errors(found):
@@ -523,7 +590,8 @@ class ProjectStore:
                 rename_noreplace(staged, folder / REVISIONS / f"r{number:06d}")
             except FileExistsError:
                 now = self._valid(folder)[0]
-                self._expect(folder, now[-1] if now else None, base, touched)
+                self._expect(folder, self._read_revision(folder, now[-1].number) if now
+                             else None, base, touched)
                 raise  # not reached: another save took the number, so the base is old
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -589,8 +657,7 @@ class ProjectStore:
                     rename_noreplace(folder / REVISIONS / f"r{number:06d}", work / f"r{number}")
                 except OSError:
                     continue  # another process pruned it first
-            used = {a.sha256 for r in self._valid(folder)[0] for a in r.assets.values()
-                    if a.mode == "embedded"}
+            used = {digest for kept in self._valid(folder)[0] for digest in kept.embedded}
             blobs = folder / BLOBS
             if blobs.is_dir():
                 for blob in blobs.iterdir():
@@ -694,7 +761,7 @@ class ProjectStore:
             raise ProjectError("PROJECT_NOTHING_TO_UNDO", "there is no earlier revision to "
                                "return to", entity=name)
         back = self._read_revision(folder, done[-2])
-        current = revisions[-1]
+        current = self._read_revision(folder, revisions[-1].number)
         return self._commit(name, base, "undo", f"undo revision {done[-1]}", back.components,
                             back.assembly, back.assets, _changed(current, back),
                             extra={"undoes": done[-1], "restores": back.number})
@@ -707,7 +774,7 @@ class ProjectStore:
             raise ProjectError("PROJECT_NOTHING_TO_REDO", "there is no undone revision",
                                entity=name)
         again = self._read_revision(folder, undone[-1])
-        current = revisions[-1]
+        current = self._read_revision(folder, revisions[-1].number)
         return self._commit(name, base, "redo", f"redo revision {again.number}",
                             again.components, again.assembly, again.assets,
                             _changed(current, again),
@@ -765,6 +832,93 @@ class ProjectStore:
                 continue
             records.append(data)
         return records, found
+
+
+# Verified revisions (#403) -------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Signature:
+    digest: bytes  # of every entry's path, mode, size, inode, mtime and ctime in ns
+    newest_ns: int  # the latest of those times
+    fine: bool  # whether the file system keeps times finer than a millisecond
+
+
+def _signature(where: Path) -> Signature:
+    """What the file system says about every entry under a revision folder, by lstat: path,
+    type and mode, size, inode, modification and change time in ns. Rewriting a file, even
+    with the same size and an mtime set back, changes its ctime; replacing it changes its inode.
+    """
+    found = []
+    stack = [("", os.fspath(where))]
+    while stack:
+        prefix, folder = stack.pop()
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                shown = prefix + entry.name
+                found.append((shown, info.st_mode, info.st_size, info.st_ino,
+                              info.st_mtime_ns, info.st_ctime_ns))
+                if entry.is_dir(follow_symlinks=False):
+                    stack.append((shown + "/", entry.path))
+    found.sort()
+    times = [t for entry in found for t in (entry[4], entry[5])]
+    return Signature(hashlib.blake2b(repr(found).encode(), digest_size=16).digest(),
+                     max(times, default=0), any(t % 1_000_000 for t in times))
+
+
+# A file changed less than this before it was verified is verified again next time. A file
+# system with whole-second times (FAT keeps 2 s, some network ones 1 s) gets the long window;
+# one that records sub-millisecond digits (ext4, XFS, APFS, NTFS) ticks every few ms at most.
+RACY_NS = 2_000_000_000
+RACY_FINE_NS = 50_000_000
+
+
+class _Verified(Generic[T]):
+    """What this process verified, by revision folder and number, with the folder's
+    signature. Shared by every ProjectStore, since a service makes a new store per call.
+    Bounded; a value is only returned while the signature is the same."""
+
+    def __init__(self, maximum: int = 2048) -> None:
+        self.maximum = maximum
+        self._held: OrderedDict[tuple[str, int], tuple[Signature, T]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, key: tuple[str, int], signature: Signature) -> T | None:
+        with self._lock:
+            held = self._held.get(key)
+            if held is None or held[0].digest != signature.digest:
+                return None
+            self._held.move_to_end(key)
+            return held[1]
+
+    def put(self, key: tuple[str, int], signature: Signature, value: T) -> None:
+        """Keep it, unless a file changed so recently that a rewrite within the resolution of
+        the file system's clock could keep its signature (as git's racy-clean rule)."""
+        window = RACY_FINE_NS if signature.fine else RACY_NS
+        if time.time_ns() - signature.newest_ns < window:
+            return
+        with self._lock:
+            self._held[key] = (signature, value)
+            self._held.move_to_end(key)
+            while len(self._held) > self.maximum:
+                self._held.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._held.clear()
+
+
+_VERIFIED: _Verified[Kept | ProjectError] = _Verified()
+_RECENT: _Verified[Revision] = _Verified(maximum=4)  # whole revisions: heads, bases, undo
+
+
+def _key(folder: Path, number: int) -> tuple[tuple[str, int], Signature | None]:
+    # The path as given: the signature, with its inodes, tells two folders apart anyway.
+    where = folder / REVISIONS / f"r{number:06d}"
+    try:
+        return (os.fspath(where), number), _signature(where)
+    except OSError:
+        return (os.fspath(where), number), None  # unreadable: verified in full, which reports it
 
 
 def _changed(a: Revision, b: Revision) -> list[str]:
