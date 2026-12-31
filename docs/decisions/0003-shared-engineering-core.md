@@ -64,7 +64,7 @@ Arrows point from a caller to what it uses. Nothing in the core points to an ada
 | Engineering data and its schemas: RobotDefinition, AssemblySpec, ResolvedModel, reports, recipes | `rdsa.contracts` | transports, file locations |
 | Geometry, authoring, kinematics, resolution, assembly, targets, exporters, verifiers | the core packages (`geometry`, `authoring`, `resolve`, `assembly`, `targets`, `export`, `verify`, ...) | session state, policy decisions |
 | Catalog, mixed and local composition as operations on data | `rdsa.service` | dispatch, argument parsing |
-| Operation descriptors (name, typed input and result, side effects, capabilities), dispatch, preconditions, retries, diagnostics, the session and its cleanup | `rdsa.operations` (#467); today `rdsa.mcp.tools` | MCP annotations, HTTP status codes, CLI formatting |
+| Operation descriptors (name, typed input and result, side effects, capabilities), dispatch, preconditions, retries, diagnostics, the session and its cleanup | `rdsa.operations` (#467) | MCP annotations, HTTP status codes, CLI formatting |
 | Persistence of projects, revisions, blobs, evidence | `rdsa.project` | live handles |
 | Runners for build, launch and simulator jobs | `rdsa.jobs`, `rdsa.verify` | the decision to allow them, which is policy |
 | Disclosure filtering at the wire | each adapter, through `rdsa.privacy` ([decision 2](0002-filter-replies-at-the-boundary.md)) | |
@@ -80,11 +80,10 @@ Arrows point from a caller to what it uses. Nothing in the core points to an ada
    optional runtime at import time. A clean interpreter then imports every core module and
    reports each forbidden module that got asked for, with the chain of modules that asked. The
    Python API and the CLI may not import the MCP adapter.
-2. **Today's breaks are listed, each with its reason and the issue that removes it.** Six are
-   for #467 (`rdsa.api`, `rdsa.cli`, `rdsa.guidance.index`, `rdsa.guidance.run` twice and,
-   since step 1, `rdsa.operations.operations()`, all on `rdsa.mcp.tools`; step 1 removed
-   `rdsa.jobs.worker`'s). Two stay: the optional preview renderer imports
-   numpy. A new break fails the test, and so does a listed one that no longer happens.
+2. **Today's breaks are listed, each with its reason and the issue that removes it.** Six were
+   for #467 (`rdsa.api`, `rdsa.cli`, `rdsa.guidance.index`, `rdsa.guidance.run` twice and
+   `rdsa.jobs.worker`, all on `rdsa.mcp.tools`); the migration below removed them all. Two stay:
+   the optional preview renderer imports numpy. A new break fails the test, and so does a listed one that no longer happens.
 3. **What callers see is recorded.** `test_public_surface.py` keeps the 49 tool names with their
    titles, read-only and slow flags, input and output field names and required fields; every
    CLI option and command; the exit codes; the public names of `rdsa.api` and the methods of
@@ -115,8 +114,8 @@ importable, and passes the three tests above without writing their fixtures agai
    `OPERATIONS`, `register`, `call`, `failure`, `short`, the envelope models and `VERSION`;
    `search_parts` and `describe_part` live in `rdsa.operations.catalog`. `rdsa.mcp.tools`
    re-exports all of them under their old names (`Tool`, `TOOLS` are the same objects), so no
-   caller changed, and the surface and baseline fixtures are unchanged. `operations()` still
-   imports `rdsa.mcp.tools` to load the operations not moved yet: that exception goes in step 6.
+   caller changed, and the surface and baseline fixtures are unchanged. `operations()`
+   imported `rdsa.mcp.tools` to load the operations not moved yet, until step 6.
 2. **The session** (done): `rdsa.operations.session.Session` (old name `Context`, re-exported
    by `rdsa.mcp.tools`) is what one client works with. `Session.config()` gives the operator's
    configuration alone as a frozen `Config` (catalog, targets, folders, renderer, components,
@@ -135,9 +134,16 @@ importable, and passes the three tests above without writing their fixtures agai
    (`list_runners`, `start_verification_job`, `job_status`, `cancel_job`) live in
    `rdsa.operations.jobs`, which `rdsa.mcp.jobs` is under its old name. The order of
    registration, and with it the tool list, is unchanged.
-6. **The rest**, a few tools per pull request. `rdsa.api` and `rdsa.cli` switch to
-   `rdsa.operations`, and their exceptions go. `rdsa.guidance` checks names against the
-   operations.
+6. **The rest** (done): every other operation has a module of `rdsa.operations`
+   (`capabilities`, `applications`, `inspection`, `policy`, `doctor`, `offline`, `guidance`,
+   `preview`, `local`, `components`, `readiness`, `axes`, `build`, `datasheets`, `exchange`,
+   `proxies`, `compatibility`). `rdsa.operations.everything.ORDER` lists them in the order of
+   the tool list, and `operations()` loads them all without the MCP adapter. `rdsa.mcp.tools`
+   only re-exports, and each `rdsa.mcp.*_tools` module is its new module under the old name.
+   `rdsa.api`, `rdsa.cli` and `rdsa.guidance` read the operations from `rdsa.operations`, so
+   their exceptions are gone; the CLI's commands, help and schemas and the guidance's tool
+   names come from the same descriptors. `test_operations.py` checks that every operation has
+   exactly one owner module listed in `ORDER`.
 
 ## Rollback
 

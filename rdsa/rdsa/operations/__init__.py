@@ -15,8 +15,9 @@ and the operation's own ``result``:
   workpiece; the diagnostics say why and what to do. No artifact was made.
 - ``error``: the arguments are wrong, a runtime is missing or RDSA broke.
 
-The operations move here from ``rdsa.mcp.tools`` one group at a time; that module still
-defines the rest and re-exports everything here under its old names (``Tool``, ``TOOLS``).
+Each group of operations has a module here; ``operations()`` loads them all, in the order of
+the tool list (rdsa.operations.everything). ``rdsa.mcp.tools``, their home before, keeps every
+old name as the same object (``Tool``, ``TOOLS``, ``Context``).
 """
 from __future__ import annotations
 
@@ -79,8 +80,9 @@ def register(operation: Operation) -> Operation:
 
 def operations() -> dict[str, Operation]:
     """Every operation, by name, in the order they were registered."""
-    import rdsa.mcp.tools  # noqa: F401  defines the operations not moved yet (#467)
+    from rdsa.operations.everything import load
 
+    load()
     return OPERATIONS
 
 

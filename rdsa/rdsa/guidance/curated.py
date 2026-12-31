@@ -250,7 +250,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
     {"code": "WORKSPACE_READ_ONLY", "version": 1, "title": "The server writes nothing",
      "summary": "rdsa-mcp was started without an output folder, so nothing can be exported.",
      "recovery": ["The user restarts rdsa-mcp with --output <folder>."],
-     "emitted_by": ["rdsa.mcp.tools"]},
+     "emitted_by": ["rdsa.operations.session"]},
     {"code": "HANDLE_STALE", "version": 1, "title": "The model changed since it was resolved",
      "summary": "A mesh or a source commit of the resolved model is no longer what it was, so "
      "the handle was dropped. Nothing was exported from the old state.",
@@ -295,7 +295,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
                   "valid call (search_guidance with kind example)."],
      "next_calls": [{"tool": "search_guidance", "arguments": {"kind": "example"},
                      "why": "Find a reviewed, valid call of the tool."}],
-     "emitted_by": ["rdsa.mcp.tools", "rdsa.cli"]},
+     "emitted_by": ["rdsa.operations", "rdsa.cli"]},
     # Runtimes -----------------------------------------------------------------------------
     {"code": "RUNTIME_MUJOCO_UNAVAILABLE", "version": 1, "title": "MuJoCo is not installed",
      "summary": "The mujoco profile was asked for, but MuJoCo is not installed, so the model "
@@ -325,7 +325,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
      "summary": "Catalog parts are xacro files, so they cannot be expanded here. Inspection "
      "of URDF files still works.",
      "recovery": ["Source ROS 2 (Jazzy or Humble) and the robot packages before starting "
-                  "rdsa-mcp."], "emitted_by": ["rdsa.mcp.tools", "rdsa.service"]},
+                  "rdsa-mcp."], "emitted_by": ["rdsa.operations.capabilities", "rdsa.service"]},
     {"code": "RUNTIME_CATALOG_UNAVAILABLE", "version": 1, "title": "The catalog could not be "
      "loaded", "summary": "Catalog tools need the ROS robot packages or a --catalog-file. "
      "Inspection and Doctor work without them.",

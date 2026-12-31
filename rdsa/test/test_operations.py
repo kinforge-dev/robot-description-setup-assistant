@@ -118,3 +118,44 @@ def test_a_new_session_is_never_wider_than_the_one_it_came_from(tmp_path):
     second.privacy.levels["path"] = "opaque"
     assert first.privacy.levels["path"] == "release"
     assert second.config() != first.config()
+
+
+def test_every_operation_loads_without_the_mcp_adapter_in_the_order_of_the_tool_list():
+    code = ("import json, sys, rdsa.operations as o; ops = o.operations(); "
+            "print(json.dumps(sorted(m for m in sys.modules if m.startswith('rdsa.mcp')))); "
+            "print(json.dumps(list(ops)))")
+    done = subprocess.run([sys.executable, "-c", code], cwd=ROOT / "rdsa", capture_output=True,
+                          text=True, check=True)
+    adapters, names = (json.loads(line) for line in done.stdout.splitlines())
+    surface = json.loads((Path(__file__).with_name("fixtures") / "surface" /
+                          "public-surface.json").read_text())
+    assert adapters == []
+    assert sorted(names) == sorted(surface["mcp"]["tools"])
+    import rdsa.mcp.tools as tools
+
+    assert names == [n for n in tools.TOOLS if not n.startswith("test_")]
+
+
+def test_every_operation_has_one_owner_module():
+    """Each operation is defined in one module of rdsa.operations that everything.ORDER lists,
+    and each listed module defines at least one: a new operation module needs its place."""
+    from rdsa.operations import everything, operations
+
+    owners: dict[str, list[str]] = {}
+    for name, operation in operations().items():
+        if name.startswith("test_"):
+            continue  # registered by test_mcp.py
+        owners.setdefault(operation.run.__module__, []).append(name)
+    listed = [f"rdsa.operations.{name}" for name in everything.ORDER]
+    assert set(owners) == set(listed)
+
+
+def test_the_old_module_names_are_the_new_modules():
+    import importlib
+
+    for old, new in [("authoring_tools", "authoring"), ("axis_tools", "axes"),
+                     ("build_tool", "build"), ("datasheet_tools", "datasheets"),
+                     ("exchange_tools", "exchange"), ("jobs", "jobs"),
+                     ("proxy_tools", "proxies"), ("target_tools", "compatibility")]:
+        assert (importlib.import_module(f"rdsa.mcp.{old}")
+                is importlib.import_module(f"rdsa.operations.{new}")), old

@@ -33,17 +33,6 @@ RUNTIMES = {"rclpy", "ament_index_python", "launch", "launch_ros", "xacro", "muj
 
 # (module, what it imports) -> (why, the issue that removes it, or "kept" with the reason).
 EXCEPTIONS: dict[tuple[str, str], tuple[str, str]] = {
-    ("rdsa.guidance.index", "rdsa.mcp.tools"): (
-        "checks guidance pages against the tool names", "#467"),
-    ("rdsa.guidance.run", "rdsa.mcp"): ("runs a guidance example through the tools", "#467"),
-    ("rdsa.guidance.run", "rdsa.mcp.tools"): ("runs a guidance example through the tools",
-                                               "#467"),
-    ("rdsa.operations", "rdsa.mcp.tools"): (
-        "operations() loads the operations not moved out of rdsa.mcp.tools yet", "#467"),
-    ("rdsa.api", "rdsa.mcp.tools"): ("the Python Client dispatches through the MCP tools",
-                                     "#467"),
-    ("rdsa.cli", "rdsa.mcp.tools"): ("the CLI takes its commands and help from the MCP tools",
-                                     "#467"),
     ("rdsa.preview.meshes", "numpy"): (
         "the optional preview renderer; loaded only by render_preview", "kept"),
     ("rdsa.preview.raster", "numpy"): (
