@@ -6,7 +6,7 @@ import {
   CircleMinus,
   Download,
 } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { DropZone } from "./DropZone";
 import {
   diagnoseFile,
@@ -20,6 +20,12 @@ import {
   type Group,
   type Guidance,
 } from "./doctor";
+import {
+  fetchReadiness,
+  READINESS_TARGETS,
+  STATE_LABEL,
+  type ReadinessMatrix,
+} from "./readiness";
 import { HOSTED, REPOSITORY } from "./site";
 
 const ICONS: Record<CheckStatus, typeof CircleCheck> = {
@@ -189,6 +195,85 @@ function FindingItem({
   );
 }
 
+/** What this report supports for a target (#331): the server's readiness projection. */
+function Readiness({ report }: { report: DoctorReport }) {
+  const [target, setTarget] = useState<string>("ros2_description");
+  const [matrix, setMatrix] = useState<ReadinessMatrix | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    setError("");
+    fetchReadiness(target, "doctor-report.json", report).then(
+      (found) => live && setMatrix(found),
+      (problem: Error) => live && setError(problem.message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [report, target]);
+  return (
+    <section className="readiness" aria-label="Readiness">
+      <div className="readiness-head">
+        <h3>What this report supports</h3>
+        <label>
+          Target{" "}
+          <select value={target} onChange={(e) => setTarget(e.target.value)}>
+            {READINESS_TARGETS.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {matrix && matrix.target === target && (
+        <>
+          <table className="readiness-table">
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col">State</th>
+                <th scope="col">Why</th>
+                <th scope="col">Not claimed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {matrix.rows.map((row) => (
+                <tr key={row.capability} className={`readiness-${row.status}`}>
+                  <th scope="row">{row.title}</th>
+                  <td>
+                    <strong>{STATE_LABEL[row.status]}</strong>
+                    {row.freshness === "stale" && <span> STALE</span>}
+                  </td>
+                  <td>
+                    {row.reason}
+                    {row.next_action && (
+                      <span className="doctor-muted"> {row.next_action}</span>
+                    )}
+                    {row.evidence.map((link) => (
+                      <code key={link} className="readiness-evidence">
+                        {link}
+                      </code>
+                    ))}
+                  </td>
+                  <td>{row.status === "pass" ? row.not_claimed : "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="doctor-muted">
+            {matrix.notice} Only this Doctor report is used here;{" "}
+            <code>rdsa-readiness</code> and the MCP tool{" "}
+            <code>readiness_matrix</code> also take verification, physics and
+            runtime reports.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Report({ report }: { report: DoctorReport }) {
   const [groups, setGroups] = useState<Set<Group>>(new Set());
   const [errorsOnly, setErrorsOnly] = useState(false);
@@ -293,9 +378,8 @@ function Report({ report }: { report: DoctorReport }) {
       {report.next_checks.length > 0 && (
         <p className="doctor-muted">Not run: {report.next_checks.join(", ")}</p>
       )}
-      {report.tested_scope && (
-        <p className="doctor-muted">{report.tested_scope}</p>
-      )}
+      {report.tested_scope && <p className="doctor-muted">{report.tested_scope}</p>}
+      <Readiness report={report} />
       <p className="doctor-muted">
         Not tested: {report.not_tested.join(", ")}. The same report, with the
         same ids, comes from <code>rdsa-doctor --json</code> and the MCP tool{" "}

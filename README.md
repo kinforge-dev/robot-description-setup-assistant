@@ -8,19 +8,19 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kinforge-dev/robot-description-setup-assistant/actions/workflows/ci.yml"><img src="https://github.com/kinforge-dev/robot-description-setup-assistant/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
+  <a href="https://github.com/tinfoilmoon/robot-description-setup-assistant/actions/workflows/ci.yml"><img src="https://github.com/tinfoilmoon/robot-description-setup-assistant/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
   <a href="https://docs.ros.org/en/jazzy/"><img src="https://img.shields.io/badge/ROS_2-Jazzy_%7C_Humble-blue" alt="ROS 2 Jazzy and Humble"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue" alt="License: BSD-3-Clause"></a>
 </p>
 
 **Find an industrial robot, look at it in 3D in your browser, and download a ROS 2 package that starts it.** The catalog
 holds 206 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers, 2 simple tools and 5 bases. The
-[website](https://kinforge-dev.github.io/robot-description-setup-assistant/) has 204 of the arms: the license of the UR20
+[website](https://tinfoilmoon.github.io/robot-description-setup-assistant/) has 204 of the arms: the license of the UR20
 and UR30 meshes does not allow it, so they are only in the app on your computer.
 
 Normally you search for a URDF, build it and open RViz, just to see whether it is the right robot. Here you click on it.
 
-**[Try it in your browser](https://kinforge-dev.github.io/robot-description-setup-assistant/)**, with nothing to install.
+**[Try it in your browser](https://tinfoilmoon.github.io/robot-description-setup-assistant/)**, with nothing to install.
 Install it on your computer, as below, for **Live** and the UR20 and UR30. After the download,
 [docs/next-steps.md](docs/next-steps.md) shows how to go on to MoveIt 2 and simulation.
 
@@ -32,6 +32,9 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
 - **Combine.** Put an arm on a base and a gripper on its flange. The result is one robot model, with one URDF.
 - **Bring your own parts.** Add a gripper or a base from one STL, DAE or OBJ file, or an arm from its URDF and meshes, and
   combine them with the catalog. The files stay in your browser. See [docs/custom-parts.md](docs/custom-parts.md).
+- **Design your own.** In **Robot Designer**, author a robot, gripper or fixture from its links, joints and frames, with
+  undo, a diagnostic for every missing value and its source for every number. It runs in your browser. See
+  [docs/designer.md](docs/designer.md).
 - **Share it.** The address names the robot or the assembly with its turns, so **Copy link** shows a colleague the
   same thing, and Back and Forward work. Your own parts stay in your browser and are not in a link.
 - **Mirror a running robot.** Switch on **Live (ROS)**, and the 3D view follows `/joint_states`, or the topic and joint prefix you choose.
@@ -46,6 +49,10 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
 - **Review a change.** `python3 -m rdsa.changes before.urdf after.urdf` says what changed in the mechanics of a robot
   (joints, axes, masses, collision meshes) and how far its tool moves at the poses you name. See
   [docs/model-diff.md](docs/model-diff.md).
+- **See what your reports support.** `rdsa-readiness` (and the MCP tool `readiness_matrix`) projects stored
+  verification, Doctor, physics and runtime reports into a matrix per target: geometry, kinematics, dynamics, runtime,
+  paired runtimes and gripper motion, each with its evidence and whether it is still current. See
+  [docs/readiness.md](docs/readiness.md).
 - **Look up what a finding means.** `rdsa-guide` and the MCP tools `search_guidance` and `get_guidance` explain
   each diagnostic code, what each target keeps, and reviewed example calls, offline. See [docs/guidance.md](docs/guidance.md).
 
@@ -66,7 +73,7 @@ Node.js is optional: without `npm`, or with a Node older than 18, `run.sh` downl
 
 ```bash
 mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
-git clone https://github.com/kinforge-dev/robot-description-setup-assistant.git
+git clone https://github.com/tinfoilmoon/robot-description-setup-assistant.git
 cd robot-description-setup-assistant
 ./bootstrap.sh
 ```
@@ -147,11 +154,11 @@ Docker needs neither ROS 2 nor Ubuntu on your machine. Start the published image
 docker run --rm --init -p 127.0.0.1:8000:8000 ghcr.io/sshaizkhan/robot-description-setup-assistant:latest
 ```
 
-Open <http://127.0.0.1:8000>. Each [release](https://github.com/kinforge-dev/robot-description-setup-assistant/releases)
+Open <http://127.0.0.1:8000>. Each [release](https://github.com/tinfoilmoon/robot-description-setup-assistant/releases)
 has an image of its own version, such as `:1.0.0`. To build the image from a clone instead:
 
 ```bash
-git clone https://github.com/kinforge-dev/robot-description-setup-assistant.git
+git clone https://github.com/tinfoilmoon/robot-description-setup-assistant.git
 cd robot-description-setup-assistant
 docker/image.sh build
 docker run --rm --init -p 127.0.0.1:8000:8000 rdsa

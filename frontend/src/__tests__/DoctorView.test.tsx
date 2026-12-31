@@ -9,10 +9,14 @@ import {
   type DoctorReport,
 } from "../doctor";
 import report from "./doctorReport.json";
+import matrices from "./readinessMatrix.json";
+import type { ReadinessMatrix } from "../readiness";
 import guidance from "./guidanceEntry.json";
 
 // The report of rdsa/test/fixtures/doctor/doctor_broken_arm, written by rdsa/test/test_doctor.py.
 const BROKEN = report as unknown as DoctorReport;
+// Its readiness matrices per target, written by rdsa/test/test_readiness.py.
+const MATRICES = matrices as unknown as Record<"ros2_description" | "mjcf", ReadinessMatrix>;
 
 const answer = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -155,5 +159,74 @@ describe("DoctorView", () => {
       target: { files: [new File(["zip"], "p.zip")] },
     });
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("too big"));
+  });
+});
+
+describe("readiness on the Doctor page", () => {
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => "blob:report");
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks the server what the report supports per target, in words", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/readiness") return answer(BROKEN);
+      const body = JSON.parse(String(init?.body)) as {
+        target: keyof typeof MATRICES;
+      };
+      expect(body).toEqual({
+        target: body.target,
+        reports: [{ label: "doctor-report.json", report: BROKEN }],
+      });
+      return answer(MATRICES[body.target]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<DoctorView />);
+    fireEvent.change(screen.getByLabelText("Robot description"), {
+      target: { files: [new File(["zip"], "doctor_broken_arm.zip")] },
+    });
+    const section = await screen.findByRole("region", { name: "Readiness" });
+    const geometry = await within(section).findByRole("row", {
+      name: /^Geometry/,
+    });
+    expect(geometry).toHaveTextContent("FAIL");
+    expect(
+      within(section).getByRole("row", { name: /^Passive dynamics/ }),
+    ).toHaveTextContent("N/A");
+    expect(
+      within(section).getByRole("row", { name: /^Runtime execution/ }),
+    ).toHaveTextContent("NOT_RUN");
+    expect(section).toHaveTextContent("Nothing here approves hardware");
+
+    fireEvent.change(within(section).getByLabelText("Target"), {
+      target: { value: "mjcf" },
+    });
+    await waitFor(() =>
+      expect(
+        within(section).getByRole("row", { name: /^Passive dynamics/ }),
+      ).toHaveTextContent("NOT_RUN"),
+    );
+    expect(
+      within(section).getByRole("row", { name: /^Planning inputs/ }),
+    ).toHaveTextContent("N/A");
+  });
+
+  it("shows no claim when the server refuses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/readiness" ? answer({}, 400) : answer(BROKEN),
+      ),
+    );
+    render(<DoctorView />);
+    fireEvent.change(screen.getByLabelText("Robot description"), {
+      target: { files: [new File(["zip"], "doctor_broken_arm.zip")] },
+    });
+    const section = await screen.findByRole("region", { name: "Readiness" });
+    expect(await within(section).findByRole("alert")).toHaveTextContent("400");
+    expect(within(section).queryByRole("table")).toBeNull();
   });
 });

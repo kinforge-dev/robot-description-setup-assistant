@@ -33,7 +33,7 @@ from mcp.client.stdio import StdioServerParameters
 
 TOOLS = {"get_capabilities", "search_parts", "describe_part", "resolve_assembly",
          "inspect_description", "diagnose_description", "export_model", "verify_artifact",
-         "search_guidance", "get_guidance"}
+         "readiness_matrix", "search_guidance", "get_guidance"}
 INERTIAL = ('<inertial><mass value="2"/><inertia ixx="0.1" ixy="0" ixz="0" iyy="0.1" iyz="0" '
             'izz="0.1"/></inertial>')
 

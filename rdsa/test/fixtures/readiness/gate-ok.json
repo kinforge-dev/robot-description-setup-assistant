@@ -1,0 +1,204 @@
+{
+ "oracle": {
+  "digest": "sha256:e279f6a1dda596f4a1457b0fd3387874c32e498f652e2bcd7aeb766f07fdd7ce",
+  "fixture": "demo_cell",
+  "source": "tools/demo_robot.py: arm/dh.csv and gripper/jaws.yaml"
+ },
+ "paired": {
+  "diagnostics": [
+   {
+    "category": "environment",
+    "code": "PAIRED_RUNTIME_INCOMPLETE",
+    "entity": "tf",
+    "evidence": null,
+    "expected": null,
+    "message": "tf is not_run: a missing runtime cannot give paired verification",
+    "next_action": "Run the gate where tf is installed.",
+    "observed": null,
+    "path": null,
+    "role": null,
+    "severity": "info",
+    "unit": null
+   }
+  ],
+  "id": "paired_runtime",
+  "required": true,
+  "status": "not_run",
+  "summary": "tf, mujoco each against the oracle sha256:e279f6a1dda5\u2026"
+ },
+ "rows": [],
+ "runtimes": [
+  {
+   "artifact": null,
+   "checks": [
+    {
+     "diagnostics": [
+      {
+       "category": "environment",
+       "code": "RUNTIME_NOT_RUN",
+       "entity": "tf",
+       "evidence": null,
+       "expected": null,
+       "message": "TF was withheld on purpose (--without tf)",
+       "next_action": null,
+       "observed": null,
+       "path": null,
+       "role": null,
+       "severity": "info",
+       "unit": null
+      }
+     ],
+     "id": "tf.ran",
+     "required": true,
+     "status": "not_run",
+     "summary": "TF was withheld on purpose (--without tf)"
+    },
+    {
+     "diagnostics": [],
+     "id": "tf.root",
+     "required": true,
+     "status": "not_run",
+     "summary": "tf gave nothing to compare"
+    },
+    {
+     "diagnostics": [],
+     "id": "tf.frames",
+     "required": true,
+     "status": "not_run",
+     "summary": "tf gave nothing to compare"
+    },
+    {
+     "diagnostics": [],
+     "id": "tf.joint_direction",
+     "required": true,
+     "status": "not_run",
+     "summary": "tf gave nothing to compare"
+    },
+    {
+     "diagnostics": [],
+     "id": "tf.limits",
+     "required": true,
+     "status": "not_run",
+     "summary": "tf gave nothing to compare"
+    },
+    {
+     "diagnostics": [],
+     "id": "tf.jaw_opening",
+     "required": true,
+     "status": "not_run",
+     "summary": "tf gave nothing to compare"
+    }
+   ],
+   "required": true,
+   "runtime": "tf",
+   "status": "not_run",
+   "versions": []
+  },
+  {
+   "artifact": {
+    "bytes": 35639,
+    "digest": "sha256:a210c68f9416ad58c86531524db98a8f79ef2ad88f50768d56232bfe18a5af1f",
+    "files": 12,
+    "kind": "directory"
+   },
+   "checks": [
+    {
+     "diagnostics": [],
+     "id": "mujoco.ran",
+     "required": true,
+     "status": "pass",
+     "summary": "mujoco 4.2.0"
+    },
+    {
+     "diagnostics": [],
+     "id": "mujoco.root",
+     "required": true,
+     "status": "pass",
+     "summary": "base_link in world at neutral: 0.00e+00 m, 0.00e+00 rad"
+    },
+    {
+     "diagnostics": [],
+     "id": "mujoco.frames",
+     "required": true,
+     "status": "pass",
+     "summary": "12 frames over 17 vectors: largest error 0.00e+00 m and 0.00e+00 rad, tolerance 1e-06 m and 1e-06 rad"
+    },
+    {
+     "diagnostics": [],
+     "id": "mujoco.joint_direction",
+     "required": true,
+     "status": "pass",
+     "summary": "7 joints moved alone both ways"
+    },
+    {
+     "diagnostics": [],
+     "id": "mujoco.limits",
+     "required": true,
+     "status": "pass",
+     "summary": "8 joints: type, limits and coupling"
+    },
+    {
+     "diagnostics": [],
+     "id": "mujoco.jaw_opening",
+     "required": true,
+     "status": "pass",
+     "summary": "pad distance at every vector, largest error 6.25e-17 m"
+    },
+    {
+     "diagnostics": [],
+     "id": "mujoco.export_parity",
+     "required": false,
+     "status": "pass",
+     "summary": "23 frames over 9 joint vectors: largest error 0.00e+00 m and 0.00e+00 rad, tolerance 0.0001 m and 0.0001 rad; geometry only, contact not compared"
+    },
+    {
+     "diagnostics": [],
+     "id": "mujoco.bounded_step",
+     "required": false,
+     "status": "pass",
+     "summary": "500 steps of 0.002 s, passive, from zero with zero velocity: largest joint speed 53.2, root moved 0 m (fixed root). Only a numerical check: nothing is calibrated."
+    }
+   ],
+   "required": true,
+   "runtime": "mujoco",
+   "status": "pass",
+   "versions": [
+    {
+     "detail": null,
+     "name": "mujoco",
+     "version": "4.2.0"
+    }
+   ]
+  }
+ ],
+ "schema": "rdsa.runtime-gate",
+ "scope": "kinematics only: frame poses, joint directions, limits and jaw opening of the models the runtimes loaded, against an independent oracle. No claim about dynamics, contact, control or the physical robot.",
+ "status": "not_run",
+ "subject": {
+  "artifacts": {
+   "mjcf": "sha256:6bd00b064e37e0127e2df5a2ccdd1f8b9e72de1fedebc3148693e2066a53599e",
+   "ros2_description": "sha256:50a9c1997a26d0e15f39c80265f0569630240bde16bc45fa658b977f5dd8ed9f"
+  },
+  "fault": null,
+  "fixture": "demo_cell",
+  "inputs": {
+   "LICENSE": "sha256:8cede04184ea65c8186d2a6024c717a482f45f4c6f58ee3088d5d9c26a07e4ff",
+   "arm/dh.csv": "sha256:789d1f78dd2bf7b50e90de85359d5d0ffd2cf4f5928e59d1bc02df35695ec7ad",
+   "arm/meshes/base.stl": "sha256:3e6a55b3f8f409dbfc3f64b7c7ad43dbbc687addd415a27da9aeff0e1ea2cb14",
+   "arm/meshes/link_1.stl": "sha256:0ae60b1bf2f50f636f89cfc4d73ae9ea7c98f65368d84ba704cfa7cd89b30d0a",
+   "arm/meshes/link_2.stl": "sha256:470a2bae7bd972b95af83b7173ae92b620f4630770de56628ff17f15ba268851",
+   "arm/meshes/link_3.obj": "sha256:88cbf0120abfb14e2a034961eb2bcbc6229e631fd24069cf5e5d72b430b5eb2a",
+   "arm/meshes/link_4.obj": "sha256:a46e9d312f3aac25996320b3ce0ed45a7f0c9d500705556e3747bed610f9636d",
+   "arm/meshes/link_5.dae": "sha256:ee3aeb3cd15a0bbb789483bb21a4e61ddb18907e807a4b95f3e92a00f5c458cb",
+   "arm/meshes/link_6.dae": "sha256:24cbd53e8cb5d6015490af531f53f5a46e4ec0aac5c4148abc38a1cbe87f0f75",
+   "gripper/jaws.yaml": "sha256:3a7213a23056ab68c3e9b58f3110cf4c73a62ce451959ccd3682d9b423f36d7e",
+   "gripper/meshes/finger.obj": "sha256:2e4dfa3dcc856c295e10ca2d4328eed8fb6006689585497e8258e51f3b354b62",
+   "gripper/meshes/palm.stl": "sha256:b9f226f31c598cfa2be9b404ba543e62583de7f3262cec56db93b4444775844a",
+   "masses.yaml": "sha256:d8c87269fb04d601f9c8fc6bb1beb1a0d0297dcaa3055699a180168139851d76"
+  },
+  "model_revision": null
+ },
+ "verdict_sha256": "sha256:9681dbb6daa65c841057b7721877d778cc460dd3f08d0e137257da576b5c7235",
+ "version": "1.0",
+ "worst_failing": null
+}

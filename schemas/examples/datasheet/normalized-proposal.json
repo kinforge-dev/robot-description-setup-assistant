@@ -1,0 +1,29 @@
+{
+  "checks": {
+    "locator": "not_run"
+  },
+  "component": "rx2",
+  "conditions": {},
+  "extractor": {
+    "kind": "agent",
+    "name": "example-agent",
+    "version": "1"
+  },
+  "id": "p_4aeaca2caf2316622a67",
+  "locator": {
+    "document": "rx2_datasheet",
+    "page": 2,
+    "quote": "J1 max speed: 150 deg/s",
+    "sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f"
+  },
+  "note": "",
+  "original": {
+    "text": "150 deg/s",
+    "unit": "deg/s",
+    "value": 150
+  },
+  "property": "joints.j1.limit.velocity",
+  "qualifier": "maximum",
+  "unit": "rad/s",
+  "value": 2.6179938779914944
+}
