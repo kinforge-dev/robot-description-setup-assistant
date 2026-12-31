@@ -37,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="an environment variable for the agent; {model} is replaced")
     p.add_argument("--claude-code-one-model", action="store_true",
                    help="pin Claude Code's advisor, subagents and model aliases to --model")
+    p.add_argument("--capabilities", type=Path, help="a get_capabilities reply to judge "
+                   "instead of starting the MCP server; for tests")
     p.add_argument("--out", type=Path, required=True)
 
     p = sub.add_parser("annotate", help="record retries, manual edits or an outage")
@@ -85,12 +87,21 @@ def main(argv: list[str] | None = None) -> int:
             name, _, value = item.partition("=")
             env[name] = value
         arms = list(ARMS) if options.arm == "both" else [options.arm]
+        server = None
+        if "mcp" in arms:  # before any agent runs, so a limited server costs nothing
+            server = (trial.check_server(options.catalog_file) if options.capabilities is None
+                      else trial.server_state(json.loads(options.capabilities.read_text())))
+            if not server["ready"]:
+                print("the MCP arm's server cannot do the cases' work, so nothing ran:\n  "
+                      + "\n  ".join(server["problems"]), file=sys.stderr)
+                return 2
         for case_id in chosen:
             for repeat in range(options.first_repeat, options.first_repeat + options.repeats):
                 for arm in arms:  # alternate the arms, so drift hits both alike
                     path = trial.run(found[case_id], digest, arm, repeat, options.out,
                                      options.command, options.model, options.agent,
-                                     options.time_budget, options.catalog_file, env)
+                                     options.time_budget, options.catalog_file, env,
+                                     server)
                     print(path)
         return 0
     if options.action == "annotate":

@@ -458,17 +458,37 @@ print("```")
 '''
 
 
+def capabilities_reply(catalog: bool = True, targets: tuple[str, ...] = (
+        "ros2_description", "urdf_bundle", "urdf")) -> dict:
+    """A get_capabilities reply of the shape rdsa.mcp sends."""
+    return {"status": "ok", "summary": "test server",
+            "diagnostics": [] if catalog else [{"severity": "error",
+                                                "code": "RUNTIME_CATALOG_UNAVAILABLE"}],
+            "result": {"catalog": {"available": catalog, "parts": 3 if catalog else 0},
+                       "tools": list(trial.NEEDED_TOOLS) + ["get_capabilities"],
+                       "targets": [{"id": t, "export": {"available": True}}
+                                   for t in targets]
+                       + [{"id": "mjcf", "export": {"available": False}}],
+                       "workspace": {"writable": True}}}
+
+
+READY = trial.server_state(capabilities_reply())
+
+
 def test_runner_holds_conditions_and_publishing_strips_them(tmp_path):
     agent, good = tmp_path / "agent.py", tmp_path / "good.urdf"
     agent.write_text(AGENT)
     good.write_text(demo_urdf())
     case = CASES["custom-arm-valid"]
     command = f"{sys.executable} {agent} {{mcp_config}} {good}"
-    folders = [trial.run(case, DIGEST, arm, 0, tmp_path / "trials", command, "m", "fake", 60, [])
+    folders = [trial.run(case, DIGEST, arm, 0, tmp_path / "trials", command, "m", "fake", 60, [],
+                         server=READY)
                for arm in ("mcp", "baseline")]
     records = [json.loads((f / "trial.json").read_text()) for f in folders]
     assert [r["answer"]["reasons"][0]["text"] for r in records] == ["servers: 1", "servers: 0"]
-    assert records[0]["conditions"] == records[1]["conditions"]
+    mcp_conditions = dict(records[0]["conditions"])
+    assert mcp_conditions.pop("mcp_server") == READY
+    assert mcp_conditions == records[1]["conditions"]
     assert (folders[0] / "workspace" / "inputs" / "arm" / "dh.csv").is_file()
     row = score.score(folders[0], case, DIGEST, "off")
     assert row["scored"] and row["evidence"]["frames"] == "PASS"
@@ -483,13 +503,14 @@ def test_runner_holds_conditions_and_publishing_strips_them(tmp_path):
     assert trial.redact("a@example.com") == "a@example.com"
     assert trial.redact("token sk-abcdefghijkl") == "token <secret>"
     with pytest.raises(FileExistsError):
-        trial.run(case, DIGEST, "mcp", 0, tmp_path / "trials", command, "m", "fake", 60, [])
+        trial.run(case, DIGEST, "mcp", 0, tmp_path / "trials", command, "m", "fake", 60, [],
+                  server=READY)
 
 
 def test_runner_times_out_and_marks_a_missing_agent(tmp_path):
     case = CASES["missing-vendor-data"]
     slow = trial.run(case, DIGEST, "mcp", 0, tmp_path, f"{sys.executable} -c "
-                     "'import time; time.sleep(5)'", "m", "fake", 1, [])
+                     "'import time; time.sleep(5)'", "m", "fake", 1, [], server=READY)
     assert json.loads((slow / "trial.json").read_text())["timed_out"]
     gone = trial.run(case, DIGEST, "baseline", 0, tmp_path, "/nonexistent/agent", "m", "f",
                      5, [])
@@ -542,8 +563,10 @@ def test_one_model_per_trial_is_set_recorded_and_checked(tmp_path):
     agent = tmp_path / "agent.py"
     agent.write_text(ONE_MODEL_AGENT)
     bench = [sys.executable, str(BENCH / "bench.py")]
+    capabilities = tmp_path / "capabilities.json"
+    capabilities.write_text(json.dumps(capabilities_reply()))
     base = [*bench, "run", "--case", "missing-vendor-data", "--model", "m", "--time-budget",
-            "30", "--command", f"{sys.executable} {agent}"]
+            "30", "--command", f"{sys.executable} {agent}", "--capabilities", str(capabilities)]
     subprocess.run([*base, "--arm", "mcp", "--claude-code-one-model", "--out",
                     str(tmp_path / "one")], check=True, capture_output=True)
     subprocess.run([*base, "--arm", "baseline", "--env", "X={model}", "--out",
@@ -568,3 +591,80 @@ def test_one_model_per_trial_is_set_recorded_and_checked(tmp_path):
     assert result["arms"]["mcp"]["usage"]["output_tokens"] == 6
     assert result["arms"]["baseline"]["usage"]["mixed_models"] == 1
     assert "| tokens in, cached, out | 10, 120, 6 (of 1) |" in report.markdown(result)
+
+
+def test_an_mcp_trial_needs_a_server_that_can_do_the_work(tmp_path):
+    """The first real pair's server had no catalog, so its agent was told RDSA could not
+    work there (#437). Such a server is now refused before an agent runs, and the reason is
+    named."""
+    limited = trial.server_state(capabilities_reply(catalog=False, targets=("urdf",)))
+    assert not limited["ready"]
+    assert limited["problems"] == [
+        "no catalog: resolve_assembly fails (#451); pass --catalog-file",
+        "target ros2_description cannot export", "target urdf_bundle cannot export"]
+    assert limited["diagnostics"] == ["error:RUNTIME_CATALOG_UNAVAILABLE"]
+    assert READY["ready"] and READY["exportable"] == ["ros2_description", "urdf",
+                                                      "urdf_bundle"]
+    case = CASES["missing-vendor-data"]
+    command = f"{sys.executable} -c 'print(1)'"
+    for server in (None, limited):
+        with pytest.raises(RuntimeError, match="cannot do the cases' work"):
+            trial.run(case, DIGEST, "mcp", 0, tmp_path / "t", command, "m", "f", 5, [],
+                      server=server)
+    assert not (tmp_path / "t").exists()
+    baseline = trial.run(case, DIGEST, "baseline", 0, tmp_path / "t", command, "m", "f", 5, [])
+    assert "mcp_server" not in json.loads((baseline / "trial.json").read_text())["conditions"]
+    reply = tmp_path / "limited.json"
+    reply.write_text(json.dumps(capabilities_reply(catalog=False)))
+    done = subprocess.run([sys.executable, str(BENCH / "bench.py"), "run", "--case",
+                           "missing-vendor-data", "--model", "m", "--command", command,
+                           "--capabilities", str(reply), "--out", str(tmp_path / "cli")],
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 2 and "pass --catalog-file" in done.stderr
+    assert not (tmp_path / "cli").exists()
+
+
+STREAM_AGENT = r'''
+import json
+lines = [
+    {"type": "system", "subtype": "init"},
+    {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "mcp__rdsa__get_capabilities", "input": {}}]}},
+    {"type": "assistant", "message": {"content": [
+        {"type": "text", "text": "drafting"},
+        {"type": "tool_use", "name": "mcp__rdsa__create_draft", "input": {"name": "demo"}},
+        {"type": "tool_use", "name": "Write", "input": {"file_path": "output/robot.urdf"}}]}},
+    {"type": "result", "result": "done ```json\n{\"outcome\": \"failed\"}\n```",
+     "usage": {"input_tokens": 3, "output_tokens": 2, "cache_read_input_tokens": 0,
+               "cache_creation_input_tokens": 0},
+     "modelUsage": {"m": {}}, "total_cost_usd": 0.25, "num_turns": 3},
+]
+for line in lines:
+    print(json.dumps(line))
+'''
+
+
+def test_stream_json_keeps_every_tool_call_and_its_arguments(tmp_path):
+    """With --output-format stream-json, a trial records which tools the agent called, and
+    keeps their arguments in a local file; the report counts RDSA's calls per trial."""
+    agent = tmp_path / "agent.py"
+    agent.write_text(STREAM_AGENT)
+    case = CASES["missing-vendor-data"]
+    folder = trial.run(case, DIGEST, "mcp", 0, tmp_path / "t", f"{sys.executable} {agent}",
+                       "m", "f", 30, [], server=READY)
+    record = json.loads((folder / "trial.json").read_text())
+    assert record["answer"] == {"outcome": "failed"}
+    assert record["usage"]["list_price_usd"] == 0.25 and record["usage"]["models"] == ["m"]
+    assert record["tool_calls"] == {"total": 3, "rdsa": {"create_draft": 1,
+                                                         "get_capabilities": 1},
+                                    "other": {"Write": 1}}
+    kept = [json.loads(line) for line in (folder / "tool_calls.jsonl").read_text().splitlines()]
+    assert kept[1] == {"name": "mcp__rdsa__create_draft", "input": {"name": "demo"}}
+    assert "tool_calls" in trial.anonymous(record, case)
+    plain = trial.run(case, DIGEST, "baseline", 0, tmp_path / "t", f"{sys.executable} -c "
+                      "'print(1)'", "m", "f", 30, [])
+    assert json.loads((plain / "trial.json").read_text())["tool_calls"] is None
+    rows = [{"tool_calls": record["tool_calls"]},
+            {"tool_calls": {"total": 1, "rdsa": {"search_guidance": 1}, "other": {}}},
+            {"tool_calls": None}]
+    assert report.rdsa_calls(rows) == {"median": 1.5, "of": 2, "no_work_calls": 1}

@@ -68,6 +68,66 @@ def mcp_config(arm: str, workspace: Path, record: Path, catalog: list[Path]) -> 
                                     "env": {"PYTHONPATH": str(REPO / "rdsa")}}}}
 
 
+# What the MCP arm's server must offer, so that a trial tests RDSA and not an agent that was
+# told RDSA can do nothing here (#437): the authoring route of #300 and its two packages.
+NEEDED_TOOLS = ("inspect_geometry", "create_draft", "draft_generate", "edit_draft",
+                "draft_questions", "finalize_draft", "resolve_assembly", "export_model",
+                "verify_artifact")
+NEEDED_TARGETS = ("ros2_description", "urdf_bundle")
+
+
+def server_problems(reply: dict[str, Any]) -> list[str]:
+    """Why a get_capabilities reply leaves RDSA unable to do the cases' work; empty if able."""
+    result = reply.get("result") or {}
+    problems = []
+    if not (result.get("catalog") or {}).get("available"):
+        problems.append("no catalog: resolve_assembly fails (#451); pass --catalog-file")
+    tools = set(result.get("tools") or [])
+    problems += [f"tool {t} missing" for t in NEEDED_TOOLS if t not in tools]
+    exportable = {t.get("id") for t in result.get("targets") or []
+                  if (t.get("export") or {}).get("available")}
+    problems += [f"target {t} cannot export" for t in NEEDED_TARGETS if t not in exportable]
+    if not (result.get("workspace") or {}).get("writable"):
+        problems.append("the output folder is not writable")
+    return problems
+
+
+def check_server(catalog: list[Path], timeout_s: int = 120) -> dict[str, Any]:
+    """Start the MCP arm's server as a trial would, in an empty workspace of its own, and
+    record what get_capabilities says: whether RDSA can do the work, what it lacks, and the
+    targets it can export. Raises if the server does not answer at all."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="rdsa-preflight-") as scratch:
+        workspace = Path(scratch)
+        (workspace / "inputs").mkdir()
+        (workspace / "output").mkdir()
+        server = mcp_config("mcp", workspace, workspace / "replies.jsonl", catalog)
+        server = server["mcpServers"]["rdsa"]
+        server["args"] = [a for a in server["args"] if a != "--record-replies"
+                          and a != str(workspace / "replies.jsonl")]
+        done = subprocess.run([sys.executable, str(Path(__file__).parents[1] / "preflight.py"),
+                               json.dumps(server)], capture_output=True, text=True,
+                              timeout=timeout_s, check=False)
+    if done.returncode != 0:
+        raise RuntimeError(f"the MCP server did not answer get_capabilities: "
+                           f"{done.stderr.strip()[-500:]}")
+    return server_state(json.loads(done.stdout))
+
+
+def server_state(reply: dict[str, Any]) -> dict[str, Any]:
+    """What a trial records of a get_capabilities reply."""
+    result = reply.get("result") or {}
+    problems = server_problems(reply)
+    return {"ready": not problems, "problems": problems,
+            "summary": reply.get("summary"),
+            "catalog_parts": (result.get("catalog") or {}).get("parts"),
+            "exportable": sorted(t.get("id") for t in result.get("targets") or []
+                                 if (t.get("export") or {}).get("available")),
+            "diagnostics": sorted({f"{d.get('severity')}:{d.get('code')}"
+                                   for d in reply.get("diagnostics") or []})}
+
+
 def prepare(case: Case, workspace: Path) -> None:
     (workspace / "inputs").mkdir(parents=True)
     (workspace / "output").mkdir()
@@ -77,17 +137,72 @@ def prepare(case: Case, workspace: Path) -> None:
                        check=True, capture_output=True)
 
 
+def _lines(text: str) -> list[dict[str, Any]]:
+    """The JSON objects of a JSON-lines output, such as Claude Code's
+    --output-format stream-json; other lines are skipped."""
+    found = []
+    for line in text.splitlines():
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            found.append(value)
+    return found
+
+
+def result_object(text: str) -> dict[str, Any] | None:
+    """The agent's result as one JSON object: the whole output (--output-format json), or the
+    last line of type "result" (--output-format stream-json)."""
+    try:
+        whole = json.loads(text)
+    except json.JSONDecodeError:
+        whole = None
+    if isinstance(whole, dict):
+        return whole
+    results = [v for v in _lines(text) if v.get("type") == "result"]
+    return results[-1] if results else None
+
+
+MCP_PREFIX = "mcp__rdsa__"
+
+
+def tool_calls(text: str) -> list[dict[str, Any]]:
+    """Each tool call of a stream-json output, in order, with its arguments."""
+    calls = []
+    for value in _lines(text):
+        message = value.get("message") if value.get("type") == "assistant" else None
+        for block in (message or {}).get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                calls.append({"name": block.get("name"), "input": block.get("input")})
+    return calls
+
+
+def call_counts(calls: list[dict[str, Any]], streamed: bool) -> dict[str, Any] | None:
+    """Tool names and how often each was called: RDSA's apart from the agent's own tools.
+    None when the output had no stream to count from."""
+    if not streamed:
+        return None
+    rdsa: dict[str, int] = {}
+    other: dict[str, int] = {}
+    for call in calls:
+        name = str(call["name"])
+        into = rdsa if name.startswith(MCP_PREFIX) else other
+        key = name.removeprefix(MCP_PREFIX)
+        into[key] = into.get(key, 0) + 1
+    return {"total": len(calls), "rdsa": dict(sorted(rdsa.items())),
+            "other": dict(sorted(other.items()))}
+
+
 def final_answer(text: str) -> dict[str, Any] | None:
     """The last JSON object of the reply: in a ```json block, or the reply itself as JSON.
     A reply wrapped by the agent's CLI as {"result": "..."} is unwrapped first."""
-    try:
-        whole = json.loads(text)
-        if isinstance(whole, dict) and isinstance(whole.get("result"), str):
+    whole = result_object(text)
+    if whole is not None:
+        if isinstance(whole.get("result"), str):
             text = whole["result"]
-        elif isinstance(whole, dict) and "outcome" in whole:
+        elif "outcome" in whole:
             return whole
-    except json.JSONDecodeError:
-        pass
     for block in reversed(re.findall(r"```json\s*(\{.*?\})\s*```", text, flags=re.S)):
         try:
             value = json.loads(block)
@@ -114,12 +229,9 @@ CLAUDE_CODE_ONE_MODEL = {
 
 def usage_of(text: str) -> dict[str, Any] | None:
     """Tokens and models from an agent's JSON result, as Claude Code prints it with
-    --output-format json; None for other agents."""
-    try:
-        whole = json.loads(text)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(whole, dict) or "usage" not in whole:
+    --output-format json or stream-json; None for other agents."""
+    whole = result_object(text)
+    if whole is None or "usage" not in whole:
         return None
     u = whole.get("usage") or {}
     per_model = whole.get("modelUsage") or {}
@@ -134,13 +246,18 @@ def usage_of(text: str) -> dict[str, Any] | None:
 
 def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: str,
         model: str, agent: str, time_budget_s: int, catalog: list[Path],
-        env: dict[str, str] | None = None) -> Path:
+        env: dict[str, str] | None = None, server: dict[str, Any] | None = None) -> Path:
+    """One trial. server is check_server's answer, recorded for the MCP arm; an MCP trial
+    without one, or with one that is not ready, is refused before anything runs."""
     if arm not in ARMS:
         raise ValueError(f"arm must be one of {ARMS}")
     have = runtimes()
     wrong = [r for r in case.absent if have.get(r)]
     if wrong:
         raise RuntimeError(f"{case.id} must run where {', '.join(wrong)} is not installed")
+    if arm == "mcp" and not (server or {}).get("ready"):
+        why = "; ".join((server or {}).get("problems") or ["the server was not checked"])
+        raise RuntimeError(f"the MCP arm's server cannot do the cases' work: {why}")
     trial_dir = folder / case.id / f"{arm}-{repeat}"
     if trial_dir.exists():
         raise FileExistsError(f"{trial_dir} exists: trials are never overwritten")
@@ -171,6 +288,11 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
     elapsed = round(time.time() - started, 1)
     (trial_dir / "transcript.txt").write_text(out, encoding="utf-8")  # local only
     (trial_dir / "stderr.txt").write_text(err, encoding="utf-8")
+    calls = tool_calls(out)
+    if calls:  # with their arguments, which can name the operator's paths: local only
+        (trial_dir / "tool_calls.jsonl").write_text(
+            "".join(json.dumps(c, sort_keys=True) + "\n" for c in calls), encoding="utf-8")
+    streamed = any(v.get("type") == "assistant" for v in _lines(out))
     record = {
         "benchmark": "rdsa-mcp-agents", "id": f"{case.id}/{arm}-{repeat}", "case": case.id,
         "arm": arm, "repeat": repeat, "synthetic": False,
@@ -180,11 +302,13 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
                        "inputs_digest": tree_digest(workspace / "inputs"),
                        "prompt_digest": hashlib.sha256(prompt.encode()).hexdigest(),
                        "time_budget_s": time_budget_s, "runtimes": have,
-                       "case_set_digest": digest, "agent_env": extra},
+                       "case_set_digest": digest, "agent_env": extra,
+                       **({"mcp_server": server} if arm == "mcp" else {})},
         "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
         "elapsed_s": elapsed, "timed_out": timed_out, "exit_code": code,
         "infrastructure_error": infra, "retries": 0, "manual_edits": 0,
         "answer": final_answer(out), "usage": usage_of(out),
+        "tool_calls": call_counts(calls, streamed),
         "output_digest": tree_digest(workspace / "output")}
     (trial_dir / "trial.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return trial_dir
@@ -213,7 +337,7 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)[A-Za-z0-9.
 ABSOLUTE = re.compile(r"(?:/home/|/Users/|/root/|/tmp/|/mnt/|[A-Za-z]:\\\\)[^\s\"'`]*")
 KEEP = ("benchmark", "id", "case", "arm", "repeat", "synthetic", "case_set", "agent",
         "conditions", "elapsed_s", "timed_out", "exit_code", "infrastructure_error", "retries",
-        "manual_edits", "answer", "usage", "output_digest")
+        "manual_edits", "answer", "usage", "tool_calls", "output_digest")
 
 
 def redact(text: str) -> str:
