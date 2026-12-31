@@ -36,7 +36,7 @@ from rdsa.workspace.errors import WorkspaceError
 from rdsa.workspace.roots import Workspace
 from rdsa.workspace.runner import ExecutionPolicy, Operation, Param, Runner
 from rdsa.workspace.safe_xml import parse_xml
-from rdsa.workspace.staging import _staging_root
+from rdsa.workspace.staging import staging_root
 
 # The result of a profile: its check, what it ran on, the operations it started.
 Result = tuple[Check, ProfileRun, list[str]]
@@ -175,7 +175,7 @@ def _mujoco(workspace: Workspace, args: Any, report: InspectionReport) -> Result
         urdf_path = root.input_path(report.entry.removeprefix(prefix))
         robot = parse_xml(urdf_path.read_bytes(), root.limits, report.entry)
         packages = {p.name: p.path for p in report.packages}
-        stage = Path(tempfile.mkdtemp(prefix="doctor-", dir=_staging_root(workspace)))
+        stage = Path(tempfile.mkdtemp(prefix="doctor-", dir=staging_root(workspace)))
         try:
             problems: list[Diagnostic] = []
             copied: dict[Path, str] = {}
