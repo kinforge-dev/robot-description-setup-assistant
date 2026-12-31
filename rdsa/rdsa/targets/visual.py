@@ -39,8 +39,8 @@ GLTF_NOTES = {
                             "of its own nodes; never a collision model",
     "geometry.*.visual": "cylinders and spheres are drawn with 48 segments; their bounds stay "
                          "exact",
-    "material": "the base colour of the URDF material; colours inside a DAE and textures are "
-                "not carried",
+    "material": "the base colour of the URDF material, or of a DAE with one colour; textures "
+                "and DAEs of several colours lose them",
     "frame.tcp": "an empty node frame:<name> below its link",
     "extension.material": "the colour of a named material is used",
     "extension.*": "Gazebo, transmission and other extensions are not carried",

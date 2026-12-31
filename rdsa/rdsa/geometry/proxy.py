@@ -106,6 +106,8 @@ class Result:
     points: Any  # numpy (n, 3), file units
     triangles: Any  # numpy (m, 3)
     proxy_distances: Any  # per proxy vertex, metres: for the overlay
+    proxy_samples: Any = None  # sampled points on the proxy, link frame, metres
+    sample_distances: Any = None  # their distance to the source, metres
 
 
 def _np():
@@ -483,4 +485,5 @@ def derive(points, triangles, *, unit_m: float, placement, request: Request,
                           flagged=bool(reasons), reasons=tuple(reasons),
                           warnings=tuple(warnings))
     return Result(candidate=candidate, stl=data, points=proxy_points,
-                  triangles=proxy_triangles, proxy_distances=proxy_vertex)
+                  triangles=proxy_triangles, proxy_distances=proxy_vertex,
+                  proxy_samples=on_proxy, sample_distances=to_source)

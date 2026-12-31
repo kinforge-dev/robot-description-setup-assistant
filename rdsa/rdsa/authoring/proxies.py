@@ -6,8 +6,9 @@ Three separate steps, so that a proxy only enters a model by a deliberate choice
    or from the project when the mesh is itself derived), derives a candidate with
    rdsa.geometry.proxy and writes, under the project's ``outputs/proxies/<id>/``:
    ``proxy.stl`` (the candidate, in the source file's units), ``overlay.glb`` (source in grey,
-   candidate coloured by its distance to the source: green within half the tolerance, yellow
-   within it, red beyond; contact frames as small cubes) and ``proposal.json``. Nothing in the
+   candidate vertices coloured by their distance to the source: green within half the
+   tolerance, yellow within it, red beyond; up to 400 sampled points beyond the tolerance as
+   red cubes; contact frames as blue cubes) and ``proposal.json``. Nothing in the
    project changes. The same request on the same revision gives the same id and bytes.
 2. ``apply`` adds the candidate as an embedded asset under ``rdsa-derived/`` and changes the
    component in ONE new revision from ``expected_revision``: a ``visual`` or ``both`` source
@@ -38,6 +39,7 @@ from rdsa.geometry import proxy as P
 FORMAT = "rdsa.proxy-proposal/1"
 DERIVED = "rdsa-derived"
 FOLDER = "outputs/proxies"
+MARKERS = 400  # sampled points beyond the tolerance drawn in an overlay
 
 
 def _problem(code: str, message: str, next_action: str, **more: Any) -> Diagnostic:
@@ -114,8 +116,10 @@ def overlay(result: P.Result, source_points, source_triangles, *, unit_m: float,
                  tuple(float(v) for v in m[:3, 3]))
     scale = (unit_m, unit_m, unit_m)
     grey = builder.material("source", (0.6, 0.6, 0.65, 0.35))
-    source = builder.mesh(G._Mesh("source", [tuple(map(float, p)) for p in source_points],
-                                  [tuple(map(int, t)) for t in source_triangles]), grey)
+    source = builder.mesh(G._Mesh("source", [(float(x), float(y), float(z))
+                                             for x, y, z in source_points],
+                                  [(int(a), int(b), int(c)) for a, b, c in source_triangles]),
+                          grey)
     builder.node("source", transform, mesh=source, scale=scale, parent=root,  # type: ignore
                  extras={"rdsa": {"role": "source"}})
     colours = []
@@ -127,11 +131,28 @@ def overlay(result: P.Result, source_points, source_triangles, *, unit_m: float,
         else:
             colours.append((0.9, 0.1, 0.1, 1.0))
     white = builder.material("deviation", (1.0, 1.0, 1.0, 0.85))
-    candidate = builder.mesh(G._Mesh("proxy", [tuple(map(float, p)) for p in result.points],
-                                     [tuple(map(int, t)) for t in result.triangles],
+    candidate = builder.mesh(G._Mesh("proxy", [(float(x), float(y), float(z))
+                                              for x, y, z in result.points],
+                                     [(int(a), int(b), int(c)) for a, b, c in result.triangles],
                                      colors=colours), white)
     builder.node("proxy", transform, mesh=candidate, scale=scale, parent=root,  # type: ignore
                  extras={"rdsa": {"role": "proxy"}})
+    # The sampled points of the proxy farthest beyond the tolerance, as red cubes: a hull's
+    # corners lie on the source, so the vertex colours alone can hide a filled gap.
+    beyond = [i for i in np.argsort(-np.asarray(result.sample_distances), kind="stable")
+              if result.sample_distances[i] > tolerance_m][:MARKERS]
+    if beyond:
+        red = builder.material("beyond_tolerance", (0.9, 0.1, 0.1, 1.0))
+        points, triangles = G.box((0.0015, 0.0015, 0.0015))
+        dot = builder.mesh(G._Mesh("beyond", points, triangles), red)
+        group = builder.node("beyond_tolerance", None, parent=root,
+                             extras={"rdsa": {"role": "deviation", "count": len(beyond)}})
+        for i in beyond:
+            x, y, z = (float(v) for v in result.proxy_samples[i])
+            where = (x, y, z)
+            builder.node(f"beyond:{int(i)}", (((1.0, 0.0, 0.0), (0.0, 1.0, 0.0),
+                                                (0.0, 0.0, 1.0)), where), mesh=dot,
+                         parent=group)
     marker = builder.material("contact", (0.1, 0.3, 1.0, 1.0))
     points, triangles = G.box((0.004, 0.004, 0.004))
     cube = builder.mesh(G._Mesh("contact", points, triangles), marker)
@@ -280,6 +301,11 @@ def apply(store: Any, project: str, expected_revision: int, proposal_id: str, *,
                                         "was proposed", "Propose the proxy again.",
                                         entity=proposal_id)])
     mapping = record["mapping"]
+    if mapping["action"] == "add" and any(g.id == mapping["geometry"] for g in link.geometry):
+        raise DiagnosticError([_problem("PROXY_STALE", f"{link.id} already has "
+                                        f"{mapping['geometry']}: the proxy is applied",
+                                        "Remove that geometry first, or keep it.",
+                                        entity=proposal_id)])
     derived = D.Mesh(path=mapping["asset"], unit=geometry.mesh.unit,
                      sha256=candidate.proxy_sha256)
     geometries = []

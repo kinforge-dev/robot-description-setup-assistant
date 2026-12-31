@@ -2,7 +2,8 @@
 # A program for the Python of ROS that launches the package: CI runs it in the job
 # clean-workspace (tests/acceptance/ros_acceptance.py), where this test run cannot measure it;
 # tf_capture.py likewise runs in the job runtime-gate (tests/runtime_gate/ci_matrix.py).
-# The simulator exports need rdsa/requirements-sim.txt: the job simulator-models measures them.
+# The simulator exports need rdsa/requirements-sim.txt: the job simulator-models measures them,
+# and the trimesh reload of a glTF scene (#261).
 omit =
     */rdsa/verify/check_package.py
     */rdsa/verify/tf_capture.py
@@ -12,3 +13,4 @@ omit =
     */rdsa/verify/mujoco_model.py
     */rdsa/verify/usd_stage.py
     */rdsa/verify/mujoco_observe.py
+    */rdsa/verify/gltf_reload.py

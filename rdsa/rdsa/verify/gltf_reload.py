@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import Any
 
 from rdsa.contracts.diagnostics import Check, Diagnostic
 
@@ -50,11 +51,11 @@ def check(entry: Path, frames: dict) -> Check:
                          message="the independent loader trimesh is not installed",
                          next_action="pip install -r rdsa/requirements-sim.txt"),))
     try:
-        scene = trimesh.load(str(entry), force="scene")
-    except Exception as error:  # what trimesh cannot read is a broken file for a viewer too
+        scene: Any = trimesh.load(str(entry), force="scene")
+    except Exception as failure:  # what trimesh cannot read is a broken file for a viewer too
         return Check(id="gltf_reload", status="fail", diagnostics=(_problem(
-            "GLTF_RELOAD_FAILED", f"trimesh cannot read the scene: {type(error).__name__}: "
-                                  f"{error}", entry.name),))
+            "GLTF_RELOAD_FAILED", f"trimesh cannot read the scene: {type(failure).__name__}: "
+                                  f"{failure}", entry.name),))
     graph = scene.graph
     problems = []
     worst = 0.0
@@ -80,7 +81,7 @@ def check(entry: Path, frames: dict) -> Check:
             problems.append(_problem("GLTF_COUNT_MISMATCH", f"trimesh finds {observed} {key}, "
                                      f"the sidecar says {counts.get(key)}", key,
                                      observed=observed, expected=counts.get(key)))
-    expected = None
+    expected: list[list[float]] | None = None
     for item in frames.get("geometry", []):
         low, high = item["bounds_m"]
         expected = [[min(a, b) for a, b in zip(expected[0], low, strict=True)],
@@ -102,13 +103,13 @@ def check(entry: Path, frames: dict) -> Check:
                                          expected=item["rgba"]))
     error = 0.0
     if expected is not None:
-        b = scene.bounds  # +Y up: model x, z, -y
-        observed = [[float(b[0][0]), -float(b[1][2]), float(b[0][1])],
-                    [float(b[1][0]), -float(b[0][2]), float(b[1][1])]]
-        error = bounds_error(observed, expected)
+        box = scene.bounds  # +Y up: model x, z, -y
+        seen = [[float(box[0][0]), -float(box[1][2]), float(box[0][1])],
+                [float(box[1][0]), -float(box[0][2]), float(box[1][1])]]
+        error = bounds_error(seen, expected)
         if error > bounds_tolerance(expected):
             problems.append(_problem("GLTF_BOUNDS_MISMATCH", f"the reopened scene is {error:.3g}"
-                                     " m off its bounds", entry.name, observed=observed,
+                                     " m off its bounds", entry.name, observed=seen,
                                      expected=expected, unit="m"))
     return Check(id="gltf_reload", status="fail" if problems else "pass",
                  diagnostics=tuple(problems[:20]),

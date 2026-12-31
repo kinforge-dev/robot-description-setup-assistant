@@ -269,12 +269,36 @@ def read_mesh(bundle: Path, relative: str) -> tuple[_Mesh, dict]:
             message=f"{relative} has no triangles",
             next_action="Give a mesh with faces.")])
     unit = decoded.metres_per_unit or 1.0
+    rgba = dae_colour(file.read_bytes()) if file.suffix.lower() == ".dae" else None
     points = [(x * unit, y * unit, z * unit) for x, y, z in decoded.points]
     data = file.read_bytes()
     info = {"unit_m": unit, "triangles": len(decoded.triangles),
             "sha256": hashlib.sha256(data).hexdigest(),
-            "textures": [r.target for r in decoded.references if r.kind == "texture"]}
+            "textures": [r.target for r in decoded.references if r.kind == "texture"],
+            "rgba": list(rgba) if rgba else None}
     return _Mesh(relative, points, list(decoded.triangles)), info
+
+
+def dae_colour(data: bytes) -> tuple[float, float, float, float] | None:
+    """The diffuse colour of a DAE whose effects all have the same one, else None."""
+    from rdsa.workspace.errors import WorkspaceError
+    from rdsa.workspace.safe_xml import parse_xml
+
+    try:
+        root = parse_xml(data)
+    except WorkspaceError:
+        return None
+    found = set()
+    for element in root.iter():
+        if element.tag.rsplit("}", 1)[-1] != "diffuse":
+            continue
+        for child in element:
+            if child.tag.rsplit("}", 1)[-1] == "color" and child.text:
+                values = [float(v) for v in child.text.split()[:4]]
+                found.add(tuple(values + [1.0] * (4 - len(values))))
+            elif child.tag.rsplit("}", 1)[-1] == "texture":
+                return None
+    return found.pop() if len(found) == 1 else None  # type: ignore[return-value]
 
 
 # The scene -----------------------------------------------------------------------------------
@@ -357,7 +381,7 @@ def write(model: ResolvedModel, bundle: Path, out: Path, name: str, *,
     result = Result()
     root = builder.node(name, (UP_MATRIX, (0.0, 0.0, 0.0)),  # type: ignore[arg-type]
                         extras={"rdsa": {"role": "axes", "from": "z_up", "to": "y_up"}})
-    meshes: dict[str, tuple[int, dict, list]] = {}
+    meshes: dict[tuple[str, int], tuple[int, dict, list]] = {}
     shapes: dict[tuple, int] = {}
     frames: dict[str, Any] = {}
     sidecar_links: dict[str, Any] = {}
@@ -374,10 +398,16 @@ def write(model: ResolvedModel, bundle: Path, out: Path, name: str, *,
             material = builder.material("rdsa_collision", COLLISION_RGBA)
             material_name = "rdsa_collision"
         else:
-            if rgba is None:
+            relative = (geometry.uri or "").removeprefix("file://")
+            own = None
+            if rgba is None and geometry.shape == "mesh" and relative.lower().endswith(".dae") \
+                    and (bundle / relative).is_file():
+                own = dae_colour((bundle / relative).read_bytes())
+            if rgba is None and own is None:
                 uncoloured += 1
-            material_name = geometry.material if rgba is not None else "rdsa_default"
-            material = builder.material(material_name or "rdsa_default", rgba or DEFAULT_RGBA)
+            material_name = (geometry.material or "rdsa_default") if rgba is not None \
+                else ("dae:" + relative if own is not None else "rdsa_default")
+            material = builder.material(material_name, rgba or own or DEFAULT_RGBA)
         if geometry.shape == "mesh":
             relative = (geometry.uri or "").removeprefix("file://")
             if "://" in relative or relative.startswith("/") or not relative:
@@ -391,7 +421,8 @@ def write(model: ResolvedModel, bundle: Path, out: Path, name: str, *,
                 meshes[key] = (builder.mesh(mesh, material), info, mesh.points)
                 if info["textures"]:
                     textures.setdefault(relative, []).extend(info["textures"])
-                if relative.lower().endswith(".dae") and geometry.role == "visual":
+                if relative.lower().endswith(".dae") and geometry.role == "visual" \
+                        and info["rgba"] is None:
                     material_lost.add(relative)
             index, _info, points = meshes[key]
             return index, points, material_name or "rdsa_default"
@@ -506,8 +537,8 @@ def write(model: ResolvedModel, bundle: Path, out: Path, name: str, *,
     for relative in sorted(material_lost):
         result.losses.append({"kind": "approximated", "feature": "material.mesh_color",
                               "source_entity": relative,
-                              "detail": "colours inside the DAE are not read; the link's URDF "
-                                        "material, or grey, is used"})
+                              "detail": "the DAE has several colours or a texture; the "
+                                        "link's URDF material, or grey, is used"})
     if uncoloured:
         result.assumptions.append(f"{uncoloured} visual geometries have no material in the "
                                   "URDF and are drawn grey (rdsa_default).")
