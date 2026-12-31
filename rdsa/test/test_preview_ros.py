@@ -137,7 +137,9 @@ def test_over_a_real_stdio_client(installed):
     root = Path(__file__).resolve().parents[1]
 
     async def main():
-        params = StdioServerParameters(command=sys.executable, args=["-m", "rdsa.mcp"],
+        # Pictures leave the server only when the user releases them (#319).
+        params = StdioServerParameters(command=sys.executable,
+                                       args=["-m", "rdsa.mcp", "--release", "render=release"],
                                        cwd=str(root), env=with_path(root))
         async with Client(params) as client:
             resolved = await client.call_tool("resolve_assembly", {"spec": REQUEST})

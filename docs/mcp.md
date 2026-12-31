@@ -115,6 +115,22 @@ python3 tests/mcp_smoke.py --ros-free --transcript calls.jsonl -- \
   ~/.rdsa-mcp/bin/rdsa-mcp --input {input} --output {output}
 ```
 
+## Changes for existing users
+
+Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. The schemas are the same. Some values differ:
+
+| Before | Now | To get the old behaviour |
+| --- | --- | --- |
+| `workspace.inputs` and `outputs` were absolute folders | `<input>` and `<output>`. Any other absolute path is `<local>` or `<home>` | `--release path=release` |
+| A diagnostic's `observed` held text read from your files | `<withheld:source_text>` (numbers stay) | `--release source_text=release` |
+| `verify_artifact` `build`/`runtime` ran when the call had `allow_network: true` | The server must also be started with `--allow-network` (`NETWORK_DISABLED`) | Add `--allow-network` to the server's command |
+| No connection checks in the process | Connections to other computers are refused unless `--allow-network` | Add `--allow-network` |
+| `render_preview` sent the PNG as image content, and `rdsa://preview/…` served it | The reply keeps the description and the image's digest, size and URI, without the picture. Reading the resource gives `OPERATION_RENDER_WITHHELD` | `--release render=release` |
+| `start_verification_job` `build`/`runtime` ran when the call had `allow_network: true` | As for `verify_artifact`, the server must also have `--allow-network` | Add `--allow-network` |
+
+New tools: `get_disclosure_policy` and `revoke_disclosure`. New optional fields in `get_capabilities`: `execution` and
+`privacy`. See [privacy.md](privacy.md).
+
 ## When it does not work
 
 | You see | Why, and what to do |
@@ -125,6 +141,8 @@ python3 tests/mcp_smoke.py --ros-free --transcript calls.jsonl -- \
 | `RUNTIME_XACRO_UNAVAILABLE` | xacro is not installed: `sudo apt install ros-jazzy-xacro`. |
 | `WORKSPACE_READ_ONLY` | The server has no `--output`: add one to export. |
 | `WORKSPACE_NO_INPUT` | `inspect_description` needs `--input`. |
+| `NETWORK_DISABLED` | `verify_artifact` `build` or `runtime` on a server started without `--allow-network`. Run `generated` or `static`, or restart with the flag. |
+| Paths show as `<input>`, `observed` as `<withheld:source_text>` | The disclosure policy (privacy.md). Restart with `--release path=release` or `--release source_text=release` if the client may see them. |
 | Permission denied writing exports in Docker | The mounted folder is not writable by `--user`: run with your own id as above. |
 | A path with spaces is cut | Give it as one argument: quoted in a shell, one list item in JSON or TOML. |
 | `isaac_usd` and other targets missing | They are optional and arrive with their own issues; `get_capabilities` lists what this server has. |
@@ -187,6 +205,19 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
 | `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
 | `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
+| `get_disclosure_policy` | #319 | Reads nothing. What replies may hold, grants, network and runners, data boundaries. |
+| `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
+
+## Privacy
+
+Replies leave your computer through the client, so RDSA filters them: paths are relative to the
+input or output folder, file text, logs, pictures and artifact bodies are withheld, and private
+terms, secrets and the folders of this computer are redacted in every reply and log line.
+Without `--allow-network` the process refuses every connection to another computer, and
+`get_capabilities` reports `execution.egress`. Flags `--release`, `--private-term`,
+`--grant`, `--allow-network`, `--runner` and `--record-replies` set it (`--runner` names a runner the disclosure policy allows; `--runners` is the jobs configuration of #269); nothing is kept between
+starts. See [privacy.md](privacy.md) for the data boundaries, the categories and how to review
+what was sent.
 
 ### inspect_description
 
@@ -353,7 +384,8 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   `ARTIFACT_CHANGED`, and no earlier report applies to them. Each call makes a new
   VerificationReport (docs/evidence.md) bound to the digest, the producer and the runtimes.
 - `build` and `runtime` need `allow_network: true` (`NETWORK_NOT_ALLOWED` otherwise): ask the
-  user. A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
+  user. The server must also have been started with `--allow-network` (`NETWORK_DISABLED`
+  otherwise): the agent's flag alone does not open the network (#319). A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
   only a report whose required checks all pass is `pass`. Messages are cut at 1,000 characters
   and secrets and the home folder are redacted.
 - A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.

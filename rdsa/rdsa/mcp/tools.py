@@ -86,6 +86,7 @@ class Context:
     local: Any = None  # rdsa.local.LocalStore: parts of the user's own, for this session
     repairs: dict[str, int] = field(default_factory=dict)  # input path -> repairs applied
     jobs: Any = None  # rdsa.jobs.JobManager; a local runner only, made when first needed
+    privacy: Any = None  # rdsa.privacy.DisclosurePolicy: what a reply may hold (#319)
     _service: Any = None
     _catalog_error: Diagnostic | None = None
 
@@ -94,6 +95,11 @@ class Context:
             from rdsa.workspace.handles import HandleRegistry
 
             self.handles = HandleRegistry(ttl_s=HANDLE_TTL_S)
+        if self.privacy is None:
+            from rdsa.privacy import DisclosurePolicy, local_roots
+
+            self.privacy = DisclosurePolicy(roots=local_roots(self.inputs, self.outputs),
+                                            salt=self.session)
         if self.previews is None:
             from rdsa.service.preview import Previews
 
@@ -241,6 +247,13 @@ class WorkspaceState(Model):
     writable: bool
 
 
+class ExecutionState(Model):
+    general_shell: bool = False  # never: only operations declared in code run
+    runs_programs: list[str]  # what can start a program here, such as verify_artifact build
+    network: str  # disabled, or allowed by the operator
+    egress: dict[str, Any] | None = None  # the guard of this process, when it is installed
+
+
 class Capabilities(Model):
     server: dict[str, Any]
     catalog: CatalogState
@@ -249,6 +262,8 @@ class Capabilities(Model):
     targets: list[dict[str, Any]]
     workspace: WorkspaceState
     tools: list[str]
+    execution: ExecutionState | None = None  # (#319)
+    privacy: dict[str, Any] | None = None  # levels, grants, account and telemetry (#319)
 
 
 def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
@@ -287,12 +302,28 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
             code="WORKSPACE_READ_ONLY", severity="info", category="policy",
             message="no output folder was given, so nothing can be exported",
             next_action="Start rdsa-mcp with --output <folder> to allow exports there."))
+    from rdsa.privacy import egress
+
+    guard = egress.installed()
+    privacy = context.privacy.state()
+    privacy.pop("boundaries")  # get_disclosure_policy has them
+    execution = ExecutionState(
+        runs_programs=[f"verify_artifact {level}" for level in ("build", "runtime")]
+        if context.outputs is not None else [],
+        network=privacy["network"], egress=guard.state() if guard else None)
+    if not context.privacy.network:
+        missing.append(Diagnostic(
+            code="NETWORK_DISABLED", severity="info", category="policy",
+            message="RDSA reaches no other computer here; verification levels that fetch "
+                    "sources are refused", next_action="The user can restart rdsa-mcp with "
+                    "--allow-network for build and runtime verification."))
     result = Capabilities(
         server={"name": SERVER, "version": VERSION, "session": context.session},
         catalog=catalog, ros=ros,
         readable=["assembly-spec 1.x", "assembly.json 1", "URDF", "ROS 2 package folder",
                   "package ZIP", "STL, OBJ or COLLADA mesh of a part of your own"],
-        targets=targets, workspace=workspace, tools=sorted(TOOLS))
+        targets=targets, workspace=workspace, tools=sorted(TOOLS), execution=execution,
+        privacy=privacy)
     summary = (f"{catalog.parts} catalog parts" if catalog.available else "no catalog") + \
         f", ROS {ros.distro or 'not sourced'}, {len(targets)} targets, " + \
         ("exports allowed" if workspace.writable else "read-only")
@@ -559,8 +590,10 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
 
 
 def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
-    from rdsa.service.artifacts import verify
+    from rdsa.service.artifacts import NETWORK_LEVELS, verify
 
+    if args.level in NETWORK_LEVELS and args.allow_network:  # the operator's, not the model's
+        context.privacy.authorize_network(f"verify_artifact {args.level}")
     artifact = artifact_of(context, args)
     found = verify(context.service().targets, artifact, args.level, args.allow_network,
                    stop_requested())
@@ -633,7 +666,8 @@ register(Tool(
     description="Runs one level of the target's checks on the artifact's bytes as they are now "
     "and returns a new VerificationReport bound to their digest. Writes only in a temporary "
     "folder. generated and static read files; build and runtime fetch the pinned sources and "
-    "run colcon and the launch file, and need allow_network. A missing runtime gives not_run, "
+    "run colcon and the launch file, and need allow_network and a server started with "
+    "--allow-network (NETWORK_DISABLED otherwise). A missing runtime gives not_run, "
     "changed bytes ARTIFACT_CHANGED.",
     input=VerifyInput, output=VerificationReport, run=verify_artifact, read_only=False,
     slow=True))
@@ -678,6 +712,80 @@ register(Tool(
     "metadata. Returns an InspectionReport with each check, every file read with its digest, "
     "and what was not tested.",
     input=InspectInput, output=InspectionReport, run=inspect_description, slow=True))
+
+
+# get_disclosure_policy and revoke_disclosure (#319) ---------------------------------------------
+
+class PolicyInput(Model):
+    pass
+
+
+class DisclosureState(Model):
+    levels: dict[str, str]
+    choices: dict[str, list[str]]
+    private_terms: int  # how many the operator named; never the terms themselves
+    redactions: int
+    grants: list[str]
+    revoked: list[str]
+    network: str
+    runners: list[str]
+    account_required: bool
+    telemetry: bool
+    external_endpoints: list[str]
+    boundaries: dict[str, str]
+
+
+def get_disclosure_policy(context: Context, _args: PolicyInput) -> Envelope:
+    state = DisclosureState.model_validate(context.privacy.state())
+    shown = ", ".join(f"{k} {v}" for k, v in state.levels.items())
+    return Envelope[DisclosureState](status="ok", summary=short(
+        f"replies hold: {shown}; network {state.network}; no account, no telemetry"),
+        result=state)
+
+
+class RevokeInput(Model):
+    category: str | None = Field(default=None, description="Narrow this category for the rest "
+                                 "of the session, such as label")
+    level: str | None = Field(default=None, description="The narrower level, such as opaque "
+                              "or withhold; get_disclosure_policy lists the choices")
+    grant: str | None = Field(default=None, description="Or drop this grant, as "
+                              "operation:category:destination")
+
+
+def revoke_disclosure(context: Context, args: RevokeInput) -> Envelope:
+    from rdsa.contracts.diagnostics import DiagnosticError
+
+    if args.grant:
+        try:
+            dropped = context.privacy.revoke_grant(args.grant)
+        except ValueError as error:
+            raise DiagnosticError([Diagnostic(code="ARGUMENT_INVALID", path="grant",
+                                              message=str(error)[:300])]) from None
+        what = f"grant {args.grant} " + ("dropped" if dropped else "was not held")
+    elif args.category and args.level:
+        context.privacy.revoke(args.category, args.level)
+        what = f"{args.category} is {args.level} until this server stops"
+    else:
+        raise DiagnosticError([Diagnostic(
+            code="ARGUMENT_INVALID", path="category", message="give category and level, or "
+            "grant", next_action="get_disclosure_policy lists both.")])
+    state = DisclosureState.model_validate(context.privacy.state())
+    return Envelope[DisclosureState](status="ok", summary=short(what), result=state)
+
+
+register(Tool(
+    name="get_disclosure_policy", title="What replies may hold",
+    description="The data categories (path, label, source_text, render, diagnostic, log, "
+    "artifact_body) and how much of each a reply holds, the grants for sending data anywhere "
+    "else, the network and runner settings, and the data boundaries. RDSA needs no account and "
+    "sends no telemetry. Only the user sets wider levels, when starting the server.",
+    input=PolicyInput, output=DisclosureState, run=get_disclosure_policy))
+register(Tool(
+    name="revoke_disclosure", title="Narrow what replies hold",
+    description="Narrow one category, such as label to opaque, or drop one grant, for the rest "
+    "of this session. A wider level is refused (DISCLOSURE_WIDEN_REFUSED): only the user can "
+    "widen it by restarting rdsa-mcp. Nothing is stored; a restart starts from the flags given.",
+    input=RevokeInput, output=DisclosureState, run=revoke_disclosure))
 
 
 # diagnose_description: Robot Doctor (#311) -----------------------------------------------------

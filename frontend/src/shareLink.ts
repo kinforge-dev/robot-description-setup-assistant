@@ -9,7 +9,8 @@
  *   #/designer                           the Robot Designer, with nothing of what is open in it
  *   #/doctor                             Robot Doctor (#311); the file stays in the browser
  *
- * The user's own parts are only in their browser, so a link does not name them.
+ * The user's own parts are only in their browser, so a link does not name them (#319): their ids
+ * hold the name the user gave, and a link is text that leaves the browser.
  */
 import type { PartIds, PartType } from "./api";
 import { ID_ORDER, isMoved, parseOffset, type Offset, type Offsets } from "./parts";
@@ -41,6 +42,9 @@ const TEXT: [string, keyof FilterForm][] = [
 ];
 const SORTS = ["payload", "reach"] as const;
 const ID = /^[a-z][a-z0-9_]*$/;
+/** An id a link may hold: a catalog part, never one of the user's own (custom_<name>_<random>). */
+export const shareable = (id: string | undefined): id is string =>
+  !!id && ID.test(id) && !id.startsWith("custom_");
 
 function filterQuery(typeFilter: PartType | "", filter: FilterForm): URLSearchParams {
   const query = new URLSearchParams();
@@ -65,22 +69,21 @@ export function linkOf(state: LinkState): string {
   if (state.view === "doctor") return "#/doctor";
   if (state.view === "catalog") {
     const query = filterQuery(state.typeFilter, state.filter);
-    return withQuery(state.robot ? `robot/${state.robot}` : "catalog", query);
+    return withQuery(shareable(state.robot) ? `robot/${state.robot}` : "catalog", query);
   }
   const query = new URLSearchParams();
-  for (const type of ID_ORDER) {
+  const ids = ID_ORDER.flatMap((type) => {
     const id = state.assembly[type];
-    if (id) query.set(type, id);
+    return shareable(id) ? [[type, id] as const] : [];
+  });
+  for (const [type, id] of ids) query.set(type, id);
+  for (const [, id] of ids) {
+    const degrees = state.turns[id];
+    if (degrees) query.set(`turn.${id}`, String(degrees));
   }
-  for (const type of ID_ORDER) {
-    const id = state.assembly[type];
-    const degrees = id ? state.turns[id] : undefined;
-    if (id && degrees) query.set(`turn.${id}`, String(degrees));
-  }
-  for (const type of ID_ORDER) {
-    const id = state.assembly[type];
-    const offset = id ? state.offsets?.[id] : undefined;
-    if (id && isMoved(offset)) query.set(`at.${id}`, offset!.join(","));
+  for (const [, id] of ids) {
+    const offset = state.offsets?.[id];
+    if (isMoved(offset)) query.set(`at.${id}`, offset!.join(","));
   }
   return withQuery("build", query);
 }
@@ -98,7 +101,7 @@ export function readLink(hash: string): LinkState | null {
     const assembly: PartIds = {};
     for (const type of ID_ORDER) {
       const id = query.get(type);
-      if (id && ID.test(id)) assembly[type] = id;
+      if (shareable(id ?? undefined)) assembly[type] = id!;
     }
     const turns: Record<string, number> = {};
     for (const id of Object.values(assembly)) {
@@ -112,8 +115,9 @@ export function readLink(hash: string): LinkState | null {
     }
     return { view: "builder", assembly, turns, ...(Object.keys(offsets).length && { offsets }) };
   }
-  const robot = /^robot\/([a-z][a-z0-9_]*)$/.exec(path)?.[1];
-  if (path !== "catalog" && !robot) return null;
+  const named = /^robot\/([a-z][a-z0-9_]*)$/.exec(path)?.[1];
+  const robot = shareable(named) ? named : undefined;
+  if (path !== "catalog" && !named) return null;
   const type = query.get("type");
   const sort = query.get("sort");
   const filter: FilterForm = {
