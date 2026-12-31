@@ -89,6 +89,17 @@ paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skip
 before. License files always build, because the mesh bundle carries them. Lint and the check of the pull request
 description always run.
 
+`ci.yml` also runs for GitHub's merge queue (the `merge_group` event), and there it always builds. The queue merges a
+group of pull requests only once the checks that `master` requires passed on all of them together, so any check that
+is made required must also run on `merge_group`: a check that never reports keeps the queue waiting. Mesh bundles and
+releases still come only from a push to `master`.
+
+The organization gets 20 runners at a time, so jobs wait for each other. In the queue only `lint`, `changes` and
+`build-and-test` run: the other jobs (`docker`, `mcp-install`, `clean-workspace`, `simulator-models`) gate nothing
+there, and they run on the pull request and again on the push to `master`. A job that becomes required must run on
+`merge_group` again, because GitHub counts a skipped job as passed. `lint` and `mcp-install` do not depend on the ROS
+version, so the Humble run (`humble.yml`, and the Humble half of `weekly.yml` and `release.yml`) leaves them to Jazzy.
+
 ## Tools
 
 | File | Purpose |
@@ -100,6 +111,7 @@ description always run.
 | [`tools/render_images.py`](../tools/render_images.py) | Draws the catalog pictures with the 3D viewer of a running app |
 | [`frontend/start-animation/`](../frontend/start-animation) | Draws the start screen animation: robots, poses and timing are in `timeline.ts`, how to run it is in `render.py`. `readme_gif.py` makes the README pictures from it |
 | [`tools/check-submodules.sh`](../tools/check-submodules.sh) | Checks that every submodule commit is on a branch or tag |
+| [`tools/set-repo-owner.sh`](../tools/set-repo-owner.sh) | Points every link to this repository and its website at a new GitHub owner, such as after a rename of the organization: `tools/set-repo-owner.sh <owner>`. `tests/test_repo_owner.py` fails while a link names another owner |
 | [`tools/robot_check/`](../tools/robot_check) | The check of the robot packages |
 | [`docker/image.sh`](../docker/image.sh) | Builds and tests the Docker image |
 

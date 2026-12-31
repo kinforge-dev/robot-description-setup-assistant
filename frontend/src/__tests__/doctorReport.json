@@ -1,0 +1,309 @@
+{
+  "checks": [
+    {
+      "diagnostics": [],
+      "id": "discovery",
+      "required": true,
+      "status": "pass",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "package.metadata",
+      "required": true,
+      "status": "pass",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "xml",
+      "required": true,
+      "status": "pass",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "tree",
+      "required": true,
+      "status": "pass",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "values",
+      "required": true,
+      "status": "pass",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "joints",
+      "required": true,
+      "status": "fail",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "geometry.visual",
+      "required": true,
+      "status": "pass",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "geometry.collision",
+      "required": true,
+      "status": "fail",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "packages",
+      "required": true,
+      "status": "pass",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "inertial",
+      "required": true,
+      "status": "pass",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "scale",
+      "required": false,
+      "status": "pass",
+      "summary": ""
+    },
+    {
+      "diagnostics": [],
+      "id": "xacro.expansion",
+      "required": false,
+      "status": "not_run",
+      "summary": "xacro of this package is not run during inspection"
+    }
+  ],
+  "comparison": null,
+  "entry": "doctor_broken_arm/urdf/arm.urdf",
+  "entry_points": [
+    "doctor_broken_arm/urdf/arm.urdf"
+  ],
+  "executed": [],
+  "exit_code": 1,
+  "filter": null,
+  "findings": [
+    {
+      "assumptions": [],
+      "category": "artifact",
+      "caused_by": [],
+      "check": "geometry.collision",
+      "code": "MESH_MISSING",
+      "entity": "link:link_1",
+      "evidence": null,
+      "expected": null,
+      "group": "resources",
+      "id": "dx_b0e3e040ca258d99",
+      "message": "the collision mesh of link:link_1 does not exist",
+      "next_action": "Add the file at that path or correct the filename.",
+      "observed": "package://doctor_broken_arm/meshes/collision/link_1.stl",
+      "path": "doctor_broken_arm/urdf/arm.urdf",
+      "primary": true,
+      "repair": {
+        "inspection_id": "dg_57fef67ec0838064",
+        "kind": "set_mesh",
+        "needs": "the file the URDF means (a mapping the user confirms), unless exactly one file in the folder has the same folder and file name",
+        "tool": "plan_repair"
+      },
+      "role": "collision mesh",
+      "severity": "error",
+      "source": "inspection/geometry.collision",
+      "unit": null
+    },
+    {
+      "assumptions": [],
+      "category": "artifact",
+      "caused_by": [],
+      "check": "joints",
+      "code": "JOINT_AXIS_ZERO",
+      "entity": "joint:joint_2",
+      "evidence": null,
+      "expected": null,
+      "group": "kinematics",
+      "id": "dx_3ee193a1f5990646",
+      "message": "joint joint_2 has the axis 0 0 0",
+      "next_action": "Give the joint a unit axis.",
+      "observed": null,
+      "path": "doctor_broken_arm/urdf/arm.urdf",
+      "primary": true,
+      "repair": null,
+      "role": null,
+      "severity": "error",
+      "source": "inspection/joints",
+      "unit": null
+    },
+    {
+      "assumptions": [],
+      "category": null,
+      "caused_by": [],
+      "check": "xacro.expansion",
+      "code": "XACRO_NOT_EXPANDED",
+      "entity": "doctor_broken_arm/urdf/arm.urdf",
+      "evidence": null,
+      "expected": null,
+      "group": "target",
+      "id": "dx_ea00522cad363498",
+      "message": "xacro files were not expanded: that would run code of the package",
+      "next_action": "Expand it with a trusted xacro yourself and inspect the .urdf, or approve trusted expansion.",
+      "observed": null,
+      "path": null,
+      "primary": true,
+      "repair": null,
+      "role": null,
+      "severity": "warning",
+      "source": "inspection/xacro.expansion",
+      "unit": null
+    }
+  ],
+  "findings_dropped": 0,
+  "groups": [
+    {
+      "blocked_by": [],
+      "checks": [
+        "discovery",
+        "package.metadata",
+        "xml",
+        "tree",
+        "values"
+      ],
+      "errors": 0,
+      "id": "structure",
+      "status": "pass",
+      "warnings": 0
+    },
+    {
+      "blocked_by": [],
+      "checks": [
+        "geometry.visual",
+        "geometry.collision",
+        "packages",
+        "scale"
+      ],
+      "errors": 1,
+      "id": "resources",
+      "status": "fail",
+      "warnings": 0
+    },
+    {
+      "blocked_by": [],
+      "checks": [
+        "joints"
+      ],
+      "errors": 1,
+      "id": "kinematics",
+      "status": "fail",
+      "warnings": 0
+    },
+    {
+      "blocked_by": [],
+      "checks": [
+        "inertial"
+      ],
+      "errors": 0,
+      "id": "physical",
+      "status": "pass",
+      "warnings": 0
+    },
+    {
+      "blocked_by": [],
+      "checks": [
+        "xacro.expansion"
+      ],
+      "errors": 0,
+      "id": "target",
+      "status": "pass",
+      "warnings": 1
+    }
+  ],
+  "input": "doctor_broken_arm",
+  "input_digest": "sha256:d076beb0d6ad66a83dae8e68cdf7ad3ad95fb7040a0cedd0b825d06982e84543",
+  "inputs": [
+    {
+      "path": "doctor_broken_arm/meshes/collision/base_link.stl",
+      "role": "mesh",
+      "sha256": "5d3778c400b5fcb2fbf075ba9f8e886e5f7783335a5c17d69a607adbd1d1f716",
+      "size": 684
+    },
+    {
+      "path": "doctor_broken_arm/meshes/collision/tool0.stl",
+      "role": "mesh",
+      "sha256": "3c3e487b74fdd1fa3256fefc06e573acbce64ffa09e82104cf199192b4e82abe",
+      "size": 684
+    },
+    {
+      "path": "doctor_broken_arm/meshes/visual/base_link.stl",
+      "role": "mesh",
+      "sha256": "5d3778c400b5fcb2fbf075ba9f8e886e5f7783335a5c17d69a607adbd1d1f716",
+      "size": 684
+    },
+    {
+      "path": "doctor_broken_arm/meshes/visual/link_1.stl",
+      "role": "mesh",
+      "sha256": "086b57e47e03bf40cbdc852d2abf262ce3d83a06aa09364788f1f3bb6912e887",
+      "size": 684
+    },
+    {
+      "path": "doctor_broken_arm/meshes/visual/tool0.stl",
+      "role": "mesh",
+      "sha256": "3c3e487b74fdd1fa3256fefc06e573acbce64ffa09e82104cf199192b4e82abe",
+      "size": 684
+    },
+    {
+      "path": "doctor_broken_arm/package.xml",
+      "role": "package.xml",
+      "sha256": "da788f753b7a644d24996c7fc32ee8ac05e6247ba19e2c97ca045377c59e3d42",
+      "size": 421
+    },
+    {
+      "path": "doctor_broken_arm/urdf/arm.urdf",
+      "role": "urdf",
+      "sha256": "9ed4d3de2bd0e90efd281195b77ff6d2130c9acf8f3e1c58515c44cca85e3d15",
+      "size": 1950
+    }
+  ],
+  "needs_choice": false,
+  "next_checks": [
+    "xacro.expansion"
+  ],
+  "not_tested": [
+    "xacro expansion",
+    "launch files",
+    "build and install",
+    "RViz",
+    "physical correctness of masses and inertias"
+  ],
+  "outcome": "verification_failed",
+  "packages": [
+    {
+      "dependencies": [],
+      "name": "doctor_broken_arm",
+      "path": "doctor_broken_arm",
+      "version": "0.1.0"
+    }
+  ],
+  "primary": [
+    "dx_b0e3e040ca258d99",
+    "dx_3ee193a1f5990646"
+  ],
+  "profiles": [],
+  "schema_version": "rdsa.doctor/1",
+  "shown": [
+    "dx_b0e3e040ca258d99",
+    "dx_3ee193a1f5990646",
+    "dx_ea00522cad363498"
+  ],
+  "status": "fail",
+  "summary": "doctor_broken_arm/urdf/arm.urdf: fail, 2 errors (2 primary); first MESH_MISSING at link:link_1; not passing: resources, kinematics",
+  "tested_scope": "Static checks of doctor_broken_arm/urdf/arm.urdf: XML, link tree, joints, numbers, visual and collision files, package references, inertials and scale (7 files read). Nothing was run or changed."
+}

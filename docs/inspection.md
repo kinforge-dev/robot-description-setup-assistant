@@ -47,3 +47,6 @@ checks, up to `max_findings` diagnostics and how many were left out, the package
 SHA-256 and one `input_digest`, the scope that was tested (`tested_scope`, empty unless a URDF was checked) and what
 was not (`not_tested`, `next_checks`). A path that is refused, such as one outside the root or an unsafe ZIP, raises
 a `WorkspaceError` instead.
+
+To repair what it finds, see [repair.md](repair.md); to use a description as a part of an assembly, see
+[local-parts.md](local-parts.md).

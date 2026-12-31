@@ -19,10 +19,10 @@ import { round, useMeshPart } from "./meshPart";
 import { snapArm, type ArmSnap } from "./customMesh";
 
 const UNITS = [
-  { label: "Millimetres", scale: 0.001 },
-  { label: "Centimetres", scale: 0.01 },
-  { label: "Metres", scale: 1 },
-  { label: "Inches", scale: 0.0254 },
+  { label: "Millimetres", unit: "mm" },
+  { label: "Centimetres", unit: "cm" },
+  { label: "Metres", unit: "m" },
+  { label: "Inches", unit: "in" },
 ];
 
 const WHAT: Record<PartType, string> = {
@@ -83,9 +83,9 @@ interface FormProps {
 /** A gripper or a base: one mesh, where the next part goes, and the mass. */
 function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" | "base" }) {
   const {
-    file, setFile, mesh, name, setName, scale, setScale, turn, setTurn, center, setCenter,
-    mount, setMount, mountTurn, setMountTurn, mass, setMass, error, side, setSide, detected,
-    dae, box, offset, setOffset, size, part,
+    file, setFile, mesh, name, setName, unit, setUnit, fileUnit, warnings, turn, setTurn,
+    center, setCenter, mount, setMount, mountTurn, setMountTurn, mass, setMass, error, side,
+    setSide, detected, box, offset, setOffset, size, part,
   } = useMeshPart(type);
 
   const submit = (event: FormEvent) => {
@@ -122,14 +122,16 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
       </label>
       <label>
         <span>Unit of the file</span>
-        {dae ? (
-          <select value={1} disabled>
-            <option value={1}>As the COLLADA file says</option>
+        {fileUnit != null ? (
+          <select value="file" disabled>
+            <option value="file">As the COLLADA file says: 1 unit = {fileUnit} m</option>
           </select>
         ) : (
-          <select value={scale} onChange={(e) => setScale(Number(e.target.value))}>
+          <select value={unit ?? ""} required onChange={(e) => setUnit(e.target.value || null)}>
+            {/* STL and OBJ files do not say their unit, so none is assumed (#293). */}
+            <option value="">Choose the unit</option>
             {UNITS.map((u) => (
-              <option key={u.label} value={u.scale}>
+              <option key={u.unit} value={u.unit}>
                 {u.label}
               </option>
             ))}
@@ -171,10 +173,18 @@ function MeshForm({ type, onAdd, onCancel }: FormProps & { type: "end_effector" 
         <input type="number" min="0" step="any" value={mass} onChange={(e) => setMass(e.target.value)} />
       </label>
       </fieldset>
+      {mesh && !box && <p className="custom-size">Choose the unit of the file to see its size.</p>}
       {box && (
         <p className="custom-size">
           Size: {size.map((s) => round(s * 1000)).join(" × ")} mm
         </p>
+      )}
+      {mesh && warnings.length > 0 && (
+        <ul className="custom-warnings" aria-label="About this mesh">
+          {warnings.map((w) => (
+            <li key={w.code + w.message}>{w.message}</li>
+          ))}
+        </ul>
       )}
       <div className="custom-actions">
         <button type="button" className="button" onClick={onCancel}>

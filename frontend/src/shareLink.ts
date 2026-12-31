@@ -6,6 +6,8 @@
  *   #/catalog?type=arm&q=ur&sort=reach   the catalog with its filters
  *   #/robot/ur5e?type=arm&q=ur           one robot, over the catalog
  *   #/build?arm=ur5e&end_effector=robotiq_2f85&turn.robotiq_2f85=90
+ *   #/designer                           the Robot Designer, with nothing of what is open in it
+ *   #/doctor                             Robot Doctor (#311); the file stays in the browser
  *
  * The user's own parts are only in their browser, so a link does not name them (#319): their ids
  * hold the name the user gave, and a link is text that leaves the browser.
@@ -16,6 +18,10 @@ import { EMPTY_FORM, type FilterForm } from "./robotFilter";
 
 export type LinkState =
   | { view: "start" }
+  // The Robot Designer (#301): only the page. What is open in it stays in the browser, so a
+  // link never carries a definition, an entity or the name of a local file.
+  | { view: "designer" }
+  | { view: "doctor" }
   | { view: "catalog"; typeFilter: PartType | ""; filter: FilterForm; robot?: string }
   | {
       view: "builder";
@@ -59,6 +65,8 @@ const withQuery = (path: string, query: URLSearchParams) => {
 
 export function linkOf(state: LinkState): string {
   if (state.view === "start") return "#/";
+  if (state.view === "designer") return "#/designer";
+  if (state.view === "doctor") return "#/doctor";
   if (state.view === "catalog") {
     const query = filterQuery(state.typeFilter, state.filter);
     return withQuery(shareable(state.robot) ? `robot/${state.robot}` : "catalog", query);
@@ -87,6 +95,8 @@ export function readLink(hash: string): LinkState | null {
   const [, path, search = ""] = match;
   const query = new URLSearchParams(search);
   if (path === "") return { view: "start" };
+  if (path === "designer") return { view: "designer" };
+  if (path === "doctor") return { view: "doctor" };
   if (path === "build") {
     const assembly: PartIds = {};
     for (const type of ID_ORDER) {

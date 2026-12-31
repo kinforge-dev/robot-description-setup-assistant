@@ -41,7 +41,7 @@ level of its category.
 | `path` | `path`, `files`, `entry_points`, `inputs`, `outputs`, `source`, `uri`, … | `relative`: relative to the input or output folder. Any other absolute path becomes `<local>`. | `release`, `relative`, `opaque`, `withhold` |
 | `label` | names of parts, links, joints and frames, and anything not classified otherwise | `release` | `release`, `opaque`, `withhold` |
 | `source_text` | `observed`, `excerpt`, `text`, `content`: what was read from a file | `withhold` | `release`, `withhold` |
-| `render` | `image`, `preview`, `screenshot` | `withhold` | `release`, `withhold` |
+| `render` | `png`, `picture`, `screenshot`; the image content and `rdsa://preview/` resources of `render_preview` | `withhold` | `release`, `withhold` |
 | `diagnostic` | `message`, `summary`, `next_action`, `question` | `release` | `release`, `withhold` |
 | `log` | `log`, `stdout`, `stderr` | `withhold` | `release`, `withhold` |
 | `artifact_body` | `body`, `bytes`, `data` | `withhold` | `release`, `withhold` |
