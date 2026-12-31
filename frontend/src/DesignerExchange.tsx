@@ -181,12 +181,15 @@ export type Incoming =
 export function IncomingDialog({
   incoming,
   current,
+  error = "",
   onMerge,
   onReplace,
   onClose,
 }: {
   incoming: Incoming;
   current: ProjectOrigin;
+  /** Why the last merge was refused; my work is kept as it was. */
+  error?: string;
   onMerge: (choices: Record<string, "mine" | "theirs">) => void;
   onReplace: () => void;
   onClose: () => void;
@@ -235,6 +238,11 @@ export function IncomingDialog({
         {result.kept.length} of your changes touch nothing the newer revision changed and are kept.
         {result.conflicts.length > 0 ? ` ${result.conflicts.length} changed on both sides: choose which one stays.` : " Nothing conflicts."}
       </p>
+      {error && (
+        <p className="notice" role="alert">
+          {error} Your work is as it was.
+        </p>
+      )}
       {result.conflicts.length > 0 && (
         <ul className="conflicts">
           {result.conflicts.map((c: Conflict) => (
@@ -243,7 +251,7 @@ export function IncomingDialog({
                 <legend className="mono">{c.key}</legend>
                 <label>
                   <input type="radio" name={c.key} checked={choices[c.key] === "mine"} onChange={() => setChoices({ ...choices, [c.key]: "mine" })} /> Mine:{" "}
-                  <code>{brief(c.mine[c.mine.length - 1]?.value)}</code>
+                  <code>{c.restore ? `keep ${c.restore.item.id as string}: ${brief(c.restore.item)}` : brief(c.mine[c.mine.length - 1]?.value)}</code>
                 </label>
                 <label>
                   <input type="radio" name={c.key} checked={choices[c.key] === "theirs"} onChange={() => setChoices({ ...choices, [c.key]: "theirs" })} /> Revision{" "}

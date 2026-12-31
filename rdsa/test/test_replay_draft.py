@@ -173,3 +173,63 @@ def test_a_recipe_without_draft_steps_is_saved_as_before():
 
     text = dump(Recipe.model_validate({"spec": {"id": "x"}}))
     assert "draft" not in json.loads(text)
+
+
+def _broken(recipe: dict, how: str) -> dict:
+    broken = json.loads(json.dumps(recipe))
+    instances = broken["spec"]["instances"]
+    if how == "duplicate":
+        instances[1]["id"] = "arm"
+    elif how == "ghost":
+        instances[1]["parent"]["instance"] = "ghost"
+    else:
+        broken["spec"]["instances"] = [None]
+    return broken
+
+
+@pytest.mark.parametrize("how, code, path", [
+    ("duplicate", "SPEC_DUPLICATE_INSTANCE", "instances[1].id"),
+    ("ghost", "SPEC_UNKNOWN_PARENT", "instances[1].parent.instance"),
+    ("null", "SPEC_INVALID_FIELD", "instances[0]")])
+def test_a_broken_assembly_is_refused_alike_by_validate_and_replay_before_writing(
+        recorded, tmp_path, how, code, path):
+    """#454: the graph is checked with each draft component standing in for its handle."""
+    source, recipe, _ = recorded
+    broken = _broken(recipe, how)
+    checked = replay(source, tmp_path / "dry", broken, dry_run=True)
+    real = replay(source, tmp_path / "real", broken)
+    for found in (checked, real):
+        assert found.outcome == "bad_input", found.summary
+        assert [(d.code, d.path) for d in found.steps[0].diagnostics] == [(code, path)]
+        assert [s.tool for s in found.steps] == ["validate"]
+    assert not any((tmp_path / "dry").iterdir())
+    assert not any((tmp_path / "real").iterdir())
+    # The corrected recipe then replays into the same folder: nothing was left in its way.
+    again = Client([CATALOG], source, tmp_path / "real").replay(recipe)
+    assert again.outcome == "ok", again.summary
+
+
+def test_draft_steps_that_read_files_need_the_input_folder_before_writing(recorded, tmp_path):
+    source, recipe, _ = recorded
+    for dry in (True, False):
+        out = tmp_path / f"out-{dry}"
+        out.mkdir()
+        found = Client([CATALOG], None, out).replay(recipe, dry_run=dry)
+        assert found.outcome != "ok"
+        (gap,) = found.steps[0].diagnostics
+        assert gap.code == "WORKSPACE_NO_INPUT" and gap.path == "draft[1].arguments.file"
+        assert not any(out.iterdir())
+    missing = json.loads(json.dumps(recipe))
+    missing["draft"][2]["arguments"]["file"] = "gripper/gone.yaml"
+    found = replay(source, tmp_path / "missing", missing)
+    assert [(d.code, d.path) for d in found.steps[0].diagnostics] == [
+        ("WORKSPACE_PATH_MISSING", "draft[2].arguments.file")]
+    assert not any((tmp_path / "missing").iterdir())
+
+
+def test_the_dry_run_lists_what_it_leaves_to_the_replay(recorded, tmp_path):
+    source, recipe, _ = recorded
+    found = replay(source, tmp_path / "out", recipe, dry_run=True)
+    assert found.outcome == "ok"
+    assert "frames of the draft components" in found.steps[0].result["deferred"]
+    assert not any((tmp_path / "out").iterdir())
