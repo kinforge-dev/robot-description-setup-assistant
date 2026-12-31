@@ -4,6 +4,7 @@
  * not kept (they can be large); after a reload the view says which files to open again.
  */
 import type { History } from "./designerModel";
+import type { ProjectOrigin } from "./draftExchange";
 import type { RobotDefinition } from "./robotDefinition";
 import { SCHEMA } from "./robotDefinition";
 
@@ -21,6 +22,8 @@ export interface DesignerDraft {
   selection: string;
   /** Undo and redo steps, so that a reload can still undo. */
   history?: History;
+  /** The draft project it came from (#304), so a change file can still be made after a reload. */
+  project?: ProjectOrigin | null;
 }
 
 const tab = (): Storage | null => {
@@ -43,6 +46,12 @@ function isHistory(h: unknown, d: RobotDefinition): h is History {
     JSON.stringify(present.definition) === JSON.stringify(d) && [...past, ...future].every(isSnapshot);
 }
 
+function isOrigin(o: unknown): o is ProjectOrigin {
+  const p = o as ProjectOrigin | null;
+  return !!p && typeof p.projectId === "string" && Number.isInteger(p.revision) && typeof p.component === "string" &&
+    typeof p.base === "string" && Array.isArray(p.questions) && typeof p.assets === "object";
+}
+
 export function loadDraft(storage: Storage | null = tab()): DesignerDraft | null {
   try {
     const raw = JSON.parse(storage?.getItem(KEY) ?? "null");
@@ -56,6 +65,7 @@ export function loadDraft(storage: Storage | null = tab()): DesignerDraft | null
       revision: Number.isInteger(raw.revision) ? raw.revision : null,
       selection: typeof raw.selection === "string" ? raw.selection : "@component",
       ...(isHistory(raw.history, d) && { history: raw.history }),
+      ...(isOrigin(raw.project) && { project: raw.project }),
     };
   } catch {
     return null;

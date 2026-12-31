@@ -3,12 +3,17 @@ import robotsDark from "../resources/start-robots-dark.mp4";
 import robotsLight from "../resources/start-robots-light.mp4";
 import robots from "../resources/start-robots.webp";
 import { Logo } from "./Logo";
+import { StartPaths } from "./StartGuide";
 import { BASE, HOSTED, REPOSITORY, VERSION } from "./site";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
 interface StartScreenProps {
   onBegin: () => void;
   onBuild: () => void;
+  /** Open the Robot Designer (#332). */
+  onDesign?: () => void;
+  /** A Robot Designer draft still in this tab. */
+  draft?: { name: string; unsaved: boolean } | null;
   theme: Theme;
   onThemeToggle: () => void;
   robotCount?: number;
@@ -17,6 +22,8 @@ interface StartScreenProps {
 export function StartScreen({
   onBegin,
   onBuild,
+  onDesign,
+  draft,
   theme,
   onThemeToggle,
   robotCount,
@@ -34,21 +41,7 @@ export function StartScreen({
           Look at {robotCount ? `${robotCount} robots, grippers and bases` : "robots"}{" "}
           in 3D, move their joints, and download each one as a ROS 2 package.
         </p>
-        <div className="button-row">
-          <button type="button" className="button primary" onClick={onBegin}>
-            Browse robots
-          </button>
-          <button type="button" className="button" onClick={onBuild}>
-            Build an assembly
-          </button>
-        </div>
-        <ol className="start-steps" aria-label="How it goes">
-          <li>Pick an arm, a gripper and a base</li>
-          <li>Look at the assembly in 3D</li>
-          <li>
-            Download its package, build it, and <code>ros2 launch</code> it in RViz
-          </li>
-        </ol>
+        <StartPaths onBrowse={onBegin} onBuild={onBuild} onDesign={onDesign ?? onBuild} draft={draft} />
         <p className="start-source">
           Then: <a href={`${REPOSITORY}/blob/master/docs/next-steps.md`}>MoveIt, simulation and other
           tools</a>.{" "}

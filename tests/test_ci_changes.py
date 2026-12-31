@@ -51,6 +51,7 @@ BUILT = [
     "tools/robot_check/README.md",
     "frontend/docs/notes.md",
     "docs",  # a file, not the folder
+    "docs/getting-started.md",  # rdsa/test/test_getting_started.py runs its commands (#332)
     "xdocs/a.md",
 ]
 
