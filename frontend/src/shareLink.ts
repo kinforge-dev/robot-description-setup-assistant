@@ -9,6 +9,7 @@
  *   #/designer                           the Robot Designer, with nothing of what is open in it
  *   #/designer/compare                   its comparison of two revisions (#313), without the files
  *   #/doctor                             Robot Doctor (#311); the file stays in the browser
+ *   #/workcell                           the workcell designer (#328); the scene stays in the browser
  *   #/track                              A recorded TCP path against the model (#330)
  *
  * The user's own parts are only in their browser, so a link does not name them (#319): their ids
@@ -24,6 +25,7 @@ export type LinkState =
   // link never carries a definition, an entity or the name of a local file.
   | { view: "designer"; compare?: boolean }
   | { view: "doctor" }
+  | { view: "workcell" } // only the page: the scene is the user's and stays in the browser
   | { view: "track" }
   | { view: "catalog"; typeFilter: PartType | ""; filter: FilterForm; robot?: string }
   | {
@@ -70,6 +72,7 @@ export function linkOf(state: LinkState): string {
   if (state.view === "start") return "#/";
   if (state.view === "designer") return state.compare ? "#/designer/compare" : "#/designer";
   if (state.view === "doctor") return "#/doctor";
+  if (state.view === "workcell") return "#/workcell";
   if (state.view === "track") return "#/track";
   if (state.view === "catalog") {
     const query = filterQuery(state.typeFilter, state.filter);
@@ -102,6 +105,7 @@ export function readLink(hash: string): LinkState | null {
   if (path === "designer") return { view: "designer" };
   if (path === "designer/compare") return { view: "designer", compare: true };
   if (path === "doctor") return { view: "doctor" };
+  if (path === "workcell") return { view: "workcell" };
   if (path === "track") return { view: "track" };
   if (path === "build") {
     const assembly: PartIds = {};

@@ -1,7 +1,8 @@
 # Workcell scenes (#263)
 
 A scene places several robot instances, fixtures, sensor frames and task poses in one world
-frame. It is the contract under the workcell designer (#328) and the `compose_scene` MCP tool.
+frame. It is the contract under the workcell designer (#328, [workcell.md](workcell.md)) and the
+`compose_scene` MCP tool.
 Schema: [schemas/scene-1.schema.json](../schemas/scene-1.schema.json). Examples:
 [two-arm-cell.json](../schemas/examples/scene/two-arm-cell.json) and
 [palletizing-station.json](../schemas/examples/scene/palletizing-station.json).

@@ -11,6 +11,9 @@ const LazyModelView = lazy(() =>
 const LazyDesigner = lazy(() =>
   import("./Designer").then((module) => ({ default: module.Designer })),
 );
+const LazyWorkcell = lazy(() =>
+  import("./Workcell").then((module) => ({ default: module.Workcell })),
+);
 const LazyTrackView = lazy(() =>
   import("./TrackView").then((module) => ({ default: module.TrackView })),
 );
@@ -39,6 +42,15 @@ export function Designer(props: ComponentProps<typeof LazyDesigner>) {
   return (
     <Suspense fallback={<LoadingModel />}>
       <LazyDesigner {...props} />
+    </Suspense>
+  );
+}
+
+/** The workcell designer (#328), with three.js, only once it is opened. */
+export function Workcell() {
+  return (
+    <Suspense fallback={<LoadingModel />}>
+      <LazyWorkcell />
     </Suspense>
   );
 }
