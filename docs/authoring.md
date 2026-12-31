@@ -225,8 +225,8 @@ Only ids, safe mesh paths and numbers go into the xacro. Names and titles go onl
 The package is refused before anything is written in these cases:
 
 - An assembly with a catalog or imported part gives `TARGET_SOURCE_UNSUPPORTED` when the
-  package is written directly, and `TARGET_LOCAL_PARTS` through `export_model`. `urdf_bundle`
-  carries such parts.
+  package is written directly, and `TARGET_LOCAL_PARTS` through `export_model`. `urdf_bundle`,
+  `mjcf` and `usd_stage` carry such parts.
 - Frames added to an instance in the spec give `TARGET_SOURCE_UNSUPPORTED`.
 - A mesh missing from the store gives `MESH_MISSING`.
 - Two different components with one id give `DEFINITION_NAME_COLLISION`.

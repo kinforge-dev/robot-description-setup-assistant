@@ -82,4 +82,4 @@ Not done yet:
 - The resolver still loads a catalog, so the script passes the bases' catalog file. No part
   of it is used.
 - RViz was not opened (no display), and Humble was not run.
-- The paired-runtime gate of the Quality epic does not use this fixture yet.
+- The paired-runtime gate (#316, [runtime-gate.md](runtime-gate.md)) checks this fixture in Jazzy TF and MuJoCo against an independent oracle.

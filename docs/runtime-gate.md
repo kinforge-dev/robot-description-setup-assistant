@@ -1,0 +1,107 @@
+# Paired-runtime gate (#316)
+
+Two exporters can agree on the same wrong axis. #252 (`rdsa.verify.parity`) compares each
+runtime with the model it was exported from, so a mistake in that model passes in every
+runtime. This gate compares what two runtimes actually loaded with poses that were worked out
+without either exporter, and passes only when both agree with them.
+
+| Runtime | What runs | Adapter |
+|---|---|---|
+| `tf` | The delivered `ros2_description` package, built with `colcon build --parallel-workers 1` in a fresh workspace, its xacro expanded from the install space, `robot_state_publisher` on it | `rdsa/rdsa/verify/tf_capture.py` (the Python of ROS, no rdsa) |
+| `mujoco` | The exported MJCF, copied to a fresh folder and compiled by the pinned MuJoCo (`rdsa/requirements-sim.txt`) | `rdsa.verify.mujoco_observe`, using the pose function of #253 |
+
+Gazebo (#254) and Isaac Sim (#256) join as further runtimes when their profiles land. Isaac Sim
+needs an RTX GPU and is not part of this gate yet: it is never reported as passing.
+
+## The oracle
+
+`tests/runtime_gate/oracles.py` writes `tests/runtime_gate/oracles/<fixture>.json` and checks
+them in CI with `--check`. It imports nothing from rdsa and reads no export. Each file is frozen
+with its own SHA-256, and `rdsa.verify.runtime_gate.load_oracle` refuses one that was edited
+after that.
+
+| Fixture | Source of the numbers | How the poses are worked out |
+|---|---|---|
+| `demo_cell` | The #300 robot of `tools/demo_robot.py`: `arm/dh.csv`, `gripper/jaws.yaml` | The standard DH product by hand, then the 20 mm adapter, the TCP 0.15 m above the palm and the pads 0.1 m above it, moving along ±y by the jaw's travel |
+| `analytic_arm` | A three-joint elbow arm (DH table in `oracles.py`) | A closed form with no matrix chain: `r = a2 cos q2 + a3 cos(q2 + q3)`, `z = d1 + a2 sin q2 + a3 sin(q2 + q3)`, flange turned `Rz(q1) Rx(90°) Rz(q2 + q3)` |
+
+An oracle holds:
+
+- the joint vectors: neutral, each independent joint alone both ways (a closed jaw moves a full
+  and a half step), and combined vectors. All are inside the limits. Mimic joints are never
+  given: each runtime must work them out itself;
+- for each vector, the pose of each frame in `world`. Pads have a position only, because
+  `jaws.yaml` says where a pad is and not how its contact frame is turned;
+- the frame names in each runtime, and their order from the root out;
+- the type and limits of every joint and the mimic coupling of the second finger;
+- the tolerances per runtime: 1e-6 m and 1e-6 rad, since both runtimes are float64.
+
+## Checks
+
+Each runtime gets these checks. A failure names the check, the vector and the frame.
+
+| Check | Fails with |
+|---|---|
+| `<runtime>.ran` | `TF_BUILD_FAILED`, `MJCF_COMPILE_FAILED`. It is `not_run` when the runtime is not there |
+| `<runtime>.root` | `ROOT_POSE_MISMATCH`, `ROOT_MISSING` |
+| `<runtime>.frames` | `FRAME_POSITION_MISMATCH` (translation norm) and `FRAME_ORIENTATION_MISMATCH` (shortest angle) at the first wrong frame from the root, plus `FRAME_MISSING` and `CASE_NOT_OBSERVED` |
+| `<runtime>.joint_direction` | `JOINT_DIRECTION_REVERSED`, `JOINT_MOTION_MISMATCH`, `JOINT_NOT_MOVING`, from the + and - vectors of each joint. A wrist joint whose axis runs through every frame below it is judged by how it turns them |
+| `<runtime>.limits` | `JOINT_TYPE_MISMATCH`, `JOINT_LIMIT_MISMATCH`, `JOINT_MISSING`, `MIMIC_MISSING` |
+| `<runtime>.jaw_opening` | `JAW_OPENING_MISMATCH` (the measured pad distance), `JAW_NOT_MEASURED` |
+
+Some checks are recorded but never required: MuJoCo's bounded passive step of #253, and
+`mujoco.export_parity`, #252's comparison with the URDF that the MJCF was written from. A
+mistake in the common source passes the latter, and the matrix checks that it does.
+
+`paired_runtime` passes only if every required runtime passed. A failure of either runtime
+makes it fail. A runtime that did not run makes it `not_run`, never `pass`.
+
+The report (`rdsa.runtime-gate` 1.0) names the oracle's digest, the SHA-256 of every input
+file, the model revision, the fault if one was planted, and the identity and versions of each
+runtime's artifact. It also gives every compared row with its expected and observed values,
+and the worst failing frame. It claims kinematics only: frame poses, joint directions, limits
+and jaw opening. It makes no claim about dynamics, contact, control or the physical robot.
+
+`verdict_sha256` covers everything except the identities of the exported bytes. An export
+records the digest of its recipe, and a recipe of authored parts names the session's handles,
+so the same input exported in a new session gives other bytes but the same verdict.
+`History` keeps every report in `NNNN-<status>.json` with an `index.jsonl` and never
+overwrites one.
+
+## Running it
+
+```bash
+pip install -r rdsa/requirements-sim.txt
+source /opt/ros/jazzy/setup.bash   # without it, tf is not_run and so is the gate
+python3 tests/runtime_gate/run_gate.py OUT --fixture demo_cell [--fault NAME] [--history DIR]
+python3 tests/runtime_gate/ci_matrix.py OUT   # every case below
+```
+
+`run_gate.py` writes the fixture, authors it in process through the MCP tools of #300 (draft,
+DH and jaw generators, mesh and mass bindings, finalize, resolve), exports `ros2_description`
+and `mjcf`, and runs both runtimes. A *source* fault is a draft edit made before export, so
+both exporters read it. An *adapter* fault changes one export afterwards. CI runs the matrix
+in the job `runtime-gate` (ros:jazzy) and uploads every report as `reports-runtime-gate`.
+
+## The matrix
+
+The results below are from a run of 2026-12-30 in a ros:jazzy container, with
+robot_state_publisher 3.3.4, xacro 2.2.0, tf2_ros 0.36.23 and MuJoCo 4.2.0.
+
+| # | Case | Where | Must give | Result |
+|---|---|---|---|---|
+| 1 | `input` | demo_cell | pass in both | PASS: 12 frames × 17 vectors, largest error below 1e-12 m in both |
+| 2 | `wrong_yaw` (adapter turned 90°) | source | `frames` FRAME_ORIENTATION_MISMATCH in both, though every position up to the pads is right | FAIL as named. `mujoco.export_parity` passes |
+| 3 | `missing_mimic` (second finger uncoupled) | source | `limits` MIMIC_MISSING in both. MuJoCo: JAW_OPENING_MISMATCH. TF has no state for the finger, so no right pad: FRAME_MISSING, JAW_NOT_MEASURED | FAIL as named |
+| 4 | `adapter_shift_15mm` | source | `frames` FRAME_POSITION_MISMATCH at `palm`, 15.000 mm, in both | FAIL as named |
+| 5 | `mjcf_axis_reversed` (j2 in the MJCF only) | MuJoCo export | `mujoco.joint_direction` JOINT_DIRECTION_REVERSED, and every TF check passes | FAIL as named |
+| 6 | `without_mujoco` | — | gate `not_run`, with TF passing | NOT_RUN |
+| 7 | `restored` | demo_cell | pass, the same verdict as case 1, history 1 to 7 still lists cases 2 to 6 | PASS |
+| 8 | `analytic_input` | analytic_arm | pass in both | PASS |
+| 9 | `analytic_mjcf_axis_reversed` | MuJoCo export | `mujoco.joint_direction` JOINT_DIRECTION_REVERSED, and TF passes | FAIL as named |
+
+Cases 2 to 4 are mistakes in the common source. Both runtimes load them and agree with each
+other and with their own URDF, and only the oracle catches them.
+
+Not covered yet: Humble (MuJoCo 4.2 has no Python 3.10 wheel), Gazebo and Isaac Sim (#254,
+#256), and contact, dynamics or a real robot.
