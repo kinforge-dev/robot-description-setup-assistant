@@ -37,8 +37,10 @@ def check(index: Index) -> list[str]:
 
 
 def run(index: Index, repo: Path, context_of: Any = None) -> list[Outcome]:
-    from rdsa.mcp import server
-    from rdsa.mcp.tools import TOOLS, Context
+    from rdsa.operations import call, operations
+    from rdsa.operations.session import Context
+
+    TOOLS = operations()
 
     outcomes = []
     for example in index.examples.values():
@@ -61,7 +63,7 @@ def run(index: Index, repo: Path, context_of: Any = None) -> list[Outcome]:
                 context = Context(load_catalog=lambda: (_ for _ in ()).throw(
                     RuntimeError("examples use no catalog")), inputs=root,
                     outputs=Path(scratch))
-            answer = server.call(context, TOOLS[example.tool], example.arguments)
+            answer = call(context, TOOLS[example.tool], example.arguments)
         wrong = []
         if answer.status != example.expect.status:
             wrong.append(f"status {answer.status}, expected {example.expect.status}")

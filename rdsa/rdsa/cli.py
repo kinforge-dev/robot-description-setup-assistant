@@ -12,7 +12,7 @@ child process prints go to stderr. The exit code says what happened (rdsa.api.OU
 policy, 6 needs input, 7 sources changed, 70 internal error, 130 interrupted. The JSON holds
 the same as ``outcome`` and ``exit_code``.
 
-The commands, their help and their schemas come from the tools of rdsa.mcp.tools, so the CLI,
+The commands, their help and their schemas come from the operations of rdsa.operations, so the CLI,
 the Python API and the MCP server cannot drift apart.
 """
 from __future__ import annotations
@@ -49,7 +49,9 @@ def _fields(model: Any) -> str:
 
 
 def parser() -> argparse.ArgumentParser:
-    from rdsa.mcp.tools import TOOLS
+    from rdsa.operations import operations
+
+    TOOLS = operations()
 
     top = argparse.ArgumentParser(
         prog="rdsa", description="RDSA's MCP tools and recipe replay, without a chat.",
@@ -166,7 +168,9 @@ def _quiet_stdout() -> Iterator[Any]:
 def schema_of(name: str) -> dict[str, Any] | None:
     from rdsa.api import Replay
     from rdsa.contracts.recipe import Recipe
-    from rdsa.mcp.tools import TOOLS
+    from rdsa.operations import operations
+
+    TOOLS = operations()
 
     if name == "recipe":
         return Recipe.model_json_schema(by_alias=True)
@@ -179,7 +183,7 @@ def schema_of(name: str) -> dict[str, Any] | None:
 def run(options: argparse.Namespace, client: Any) -> dict[str, Any]:
     """The JSON document of one command."""
     from rdsa.api import OUTCOMES, outcome
-    from rdsa.mcp.tools import failure
+    from rdsa.operations import failure
 
     if options.command in COMMANDS:
         try:
@@ -221,7 +225,7 @@ def context_of(options: argparse.Namespace) -> Any:
     own (#458): nothing in a recipe or an argument can grant a build or the network."""
     from functools import partial
 
-    from rdsa.mcp.tools import Context, load_catalog
+    from rdsa.operations.session import Context, load_catalog
     from rdsa.privacy import DisclosurePolicy, local_roots
     from rdsa.targets.builtin import default_registry
 

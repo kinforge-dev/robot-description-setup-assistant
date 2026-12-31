@@ -8,7 +8,7 @@
     print(replay.outcome, replay.exit_code)
 
 Each method calls the same tool, with the same arguments and checks, as the MCP server
-(rdsa.mcp.tools) and answers with the same envelope: ``status``, ``summary``, ``diagnostics``,
+(rdsa.operations) and answers with the same envelope: ``status``, ``summary``, ``diagnostics``,
 ``needs`` and ``result``. A handle is good only in the Client that made it, as in one MCP
 session; a recipe names no handle, so it can be replayed anywhere.
 
@@ -39,7 +39,11 @@ from rdsa.contracts.recipe import (
     finalized,
     with_handles,
 )
-from rdsa.mcp.tools import TOOLS, Context, Envelope, call, load_catalog, short
+from rdsa.operations import Envelope, call, short
+from rdsa.operations import operations as _operations
+from rdsa.operations.session import Context, load_catalog
+
+TOOLS = _operations()  # every operation, by name, in the order of the tool list
 
 # What a run came to, and the exit code of the CLI for it. One table, so a script, CI and the
 # Python caller read the same thing.
@@ -95,7 +99,7 @@ def versions() -> dict[str, str | None]:
         except metadata.PackageNotFoundError:
             return None
 
-    from rdsa.mcp.tools import VERSION
+    from rdsa.operations import VERSION
 
     return {"rdsa_tools": VERSION, "python": platform.python_version(),
             "pydantic": version("pydantic"), "pyyaml": version("PyYAML"),
@@ -301,7 +305,8 @@ class Client:
         each draft component standing in for the handle its finalize_draft step will give.
         What needs the finalized components (their frames, masses and meshes) is deferred to
         the replay and listed in the result."""
-        from rdsa.mcp.tools import Needs, with_payload
+        from rdsa.operations import Needs
+        from rdsa.operations.session import with_payload
         from rdsa.service.resolved import ResolveInput
 
         arguments = {"spec": recipe.spec, "payload_kg": recipe.payload_kg,
