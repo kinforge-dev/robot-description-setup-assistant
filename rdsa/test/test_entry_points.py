@@ -26,6 +26,10 @@ ROOT = Path(__file__).resolve().parents[1]  # rdsa/
 CATALOG = ROOT.parent / "rdsa_parts" / "catalog.yaml"
 EXAMPLE = ROOT.parent / "schemas" / "examples" / "recipe" / "ur10e-2f85-pedestal.yaml"
 CLI_ONLY = ("command", "outcome", "exit_code", "replay_command")
+# rdsa-mcp filters what leaves through the client (#319); the API and the CLI answer on this
+# computer. With every category released, the three answers must be the same.
+RELEASE_ALL = [f"--release={c}=release" for c in ("source_text", "render", "log",
+                                                   "artifact_body")]
 
 
 def bad_gripper(part: str) -> dict:
@@ -68,7 +72,8 @@ def through_mcp(inputs: Path, outputs: Path, calls: list[tuple[str, dict]]) -> l
     async def main():
         params = StdioServerParameters(
             command=sys.executable, args=["-m", "rdsa.mcp", "--catalog-file", str(CATALOG),
-                                          "--input", str(inputs), "--output", str(outputs)],
+                                          "--input", str(inputs), "--output", str(outputs),
+                                          *RELEASE_ALL],
             cwd=str(ROOT), env=with_path(ROOT))
         async with McpClient(params) as client:
             return [(await client.call_tool(name, arguments)).structured_content

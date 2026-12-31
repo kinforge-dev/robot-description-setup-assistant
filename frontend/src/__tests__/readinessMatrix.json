@@ -1,0 +1,615 @@
+{
+  "mjcf": {
+    "digest": "sha256:396d11356373a12e8bbb0671beba89f9463db476900d0e282fa8ec9d7a6ff6f3",
+    "features": [],
+    "notice": "Each row is scoped to the checks and versions it names. Nothing here approves hardware, certifies safety or says the real robot behaves like the model.",
+    "reports": [
+      "doctor-report.json"
+    ],
+    "rows": [
+      {
+        "capability": "geometry",
+        "depends_on": [],
+        "evidence": [],
+        "freshness": "unchecked",
+        "means": "Every visual and collision shape is present, readable and named.",
+        "next_action": "Read the failing report for collision shapes and fix the model.",
+        "not_claimed": "Not that the shapes match the real robot, or that collision shapes are tight.",
+        "reason": "collision shapes failed",
+        "requirements": [
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.geometry.visual",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.geometry.visual",
+                "stale": [],
+                "status": "pass"
+              }
+            ],
+            "id": "visual",
+            "reason": "visual shapes passed",
+            "required": true,
+            "status": "pass",
+            "title": "visual shapes"
+          },
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.geometry.collision",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.geometry.collision",
+                "stale": [],
+                "status": "fail"
+              }
+            ],
+            "id": "collision",
+            "reason": "collision shapes failed",
+            "required": true,
+            "status": "fail",
+            "title": "collision shapes"
+          }
+        ],
+        "status": "fail",
+        "title": "Geometry"
+      },
+      {
+        "capability": "kinematics",
+        "depends_on": [],
+        "evidence": [],
+        "freshness": "unchecked",
+        "means": "One tree of links, joints with axes, types and limits, mimic couplings intact.",
+        "next_action": "Read the failing report for joint axes, types and limits and fix the model.",
+        "not_claimed": "Not that joint origins match the real robot: only the checks listed ran.",
+        "reason": "joint axes, types and limits failed",
+        "requirements": [
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.tree",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.tree",
+                "stale": [],
+                "status": "pass"
+              }
+            ],
+            "id": "tree",
+            "reason": "one tree passed",
+            "required": true,
+            "status": "pass",
+            "title": "one tree"
+          },
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.joints",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.joints",
+                "stale": [],
+                "status": "fail"
+              }
+            ],
+            "id": "joints",
+            "reason": "joint axes, types and limits failed",
+            "required": true,
+            "status": "fail",
+            "title": "joint axes, types and limits"
+          },
+          {
+            "evidence": [],
+            "id": "mimic",
+            "reason": "no report has physical.*.mimic",
+            "required": false,
+            "status": "not_run",
+            "title": "mimic couplings"
+          }
+        ],
+        "status": "fail",
+        "title": "Kinematics"
+      },
+      {
+        "capability": "planning",
+        "depends_on": [
+          "geometry",
+          "kinematics"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "A motion planner has collision shapes and joint limits to work with.",
+        "next_action": null,
+        "not_claimed": "No plan was computed and no SRDF was checked; not a collision-free path.",
+        "reason": "planning uses the ROS 2 package or URDF",
+        "requirements": [],
+        "status": "inapplicable",
+        "title": "Planning inputs"
+      },
+      {
+        "capability": "dynamics.passive",
+        "depends_on": [
+          "kinematics"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "Every moving body has a positive, plausible mass and inertia for this target.",
+        "next_action": "Run the check that gives plausible units.",
+        "not_claimed": "Not measured masses, friction or damping; not that the robot behaves as built.",
+        "reason": "no report has physical.mjcf.units",
+        "requirements": [
+          {
+            "evidence": [],
+            "id": "units",
+            "reason": "no report has physical.mjcf.units",
+            "required": true,
+            "status": "not_run",
+            "title": "plausible units"
+          },
+          {
+            "evidence": [],
+            "id": "inertia",
+            "reason": "no report has physical.mjcf.inertia",
+            "required": true,
+            "status": "not_run",
+            "title": "valid inertials"
+          },
+          {
+            "evidence": [],
+            "id": "bodies",
+            "reason": "no report has physical.mjcf.bodies",
+            "required": true,
+            "status": "not_run",
+            "title": "every moving body has mass"
+          },
+          {
+            "evidence": [],
+            "id": "provenance",
+            "reason": "no report has physical.mjcf.provenance",
+            "required": false,
+            "status": "not_run",
+            "title": "where the values come from"
+          }
+        ],
+        "status": "not_run",
+        "title": "Passive dynamics"
+      },
+      {
+        "capability": "dynamics.driven",
+        "depends_on": [
+          "dynamics.passive"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "Driven joints have effort and velocity limits to drive them with.",
+        "next_action": "Run the check that gives effort and velocity of driven joints.",
+        "not_claimed": "Not controller gains, motor models or real torque capacity.",
+        "reason": "no report has physical.mjcf.actuators",
+        "requirements": [
+          {
+            "evidence": [],
+            "id": "actuators",
+            "reason": "no report has physical.mjcf.actuators",
+            "required": true,
+            "status": "not_run",
+            "title": "effort and velocity of driven joints"
+          }
+        ],
+        "status": "not_run",
+        "title": "Driven dynamics"
+      },
+      {
+        "capability": "runtime",
+        "depends_on": [
+          "kinematics"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "This target's runtime loaded the exported bytes and its frames were checked.",
+        "next_action": "Run the check that gives MuJoCo compiles the model.",
+        "not_claimed": "Not behaviour over time, contact or control, and only in the versions named.",
+        "reason": "no report has verify.mjcf.mjcf_compile or doctor.runtime.mujoco or gate.mujoco.ran",
+        "requirements": [
+          {
+            "evidence": [],
+            "id": "compile",
+            "reason": "no report has verify.mjcf.mjcf_compile or doctor.runtime.mujoco or gate.mujoco.ran",
+            "required": true,
+            "status": "not_run",
+            "title": "MuJoCo compiles the model"
+          },
+          {
+            "evidence": [],
+            "id": "frames",
+            "reason": "no report has verify.mjcf.mjcf_poses or gate.mujoco.frames",
+            "required": true,
+            "status": "not_run",
+            "title": "MuJoCo frames checked"
+          }
+        ],
+        "status": "not_run",
+        "title": "Runtime execution"
+      },
+      {
+        "capability": "paired_runtime",
+        "depends_on": [
+          "runtime"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "Two runtimes loaded the export and both agree with independently computed poses.",
+        "next_action": "Run the check that gives TF and MuJoCo against the oracle.",
+        "not_claimed": "Kinematics only: frame poses, joint directions, limits and jaw opening.",
+        "reason": "no report has gate.paired_runtime",
+        "requirements": [
+          {
+            "evidence": [],
+            "id": "paired",
+            "reason": "no report has gate.paired_runtime",
+            "required": true,
+            "status": "not_run",
+            "title": "TF and MuJoCo against the oracle"
+          }
+        ],
+        "status": "not_run",
+        "title": "Paired runtimes"
+      },
+      {
+        "capability": "gripper.motion",
+        "depends_on": [
+          "kinematics"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "The jaw opens and closes as specified in the runtimes that ran.",
+        "next_action": null,
+        "not_claimed": "Not grip force, holding a part, or contact.",
+        "reason": "the model has no gripper",
+        "requirements": [],
+        "status": "inapplicable",
+        "title": "Gripper motion"
+      },
+      {
+        "capability": "gripper.force",
+        "depends_on": [
+          "gripper.motion"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "The gripper holds the rated force.",
+        "next_action": null,
+        "not_claimed": "RDSA has no check for this.",
+        "reason": "the model has no gripper",
+        "requirements": [],
+        "status": "inapplicable",
+        "title": "Grasp force"
+      },
+      {
+        "capability": "contact",
+        "depends_on": [
+          "gripper.motion"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "Contacts between the gripper and a part behave as on the real robot.",
+        "next_action": null,
+        "not_claimed": "RDSA has no check for this.",
+        "reason": "the model has no gripper",
+        "requirements": [],
+        "status": "inapplicable",
+        "title": "Contact response"
+      }
+    ],
+    "schema": "rdsa.readiness",
+    "target": "mjcf",
+    "title": "MuJoCo MJCF",
+    "version": "1"
+  },
+  "ros2_description": {
+    "digest": "sha256:3109682b9d8e4750d11ddde88237b42ee0311643f840e9022bfd42913df44f3f",
+    "features": [],
+    "notice": "Each row is scoped to the checks and versions it names. Nothing here approves hardware, certifies safety or says the real robot behaves like the model.",
+    "reports": [
+      "doctor-report.json"
+    ],
+    "rows": [
+      {
+        "capability": "geometry",
+        "depends_on": [],
+        "evidence": [],
+        "freshness": "unchecked",
+        "means": "Every visual and collision shape is present, readable and named.",
+        "next_action": "Read the failing report for collision shapes and fix the model.",
+        "not_claimed": "Not that the shapes match the real robot, or that collision shapes are tight.",
+        "reason": "collision shapes failed",
+        "requirements": [
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.geometry.visual",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.geometry.visual",
+                "stale": [],
+                "status": "pass"
+              }
+            ],
+            "id": "visual",
+            "reason": "visual shapes passed",
+            "required": true,
+            "status": "pass",
+            "title": "visual shapes"
+          },
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.geometry.collision",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.geometry.collision",
+                "stale": [],
+                "status": "fail"
+              }
+            ],
+            "id": "collision",
+            "reason": "collision shapes failed",
+            "required": true,
+            "status": "fail",
+            "title": "collision shapes"
+          }
+        ],
+        "status": "fail",
+        "title": "Geometry"
+      },
+      {
+        "capability": "kinematics",
+        "depends_on": [],
+        "evidence": [],
+        "freshness": "unchecked",
+        "means": "One tree of links, joints with axes, types and limits, mimic couplings intact.",
+        "next_action": "Read the failing report for joint axes, types and limits and fix the model.",
+        "not_claimed": "Not that joint origins match the real robot: only the checks listed ran.",
+        "reason": "joint axes, types and limits failed",
+        "requirements": [
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.tree",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.tree",
+                "stale": [],
+                "status": "pass"
+              }
+            ],
+            "id": "tree",
+            "reason": "one tree passed",
+            "required": true,
+            "status": "pass",
+            "title": "one tree"
+          },
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.joints",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.joints",
+                "stale": [],
+                "status": "fail"
+              }
+            ],
+            "id": "joints",
+            "reason": "joint axes, types and limits failed",
+            "required": true,
+            "status": "fail",
+            "title": "joint axes, types and limits"
+          },
+          {
+            "evidence": [],
+            "id": "mimic",
+            "reason": "no report has physical.*.mimic",
+            "required": false,
+            "status": "not_run",
+            "title": "mimic couplings"
+          }
+        ],
+        "status": "fail",
+        "title": "Kinematics"
+      },
+      {
+        "capability": "planning",
+        "depends_on": [
+          "geometry",
+          "kinematics"
+        ],
+        "evidence": [],
+        "freshness": "unchecked",
+        "means": "A motion planner has collision shapes and joint limits to work with.",
+        "next_action": "Read the failing report for collision shapes and fix the model.",
+        "not_claimed": "No plan was computed and no SRDF was checked; not a collision-free path.",
+        "reason": "collision shapes failed",
+        "requirements": [
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.geometry.collision",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.geometry.collision",
+                "stale": [],
+                "status": "fail"
+              }
+            ],
+            "id": "collision",
+            "reason": "collision shapes failed",
+            "required": true,
+            "status": "fail",
+            "title": "collision shapes"
+          },
+          {
+            "evidence": [
+              {
+                "freshness": "unchecked",
+                "key": "doctor.joints",
+                "link": "doctor-report.json#sha256:d076beb0d6ad:doctor.joints",
+                "stale": [],
+                "status": "fail"
+              }
+            ],
+            "id": "limits",
+            "reason": "joint limits failed",
+            "required": true,
+            "status": "fail",
+            "title": "joint limits"
+          },
+          {
+            "evidence": [],
+            "id": "plan",
+            "reason": "RDSA has no check for a plan computed by a planner; it is not claimed",
+            "required": false,
+            "status": "not_run",
+            "title": "a plan computed by a planner"
+          }
+        ],
+        "status": "fail",
+        "title": "Planning inputs"
+      },
+      {
+        "capability": "dynamics.passive",
+        "depends_on": [
+          "kinematics"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "Every moving body has a positive, plausible mass and inertia for this target.",
+        "next_action": null,
+        "not_claimed": "Not measured masses, friction or damping; not that the robot behaves as built.",
+        "reason": "this target draws frames and shapes and uses no masses",
+        "requirements": [],
+        "status": "inapplicable",
+        "title": "Passive dynamics"
+      },
+      {
+        "capability": "dynamics.driven",
+        "depends_on": [
+          "dynamics.passive"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "Driven joints have effort and velocity limits to drive them with.",
+        "next_action": null,
+        "not_claimed": "Not controller gains, motor models or real torque capacity.",
+        "reason": "this target draws frames and shapes and uses no masses",
+        "requirements": [],
+        "status": "inapplicable",
+        "title": "Driven dynamics"
+      },
+      {
+        "capability": "runtime",
+        "depends_on": [
+          "kinematics"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "This target's runtime loaded the exported bytes and its frames were checked.",
+        "next_action": "Run the check that gives colcon build of the package.",
+        "not_claimed": "Not behaviour over time, contact or control, and only in the versions named.",
+        "reason": "no report has verify.ros2_description.build",
+        "requirements": [
+          {
+            "evidence": [],
+            "id": "build",
+            "reason": "no report has verify.ros2_description.build",
+            "required": true,
+            "status": "not_run",
+            "title": "colcon build of the package"
+          },
+          {
+            "evidence": [],
+            "id": "launch",
+            "reason": "no report has verify.ros2_description.check or gate.tf.ran",
+            "required": true,
+            "status": "not_run",
+            "title": "robot_state_publisher on the built package"
+          },
+          {
+            "evidence": [],
+            "id": "frames",
+            "reason": "no report has gate.tf.frames",
+            "required": false,
+            "status": "not_run",
+            "title": "TF frames against the oracle"
+          }
+        ],
+        "status": "not_run",
+        "title": "Runtime execution"
+      },
+      {
+        "capability": "paired_runtime",
+        "depends_on": [
+          "runtime"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "Two runtimes loaded the export and both agree with independently computed poses.",
+        "next_action": "Run the check that gives TF and MuJoCo against the oracle.",
+        "not_claimed": "Kinematics only: frame poses, joint directions, limits and jaw opening.",
+        "reason": "no report has gate.paired_runtime",
+        "requirements": [
+          {
+            "evidence": [],
+            "id": "paired",
+            "reason": "no report has gate.paired_runtime",
+            "required": true,
+            "status": "not_run",
+            "title": "TF and MuJoCo against the oracle"
+          }
+        ],
+        "status": "not_run",
+        "title": "Paired runtimes"
+      },
+      {
+        "capability": "gripper.motion",
+        "depends_on": [
+          "kinematics"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "The jaw opens and closes as specified in the runtimes that ran.",
+        "next_action": null,
+        "not_claimed": "Not grip force, holding a part, or contact.",
+        "reason": "the model has no gripper",
+        "requirements": [],
+        "status": "inapplicable",
+        "title": "Gripper motion"
+      },
+      {
+        "capability": "gripper.force",
+        "depends_on": [
+          "gripper.motion"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "The gripper holds the rated force.",
+        "next_action": null,
+        "not_claimed": "RDSA has no check for this.",
+        "reason": "the model has no gripper",
+        "requirements": [],
+        "status": "inapplicable",
+        "title": "Grasp force"
+      },
+      {
+        "capability": "contact",
+        "depends_on": [
+          "gripper.motion"
+        ],
+        "evidence": [],
+        "freshness": "none",
+        "means": "Contacts between the gripper and a part behave as on the real robot.",
+        "next_action": null,
+        "not_claimed": "RDSA has no check for this.",
+        "reason": "the model has no gripper",
+        "requirements": [],
+        "status": "inapplicable",
+        "title": "Contact response"
+      }
+    ],
+    "schema": "rdsa.readiness",
+    "target": "ros2_description",
+    "title": "ROS 2 description package",
+    "version": "1"
+  }
+}
