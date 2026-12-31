@@ -56,6 +56,8 @@ jobs:
               except ET.ParseError as error:
                   sys.exit(f"{name}: {error}")'
           pipx run --spec actionlint-py==1.7.12.25 actionlint
+          # The consumer example of #315 is a workflow too, outside .github/workflows.
+          pipx run --spec actionlint-py==1.7.12.25 actionlint docs/ci-examples/github-consumer.yml
 
   # Text and pictures cannot break the app, so a change of nothing else skips the build.
   # tools/ci_changes.py has the list of such paths. Manual runs, tags, weekly runs and the
@@ -450,6 +452,13 @@ jobs:
           /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_clean_arm"
           status=0; /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" || status=$?
           if [ "$status" != 1 ]; then echo "::error::rdsa-doctor exited $status, not 1"; exit 1; fi
+          # rdsa-ci (#315): the sample consumer passes (0); with a missing collision mesh it
+          # fails (1), the negative control.
+          cp -r "$GITHUB_WORKSPACE/rdsa/test/fixtures/ci_consumer" /tmp/consumer
+          /opt/rdsa/bin/rdsa-ci --repo /tmp/consumer check
+          rm /tmp/consumer/arm_b/meshes/collision/link_1.stl
+          status=0; /opt/rdsa/bin/rdsa-ci --repo /tmp/consumer check || status=$?
+          if [ "$status" != 1 ]; then echo "::error::rdsa-ci exited $status, not 1"; exit 1; fi
           # Readiness (#331): the broken arm's report fails geometry and claims no runtime.
           /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" --json > "$RUNNER_TEMP/doctor.json" || true
           /opt/rdsa/bin/rdsa-readiness --target ros2_description "$RUNNER_TEMP/doctor.json" \
@@ -459,6 +468,9 @@ jobs:
           rows = {r["capability"]: r["status"] for r in json.load(open(sys.argv[1]))["rows"]}
           assert rows["geometry"] == "fail" and rows["runtime"] == "not_run", rows
           PY
+          # Guidance (#325): the shipped examples still fit the installed tools, and run.
+          /opt/rdsa/bin/rdsa-guide check --run --repo "$GITHUB_WORKSPACE"
+          /opt/rdsa/bin/rdsa-guide show MESH_MISSING > /dev/null
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
@@ -493,6 +505,21 @@ jobs:
           path: ${{ runner.temp }}/mcp-transcript.jsonl
           retention-days: 7
           overwrite: true
+
+  # The reusable robot-check workflow of #315, on its sample consumer repository, as a
+  # consumer runs it: static, then the trusted runtime job (the sample has no profiles).
+  robot-checks:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    uses: ./.github/workflows/rdsa-check.yml
+    with:
+      working-directory: rdsa/test/fixtures/ci_consumer
+      rdsa-from-checkout: true
+      use-pr-base: false # the fixture is RDSA's own test data, not a trust boundary
+      trusted: true
+      retention-days: 7
 
   # As a user who has ROS 2 and nothing of this repository. Follows the README in each package.
   clean-workspace:

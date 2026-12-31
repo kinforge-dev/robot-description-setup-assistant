@@ -148,6 +148,7 @@ class DisclosurePolicy:
     roots: Mapping[str, Path] = field(default_factory=dict)  # placeholder -> folder
     grants: tuple[Grant, ...] = ()
     network: bool = False  # may RDSA's own operations reach the network (--allow-network)
+    execution: bool = False  # may RDSA build and launch exports locally (--allow-build, #322)
     runners: frozenset[str] = frozenset({"local"})
     salt: str = ""  # opaque names are stable within one session only
     revoked: list[str] = field(default_factory=list)  # what the session narrowed, for the record
@@ -169,7 +170,7 @@ class DisclosurePolicy:
 
     @classmethod
     def configured(cls, release: Sequence[str] = (), private_terms: Iterable[str] = (),
-                   grants: Sequence[str] = (), network: bool = False,
+                   grants: Sequence[str] = (), network: bool = False, execution: bool = False,
                    runners: Iterable[str] = (), roots: Mapping[str, Path] | None = None,
                    salt: str = "") -> DisclosurePolicy:
         """From the operator's flags. release items are category=level."""
@@ -182,6 +183,7 @@ class DisclosurePolicy:
             levels[category] = level  # type: ignore[index]
         return cls(levels=levels, private_terms=tuple(private_terms),
                    grants=tuple(Grant.parse(g) for g in grants), network=network,
+                   execution=execution,
                    runners=frozenset({"local", *runners}), roots=dict(roots or {}), salt=salt)
 
     # Narrowing, by the agent or the user, for this session ------------------------------------
@@ -237,6 +239,15 @@ class DisclosurePolicy:
                          "need no network; or ask the user to restart rdsa-mcp with "
                          "--allow-network. An agent's allow_network alone is not enough.",
                          entity=operation)
+
+    def authorize_execution(self, operation: str) -> None:
+        """Before RDSA builds or launches anything (#322). Separate from the network: allowing
+        a build never allows a download, and allowing downloads never allows a build."""
+        if not self.execution:
+            raise _error("OPERATION_NOT_ALLOWED", f"{operation} builds and runs the package, "
+                         "and this server was started without --allow-build",
+                         "Run the level generated or static, which run nothing; or ask the user "
+                         "to restart rdsa-mcp with --allow-build.", entity=operation)
 
     def authorize_runner(self, runner: str) -> None:
         if runner not in self.runners:
@@ -315,6 +326,7 @@ class DisclosurePolicy:
             "grants": [f"{g.operation}:{g.category}:{g.destination}" for g in self.grants],
             "revoked": list(self.revoked),
             "network": "allowed by the operator" if self.network else "disabled",
+            "execution": "allowed by the operator" if self.execution else "disabled",
             "runners": sorted(self.runners),
             "account_required": False,
             "telemetry": False,

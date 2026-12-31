@@ -135,3 +135,8 @@ readable, that is under the input folder too.
 - The physical checks per simulator of #251 (PR 318) take a ResolvedModel and are not part of Doctor yet.
 - `mujoco` covers compilation only. It reads STL, OBJ and MSH; a COLLADA mesh fails the profile.
 - The web view needs the local server (`./run.sh`); the website without a server has no Doctor.
+
+## In CI
+
+`rdsa-ci` runs Doctor on every model of a repository in its CI and compares each with a reviewed baseline. See
+[ci.md](ci.md).
