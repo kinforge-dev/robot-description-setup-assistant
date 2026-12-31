@@ -696,8 +696,19 @@ def _ask(code: str, message: str, path: str, entity: str | None, action: str,
                       next_action=action, **extra)
 
 
+CLOSED_CHAIN = "rdsa.closed_chain"  # extensions key of joints that would close a loop
+
+
 def _kinematic(d: RobotDefinition) -> list[Diagnostic]:
     found = []
+    if d.extensions.get(CLOSED_CHAIN):
+        loop = [j.get("id") for j in d.extensions[CLOSED_CHAIN] if isinstance(j, Mapping)]
+        found.append(Diagnostic(
+            code="DEFINITION_CLOSED_CHAIN", path=f"extensions.{CLOSED_CHAIN}",
+            observed=loop, message="the component has a closed kinematic chain, which a tree "
+            "cannot hold; the joints that close it are kept, not used",
+            next_action="Model it as a tree with coupled joints, or wait for closed-chain "
+                        "support. No profile is ready while it is there."))
     if not d.links:
         found.append(_ask("DEFINITION_MISSING_LINKS", "the definition has no links", "links",
                           None, "Add the links of the component."))

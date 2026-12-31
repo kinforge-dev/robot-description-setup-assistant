@@ -1,0 +1,49 @@
+{
+  "project": "demo_cell",
+  "name": "demo_migrated",
+  "version": "1.0",
+  "revision": 3,
+  "digest": "sha256:cc2fd02d3f634c277328af70f26e45963f8ea0ebccc005183d2db957f8b54aca",
+  "op": "edit",
+  "history": [
+    1,
+    2,
+    3
+  ],
+  "can_undo": true,
+  "can_redo": false,
+  "content": {
+    "components": {
+      "two_link_arm": "sha256:a765b914d6e08ce1930ba704012880ba3110186fa8278b58fe1250fb22342d85"
+    },
+    "assembly": null,
+    "assets": {
+      "meshes/base.stl": {
+        "sha256": "17cdb4bc1bfec74845b5652821699965997ab8100f9061da4db0f70ceacea7fa",
+        "size": 25,
+        "mode": "embedded"
+      },
+      "meshes/link1.stl": {
+        "sha256": "68a24dab16bc070806220d531368ea9c93d5aaffe66d8c6b23c06f5bbdbd833f",
+        "size": 27,
+        "mode": "reference"
+      }
+    }
+  },
+  "assets": [
+    {
+      "path": "meshes/base.stl",
+      "mode": "embedded",
+      "state": "embedded",
+      "sha256": "17cdb4bc1bfec74845b5652821699965997ab8100f9061da4db0f70ceacea7fa"
+    },
+    {
+      "path": "meshes/link1.stl",
+      "mode": "reference",
+      "state": "bound",
+      "sha256": "68a24dab16bc070806220d531368ea9c93d5aaffe66d8c6b23c06f5bbdbd833f",
+      "ref": "cad/link1.stl"
+    }
+  ],
+  "diagnostics": []
+}

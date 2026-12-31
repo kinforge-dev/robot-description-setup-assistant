@@ -27,6 +27,7 @@ from typing import Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
 
+from rdsa.applications.pick_place import Screen
 from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import VerificationReport
@@ -387,6 +388,45 @@ register(Tool(
     "and rated payload apart, mount, flange and nominal TCP frames, joints with limits and "
     "mimics, mesh files, source commit and license, and what is unknown.",
     input=DescribeQuery, output=Description, run=describe_part, slow=True))
+
+
+# screen_pick_place (#326) ----------------------------------------------------------------------
+
+
+class ScreenInput(Model):
+    task: dict[str, Any] = Field(description="An rdsa.pick-place-task 1.x: frames, masses, "
+                                 "tool, adapters, base poses and waypoints; see "
+                                 "schemas/pick-place-task-1.schema.json")
+    catalog_revision: str | None = Field(
+        default=None, description="The revision you saw; a changed catalog is refused")
+
+
+def screen_pick_place(context: Context, args: ScreenInput) -> Envelope:
+    result: Screen = context.service().screen_pick_place(args.task, args.catalog_revision)
+    counts = {s: sum(c.status == s for c in result.candidates) for s in ("candidate",
+                                                                         "incomplete")}
+    summary = (f"at least {result.carried_lower_bound_kg:g} kg carried; "
+               f"{counts['candidate']} candidates, {counts['incomplete']} incomplete, "
+               f"{len(result.excluded)} excluded; advisory, no pose study")
+    if result.question is None:
+        return Envelope[Screen](status="ok", summary=short(summary),
+                                diagnostics=list(result.diagnostics), result=result)
+    q = result.question
+    return Envelope[Screen](
+        status="needs_input", summary=short(f"{summary}. Next: {q.field}"),
+        diagnostics=list(result.diagnostics),
+        needs=Needs(field=f"task.{q.field}", question=q.question), result=result)
+
+
+register(Tool(
+    name="screen_pick_place", title="Screen arms for a pick-and-place task",
+    description="Screen every catalog arm against a pick-and-place task: the masses the arm "
+    "carries (workpiece, tool, adapters) by the payload rules, the gripper on its own, arm "
+    "constraints and a nominal reach screen from each candidate base pose. Each arm is a "
+    "candidate, incomplete or excluded, with a trace to the catalog revision and rule. Unknowns "
+    "stay unknown; the one most useful missing field comes back as needs. Advisory: no "
+    "inverse kinematics, wrist load or collision check.",
+    input=ScreenInput, output=Screen, run=screen_pick_place))
 
 
 # resolve_assembly (#243) -----------------------------------------------------------------------

@@ -116,7 +116,9 @@ def rename_noreplace(source: Path, target: Path) -> None:
         os.unlink(source)
 
 
-def _staging_root(workspace: Workspace) -> Path:
+def staging_root(workspace: Workspace) -> Path:
+    """The private staging folder of the output root, made if needed. Its job-* folders are
+    swept by sweep_stale()."""
     root = workspace.output_root / STAGING
     root.mkdir(exist_ok=True)
     if root.is_symlink() or not root.is_dir():
@@ -128,7 +130,7 @@ def _staging_root(workspace: Workspace) -> Path:
 def _publish(workspace: Workspace, name: str, build: Callable[[Path], None],
              expected: Iterable[str] | None) -> Published:
     target = workspace.output_path(name)  # refuses a taken name before any work
-    work = Path(tempfile.mkdtemp(prefix="job-", dir=_staging_root(workspace)))
+    work = Path(tempfile.mkdtemp(prefix="job-", dir=staging_root(workspace)))
     try:
         (work / OWNER).write_text(json.dumps({"pid": os.getpid(), "created": time.time()}))
         payload = work / PAYLOAD
