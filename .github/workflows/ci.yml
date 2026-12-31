@@ -450,6 +450,15 @@ jobs:
           /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_clean_arm"
           status=0; /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" || status=$?
           if [ "$status" != 1 ]; then echo "::error::rdsa-doctor exited $status, not 1"; exit 1; fi
+          # Readiness (#331): the broken arm's report fails geometry and claims no runtime.
+          /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" --json > "$RUNNER_TEMP/doctor.json" || true
+          /opt/rdsa/bin/rdsa-readiness --target ros2_description "$RUNNER_TEMP/doctor.json" \
+            --format json > "$RUNNER_TEMP/readiness.json"
+          /opt/rdsa/bin/python - "$RUNNER_TEMP/readiness.json" <<'PY'
+          import json, sys
+          rows = {r["capability"]: r["status"] for r in json.load(open(sys.argv[1]))["rows"]}
+          assert rows["geometry"] == "fail" and rows["runtime"] == "not_run", rows
+          PY
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'

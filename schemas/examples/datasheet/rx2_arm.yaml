@@ -1,0 +1,32 @@
+# An invented two-axis arm for the datasheet review examples (#306). Its joint speed and effort
+# limits are left unknown: the table and the datasheet supply them, once a person approves.
+schema: rdsa.robot-definition
+version: "1.0"
+id: rx2
+name: Example RX2 (invented)
+kind: arm
+root: base_link
+links:
+  - id: base_link
+  - id: link1
+    inertial: {mass_kg: 3.0, center_of_mass: {translation_m: [0, 0, 0.1], rpy_rad: [0, 0, 0]},
+               inertia: {ixx: 0.02, ixy: 0, ixz: 0, iyy: 0.02, iyz: 0, izz: 0.01}}
+  - id: link2
+joints:
+  - id: j1
+    type: revolute
+    parent: base_link
+    child: link1
+    origin: {translation_m: [0, 0, 0.2], rpy_rad: [0, 0, 0]}
+    axis: [0, 0, 1]
+    limit: {lower: -3.1416, upper: 3.1416}
+  - id: j2
+    type: revolute
+    parent: link1
+    child: link2
+    origin: {translation_m: [0, 0, 0.3], rpy_rad: [0, 0, 0]}
+    axis: [0, 1, 0]
+    limit: {lower: -2.0, upper: 2.0}
+frames:
+  - {id: mount, role: mount, link: base_link, transform: {translation_m: [0, 0, 0], rpy_rad: [0, 0, 0]}}
+  - {id: flange, role: flange, link: link2, transform: {translation_m: [0, 0, 0.4], rpy_rad: [0, 0, 0]}}
