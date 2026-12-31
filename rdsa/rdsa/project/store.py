@@ -909,7 +909,7 @@ class _Verified(Generic[T]):
 
 
 _VERIFIED: _Verified[Kept | ProjectError] = _Verified()
-_RECENT: _Verified[Revision] = _Verified(maximum=4)  # whole revisions: heads, bases, undo
+_RECENT: _Verified[Revision] = _Verified(maximum=2)  # whole revisions: head and the next one
 
 
 def _key(folder: Path, number: int) -> tuple[tuple[str, int], Signature | None]:

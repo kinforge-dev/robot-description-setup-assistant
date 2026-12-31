@@ -85,7 +85,7 @@ revision again, so damage is found as before. A file changed less than 50 ms bef
 system with whole-second times, such as FAT) is not trusted yet and is verified again next time, as git does with
 "racy" files. History, undo and retention use only a short summary of each revision (its op and the blobs it
 uses); a whole revision is read for the head and for the revision an undo, redo or conflict needs. The cache is
-shared by every `ProjectStore` of the process and bounded (2,048 summaries, four whole revisions). An edit at
+shared by every `ProjectStore` of the process and bounded (2,048 summaries, two whole revisions: the head and the one a save just wrote). An edit at
 revision 105 of the #300 demo robot takes the same 0.04 s as one at revision 6; before, it took 0.97 s.
 
 Each asset is `embedded`, `bound` (the referenced file has the recorded bytes), `missing`
