@@ -597,3 +597,19 @@ def test_authoring_ids_match_renamed_links_and_joints():
     assert not [c for c in result.changes if c.category == "physical"]
     assert [c.code for c in result.changes if c.category == "unknown"] == \
         ["MESH_UNREAD"] * len([c for c in result.changes if c.category == "unknown"])
+
+
+def test_the_example_of_the_comparison_view_is_current():
+    """frontend/src/compareExample/diff.json is what the command writes for the two URDFs (#313)."""
+    folder = ROOT / "frontend" / "src" / "compareExample"
+    result = compare_urdf((folder / "before.urdf").read_text(encoding="utf-8"),
+                          (folder / "after.urdf").read_text(encoding="utf-8"),
+                          configurations={"zero": {}, "home": {"joint_2": 1.2, "joint_3": -0.6}},
+                          frames=["tcp"], relative_to="flange")
+    text = json.dumps(result.model_dump(mode="json", by_alias=True), indent=1) + "\n"
+    path = folder / "diff.json"
+    if os.environ.get("RDSA_WRITE_CASES"):
+        path.write_text(text, encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == text
+    assert [c.code for c in result.changes] == ["JOINT_ORIGIN_MOVED", "GEOMETRY_REMOVED"]
+    assert all(p.distance_m == pytest.approx(0.015, abs=1e-12) for p in result.poses)

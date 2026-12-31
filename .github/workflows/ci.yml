@@ -225,7 +225,7 @@ jobs:
           if python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
             apt-get install -y --no-install-recommends libgl1 libx11-6  # OpenCascade links them
             rdsa/.venv/bin/pip install -r rdsa/requirements-step.txt
-            (cd rdsa && .venv/bin/python -m pytest test/test_step.py)
+            (cd rdsa && .venv/bin/python -m pytest test/test_step.py test/test_formats.py)
           fi
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
@@ -523,6 +523,29 @@ jobs:
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
+
+      - name: Run the two first-time demos through the installed server (#332)
+        working-directory: /tmp
+        run: |
+          # 1. The #300 robot authored from meshes and a DH table, with one clarification.
+          /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/acceptance/authored_robot.py" \
+            "$RUNNER_TEMP/demo-authored" --server /opt/rdsa/bin/rdsa-mcp
+          # 2. A missing collision mesh repaired in a copy; the originals keep their bytes.
+          /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/acceptance/repair_demo.py" \
+            "$RUNNER_TEMP/demo-repair" --server /opt/rdsa/bin/rdsa-mcp
+          /opt/rdsa/bin/python - "$RUNNER_TEMP" <<'PY'
+          import json, sys
+          from pathlib import Path
+          authored = json.loads((Path(sys.argv[1]) / "demo-authored/report.json").read_text())
+          asked = [c for c in authored["calls"] if c["tool"] == "draft_questions"]
+          assert any(c["status"] == "needs_input" for c in asked), asked  # the clarification
+          assert authored["moved_bundle"] == "pass", authored["moved_bundle"]
+          assert authored["delivery"]["urdf_bundle"]["status"] == "pass"
+          # No ROS here: the package is generated and its build is not run, never a pass.
+          assert authored["delivery"]["ros2_description"]["status"] == "not_run"
+          repair = json.loads((Path(sys.argv[1]) / "demo-repair/report.json").read_text())
+          assert repair["repair"]["status"] == "repaired" and repair["originals"]["unchanged"]
+          PY
 
       - name: Use the rdsa command line from outside the checkout (#264)
         working-directory: /tmp

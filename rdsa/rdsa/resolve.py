@@ -37,6 +37,7 @@ from rdsa.contracts.model import (
 )
 from rdsa.contracts.model import Inertial as InertialOut
 from rdsa.contracts.spec import AssemblySpec
+from rdsa.workspace.limits import Limits
 
 RESOLVER = "rdsa.resolve/1"
 ROOT = "world"
@@ -155,10 +156,17 @@ def read_urdf(urdf: str, *, name: str | None = None,
               recipe: str | None = None, model_revision: str | None = None) -> ResolvedModel:
     """A URDF as a ResolvedModel without instances. Refuses what is not one tree from its root,
     and keeps, without converting, what it does not interpret."""
+    from rdsa.workspace.safe_xml import parse_xml
+
+    # No document type, so no entity can expand: the text may come from anyone (#313).
     try:
-        robot = ET.fromstring(urdf)
-    except ET.ParseError as error:
-        raise DiagnosticError([Diagnostic(code="URDF_MALFORMED", message=str(error))]) from error
+        robot = parse_xml(urdf.encode("utf-8"), Limits(max_xml_bytes=1 << 30))
+    except DiagnosticError as error:
+        if error.diagnostics[0].code != "XML_MALFORMED":
+            raise
+        found = error.diagnostics[0]
+        raise DiagnosticError([Diagnostic(code="URDF_MALFORMED", evidence=found.evidence,
+                                          message=found.message)]) from error
     if robot.tag != "robot":
         raise DiagnosticError([Diagnostic(code="URDF_MALFORMED", observed=robot.tag,
                                           expected="robot", message="the root is not <robot>")])

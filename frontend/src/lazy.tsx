@@ -32,10 +32,10 @@ export function CustomPartForm(props: ComponentProps<typeof LazyCustomPartForm>)
 }
 
 /** The Robot Designer (#301), with three.js, only once it is opened. */
-export function Designer() {
+export function Designer(props: ComponentProps<typeof LazyDesigner>) {
   return (
     <Suspense fallback={<LoadingModel />}>
-      <LazyDesigner />
+      <LazyDesigner {...props} />
     </Suspense>
   );
 }

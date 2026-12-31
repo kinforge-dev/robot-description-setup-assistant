@@ -82,3 +82,31 @@ The same arm with joint_2's axis reversed is unchanged at zero; at home its TCP 
 - `<gazebo>`, `<transmission>` and `ros2_control` are compared as canonical XML only, and a difference is `unknown`.
 - A closed chain or a floating joint on the way to a frame makes that pose `unknown`.
 - There is no MCP tool yet; the shape is stable for one.
+
+## In the browser (#313)
+
+The Robot Designer compares two revisions in 3D: **Designer > Compare**, or `#/designer/compare`.
+Open the baseline and candidate URDF (and, optionally, the STL or OBJ files they name, matched by
+file name). With the local service the page posts both texts and the sha256 of each mesh it was
+given to `POST /api/compare`; a mesh it was not given is unread, never unchanged. The website has
+no service, so there open the JSON that `python3 -m rdsa.changes BEFORE.urdf AFTER.urdf` wrote;
+the page warns when that file names other URDF bytes than the ones open.
+
+- **Left**: the changes by category (physical, visual, not compared, representation, provenance,
+  formatting), with the arrow keys, Home and End.
+- **Centre**: both revisions at the same joint values (the poses the diff compared, from **Pose**).
+  The baseline is a see-through wireframe with dashed triads, the candidate solid with full
+  triads, so that the legend does not depend on color. **Overlay** draws both in one view,
+  **Split** side by side with one camera, **Isolate** only the links of the selected change.
+  Selecting a change puts a triad on its old and new frame, an arrow on each frame it moved and
+  the camera on both. A collision change shows the collision geometry with the visual hidden.
+  A link whose pairing is a guess (a suggested match or `LINK_MATCH_UNCERTAIN`) is never drawn
+  over the other revision; **Compare X as Y** under Notes runs the comparison again with that rename.
+- **Right**: the numbers of the change in mm or m, degrees or radians, its tolerance, and every
+  pose it moved with the joint values (q).
+- **Text** shows the whole result as text.
+
+A file that does not read keeps the list and details working, with **Try again**; a load that is
+no longer wanted is cancelled and its buffers freed. The example in
+`frontend/src/compareExample` is checked against `rdsa.changes` by
+`rdsa/test/test_changes.py::test_the_example_of_the_comparison_view_is_current`.

@@ -7,7 +7,8 @@ measures, it asks, and it writes nothing.
 
 | | Where |
 |---|---|
-| Decoders: STL (binary and ASCII), OBJ, COLLADA | [`rdsa/rdsa/geometry/decode.py`](../rdsa/rdsa/geometry/decode.py) |
+| Decoders: STL (binary and ASCII), OBJ, COLLADA, glTF and GLB, PLY | [`rdsa/rdsa/geometry/decode.py`](../rdsa/rdsa/geometry/decode.py), `gltf.py`, `ply.py` |
+| Formats and what each allows | [`rdsa/rdsa/geometry/formats.py`](../rdsa/rdsa/geometry/formats.py) |
 | Box, triangles, bodies, watertightness | [`rdsa/rdsa/geometry/measure.py`](../rdsa/rdsa/geometry/measure.py) |
 | Asset inventory, units, up axes, link frames | [`rdsa/rdsa/geometry/ingest.py`](../rdsa/rdsa/geometry/ingest.py) |
 | Browser twin (the part form) | [`frontend/src/geometryIngest.ts`](../frontend/src/geometryIngest.ts) |
@@ -204,8 +205,8 @@ writes, under the output root.
 | Output | same triangles for the same file and deflection | same | not checked |
 
 On Linux the wheel links `libgl1` and `libx11-6` (`apt install libgl1 libx11-6` in a bare container). ROS 2 Humble's
-Python 3.10 has no wheel, so there `support()` reports STEP as unavailable and everything else works. CI runs the
-whole suite without the reader, then installs it and runs `rdsa/test/test_step.py` on Jazzy.
+Python 3.10 has no wheel, so there `support()` reports STEP and IGES as unavailable and everything else works. CI runs the
+whole suite without the reader, then installs it and runs `rdsa/test/test_step.py` and `test_formats.py` on Jazzy.
 
 Measured in the cloud container (Linux 6.18, Python 3.13): importing the 35 KB fixture takes 0.8 s, almost all of it
 the worker starting the kernel, and the worker peaks at 266 MiB. The fixture is
@@ -213,21 +214,71 @@ the worker starting the kernel, and the worker peaks at 266 MiB. The fixture is
 it: a tool assembly placing a gripper at (100, 20, 50) mm turned 90 degrees about z, holding a palm and one finger
 definition placed twice with different offsets and turns.
 
-### Other formats
+## glTF, PLY, IGES and what each format allows (#310)
 
-| Format | Status | Why |
-|---|---|---|
-| STL, OBJ, DAE | read, no dependency | `rdsa.geometry.decode` |
-| STEP (.step, .stp) | read with the optional reader | this section |
-| IGES (.igs, .iges) | not supported | OpenCascade reads it, but RDSA maps no IGES structure yet; export STEP |
-| glTF, GLB | not supported | not read yet; export STEP, or STL, OBJ or DAE per part |
-| PLY | not supported | not read yet; export STL or OBJ |
-| Native CAD (SLDPRT, SLDASM, IPT, IAM, CATPart, PRT, F3D) | not supported | needs the vendor's software; export STEP from it |
+A file name does not say whether a file holds a surface, a solid, a unit or a part hierarchy.
+[`rdsa/rdsa/geometry/formats.py`](../rdsa/rdsa/geometry/formats.py) lists each format with what RDSA does for each
+operation. `formats.readers()` gives the same table with whether its reader works on this computer, without importing a
+CAD kernel, and `get_capabilities` returns it as `geometry`. The tests in
+[`rdsa/test/test_formats.py`](../rdsa/test/test_formats.py) check the rows that a fixture can show.
 
-`step.support()` returns the same table, so a host can show what is missing and how to install it.
+| Format | preview | surface_mesh | volume | units | up_axis | materials | hierarchy |
+|---|---|---|---|---|---|---|---|
+| stl (.stl) | yes: triangles | yes: triangles | partial: only when the mesh is closed and the user opts in (#307) | no: the format says no unit: the user is asked | no: the format says no up axis: read as authored | no: STL has none | no: one mesh, no parts |
+| obj (.obj) | yes: triangles | yes: triangles; polygons split into fans | partial: only when the mesh is closed and the user opts in (#307) | no: the format says no unit: the user is asked | no: the format says no up axis: read as authored | partial: material libraries and textures are recorded, not applied | no: objects and groups are merged into one mesh |
+| dae (.dae) | yes: triangles | yes: triangles | partial: only when the mesh is closed and the user opts in (#307) | yes: <unit meter>, applied once | yes: <up_axis>; the user chooses as_authored or z_up | partial: images are recorded, not applied | partial: node transforms and instances are applied, then flattened |
+| gltf (.gltf, .glb) | yes: triangles | yes: triangles | partial: only when closed; a mirrored instance is re-wound so its normals point out | yes: metres, by the glTF specification | yes: +Y up by the specification; the user chooses as_authored or z_up | partial: images are recorded, not applied | partial: node transforms and instances are applied, then flattened; compressed geometry and GPU instancing are refused |
+| ply (.ply) | yes: triangles, or points for a file without faces | partial: only when the file has faces; points are never meshed | partial: only closed faces; never a point cloud | no: the format says no unit: the user is asked | no: the format says no up axis: read as authored | no: colours and normals are dropped | no: one mesh, no parts |
+| step (.step, .stp) | yes: tessellated with recorded tolerances | yes: one display mesh per part definition | partial: parts whose topology is a closed solid, from the tessellation | yes: the file's unit, converted to metres once | no: CAD has no up axis: read as authored | partial: surface colours | yes: definitions and placed occurrences (#308) |
+| iges (.igs, .iges) | yes: tessellated with recorded tolerances | yes: one mesh per top-level shape | partial: only shapes with a closed solid; open surfaces are refused | yes: the global section's unit, converted to metres once | no: CAD has no up axis: read as authored | partial: surface colours when the file has them | no: each top-level shape is one part; no assembly is mapped |
+
+Native CAD files (SLDPRT, SLDASM, IPT, IAM, CATPart, CATProduct, PRT, ASM, F3D, X_T, SAT) are not read: their formats
+belong to their vendors. Export STEP, or use the connector contract below.
+
+- **glTF and GLB** ([`gltf.py`](../rdsa/rdsa/geometry/gltf.py), no dependency). Metres and +Y up by the specification,
+  so no unit is asked, and the up axis is asked as for COLLADA (`as_authored`, or `z_up`, which turns +Y to +Z and the
+  glTF front, +Z, to -Y). Node matrices or translation, rotation and scale are applied. A mesh placed by several nodes
+  gives one copy per node (`instances` counts the extra ones). A placement with a negative determinant mirrors the mesh;
+  its triangles are reversed so their normals still point out, `mirrored` counts it, and `MESH_MIRRORED_PLACEMENT` says
+  so. Buffers come from the GLB itself, a `data:` URI or a file under the input root; a URL gives
+  `MESH_EXTERNAL_REFERENCE`, a missing file `MESH_REFERENCE_MISSING`, a path out of the input folder
+  `WORKSPACE_LINK_ESCAPES`. Draco or meshopt compression, quantized positions, GPU instancing and sparse accessors give
+  `MESH_FEATURE_UNSUPPORTED`; skins, animations, morph targets and line primitives are named in `dropped`
+  (`MESH_FEATURES_DROPPED`).
+- **PLY** ([`ply.py`](../rdsa/rdsa/geometry/ply.py), ASCII and binary). Faces become triangles. A file with vertices
+  and no faces is a point cloud: `primitive` is `points`, it can be shown as points (`normalize` gives them in metres),
+  `measure` does not call it open (`watertight` is `not_run`, `MESH_POINTS_ONLY`), and a mass estimate is refused with
+  `MASS_POINTS_ONLY`. Nothing turns a scan into a surface or a solid. Colours and normals are dropped and named.
+- **IGES** (`step.import_iges`, the optional reader, the same isolated worker as STEP). Each top-level shape is one part
+  with its topology: solids, shells, open shells and faces. An open surface has no solid, so no volume is computed from
+  it. The unit comes from the global section (`file_units`, such as `MM`) and OpenCascade converts it to metres once. A
+  file with an External Reference entity (type 416) is refused (`IGES_EXTERNAL_REFERENCE`) before the kernel starts.
+- **Renamed files.** The inventory reads the first bytes of each mesh. A GLB named `.stl` gives `MESH_FORMAT_MISMATCH`
+  and is not decoded.
+
+### A connector contract for CAD exporters
+
+[`rdsa/rdsa/geometry/connector.py`](../rdsa/rdsa/geometry/connector.py) defines `rdsa.cad-exchange` 1.0, a JSON file a
+plug-in inside a CAD tool can write beside the meshes it exported: definitions (a mesh file and its unit), occurrences
+(the tool's own stable ids, parent, 4x4 placement in metres) and optional mates (kind, the two occurrences, axis).
+`check()` reports duplicate or unknown ids, cycles, placements that scale, shear or mirror, and axes of zero length.
+`to_import()` gives the same `StepImport` as a STEP file, so `step.candidates` applies. A mate is evidence for an
+engineer to confirm (#309); it never becomes a joint here.
+
+### Fixtures
+
+[`rdsa/test/fixtures/formats/`](../rdsa/test/fixtures/formats) holds owned files written by `make_formats.py` there
+(the IGES ones with `--iges`, which needs OCP; the timestamp is fixed so the bytes do not change): a 0.1 x 0.2 x 0.3 m
+box as glTF with a separate buffer, as GLB and with a `data:` buffer, placed twice under a node turned 90 degrees about
++Y, once mirrored; a glTF whose buffer is missing, one that names a URL and one that requires Draco; the box in
+millimetres as a binary PLY with faces and as an ASCII point cloud; a closed IGES box and an open IGES face. The tests
+copy the folder to two places and check that both give the same digest, measurements and diagnostics.
 
 ## Not done here
 
 - Simplification (#268) and portable output (#247) use the inventory; they are not part of it.
 - No mesh is converted or written. A tolerant weld and hole filling are later work.
 - COLLADA skins, morphs, splines and `<lines>` give no triangles; only `triangles`, `polylist` and `polygons` count.
+- The browser's part form still takes STL, OBJ and DAE only; glTF, PLY and IGES are read by the Python service and MCP.
+- A glTF or PLY file is read for analysis. Whether RViz or a simulator loads it as a URDF mesh is not checked here:
+  export STL or DAE for a description package.
