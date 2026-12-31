@@ -45,6 +45,19 @@ def test_humble_is_tested_before_a_merge_and_a_release():
     assert "needs.humble.result == 'success'" in release
 
 
+def test_the_required_checks_run_in_the_merge_queue():
+    """#378: master requires lint and build-and-test; a queued group waits for them."""
+    ci = (GITHUB / "workflows/ci.yml").read_text()
+    triggers = ci.split("\njobs:", 1)[0]
+    assert re.search(r"^  merge_group:", triggers, re.M)
+    for job in ["lint", "build-and-test"]:
+        assert re.search(rf"^  {job}:", ci, re.M), job
+    # The mesh bundle and the release come only from master itself.
+    assert "github.ref == 'refs/heads/master' && github.event_name != 'pull_request'" in ci
+    release = (GITHUB / "workflows/release.yml").read_text()
+    assert "github.event.workflow_run.event == 'push'" in release
+
+
 def test_the_image_is_made_of_pinned_parts():
     """#198: base images by digest, Python packages by exact version."""
     root = GITHUB.parent
