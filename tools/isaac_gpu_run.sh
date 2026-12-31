@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Runs the Isaac Sim (#256) and Isaac Lab (#259) verifications on a GPU VM, step by step.
+# Resumable: each step writes $OUT/<step>.done and its evidence, and is skipped when it is
+# there, so a spot VM that Google stops loses at most the step it was in. Copy $OUT off the VM
+# after each step (the caller does: gcloud compute scp --recurse).
+#
+#   ISAAC_EULA=accepted tools/isaac_gpu_run.sh [out-dir]
+#
+# Installs, in a venv under ~/isaac: isaacsim 6.2.0 from pypi.nvidia.com and Isaac Lab v3.0.0
+# from github.com/isaac-sim/IsaacLab. Needs Ubuntu 22.04/24.04, Python 3.12, an NVIDIA RTX GPU.
+set -euo pipefail
+OUT=${1:-$HOME/isaac-evidence}
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+VENV=$HOME/isaac/venv
+mkdir -p "$OUT"
+step() { [ -f "$OUT/$1.done" ] && { echo "skip $1"; return 1; }; echo "== $1"; return 0; }
+done_() { date -u +%FT%TZ > "$OUT/$1.done"; }
+
+if [ "${ISAAC_EULA:-}" != accepted ]; then
+  echo "Isaac Sim asks to accept the NVIDIA Omniverse EULA; set ISAAC_EULA=accepted once the"
+  echo "owner of this machine has agreed to it." >&2
+  exit 2
+fi
+export OMNI_KIT_ACCEPT_EULA=YES
+
+if step gpu; then
+  nvidia-smi > "$OUT/nvidia-smi.txt"; free -g > "$OUT/memory.txt"; df -h / > "$OUT/disk.txt"
+  done_ gpu
+fi
+
+if step install_sim; then
+  python3 -m venv "$VENV"
+  "$VENV/bin/pip" install -q --upgrade pip
+  "$VENV/bin/pip" install "isaacsim[all,extscache]==6.2.0" --extra-index-url https://pypi.nvidia.com \
+    > "$OUT/install_sim.log" 2>&1
+  "$VENV/bin/pip" install -q -r "$REPO/rdsa/requirements.txt" -r "$REPO/rdsa/requirements-sim.txt"
+  "$VENV/bin/pip" freeze > "$OUT/pip-freeze-sim.txt"
+  done_ install_sim
+fi
+export RDSA_ISAAC_SIM_PYTHON=$VENV/bin/python PYTHONPATH=$REPO/rdsa
+
+if step probe; then
+  "$VENV/bin/python" -m rdsa.verify.isaac > "$OUT/probe.json"
+  done_ probe
+fi
+
+run() {  # run <step> <python file>: one verification, its evidence kept under $OUT/<step>
+  local name=$1; shift
+  if step "$name"; then
+    RDSA_ISAAC_EVIDENCE=$OUT/$name "$VENV/bin/python" "$@" > "$OUT/$name.json" \
+      2> "$OUT/$name.stderr" || true
+    done_ "$name"
+  fi
+}
+run isaac_sim_fixed "$REPO/tools/isaac_gpu_check.py" isaac fixed
+run isaac_sim_floating "$REPO/tools/isaac_gpu_check.py" isaac floating
+
+if step install_lab; then
+  [ -d "$HOME/isaac/IsaacLab" ] || git clone --depth 1 --branch v3.0.0 \
+    https://github.com/isaac-sim/IsaacLab.git "$HOME/isaac/IsaacLab"
+  (cd "$HOME/isaac/IsaacLab" && "$VENV/bin/pip" install -e source/isaaclab \
+     -e source/isaaclab_physx > "$OUT/install_lab.log" 2>&1)
+  "$VENV/bin/pip" freeze > "$OUT/pip-freeze-lab.txt"
+  done_ install_lab
+fi
+run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
+echo "evidence in $OUT"
