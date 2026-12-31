@@ -111,7 +111,7 @@ def export_bundle(job: ExportJob) -> ExportOutput:
 
 
 def bundle_verify(path: Path, level: str, options: Options) -> list[Check]:
-    from rdsa.verify import urdf_bundle
+    from rdsa.verify import pybullet_bundle, urdf_bundle
 
     folder = path
     if not (folder / "bundle.json").is_file():
@@ -123,7 +123,26 @@ def bundle_verify(path: Path, level: str, options: Options) -> list[Check]:
                 message="no single folder with bundle.json here",
                 next_action="Give the folder of the bundle."),))]
         folder = found[0]
+    if level == "pybullet":
+        return pybullet_bundle.verify(folder, level)
     return urdf_bundle(folder, level)
+
+
+def bundle_probe(level: str) -> Probe:
+    if level != "pybullet":
+        return Probe(available=True)
+    from rdsa.verify import pybullet_bundle
+
+    absent = pybullet_bundle.missing()
+    return Probe(available=not absent, runtimes=pybullet_bundle.runtime(),
+                 missing=tuple(absent))
+
+
+# The PyBullet profile (#260) loads the same bundle: no other generator. pybullet_dynamics is
+# reported but not required: kinematics stand without it.
+BUNDLE_LEVELS = {"static": ("portable_bundle",),
+                 "pybullet": ("portable_bundle", "pybullet_load", "pybullet_joints",
+                              "pybullet_poses", "pybullet_smoke")}
 
 
 def urdf_bundle() -> Target:
@@ -132,7 +151,7 @@ def urdf_bundle() -> Target:
         title="URDF with its meshes beside it", version="rdsa.portable/1",
         target_version="1.0", options=BundleOptions, support=URDF_SUPPORT,
         export=export_bundle,
-        verifier=Verifier(levels={"static": ("portable_bundle",)}, verify=bundle_verify),
+        verifier=Verifier(levels=BUNDLE_LEVELS, verify=bundle_verify, probe=bundle_probe),
         notes={"kinematic.closed_loop": "URDF is a tree"})
 
 

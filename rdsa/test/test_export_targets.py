@@ -50,7 +50,10 @@ def test_the_targets_are_registered_with_their_verifiers():
     assert {"ros2_description", "urdf", "urdf_bundle", "xacro"} <= set(registry.ids())
     verifier = registry.get("ros2_description").verifier
     assert verifier is not None and dict(verifier.levels) == ROS_LEVELS
-    assert registry.get("urdf_bundle").verifier.levels == {"static": ("portable_bundle",)}
+    assert registry.get("urdf_bundle").verifier.levels == {
+        "static": ("portable_bundle",),
+        "pybullet": ("portable_bundle", "pybullet_load", "pybullet_joints", "pybullet_poses",
+                     "pybullet_smoke")}
     assert registry.get("xacro").verifier is None
 
 
