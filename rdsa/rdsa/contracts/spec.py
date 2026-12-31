@@ -152,6 +152,11 @@ def rpy(q: Iterable[float]) -> tuple[float, float, float]:
     """Fixed-axis roll, pitch, yaw of a unit quaternion x, y, z, w."""
     x, y, z, w = q
     sp = max(-1.0, min(1.0, 2 * (w * y - z * x)))
+    if abs(sp) >= 1 - 1e-12:
+        # Pitch of +-pi/2: roll and yaw turn about one axis, and the formula below would give
+        # atan2(0, 0) for both and lose that turn. Put all of it in yaw.
+        return (0.0, math.copysign(math.pi / 2, sp),
+                math.atan2(-2 * (x * y - w * z), 1 - 2 * (x * x + z * z)))
     return (math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)), math.asin(sp),
             math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
 

@@ -1,0 +1,252 @@
+{
+ "about": "Poses of reference.urdf in world, worked out by hand. Quaternions x y z w; s = sqrt(1/2). Rz(90) is (0, 0, s, s), Rz(180) is (0, 0, 1, 0).",
+ "derivation": [
+  "zero: base_link at (1, 0.5, 0) turned Rz(90). Everything above it is along z of base_link, which stays z: spacer_top 0.6 up, link_1 0.1 more. The slide's 0.2 m along x of link_1 is +y in world after Rz(90): slider (1, 0.7, 0.7). flange 0.05 up, tcp 0.15 above that; the fingers sit at the flange when closed.",
+  "only joint_1 = +90 deg: link_1 turns to Rz(180), so x of link_1 is -x in world: slider (1 - 0.2, 0.5, 0.7).",
+  "combined: joint_1 = +90 deg, slide = 0.1 m, finger_joint = 0.02 m. slider (1 - 0.3, 0.5, 0.7). y of the flange is -y in world under Rz(180): finger_left (0.7, 0.5 - 0.02, 0.75); finger_right follows with multiplier -1: (0.7, 0.5 + 0.02, 0.75)."
+ ],
+ "cases": {
+  "zero": {
+   "joints": {},
+   "frames": {
+    "base_link": {
+     "xyz": [
+      1.0,
+      0.5,
+      0.0
+     ],
+     "quat": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+     ]
+    },
+    "spacer_top": {
+     "xyz": [
+      1.0,
+      0.5,
+      0.6
+     ],
+     "quat": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+     ]
+    },
+    "link_1": {
+     "xyz": [
+      1.0,
+      0.5,
+      0.7
+     ],
+     "quat": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+     ]
+    },
+    "slider": {
+     "xyz": [
+      1.0,
+      0.7,
+      0.7
+     ],
+     "quat": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+     ]
+    },
+    "flange": {
+     "xyz": [
+      1.0,
+      0.7,
+      0.75
+     ],
+     "quat": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+     ]
+    },
+    "tcp": {
+     "xyz": [
+      1.0,
+      0.7,
+      0.9
+     ],
+     "quat": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+     ]
+    },
+    "finger_left": {
+     "xyz": [
+      1.0,
+      0.7,
+      0.75
+     ],
+     "quat": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+     ]
+    },
+    "finger_right": {
+     "xyz": [
+      1.0,
+      0.7,
+      0.75
+     ],
+     "quat": [
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476
+     ]
+    }
+   }
+  },
+  "only_joint_1": {
+   "joints": {
+    "joint_1": 1.5707963267948966
+   },
+   "frames": {
+    "link_1": {
+     "xyz": [
+      1.0,
+      0.5,
+      0.7
+     ],
+     "quat": [
+      0,
+      0,
+      1.0,
+      0
+     ]
+    },
+    "slider": {
+     "xyz": [
+      0.8,
+      0.5,
+      0.7
+     ],
+     "quat": [
+      0,
+      0,
+      1.0,
+      0
+     ]
+    },
+    "flange": {
+     "xyz": [
+      0.8,
+      0.5,
+      0.75
+     ],
+     "quat": [
+      0,
+      0,
+      1.0,
+      0
+     ]
+    },
+    "tcp": {
+     "xyz": [
+      0.8,
+      0.5,
+      0.9
+     ],
+     "quat": [
+      0,
+      0,
+      1.0,
+      0
+     ]
+    }
+   }
+  },
+  "combined": {
+   "joints": {
+    "joint_1": 1.5707963267948966,
+    "slide": 0.1,
+    "finger_joint": 0.02
+   },
+   "frames": {
+    "slider": {
+     "xyz": [
+      0.7,
+      0.5,
+      0.7
+     ],
+     "quat": [
+      0,
+      0,
+      1.0,
+      0
+     ]
+    },
+    "flange": {
+     "xyz": [
+      0.7,
+      0.5,
+      0.75
+     ],
+     "quat": [
+      0,
+      0,
+      1.0,
+      0
+     ]
+    },
+    "tcp": {
+     "xyz": [
+      0.7,
+      0.5,
+      0.9
+     ],
+     "quat": [
+      0,
+      0,
+      1.0,
+      0
+     ]
+    },
+    "finger_left": {
+     "xyz": [
+      0.7,
+      0.48,
+      0.75
+     ],
+     "quat": [
+      0,
+      0,
+      1.0,
+      0
+     ]
+    },
+    "finger_right": {
+     "xyz": [
+      0.7,
+      0.52,
+      0.75
+     ],
+     "quat": [
+      0,
+      0,
+      1.0,
+      0
+     ]
+    }
+   }
+  }
+ }
+}
