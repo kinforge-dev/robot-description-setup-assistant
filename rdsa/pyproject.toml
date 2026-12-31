@@ -3,6 +3,9 @@
 #
 #   pip install './rdsa[mcp]'       the MCP server, command rdsa-mcp
 #   pip install './rdsa[mcp,web]'   and the web server
+#   pip install './rdsa[sim]'       the simulator runtimes of the mjcf and usd_stage targets and
+#                                   the mesh readers (Python 3.11 or newer; the pins of
+#                                   requirements-sim.txt, which CI verifies with)
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -20,6 +23,8 @@ dependencies = ["pydantic>=2.6", "pyyaml>=6.0"]
 [project.optional-dependencies]
 mcp = ["mcp>=2.3,<3"]
 web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+sim = ["mujoco==4.2.0; python_version >= '3.11'", "usd-core==26.11; python_version >= '3.11'",
+       "trimesh==5.2.6", "pycollada==0.9.3", "numpy>=1.26"]
 
 [project.scripts]
 rdsa-mcp = "rdsa.mcp.__main__:run"

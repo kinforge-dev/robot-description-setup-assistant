@@ -20,13 +20,14 @@ import math
 import shutil
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from rdsa.contracts.diagnostics import Check, Diagnostic
 from rdsa.contracts.evidence import Runtime
 from rdsa.export.kinematics import Pose, axis_matrix, quaternion
 from rdsa.export.simtree import ONE, Transform, inverse, mul
 
-from .poses import compare
+from .parity import Vector, compare_runtime
 
 LEVELS: dict[str, tuple[str, ...]] = {
     "stage": ("usd_dependencies", "usd_stage", "usd_poses_zero"),
@@ -106,8 +107,7 @@ def verify(path: Path, level: str = "articulation", *,
                       diagnostics=tuple(absent)) for check in wanted]
     from pxr import Usd, UsdGeom, UsdUtils
 
-    tolerances = {k: v for k, v in (("position_m", position_m), ("angle_rad", angle_rad))
-                  if v is not None}
+    pose_tolerances: dict[str, Any] = {"position_m": position_m, "angle_rad": angle_rad}
     folder = folder_of(path)
     if not (folder / "names.json").is_file():
         return [Check(id="usd_dependencies", status="fail", diagnostics=(Diagnostic(
@@ -154,10 +154,10 @@ def verify(path: Path, level: str = "articulation", *,
                     for link, entry in names["links"].items()
                     if stage.GetPrimAtPath(entry["prim"])}
 
-            check, _rows = compare(reference, at_zero, runtime="the USD stage",
-                                   vectors={"zero": {}}, check_id="usd_poses_zero",
-                                   **tolerances)  # type: ignore[arg-type]
-            checks.append(check)
+            checks.append(compare_runtime(reference, "usd", at_zero,
+                                          vectors=[Vector("zero", {})],
+                                          check_id="usd_poses_zero",
+                                          **pose_tolerances).check)
         if "usd_physics" in wanted:
             if names.get("profile") != "articulated":
                 reason = Diagnostic(code="PHYSICS_NOT_AUTHORED", severity="info",
@@ -173,10 +173,11 @@ def verify(path: Path, level: str = "articulation", *,
                     checks.append(Check(id="usd_poses", status="not_run",
                                         summary="the physics or the reference is missing"))
                 else:
-                    check, rows = compare(reference, joint_poses(stage, names),
-                                          runtime=f"USD {runtime()[0].version} joints",
-                                          check_id="usd_poses", **tolerances)  # type: ignore[arg-type]
-                    checks.append(check)
+                    parity = compare_runtime(reference, "usd", joint_poses(stage, names),
+                                             check_id="usd_poses", **pose_tolerances)
+                    checks.append(parity.check.model_copy(update={
+                        "summary": f"USD {runtime()[0].version} joints: "
+                                   + parity.check.summary}))
     return checks
 
 

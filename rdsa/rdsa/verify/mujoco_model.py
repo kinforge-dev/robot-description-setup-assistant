@@ -4,8 +4,8 @@ Levels:
 - ``compile``: copy the folder somewhere else, load it with MuJoCo, and find every link, joint
   and mimic constraint of mujoco.json in the compiled model;
 - ``kinematics``: and compare body poses with the reference URDF over the joint vectors of
-  rdsa.verify.poses; mimic joints are set from the compiled equality constraints, so a lost or
-  wrong coupling shows;
+  #252 (rdsa.verify.parity.compare_runtime); mimic joints are set from the compiled
+  equality constraints, so a lost or wrong coupling shows;
 - ``simulation``: and step the passive model from rest for a bounded time, checking that the
   state stays finite and that a fixed root stays where it is (a floating root may move).
 
@@ -24,7 +24,7 @@ from rdsa.contracts.diagnostics import Check, Diagnostic
 from rdsa.contracts.evidence import Runtime
 from rdsa.export.kinematics import Pose
 
-from .poses import compare
+from .parity import compare_runtime
 
 LEVELS: dict[str, tuple[str, ...]] = {
     "compile": ("mjcf_files", "mjcf_compile", "mjcf_mapping"),
@@ -147,14 +147,14 @@ def verify(path: Path, level: str = "simulation", *,
                     code="REFERENCE_MISSING", category="artifact", entity=str(reference),
                     message="the reference URDF is not in the export"),)))
             else:
-                tolerances = {k: v for k, v in (("position_m", position_m),
-                                                ("angle_rad", angle_rad)) if v is not None}
-                check, rows = compare((moved / reference).read_text(),
-                    pose_function(model, data), runtime=f"MuJoCo {mujoco.__version__}",
-                    check_id="mjcf_poses", **tolerances)  # type: ignore[arg-type]
-                checks.append(check.model_copy(update={"summary": check.summary + "; " + "; ".join(
-                    f"{r['vector']}: {r['position_m']:.1e} m at {r['frame']}"
-                    for r in rows[:3])}))
+                parity = compare_runtime((moved / reference).read_text(), "mujoco",
+                                         pose_function(model, data), check_id="mjcf_poses",
+                                         position_m=position_m, angle_rad=angle_rad)
+                worst = parity.worst()
+                checks.append(parity.check.model_copy(update={"summary": (
+                    f"MuJoCo {mujoco.__version__}: " + parity.check.summary
+                    + (f"; worst {worst['position_m']:.1e} m at {' '.join(worst['position_at'])}"
+                       if worst else ""))}))
         if "mjcf_simulation" in wanted:
             checks.append(simulate(model, mujoco.MjData(model), manifest)[0])
     return checks
