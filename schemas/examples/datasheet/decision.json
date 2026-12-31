@@ -1,0 +1,11 @@
+{
+  "action": "approve",
+  "at": "2026-12-30T12:00:00Z",
+  "by": "Shah",
+  "document_sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f",
+  "note": "Page 2 load diagram governs; page 1 is a summary.",
+  "proposal": "p_f30644c088d0ddb9d58c",
+  "supersedes": [
+    "p_f215443cf4704f81455f"
+  ]
+}

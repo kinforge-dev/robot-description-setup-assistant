@@ -21,7 +21,7 @@ runs only while an MCP client keeps it open, and it has no network endpoint.
 ### Without ROS
 
 ```bash
-git clone https://github.com/kinforge-dev/robot-description-setup-assistant.git
+git clone https://github.com/tinfoilmoon/robot-description-setup-assistant.git
 python3 -m venv ~/.rdsa-mcp
 ~/.rdsa-mcp/bin/pip install './robot-description-setup-assistant/rdsa[mcp]'
 ~/.rdsa-mcp/bin/rdsa-mcp --help
@@ -115,6 +115,22 @@ python3 tests/mcp_smoke.py --ros-free --transcript calls.jsonl -- \
   ~/.rdsa-mcp/bin/rdsa-mcp --input {input} --output {output}
 ```
 
+## Changes for existing users
+
+Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. The schemas are the same. Some values differ:
+
+| Before | Now | To get the old behaviour |
+| --- | --- | --- |
+| `workspace.inputs` and `outputs` were absolute folders | `<input>` and `<output>`. Any other absolute path is `<local>` or `<home>` | `--release path=release` |
+| A diagnostic's `observed` held text read from your files | `<withheld:source_text>` (numbers stay) | `--release source_text=release` |
+| `verify_artifact` `build`/`runtime` ran when the call had `allow_network: true` | The server must also be started with `--allow-network` (`NETWORK_DISABLED`) | Add `--allow-network` to the server's command |
+| No connection checks in the process | Connections to other computers are refused unless `--allow-network` | Add `--allow-network` |
+| `render_preview` sent the PNG as image content, and `rdsa://preview/…` served it | The reply keeps the description and the image's digest, size and URI, without the picture. Reading the resource gives `OPERATION_RENDER_WITHHELD` | `--release render=release` |
+| `start_verification_job` `build`/`runtime` ran when the call had `allow_network: true` | As for `verify_artifact`, the server must also have `--allow-network` | Add `--allow-network` |
+
+New tools: `get_disclosure_policy` and `revoke_disclosure`. New optional fields in `get_capabilities`: `execution` and
+`privacy`. See [privacy.md](privacy.md).
+
 ## When it does not work
 
 | You see | Why, and what to do |
@@ -125,6 +141,8 @@ python3 tests/mcp_smoke.py --ros-free --transcript calls.jsonl -- \
 | `RUNTIME_XACRO_UNAVAILABLE` | xacro is not installed: `sudo apt install ros-jazzy-xacro`. |
 | `WORKSPACE_READ_ONLY` | The server has no `--output`: add one to export. |
 | `WORKSPACE_NO_INPUT` | `inspect_description` needs `--input`. |
+| `NETWORK_DISABLED` | `verify_artifact` `build` or `runtime` on a server started without `--allow-network`. Run `generated` or `static`, or restart with the flag. |
+| Paths show as `<input>`, `observed` as `<withheld:source_text>` | The disclosure policy (privacy.md). Restart with `--release path=release` or `--release source_text=release` if the client may see them. |
 | Permission denied writing exports in Docker | The mounted folder is not writable by `--user`: run with your own id as above. |
 | A path with spaces is cut | Give it as one argument: quoted in a shell, one list item in JSON or TOML. |
 | `isaac_usd` and other targets missing | They are optional and arrive with their own issues; `get_capabilities` lists what this server has. |
@@ -174,6 +192,9 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
 | `diagnose_description` | #311 | Robot Doctor: the same reads, grouped findings with stable ids and repair kinds. Starts a runtime only for a named `profiles` entry, on a staged copy. See [doctor.md](doctor.md). |
+| `readiness_matrix` | #331 | Reads report JSON files under `--input` and digests `artifact` under `--output`. Runs nothing. See [readiness.md](readiness.md). |
+| `search_guidance` | #325 | Reads nothing of yours. Pages of RDSA's reviewed guidance: diagnostic codes, questions, what each target keeps, profiles, frames, example calls. See [guidance.md](guidance.md). |
+| `get_guidance` | #325 | Reads nothing of yours. One entry: meaning, units, recovery, next calls that fit the schemas here, verification commands, and why it is unavailable here if it is. |
 | `render_preview` | #244 | Reads the meshes of a resolved model and draws a PNG in memory. Writes nothing, fetches nothing. |
 | `import_part` | #249 | Reads a URDF, package folder, ZIP or one mesh under `--input` and copies its meshes into a private folder of this session. Writes nothing in your folders. |
 | `list_local_parts` | #249 | The parts imported in this session. |
@@ -186,6 +207,19 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
 | `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
 | `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
+| `get_disclosure_policy` | #319 | Reads nothing. What replies may hold, grants, network and runners, data boundaries. |
+| `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
+
+## Privacy
+
+Replies leave your computer through the client, so RDSA filters them: paths are relative to the
+input or output folder, file text, logs, pictures and artifact bodies are withheld, and private
+terms, secrets and the folders of this computer are redacted in every reply and log line.
+Without `--allow-network` the process refuses every connection to another computer, and
+`get_capabilities` reports `execution.egress`. Flags `--release`, `--private-term`,
+`--grant`, `--allow-network`, `--runner` and `--record-replies` set it (`--runner` names a runner the disclosure policy allows; `--runners` is the jobs configuration of #269); nothing is kept between
+starts. See [privacy.md](privacy.md) for the data boundaries, the categories and how to review
+what was sent.
 
 ### inspect_description
 
@@ -217,6 +251,26 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   most arms undecided, such as `task.adapters[0].mass_kg` or `task.tool.tcp`. The result is
   complete either way, with every clarification in `clarifications`.
 - Advisory: candidates are worth a pose study, nothing more. See docs/pick-place.md.
+
+### readiness_matrix
+
+- Input: `target` (such as `ros2_description`, `mjcf`, `usd_stage`, `isaac_sim`), `reports`
+  (paths of stored reports under the input folder), `features` (such as `["gripper"]`), and what
+  is current: `artifact` (a path under the output folder), `subjects`, `options`, `runtimes`.
+- `ok` with the matrix (`rdsa.readiness`): per capability its state, scope, what it does not
+  claim, the evidence links of the checks that passed, and their freshness. Stale evidence is
+  shown and not counted. The same matrix as `rdsa-readiness --format json`.
+
+### search_guidance and get_guidance
+
+- `search_guidance`: `query` (words), `kind` (`diagnostic`, `question`, `feature`, `target`,
+  `profile`, `frame`, `example`), `available_only`, `limit` (at most 50) and `cursor` (the
+  `next_cursor` of the page before). A cursor of another index revision is
+  `GUIDANCE_CURSOR_STALE`.
+- `get_guidance`: `id`, such as `diagnostic:MESH_MISSING`, `feature:joint.mimic` or a bare
+  code. An id that does not exist is `error` with `GUIDANCE_NOT_FOUND` and the nearest ids in
+  `expected`; nothing is made up for a code without curated text.
+- Both are offline and read no files. See [guidance.md](guidance.md).
 
 ### import_part, list_local_parts, dispose_local_part
 
@@ -343,7 +397,8 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   `ARTIFACT_CHANGED`, and no earlier report applies to them. Each call makes a new
   VerificationReport (docs/evidence.md) bound to the digest, the producer and the runtimes.
 - `build` and `runtime` need `allow_network: true` (`NETWORK_NOT_ALLOWED` otherwise): ask the
-  user. A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
+  user. The server must also have been started with `--allow-network` (`NETWORK_DISABLED`
+  otherwise): the agent's flag alone does not open the network (#319). A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
   only a report whose required checks all pass is `pass`. Messages are cut at 1,000 characters
   and secrets and the home folder are redacted.
 - A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.

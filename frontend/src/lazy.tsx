@@ -8,6 +8,9 @@ import { LoadingModel, ViewerFrame } from "./ViewerFrame";
 const LazyModelView = lazy(() =>
   import("./ModelView").then((module) => ({ default: module.ModelView })),
 );
+const LazyDesigner = lazy(() =>
+  import("./Designer").then((module) => ({ default: module.Designer })),
+);
 const LazyCustomPartForm = lazy(() =>
   import("./CustomPartForm").then((module) => ({ default: module.CustomPartForm })),
 );
@@ -24,6 +27,15 @@ export function CustomPartForm(props: ComponentProps<typeof LazyCustomPartForm>)
   return (
     <Suspense fallback={<LoadingModel />}>
       <LazyCustomPartForm {...props} />
+    </Suspense>
+  );
+}
+
+/** The Robot Designer (#301), with three.js, only once it is opened. */
+export function Designer() {
+  return (
+    <Suspense fallback={<LoadingModel />}>
+      <LazyDesigner />
     </Suspense>
   );
 }

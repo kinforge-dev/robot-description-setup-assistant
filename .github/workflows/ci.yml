@@ -459,6 +459,18 @@ jobs:
           rm /tmp/consumer/arm_b/meshes/collision/link_1.stl
           status=0; /opt/rdsa/bin/rdsa-ci --repo /tmp/consumer check || status=$?
           if [ "$status" != 1 ]; then echo "::error::rdsa-ci exited $status, not 1"; exit 1; fi
+          # Readiness (#331): the broken arm's report fails geometry and claims no runtime.
+          /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" --json > "$RUNNER_TEMP/doctor.json" || true
+          /opt/rdsa/bin/rdsa-readiness --target ros2_description "$RUNNER_TEMP/doctor.json" \
+            --format json > "$RUNNER_TEMP/readiness.json"
+          /opt/rdsa/bin/python - "$RUNNER_TEMP/readiness.json" <<'PY'
+          import json, sys
+          rows = {r["capability"]: r["status"] for r in json.load(open(sys.argv[1]))["rows"]}
+          assert rows["geometry"] == "fail" and rows["runtime"] == "not_run", rows
+          PY
+          # Guidance (#325): the shipped examples still fit the installed tools, and run.
+          /opt/rdsa/bin/rdsa-guide check --run --repo "$GITHUB_WORKSPACE"
+          /opt/rdsa/bin/rdsa-guide show MESH_MISSING > /dev/null
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'

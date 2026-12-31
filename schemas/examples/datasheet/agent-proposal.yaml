@@ -1,0 +1,48 @@
+# What an agent submits after reading datasheet.txt on the engineer's computer (#306). It carries
+# the document's digest, a page and a short quote for each value: never the document itself.
+# One value is cited on the wrong page on purpose, and the two payload lines disagree.
+schema: rdsa.datasheet-proposal
+version: "1.0"
+document:
+  id: rx2_datasheet
+  kind: datasheet
+  name: Example RX2 datasheet (invented)
+  sha256: 1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f
+  media_type: text/plain
+extractor: {kind: agent, name: example-agent, version: "1"}
+proposals:
+  - component: rx2
+    property: specs.payload
+    value: 5
+    unit: kg
+    qualifier: typical
+    conditions: {tcp_offset: {value: 100, unit: mm}}
+    original_text: "5 kg at 100 mm TCP offset"
+    locator: {page: 1, quote: "Rated payload: 5 kg at 100 mm TCP offset"}
+  - component: rx2
+    property: specs.payload
+    value: 5
+    unit: kg
+    qualifier: typical
+    conditions: {tcp_offset: {value: 150, unit: mm}}
+    original_text: "5 kg at 150 mm TCP offset"
+    locator: {page: 2, quote: "rated payload 5 kg at 150 mm TCP offset"}
+  - component: rx2
+    property: joints.j1.limit.velocity
+    value: 150
+    unit: deg/s
+    qualifier: maximum
+    original_text: "150 deg/s"
+    locator: {page: 2, quote: "J1 max speed: 150 deg/s"}
+  - component: rx2
+    property: joints.j2.limit.velocity
+    value: 180
+    unit: deg/s
+    qualifier: maximum
+    locator: {page: 1, quote: "J2 max speed: 180 deg/s"}
+  - component: rx2
+    property: specs.reach
+    value: 800
+    unit: mm
+    qualifier: nominal
+    locator: {page: 1, quote: "Reach: 800 mm"}

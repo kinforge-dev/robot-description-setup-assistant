@@ -51,6 +51,13 @@ the plan gave the job (`JOB_RESULT_STALE`, such as a worker that started before 
 report is about other bytes than it claims (`REPORT_STALE_BYTES`). Planning writes nothing. After the original inputs
 are restored, the next plan finds their old results and reuses them, while the newer records stay in the history.
 
+In a project (#294) the history is the project's append-only `evidence/` folder. `record(store, project, plan, job,
+input_key=..., status=..., ...)` checks a result as `accept` does and appends it with `ProjectStore.append_evidence`.
+The store gives it its sequence and never replaces a record, so two workers that finish at once get two sequences.
+`load_history(store, project)` reads the records back for the next plan, so a reopened project reuses what still holds.
+Each record carries `kind: rdsa.rerun-record` and `version: 1.0`. Evidence of other kinds in the folder is left
+alone. A record that does not read gives `RERUN_RECORD_UNREADABLE` and its job runs again.
+
 ## Mutation matrix
 
 From [`rdsa/test/test_plan.py`](../rdsa/test/test_plan.py): two cells share one tool, with 11 jobs (per cell: TCP pose,
@@ -72,4 +79,3 @@ each reused job is checked against a full recompute.
 - The jobs declare their reads. A job that reads more than it declares can be reused wrongly. Declare conservatively
   and add a full recompute in CI (#315).
 - Included xacro macros and generated files are nodes only when a caller adds them, as `file:` or `artifact:` nodes.
-- Storage of the history in a project folder is #294's. This module only defines the records.

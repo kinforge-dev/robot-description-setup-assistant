@@ -21,20 +21,28 @@ that is not in the graph, an identity that is not known, or a graph marked incom
 the input key the plan gave it; a result for older inputs is kept as history but can never be
 reused for newer ones. A check that claims something about delivered bytes (``artifact``) is
 reused only if its VerificationReport still applies to the artifact's current digest.
+
+In a project (#294) the history lives in the project's append-only ``evidence/`` folder:
+``record`` checks a result as ``accept`` does and appends it there, the store giving it its
+sequence, and ``load_history`` reads it back, so that a reopened project reuses what still holds.
 """
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from rdsa.contracts.diagnostics import CheckStatus, Contract, Diagnostic
 from rdsa.contracts.evidence import VerificationReport, digest_of
 from rdsa.contracts.model import ResolvedModel
 
+if TYPE_CHECKING:
+    from rdsa.project.store import ProjectStore
+
 GRAPH_SCHEMA = "rdsa.dependency-graph"
 PLAN_SCHEMA = "rdsa.rerun-plan"
+RECORD_KIND = "rdsa.rerun-record"  # the kind of a Record in a project's evidence folder
 VERSION = "1.0"
 
 Action = Literal["reuse", "rerun", "run"]
@@ -432,3 +440,43 @@ def inputs_of(g: Graph, job: Job) -> dict[str, str | None]:
     paths, _ = _closure(g, job.reads + ((Dependency(key=job.artifact, aspect="content"),)
                                         if job.artifact else ()))
     return {item: _identity(g, item) for item in sorted(paths)}
+
+
+# In a project's evidence folder (#294) ----------------------------------------------------------
+
+
+def load_history(store: ProjectStore, project: str) -> tuple[History, list[Diagnostic]]:
+    """The rerun records of a project's evidence folder, by the sequence the store gave them.
+    Evidence of other kinds is left alone; a record that does not read is a warning, never
+    reused."""
+    data, found = store.evidence(project)
+    records: list[Record] = []
+    for item in data:
+        if item.get("kind") != RECORD_KIND:
+            continue
+        body = {k: v for k, v in item.items() if k not in ("kind", "version")}
+        try:
+            if str(item.get("version", "")).split(".")[0] != VERSION.split(".")[0]:
+                raise ValueError(f"version {item.get('version')}")
+            records.append(Record.model_validate(body))
+        except (ValidationError, ValueError) as exc:
+            found.append(Diagnostic(
+                code="RERUN_RECORD_UNREADABLE", category="artifact", severity="warning",
+                entity=f"evidence/{int(item.get('sequence', 0)):08d}.json",
+                message=f"a rerun record cannot be read ({type(exc).__name__}); its job runs "
+                        "again", next_action="Leave it: the folder is append-only."))
+    return History(records=tuple(records)), found
+
+
+def record(store: ProjectStore, project: str, current: Plan, job: str, *, input_key: str,
+           status: CheckStatus, **result: Any) -> tuple[Record, list[Diagnostic]]:
+    """A worker's result, checked as ``accept`` checks it and appended to the project's evidence.
+    The store gives it its sequence, so two workers finishing at once never share one."""
+    history, found = load_history(store, project)
+    updated, problems = accept(history, current, job, input_key=input_key, status=status,
+                               **result)
+    made = updated.records[-1]
+    body = {"kind": RECORD_KIND, "version": VERSION,
+            **made.model_dump(mode="json", by_alias=True, exclude={"sequence"})}
+    sequence = store.append_evidence(project, body)
+    return made.model_copy(update={"sequence": sequence}), [*found, *problems]

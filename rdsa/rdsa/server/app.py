@@ -43,6 +43,7 @@ MESH_FILES = {".dae", ".stl", ".obj", ".mtl", ".glb", ".gltf", ".bin", ".ply",
 # A part of a ROS 2 topic name, such as cell_a in /cell_a/joint_states.
 # Robot Doctor uploads: one file of a plain name, at most this big.
 DOCTOR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.(urdf|zip)")
+READINESS_BYTES = 16 * 1024 * 1024  # reports a page posts to /api/readiness
 DOCTOR_UPLOAD_BYTES = 64 * 1024 * 1024
 TOPIC_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -187,6 +188,62 @@ def create_app(
                                                                    exclude_none=True)
                                                       for d in error.diagnostics]}) from error
         return Response(report.model_dump_json(), media_type="application/json")
+
+    @app.post("/api/readiness")
+    async def readiness(request: Request) -> Response:
+        """readiness_matrix of MCP (#331) on reports the page already holds, such as the
+        DoctorReport it just got: {target, reports: [{label, report}], features, current}."""
+        import json
+
+        from rdsa.readiness.matrix import from_reports
+
+        origin = request.headers.get("origin")
+        if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+            raise HTTPException(403, "reports are taken only from this app's own page")
+        body = await request.body()
+        if len(body) > READINESS_BYTES:
+            raise HTTPException(413, f"the reports are larger than {READINESS_BYTES} bytes")
+        try:
+            data = json.loads(body)
+            reports = [(str(r["label"])[:200], r["report"]) for r in data.get("reports", [])]
+            matrix = from_reports(str(data["target"]), reports, data.get("features") or [],
+                                  data.get("current"))
+        except DiagnosticError as error:
+            raise HTTPException(400, {"diagnostics": [d.model_dump(mode="json",
+                                                                   exclude_none=True)
+                                                      for d in error.diagnostics]}) from error
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise HTTPException(400, f"not a readiness request: {type(error).__name__}"
+                                ) from error
+        return Response(matrix.model_dump_json(by_alias=True), media_type="application/json")
+
+    @app.get("/api/guidance")
+    def guidance_search(q: str = "", kind: str | None = None, cursor: str | None = None,
+                        limit: int = 20) -> Response:
+        """search_guidance of MCP (#325): a page of the guidance index of this server."""
+        from rdsa.guidance import build, default_installation
+
+        if len(q) > 200 or (cursor is not None and len(cursor) > 40):
+            raise HTTPException(400, "the query or cursor is too long")
+        try:
+            page = build(default_installation()).search(q, kind, False, cursor, limit)
+        except DiagnosticError as error:
+            raise HTTPException(400, {"diagnostics": [d.model_dump(mode="json",
+                                                                   exclude_none=True)
+                                                      for d in error.diagnostics]}) from error
+        return Response(page.model_dump_json(by_alias=True), media_type="application/json")
+
+    @app.get("/api/guidance/{entry_id}")
+    def guidance_entry(entry_id: str) -> Response:
+        """get_guidance of MCP (#325): one entry, or 404 with the nearest ids."""
+        from rdsa.guidance import build, default_installation
+
+        index = build(default_installation())
+        entry = index.get(entry_id[:120])
+        if entry is None:
+            raise HTTPException(404, {"code": "GUIDANCE_NOT_FOUND",
+                                      "expected": index.near(entry_id[:120])})
+        return Response(entry.model_dump_json(), media_type="application/json")
 
     @app.get("/api/categories", response_model=list[BrandOut])
     def categories() -> list[dict]:
