@@ -43,14 +43,14 @@ from pydantic import Field
 
 from rdsa.cancel import stop_requested
 from rdsa.contracts.diagnostics import Contract, Diagnostic, DiagnosticError
+from rdsa.geometry.formats import PACKAGE, Reader, readers
 from rdsa.workspace.errors import WorkspaceError
 from rdsa.workspace.roots import Workspace
 from rdsa.workspace.staging import Published, publish_directory
 
 SCHEMA = "rdsa.step-import"
-VERSION = "1.0"
+VERSION = "1.1"  # 1.1 (#310): format, and a part's topology
 WORKER = Path(__file__).with_name("step_worker.py")
-PACKAGE = "cadquery-ocp-novtk"
 Matrix4 = tuple[tuple[float, float, float, float], ...]
 Vector = tuple[float, float, float]
 # Entities that point at other files: an external reference that the reader would have to follow.
@@ -68,31 +68,10 @@ def _refuse(code: str, message: str, category: str, **fields: object) -> Diagnos
 # What this computer can read ---------------------------------------------------------------
 
 
-class Reader(Contract):
-    format: str
-    status: Literal["available", "unavailable", "not_supported"]
-    detail: str
-
-
 def support() -> tuple[Reader, ...]:
-    """Each geometry format and whether it can be read here. Imports no CAD kernel."""
-    ocp = importlib.util.find_spec("OCP") is not None
-    return (
-        Reader(format="stl, obj, dae", status="available",
-               detail="built in (rdsa.geometry.decode), no dependency"),
-        Reader(format="step (.step, .stp)", status="available" if ocp else "unavailable",
-               detail="OpenCascade via OCP" if ocp else
-               f"install the optional reader: pip install {PACKAGE}"),
-        Reader(format="iges (.igs, .iges)", status="not_supported",
-               detail="OpenCascade reads IGES, but RDSA maps no IGES structure yet; "
-                      "export STEP instead"),
-        Reader(format="gltf, glb", status="not_supported",
-               detail="not read yet; export STEP, or STL, OBJ or DAE per part"),
-        Reader(format="ply", status="not_supported", detail="not read yet; export STL or OBJ"),
-        Reader(format="native CAD (SLDPRT, SLDASM, IPT, IAM, CATPart, PRT, F3D)",
-               status="not_supported",
-               detail="proprietary formats need their vendor's software; export STEP from it"),
-    )
+    """Each geometry format and whether it can be read here. Imports no CAD kernel. The same
+    as rdsa.geometry.formats.readers(), which also gives each format's operations."""
+    return readers()
 
 
 # The contract ------------------------------------------------------------------------------
@@ -101,6 +80,15 @@ def support() -> tuple[Reader, ...]:
 class Tessellation(Contract):
     linear_m: float = Field(default=0.0005, gt=0, description="Chordal deflection, metres")
     angular_rad: float = Field(default=0.5, gt=0, le=math.pi, description="Angular deflection")
+
+
+class Topology(Contract):
+    """What the CAD kernel found in a part: an open shell has no inside."""
+
+    solids: int
+    shells: int
+    open_shells: int
+    faces: int
 
 
 class Definition(Contract):
@@ -112,6 +100,7 @@ class Definition(Contract):
                                                     description="In its own frame, from CAD")
     triangles: int = 0
     mesh_sha256: str | None = Field(default=None, description="Of its display mesh, as STL")
+    topology: Topology | None = None  # parts only; None in imports made before #310
 
 
 class Occurrence(Contract):
@@ -135,6 +124,7 @@ class Candidate(Contract):
 class StepImport(Contract):
     schema_: Literal["rdsa.step-import"] = Field(default="rdsa.step-import", alias="schema")
     version: str = VERSION
+    format: Literal["step", "iges", "exchange"] = "step"  # exchange: rdsa.geometry.connector
     source: str = Field(description="Path under the input root")
     source_sha256: str
     source_bytes: int
@@ -177,38 +167,104 @@ def import_step(workspace: Workspace, path: str, tessellation: Tessellation | No
     """Read one STEP file. Raises DiagnosticError: STEP_READER_UNAVAILABLE, STEP_TOO_LARGE,
     STEP_NOT_STEP, STEP_EXTERNAL_REFERENCE, STEP_UNREADABLE, STEP_WORKER_FAILED, JOB_TIMEOUT,
     JOB_CANCELLED. Writes nothing to the workspace."""
+    return _import(workspace, path, "step", tessellation, timeout_s, memory_mb)
+
+
+def import_iges(workspace: Workspace, path: str, tessellation: Tessellation | None = None, *,
+                timeout_s: float = 300.0, memory_mb: int = 3072
+                ) -> tuple[StepImport, dict[str, Mesh]]:
+    """Read one IGES file through the same worker (#310). IGES has no assembly structure that
+    RDSA maps: each top-level shape is one occurrence of its own definition, and each part says
+    its topology, so an open surface (open_shells > 0, solids 0) is never analysed as a solid.
+    Codes as import_step, with IGES_ in place of STEP_."""
+    return _import(workspace, path, "iges", tessellation, timeout_s, memory_mb)
+
+
+IGES_EXTERNAL = 416  # the External Reference entity: geometry kept in another file
+
+
+def iges_units(data: bytes) -> tuple[str, ...]:
+    """The unit name of an IGES file's global section (parameter 15), such as MM or INCH."""
+    text = "".join(line[:72] for line in data.decode("latin-1").splitlines()
+                   if len(line) >= 73 and line[72] == "G")
+    delimiter = ","
+    if text.startswith("1H"):
+        delimiter = text[2]
+    params: list[str] = []
+    i = 0
+    while i < len(text) and len(params) < 16:
+        match = re.match(r"\s*(\d+)H", text[i:])
+        if match:
+            n = int(match[1])
+            start = i + match.end()
+            params.append(text[start:start + n])
+            i = start + n
+            i = text.find(delimiter, i)
+            i = len(text) if i < 0 else i + 1
+            continue
+        end = min((j for j in (text.find(delimiter, i), text.find(";", i)) if j >= 0),
+                  default=len(text))
+        params.append(text[i:end].strip())
+        i = end + 1
+    return (params[14],) if len(params) > 14 and params[14] else ()
+
+
+def _check(data: bytes, path: str, fmt: str) -> None:
+    prefix = fmt.upper()
+    if fmt == "step":
+        if not data.lstrip().startswith(b"ISO-10303-21"):
+            raise _refuse("STEP_NOT_STEP", "not a STEP file: it does not start with "
+                          "ISO-10303-21", "artifact", entity=path,
+                          next_action="Export the model as STEP AP203, AP214 or AP242.")
+        found = EXTERNAL.search(data)
+        if found:
+            line = data[:found.start()].count(b"\n") + 1
+            raise _refuse("STEP_EXTERNAL_REFERENCE", "the STEP file refers to other files, "
+                          "which RDSA does not fetch or follow", "policy", entity=path,
+                          observed=found[1].decode(), evidence=f"line {line}",
+                          next_action="Export the assembly as one STEP file with every part "
+                                      "in it.")
+        return
+    lines = data.decode("latin-1").splitlines()
+    if not lines or len(lines[0]) < 73 or lines[0][72] not in "SGF":
+        raise _refuse(f"{prefix}_NOT_IGES", "not an IGES file: its first line has no S or G "
+                      "in column 73", "artifact", entity=path,
+                      next_action="Export the model as IGES 5.3, or better as STEP.")
+    for n, row in enumerate(lines, 1):
+        if len(row) >= 73 and row[72] == "D" and row[:8].strip() == str(IGES_EXTERNAL):
+            raise _refuse(f"{prefix}_EXTERNAL_REFERENCE", "the IGES file refers to other "
+                          "files, which RDSA does not fetch or follow", "policy", entity=path,
+                          observed=f"entity type {row[:8].strip()}", evidence=f"line {n}",
+                          next_action="Export one IGES file with every surface in it.")
+
+
+def _import(workspace: Workspace, path: str, fmt: Literal["step", "iges"],
+            tessellation: Tessellation | None, timeout_s: float, memory_mb: int
+            ) -> tuple[StepImport, dict[str, Mesh]]:
     tessellation = tessellation or Tessellation()
+    prefix, name = fmt.upper(), fmt.upper()
     if importlib.util.find_spec("OCP") is None:
-        raise _refuse("STEP_READER_UNAVAILABLE", "no STEP reader is installed here",
+        raise _refuse(f"{prefix}_READER_UNAVAILABLE", f"no {name} reader is installed here",
                       "environment", entity=path, expected=PACKAGE,
-                      next_action=f"pip install {PACKAGE}, or export the parts as STL, OBJ or "
-                                  "DAE, which RDSA reads without it.")
+                      next_action=f"pip install {PACKAGE}, or export the parts as STL, OBJ, DAE, "
+                                  "glTF or PLY, which RDSA reads without it.")
     source = workspace.input_path(path)
     size = source.stat().st_size
     if size > workspace.limits.max_file_bytes:
-        raise _refuse("STEP_TOO_LARGE", "the STEP file is larger than allowed", "artifact",
-                      entity=path, observed=size, expected=workspace.limits.max_file_bytes,
-                      unit="byte", next_action="Export a smaller assembly.")
+        raise _refuse(f"{prefix}_TOO_LARGE", f"the {name} file is larger than allowed",
+                      "artifact", entity=path, observed=size,
+                      expected=workspace.limits.max_file_bytes, unit="byte",
+                      next_action="Export a smaller assembly.")
     data = source.read_bytes()
-    if not data.lstrip().startswith(b"ISO-10303-21"):
-        raise _refuse("STEP_NOT_STEP", "not a STEP file: it does not start with ISO-10303-21",
-                      "artifact", entity=path, next_action="Export the model as STEP AP203, "
-                      "AP214 or AP242.")
-    found = EXTERNAL.search(data)
-    if found:
-        line = data[:found.start()].count(b"\n") + 1
-        raise _refuse("STEP_EXTERNAL_REFERENCE", "the STEP file refers to other files, which "
-                      "RDSA does not fetch or follow", "policy", entity=path,
-                      observed=found[1].decode(), evidence=f"line {line}",
-                      next_action="Export the assembly as one STEP file with every part in it.")
+    _check(data, path, fmt)
     digest = hashlib.sha256(data).hexdigest()
     work = Path(tempfile.mkdtemp(prefix="rdsa-step-"))
     try:
-        copy = work / "input.step"
+        copy = work / ("input.step" if fmt == "step" else "input.igs")
         copy.write_bytes(data)
         request = work / "request.json"
         out = work / "result.json"
-        request.write_text(json.dumps({"path": str(copy), "out": str(out),
+        request.write_text(json.dumps({"path": str(copy), "out": str(out), "format": fmt,
                                        "linear_m": tessellation.linear_m,
                                        "angular_rad": tessellation.angular_rad}))
         env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "LD_LIBRARY_PATH")
@@ -225,19 +281,20 @@ def import_step(workspace: Workspace, path: str, tessellation: Tessellation | No
             if stop.wait(0.05):
                 _kill(process)
                 log.close()
-                raise _refuse("JOB_CANCELLED", "the STEP import was cancelled", "environment",
+                raise _refuse("JOB_CANCELLED", f"the {name} import was cancelled", "environment",
                               entity=path, next_action="Start it again when you are ready.")
             if time.monotonic() - started > timeout_s:
                 _kill(process)
                 log.close()
-                raise _refuse("JOB_TIMEOUT", "the STEP import took longer than allowed",
+                raise _refuse("JOB_TIMEOUT", f"the {name} import took longer than allowed",
                               "environment", entity=path, expected=timeout_s, unit="s",
                               next_action="Import a smaller assembly, or coarser tessellation.")
         seconds = time.monotonic() - started
         log.close()
         errors = (work / "stderr.txt").read_bytes()[-2000:]
         if process.returncode != 0 or not out.is_file():
-            raise _refuse("STEP_WORKER_FAILED", "the STEP reader stopped without a result",
+            raise _refuse(f"{prefix}_WORKER_FAILED", f"the {name} reader stopped without a "
+                          "result",
                           "environment", entity=path, observed=process.returncode,
                           evidence=errors.decode(errors="replace").strip()[-500:] or None,
                           next_action="Check that the file opens in a CAD tool; a large file "
@@ -246,10 +303,13 @@ def import_step(workspace: Workspace, path: str, tessellation: Tessellation | No
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if raw.get("status") != "read" or not raw.get("occurrences"):
-        raise _refuse("STEP_UNREADABLE", "OpenCascade could not read shapes from this STEP file",
-                      "artifact", entity=path, next_action="Export it again from the CAD tool, "
-                      "as AP214 or AP242.")
-    return _build(raw, path, digest, size, tessellation, seconds)
+        raise _refuse(f"{prefix}_UNREADABLE", f"OpenCascade could not read shapes from this "
+                      f"{name} file", "artifact", entity=path,
+                      next_action="Export it again from the CAD tool"
+                      + (", as AP214 or AP242." if fmt == "step" else ", or as STEP."))
+    if fmt == "iges":
+        raw["file_units"] = list(iges_units(data))
+    return _build(raw, path, digest, size, tessellation, seconds, fmt)
 
 
 def _matrix(rows: Sequence[Sequence[float]]) -> Matrix4:
@@ -276,7 +336,8 @@ def stl_bytes(mesh: Mesh) -> bytes:
 
 
 def _build(raw: dict, path: str, digest: str, size: int, tessellation: Tessellation,
-           seconds: float) -> tuple[StepImport, dict[str, Mesh]]:
+           seconds: float, fmt: Literal["step", "iges"] = "step"
+           ) -> tuple[StepImport, dict[str, Mesh]]:
     meshes: dict[str, Mesh] = {}
     definitions = []
     for key, item in sorted(raw["definitions"].items()):
@@ -291,7 +352,8 @@ def _build(raw: dict, path: str, digest: str, size: int, tessellation: Tessellat
             key=key, name=item.get("name") or "", kind=item["kind"],
             colour=tuple(item["colour"]) if item.get("colour") else None,
             cad_box_m=(tuple(box[0]), tuple(box[1])) if box else None,
-            triangles=len(meshes[key][1]) if key in meshes else 0, mesh_sha256=sha))
+            triangles=len(meshes[key][1]) if key in meshes else 0, mesh_sha256=sha,
+            topology=Topology(**item["topology"]) if item.get("topology") else None))
     occurrences: list[Occurrence] = []
 
     def walk(entry: dict, parent: Occurrence | None, depth: int) -> None:
@@ -310,7 +372,7 @@ def _build(raw: dict, path: str, digest: str, size: int, tessellation: Tessellat
 
     for root in raw["occurrences"]:
         walk(root, None, 0)
-    result = StepImport(source=path, source_sha256=digest, source_bytes=size,
+    result = StepImport(format=fmt, source=path, source_sha256=digest, source_bytes=size,
                         file_units=tuple(raw.get("file_units") or ()),
                         kernel=raw.get("kernel", "OpenCASCADE"), tessellation=tessellation,
                         definitions=tuple(definitions), occurrences=tuple(occurrences),

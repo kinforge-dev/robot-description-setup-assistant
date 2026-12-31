@@ -203,11 +203,10 @@ def test_without_the_reader_everything_else_still_works(roots, monkeypatch):
     monkeypatch.setattr(importlib.util, "find_spec",
                         lambda name, *a: None if name == "OCP" else real(name, *a))
     readers = {r.format: r for r in step.support()}
-    assert readers["step (.step, .stp)"].status == "unavailable"
-    assert "cadquery-ocp-novtk" in readers["step (.step, .stp)"].detail
-    assert readers["stl, obj, dae"].status == "available"
-    assert {r.status for f, r in readers.items() if f.startswith(("iges", "gltf", "ply",
-                                                                  "native"))} == {"not_supported"}
+    assert readers["step"].status == readers["iges"].status == "unavailable"
+    assert "cadquery-ocp-novtk" in readers["step"].detail
+    assert {readers[f].status for f in ("stl", "obj", "dae", "gltf", "ply")} == {"available"}
+    assert readers["native CAD"].status == "not_supported"
     with pytest.raises(DiagnosticError) as error:
         step.import_step(roots, "gripper.step")
     assert error.value.diagnostics[0].code == "STEP_READER_UNAVAILABLE"
