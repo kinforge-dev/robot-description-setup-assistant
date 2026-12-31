@@ -175,7 +175,7 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
     if resolved.status != "ok" or resolved.result.handle is None:  # type: ignore[union-attr]
         out.stopped_at = "resolve_assembly"
         return stop(resolved)
-    summary = resolved.result  # type: ignore[union-attr]
+    summary: Any = resolved.result
     out.model, out.model_revision = summary.handle, summary.model_revision
     tcp = next((f for f in summary.frames if f.name.endswith(".tcp")), None)
     out.tcp_xyz_m = tuple(tcp.xyz_m) if tcp else None  # type: ignore[assignment]
@@ -184,7 +184,7 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
                                          "expected_revision": out.model_revision})
         if exported.status != "ok":
             return stop(exported)
-        artifact = exported.result  # type: ignore[union-attr]
+        artifact: Any = exported.result
         verified = None
         level = _level(context, target) if args.verify else None
         if level is not None:

@@ -344,7 +344,8 @@ def _short_target(target: dict[str, Any]) -> dict[str, Any]:
     """A target without its options schema and with each verification level as available or
     not: the whole of it is get_capabilities with detail true. An agent pays for every byte of
     a reply in every later turn (#499)."""
-    keep = {k: target[k] for k in ("id", "title", "format", "version") if k in target}
+    keep: dict[str, Any] = {k: target[k] for k in ("id", "title", "format", "version")
+                            if k in target}
     keep["export"] = target["export"]
     keep["verify"] = {level: {"available": state.get("available", False)}
                       for level, state in (target.get("verify") or {}).items()}
