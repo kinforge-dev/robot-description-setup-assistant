@@ -321,6 +321,24 @@ def test_another_isaac_version_is_not_run(tmp_path, monkeypatch):
     assert {r.name: r.version for r in found.runtimes}["isaac_sim"] == "5.1.0"
 
 
+@pytest.mark.parametrize(("found", "same"), [("6.2.0", True), ("6.2.0.0", True), ("6.2", True),
+                                             ("6.2.0.1", False), ("6.2.1", False),
+                                             ("5.1.0", False), (None, False)])
+def test_version_ignores_trailing_zeros(found, same):
+    assert runner.same_version(found, "6.2.0") is same
+
+
+def test_wheel_version_with_four_parts_counts(tmp_path, monkeypatch):
+    python = tmp_path / "python"
+    python.write_text("#!/bin/sh\necho 6.2.0.0\n")
+    python.chmod(0o755)
+    monkeypatch.setenv("RDSA_ISAAC_SIM_PYTHON", str(python))
+    monkeypatch.setenv("RDSA_ISAAC_FAKE_GPU", "NVIDIA L4, 23034 MiB")
+    found = runner.probe("runtime", deep=True)
+    assert found.available, found.missing
+    assert {r.name: r.version for r in found.runtimes}["isaac_sim"] == "6.2.0.0"
+
+
 # Runtime with a fake runner: judging, identity and cleanup --------------------------------------
 
 FAKE = """#!{python}
