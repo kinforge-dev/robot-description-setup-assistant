@@ -23,10 +23,11 @@ web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
 
 [project.scripts]
 rdsa-mcp = "rdsa.mcp.__main__:run"
+rdsa-doctor = "rdsa.doctor.cli:run"
 rdsa = "rdsa.cli:console"
 
 [project.urls]
-Source = "https://github.com/sshaizkhan/robot-description-setup-assistant"
+Source = "https://github.com/kinforge-dev/robot-description-setup-assistant"
 
 [tool.setuptools.packages.find]
 include = ["rdsa", "rdsa.*"]

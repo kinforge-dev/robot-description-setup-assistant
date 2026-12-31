@@ -1,0 +1,299 @@
+{
+  "schema": "rdsa.pick-place-task",
+  "version": "1.0",
+  "id": "conveyor_to_pallet",
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "workpiece": {
+    "mass_kg": 15,
+    "size": [
+      400,
+      300,
+      300
+    ],
+    "grasp": {
+      "xyz": [
+        0,
+        0,
+        300
+      ],
+      "rpy": [
+        180,
+        0,
+        0
+      ]
+    }
+  },
+  "tool": {
+    "gripper": "vacuum_6kg",
+    "tcp": {
+      "xyz": [
+        0,
+        0,
+        300
+      ],
+      "rpy": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "adapters": [
+    {
+      "id": "adapter_plate",
+      "mass_kg": 1.5
+    }
+  ],
+  "bases": [
+    {
+      "id": "floor",
+      "pose": {
+        "xyz": [
+          0,
+          0,
+          0
+        ],
+        "rpy": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "pedestal_500",
+      "pose": {
+        "xyz": [
+          -800,
+          0,
+          500
+        ],
+        "rpy": [
+          0,
+          0,
+          90
+        ]
+      },
+      "note": "500 mm pedestal, 0.8 m back"
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "conveyor",
+      "top_z": 850,
+      "note": "belt top"
+    },
+    {
+      "id": "pallet",
+      "top_z": 150,
+      "note": "stack up to 2100 mm"
+    }
+  ],
+  "waypoints": [
+    {
+      "id": "approach",
+      "kind": "approach",
+      "frame": "tcp",
+      "pose": {
+        "xyz": [
+          1500,
+          -600,
+          1350
+        ],
+        "rpy": [
+          180,
+          0,
+          0
+        ]
+      },
+      "tolerance": {
+        "position": 1,
+        "orientation": 2
+      }
+    },
+    {
+      "id": "pick",
+      "kind": "pick",
+      "frame": "workpiece",
+      "surface": "conveyor",
+      "pose": {
+        "xyz": [
+          1500,
+          -600,
+          850
+        ],
+        "rpy": [
+          0,
+          0,
+          0
+        ]
+      },
+      "tolerance": {
+        "position": 1,
+        "orientation": 2
+      }
+    },
+    {
+      "id": "retreat",
+      "kind": "retreat",
+      "frame": "tcp",
+      "pose": {
+        "xyz": [
+          1500,
+          -600,
+          1450
+        ],
+        "rpy": [
+          180,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "place_0",
+      "kind": "place",
+      "frame": "workpiece",
+      "surface": "pallet",
+      "stack_level": 0,
+      "pose": {
+        "xyz": [
+          200,
+          1400,
+          150
+        ],
+        "rpy": [
+          0,
+          0,
+          90
+        ]
+      },
+      "tolerance": {
+        "position": 2,
+        "orientation": 2
+      }
+    },
+    {
+      "id": "place_1",
+      "kind": "place",
+      "frame": "workpiece",
+      "surface": "pallet",
+      "stack_level": 1,
+      "pose": {
+        "xyz": [
+          200,
+          1400,
+          475
+        ],
+        "rpy": [
+          0,
+          0,
+          90
+        ]
+      },
+      "tolerance": {
+        "position": 2,
+        "orientation": 2
+      }
+    },
+    {
+      "id": "place_2",
+      "kind": "place",
+      "frame": "workpiece",
+      "surface": "pallet",
+      "stack_level": 2,
+      "pose": {
+        "xyz": [
+          200,
+          1400,
+          800
+        ],
+        "rpy": [
+          0,
+          0,
+          90
+        ]
+      },
+      "tolerance": {
+        "position": 2,
+        "orientation": 2
+      }
+    },
+    {
+      "id": "place_3",
+      "kind": "place",
+      "frame": "workpiece",
+      "surface": "pallet",
+      "stack_level": 3,
+      "pose": {
+        "xyz": [
+          200,
+          1400,
+          1125
+        ],
+        "rpy": [
+          0,
+          0,
+          90
+        ]
+      },
+      "tolerance": {
+        "position": 2,
+        "orientation": 2
+      }
+    },
+    {
+      "id": "place_4",
+      "kind": "place",
+      "frame": "workpiece",
+      "surface": "pallet",
+      "stack_level": 4,
+      "pose": {
+        "xyz": [
+          200,
+          1400,
+          1450
+        ],
+        "rpy": [
+          0,
+          0,
+          90
+        ]
+      },
+      "tolerance": {
+        "position": 2,
+        "orientation": 2
+      }
+    },
+    {
+      "id": "place_5",
+      "kind": "place",
+      "frame": "workpiece",
+      "surface": "pallet",
+      "stack_level": 5,
+      "pose": {
+        "xyz": [
+          200,
+          1400,
+          1775
+        ],
+        "rpy": [
+          0,
+          0,
+          90
+        ]
+      },
+      "tolerance": {
+        "position": 2,
+        "orientation": 2
+      }
+    }
+  ],
+  "arm": {
+    "axes": 6
+  },
+  "notes": "Synthetic example of #326; no real cell."
+}

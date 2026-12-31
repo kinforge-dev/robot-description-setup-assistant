@@ -21,7 +21,7 @@ runs only while an MCP client keeps it open, and it has no network endpoint.
 ### Without ROS
 
 ```bash
-git clone https://github.com/sshaizkhan/robot-description-setup-assistant.git
+git clone https://github.com/kinforge-dev/robot-description-setup-assistant.git
 python3 -m venv ~/.rdsa-mcp
 ~/.rdsa-mcp/bin/pip install './robot-description-setup-assistant/rdsa[mcp]'
 ~/.rdsa-mcp/bin/rdsa-mcp --help
@@ -173,6 +173,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
+| `diagnose_description` | #311 | Robot Doctor: the same reads, grouped findings with stable ids and repair kinds. Starts a runtime only for a named `profiles` entry, on a staged copy. See [doctor.md](doctor.md). |
 | `render_preview` | #244 | Reads the meshes of a resolved model and draws a PNG in memory. Writes nothing, fetches nothing. |
 | `import_part` | #249 | Reads a URDF, package folder, ZIP or one mesh under `--input` and copies its meshes into a private folder of this session. Writes nothing in your folders. |
 | `list_local_parts` | #249 | The parts imported in this session. |
@@ -183,6 +184,8 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `start_verification_job` | #269 | **Starts** a worker process (or a configured container or approved remote runner) that verifies an artifact; the worker writes only in a temporary folder, and reports may go to `evidence_dir`. Returns at once. [jobs.md](jobs.md) |
 | `job_status` | #269 | Reads the job's state and report. |
 | `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
+| `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
+| `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
 
 ### inspect_description
 
@@ -194,6 +197,26 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
   `status` says whether the description passed; the failed required checks' diagnostics are
   repeated in the envelope.
 - A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### diagnose_description
+
+- Input: `path`, `entry`, `target`, `ros_lookup` as for `inspect_description`, and `profiles`
+  (such as `["mujoco"]`; none by default), `compare_with` (a baseline path, such as the
+  original of a staged repair) and `filter` (`groups`, `min_severity`, `codes`).
+- `ok` with the DoctorReport (`rdsa.doctor/1`). Its `status` is the answer: `pass` only if
+  every required check passed. A selected profile is required, so a runtime that is not
+  installed leaves it `not_run`. The probable primary faults are repeated as diagnostics.
+- A folder with several descriptions is `needs_input` with `entry` and the choices.
+
+### screen_pick_place
+
+- Input: `task`, an `rdsa.pick-place-task` 1.x (schemas/pick-place-task-1.schema.json), and
+  optionally `catalog_revision`. A task that does not validate is `error` with one
+  `TASK_INVALID` diagnostic per field.
+- `ok`, or `needs_input` when a field is missing: `needs.field` is the one field that leaves the
+  most arms undecided, such as `task.adapters[0].mass_kg` or `task.tool.tcp`. The result is
+  complete either way, with every clarification in `clarifications`.
+- Advisory: candidates are worth a pose study, nothing more. See docs/pick-place.md.
 
 ### import_part, list_local_parts, dispose_local_part
 

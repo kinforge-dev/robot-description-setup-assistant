@@ -297,7 +297,7 @@ ament_package()
     [`urdf/${robot}.urdf`]: own,
     "README.md": `# ${title}
 
-Put together with the [Robot Description Setup Assistant](https://github.com/sshaizkhan/robot-description-setup-assistant),
+Put together with the [Robot Description Setup Assistant](https://github.com/kinforge-dev/robot-description-setup-assistant),
 with parts of your own. Their meshes are in \`meshes/\`.
 
 | File | What it is |
@@ -320,7 +320,7 @@ ros2 launch ${name} view.launch.py
 This opens the robot in RViz, and a window with one slider per joint. With \`rviz:=false\`, RViz stays closed.
 
 For MoveIt 2, start the MoveIt Setup Assistant on \`urdf/${robot}.urdf\`. See
-[what comes next](https://github.com/sshaizkhan/robot-description-setup-assistant/blob/master/docs/next-steps.md).
+[what comes next](https://github.com/kinforge-dev/robot-description-setup-assistant/blob/master/docs/next-steps.md).
 `,
   };
   for (const type of FLOOR_UP) {
