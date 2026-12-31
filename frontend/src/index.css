@@ -928,3 +928,51 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .readiness-fail td:nth-child(2) strong { color: var(--warn); }
 .readiness-inapplicable { color: var(--ink-2); }
 .readiness-evidence { display: block; font-family: var(--mono); font-size: 0.78rem; word-break: break-all; }
+/* Debugging playground (#305) */
+.designer.with-playground { height: auto; grid-template-rows: auto auto minmax(420px, 58vh) auto auto; }
+.designer > .designer-playground { grid-row: 4; }
+.designer.with-playground > .designer-diagnostics { grid-row: 5; }
+.designer-playground { display: grid; gap: 8px; padding: 10px 16px 12px; border-top: 1px solid var(--line); background: var(--surface); }
+.playground-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.playground-head h3 { font-size: 0.95rem; }
+.playground-transport { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.playground-scrub { flex: 1 1 200px; min-width: 160px; height: auto !important; padding: 0 !important; border: 0 !important; background: none !important; accent-color: var(--accent); }
+.playground-time { min-width: 15em; font-size: 0.82rem; color: var(--ink-2); }
+.playground-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 12px; }
+.playground-plots { display: grid; gap: 4px; align-content: start; }
+.playground-strip { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); align-items: center; gap: 8px; }
+.playground-strip-label { font-size: 0.8rem; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playground-strip svg { width: 100%; height: 46px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--field); cursor: crosshair; }
+.playground-strip .series { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.playground-strip .limit { stroke: var(--ink-2); stroke-dasharray: 4 3; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.playground-strip .bad { fill: #dc2626; }
+.playground-strip .mark { stroke: #b45309; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.playground-strip .cursor { stroke: #2563eb; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.playground-side { display: grid; gap: 8px; align-content: start; }
+.playground-values { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.playground-values caption { text-align: left; font-weight: 650; font-size: 0.82rem; padding-bottom: 4px; }
+.playground-values th { text-align: left; font-weight: 500; color: var(--ink-2); padding: 2px 8px 2px 0; white-space: nowrap; }
+.playground-values td { padding: 2px 0; }
+.playground-values td.warn { color: #b45309; font-weight: 600; }
+.playground-marks { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 0.82rem; }
+.playground-marks li { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.playground-marks svg { width: 14px; height: 14px; vertical-align: -2px; }
+.playground-findings h4 { margin: 0 0 4px; font-size: 0.85rem; }
+.playground-findings ul { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font-size: 0.84rem; }
+.playground-findings li.fail code { color: #dc2626; }
+.playground-findings li.warning code { color: #b45309; }
+.playground-findings details { margin-top: 6px; font-size: 0.84rem; color: var(--ink-2); }
+.playground-findings details ul { margin-top: 4px; }
+.playground-warnings { margin-top: 4px !important; color: var(--ink-2); }
+.playground-problems { padding: 8px 10px; border: 1px solid #dc2626; border-radius: var(--r-sm); font-size: 0.86rem; }
+.playground-problems ul { margin: 4px 0 0; padding-left: 18px; }
+.playground-settings { font-size: 0.84rem; }
+.playground-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 6px; }
+.playground-settings-grid label { display: grid; gap: 2px; color: var(--ink-2); }
+.playground-legend .swatch { display: inline-block; width: 14px; height: 3px; margin: 0 4px 2px 0; vertical-align: middle; }
+.playground-legend .swatch.trail { background: #2563eb; }
+.playground-legend .swatch.recorded { background: #db2777; }
+@media (max-width: 900px) {
+  .playground-body { grid-template-columns: minmax(0, 1fr); }
+  .designer-playground { max-height: none; }
+}

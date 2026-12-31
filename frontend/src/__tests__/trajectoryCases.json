@@ -1,0 +1,75 @@
+{
+  "comment": "Written by rdsa/test/test_trajectory.py (RDSA_WRITE_CASES=1); read by frontend/src/__tests__/trajectory.test.ts.",
+  "settings": {
+    "target": "tcp",
+    "rows": [
+      "vx",
+      "vy"
+    ],
+    "characteristic_length_m": 0.5,
+    "threshold": 0.05
+  },
+  "findings": [
+    {
+      "code": "TRAJECTORY_NEAR_SINGULAR",
+      "sample": 0,
+      "span": 59,
+      "joint": null
+    },
+    {
+      "code": "TRAJECTORY_TCP_MISMATCH",
+      "sample": 51,
+      "span": 1,
+      "joint": "j2"
+    },
+    {
+      "code": "TRAJECTORY_LIMIT",
+      "sample": 79,
+      "span": 43,
+      "joint": "j1"
+    },
+    {
+      "code": "TRAJECTORY_NEAR_SINGULAR",
+      "sample": 200,
+      "span": 9,
+      "joint": null
+    }
+  ],
+  "inverse_condition": {
+    "0": 0.0,
+    "25": 0.0,
+    "50": 0.0,
+    "75": 0.148896299,
+    "100": 0.281133561,
+    "125": 0.340085317,
+    "150": 0.281133561,
+    "175": 0.148896299,
+    "200": 0.0
+  },
+  "refused": {
+    "repeated_timestamp": {
+      "code": "TRAJECTORY_TIMESTAMP",
+      "sample": 7
+    },
+    "text_timestamp": {
+      "code": "TRAJECTORY_TIMESTAMP",
+      "sample": 3
+    },
+    "unknown_joint": {
+      "code": "TRAJECTORY_UNKNOWN_JOINT",
+      "sample": null
+    },
+    "missing_unit": {
+      "code": "TRAJECTORY_UNITS",
+      "sample": null
+    },
+    "wrong_frame": {
+      "code": "TRAJECTORY_FRAME",
+      "sample": null
+    },
+    "unknown_interpolation": {
+      "code": "TRAJECTORY_INTERPOLATION",
+      "sample": null
+    }
+  }
+}
