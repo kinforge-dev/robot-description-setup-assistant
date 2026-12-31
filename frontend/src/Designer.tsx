@@ -15,6 +15,7 @@ import {
   EyeOff,
   FileUp,
   FolderOpen,
+  GitCompare,
   Link2,
   ListTree,
   Package,
@@ -90,6 +91,7 @@ import { axisBetween, axisFrom, PlacementError, placedField, pointInParent, pose
 import type { Vector3 } from "./robotDefinition";
 import type * as THREE from "three";
 import { ArchiveError, openArchive } from "./projectArchive";
+import { Compare } from "./Compare";
 import { PROFILES, SCHEMA, type RobotDefinition } from "./robotDefinition";
 
 /** Which operations need the local RDSA service: the page does the rest on its own. */
@@ -207,7 +209,7 @@ async function readFile(file: File, profile: string): Promise<Opened[]> {
   return [{ definition: d, revision: null, meshes: new Map() }];
 }
 
-export function Designer() {
+export function Designer({ compare = false, onCompare }: { compare?: boolean; onCompare?: (on: boolean) => void } = {}) {
   const [restored] = useState(loadDraft);
   const [history, setHistory] = useState<History | null>(() =>
     restored ? (restored.history ? { ...restored.history, present: { ...restored.history.present, selection: restored.selection } } : start(restored.definition, restored.selection)) : null,
@@ -566,6 +568,9 @@ export function Designer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawer]);
 
+  // Compare two revisions (#313): a mode of the Designer, with its own files.
+  if (compare && onCompare) return <Compare onClose={() => onCompare(false)} />;
+
   if (!d || !history) {
     return (
       <div className="designer designer-empty">
@@ -582,6 +587,11 @@ export function Designer() {
             <button type="button" className="button" onClick={() => fileInput.current?.click()}>
               <FolderOpen aria-hidden /> Open a definition or project
             </button>
+            {onCompare && (
+              <button type="button" className="button" onClick={() => onCompare(true)}>
+                <GitCompare aria-hidden /> Compare two revisions
+              </button>
+            )}
           </div>
           <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
           {notice && (
@@ -813,6 +823,11 @@ export function Designer() {
           <button type="button" className="button small" onClick={() => fileInput.current?.click()}>
             <FolderOpen aria-hidden /> Open
           </button>
+          {onCompare && (
+            <button type="button" className="button small" onClick={() => onCompare(true)} title="Compare two URDF revisions in 3D and as numbers">
+              <GitCompare aria-hidden /> Compare
+            </button>
+          )}
           <button type="button" className="button small primary" onClick={save} disabled={!!blockers} title={blockers ? "Fix the problems under Blocks saving first" : "Save the definition as a JSON file (Ctrl+S)"}>
             <Save aria-hidden /> Save
           </button>

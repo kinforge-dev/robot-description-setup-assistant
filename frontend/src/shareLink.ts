@@ -7,6 +7,7 @@
  *   #/robot/ur5e?type=arm&q=ur           one robot, over the catalog
  *   #/build?arm=ur5e&end_effector=robotiq_2f85&turn.robotiq_2f85=90
  *   #/designer                           the Robot Designer, with nothing of what is open in it
+ *   #/designer/compare                   its comparison of two revisions (#313), without the files
  *   #/doctor                             Robot Doctor (#311); the file stays in the browser
  *
  * The user's own parts are only in their browser, so a link does not name them (#319): their ids
@@ -20,7 +21,7 @@ export type LinkState =
   | { view: "start" }
   // The Robot Designer (#301): only the page. What is open in it stays in the browser, so a
   // link never carries a definition, an entity or the name of a local file.
-  | { view: "designer" }
+  | { view: "designer"; compare?: boolean }
   | { view: "doctor" }
   | { view: "catalog"; typeFilter: PartType | ""; filter: FilterForm; robot?: string }
   | {
@@ -65,7 +66,7 @@ const withQuery = (path: string, query: URLSearchParams) => {
 
 export function linkOf(state: LinkState): string {
   if (state.view === "start") return "#/";
-  if (state.view === "designer") return "#/designer";
+  if (state.view === "designer") return state.compare ? "#/designer/compare" : "#/designer";
   if (state.view === "doctor") return "#/doctor";
   if (state.view === "catalog") {
     const query = filterQuery(state.typeFilter, state.filter);
@@ -96,6 +97,7 @@ export function readLink(hash: string): LinkState | null {
   const query = new URLSearchParams(search);
   if (path === "") return { view: "start" };
   if (path === "designer") return { view: "designer" };
+  if (path === "designer/compare") return { view: "designer", compare: true };
   if (path === "doctor") return { view: "doctor" };
   if (path === "build") {
     const assembly: PartIds = {};

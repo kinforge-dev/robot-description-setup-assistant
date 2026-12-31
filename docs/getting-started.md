@@ -116,6 +116,16 @@ exports, and `OUT/report.json` with the digest of every input and output.
 
 **Known diagnostic:** the unit question above. **Fix:** answer `mm`.
 
+**Installed client.** The same script drives an installed server from outside the checkout:
+
+```bash
+python3 tests/acceptance/authored_robot.py /tmp/demo --server rdsa-mcp
+```
+
+CI runs this in the `mcp-install` job, against `pip install "./rdsa[mcp]"` in a new venv with no
+ROS. It checks that the clarification is asked, that the moved `urdf_bundle` passes and that the
+`ros2_description` package is `not_run` there: it was generated, and nothing built it.
+
 **Verify:** the second script builds the package with `colcon build --parallel-workers 1` and
 compares TF with hand-computed poses. It needs ROS 2 Jazzy.
 
@@ -153,6 +163,20 @@ with spaces or quotes stay one argument.
 
 **Agent.** Call the MCP tool `inspect_description` with `{"path": "two_link.urdf"}`, with the server
 started as `rdsa-mcp --input <folder>`.
+
+**Agent repair.** An agent fixes a missing collision mesh in a copy, never in the original
+(#250). `tests/acceptance/repair_demo.py OUT [--server rdsa-mcp]` runs it on a synthetic arm
+whose collision mesh of `my_link_2` names a folder that was renamed (`mesh/` for `meshes/`):
+
+1. `inspect_description` reports `MESH_MISSING`.
+2. `plan_repair` proposes one edit with `confidence: unambiguous`, because one file has that
+   folder and name. It writes nothing. If only a file of the same name fits, such as the
+   visual mesh, it asks for `mappings[<address>]` instead (#158).
+3. `apply_repair` with `decision: apply` writes `my_arm_repaired` to the output folder and
+   inspects it again: `status: repaired`, `comparison: pass`.
+
+The script then checks that every original file has its old bytes and that the copy differs
+only in that address. CI runs it with the installed server, next to the authored example.
 
 **Expected output:** an `InspectionReport` with each check (`xml`, `tree`, `joints`,
 `geometry.visual`, `geometry.collision`, `inertial` and more), every file read with its SHA-256,
