@@ -1,4 +1,4 @@
-"""Read the points and triangles of an STL, OBJ or COLLADA file, bounded and without a network.
+"""Read the points and triangles of an STL, OBJ, COLLADA, glTF or PLY file, bounded and offline.
 
 Nothing here changes a file, follows a link out of the workspace or fetches a URL: a reference to
 another file (an OBJ's material library, a COLLADA image) is recorded and checked by the
@@ -8,7 +8,8 @@ guessed shape is never returned.
 Points stay in the file's own numbers. A COLLADA file's node transforms (matrix, translate,
 rotate, scale) are applied, as every viewer applies them, and recorded as ``authored``; its
 ``<unit meter>`` and ``<up_axis>`` are only read here. Applying them is ingest.normalize's job,
-exactly once.
+exactly once. glTF (gltf.py) and PLY (ply.py) follow the same rules; a glTF buffer beside the
+file is the one reference a decoder opens, because the triangles are in it.
 """
 from __future__ import annotations
 
@@ -28,7 +29,8 @@ from rdsa.workspace.safe_xml import parse_xml
 Point = tuple[float, float, float]
 Triangle = tuple[int, int, int]
 Matrix4 = tuple[tuple[float, ...], ...]
-FORMATS = {".stl": "model/stl", ".obj": "model/obj", ".dae": "model/vnd.collada+xml"}
+FORMATS = {".stl": "model/stl", ".obj": "model/obj", ".dae": "model/vnd.collada+xml",
+           ".gltf": "model/gltf+json", ".glb": "model/gltf-binary", ".ply": "application/x-ply"}
 MAX_TRIANGLES = 1_000_000  # about 1.6 GB of peak memory, see docs/geometry-ingestion.md
 _POLL = 4096  # triangles between looks at the stop event
 
@@ -44,7 +46,7 @@ class Reference:
 
 @dataclass
 class Decoded:
-    format: Literal["stl", "obj", "dae"]
+    format: Literal["stl", "obj", "dae", "gltf", "glb", "ply"]
     points: list[Point] = field(default_factory=list)
     triangles: list[Triangle] = field(default_factory=list)
     references: list[Reference] = field(default_factory=list)
@@ -52,6 +54,10 @@ class Decoded:
     up_axis: str | None = None  # what the file says (COLLADA only), such as Z_UP
     authored: bool = False  # node transforms other than the identity were applied
     welded: bool = False  # points are shared between triangles, as OBJ and COLLADA index them
+    primitive: Literal["triangles", "points"] = "triangles"  # points: a cloud, no faces (PLY)
+    instances: int = 0  # extra placements of a mesh already placed once (glTF, COLLADA nodes)
+    mirrored: int = 0  # placements with a mirroring transform; their winding was reversed
+    dropped: list[str] = field(default_factory=list)  # what the file has and was not read
 
 
 def _malformed(entity: str, message: str, evidence: str | None = None) -> WorkspaceError:
@@ -73,23 +79,72 @@ def _too_many(entity: str, count: int, limit: int) -> WorkspaceError:
 
 
 def decode(path: Path, entity: str, limits: Limits | None = None,
-           max_triangles: int = MAX_TRIANGLES) -> Decoded:
-    """Points and triangles of one mesh file; entity is its path as the caller wrote it."""
+           max_triangles: int = MAX_TRIANGLES, root: Path | None = None) -> Decoded:
+    """Points and triangles of one mesh file; entity is its path as the caller wrote it.
+
+    root bounds where a glTF may read a buffer from (the input root); by default the file's
+    own folder."""
     limits = limits or Limits()
     suffix = path.suffix.lower()
     if suffix not in FORMATS:
-        raise WorkspaceError("MESH_FORMAT_UNSUPPORTED", "only STL, OBJ and DAE files are read",
-                             entity=entity, observed=suffix, expected=sorted(FORMATS),
-                             next_action="Convert the mesh to STL, OBJ or DAE.")
+        raise WorkspaceError("MESH_FORMAT_UNSUPPORTED", "only STL, OBJ, DAE, glTF, GLB and PLY "
+                             "files are read as meshes", entity=entity, observed=suffix,
+                             expected=sorted(FORMATS),
+                             next_action="Convert the mesh to one of them; see "
+                                         "rdsa.geometry.formats.readers() for CAD files.")
     size = path.stat().st_size
     if size > limits.max_file_bytes:
         raise WorkspaceError("MESH_TOO_LARGE", "the mesh file is larger than allowed",
                              entity=entity, expected=limits.max_file_bytes, observed=size,
                              unit="byte", next_action="Simplify the mesh first.")
     data = path.read_bytes()
+    if suffix in (".gltf", ".glb"):
+        return _gltf(data, entity, path, root, limits, max_triangles)
+    if suffix == ".ply":
+        return _ply(data, entity, max_triangles)
     reader: Callable[[bytes, str, Limits, int], Decoded] = {
         ".stl": _stl, ".obj": _obj, ".dae": _dae}[suffix]
     return reader(data, entity, limits, max_triangles)
+
+
+def _gltf(data: bytes, entity: str, path: Path, root: Path | None, limits: Limits,
+          max_triangles: int) -> Decoded:
+    from rdsa.geometry import gltf
+
+    try:
+        found = gltf.read(data, entity, path, root, max_triangles, limits.max_file_bytes,
+                          _check_stop)
+    except (struct.error, ValueError, TypeError, KeyError, IndexError) as error:
+        if isinstance(error, WorkspaceError):
+            raise
+        raise _malformed(entity, "the glTF file cannot be read", str(error)) from None
+    points, triangles, dropped = found["points"], found["triangles"], found["dropped"]
+    primitive: Literal["triangles", "points"] = "triangles"
+    if not triangles and found["loose"]:
+        points, primitive = found["loose"], "points"
+    elif found["loose"]:
+        dropped = sorted({*dropped, "point primitives beside triangles"})
+    refs = [Reference(kind="geometry", target=u) for u in found["references"]
+            if u not in found["images"]] + [Reference(kind="texture", target=u)
+                                            for u in found["images"]]
+    return Decoded(format="glb" if data[:4] == b"glTF" else "gltf", points=points,
+                   triangles=triangles, references=refs, metres_per_unit=1.0, up_axis="Y_UP",
+                   authored=found["authored"], welded=True, primitive=primitive,
+                   instances=found["instances"], mirrored=found["mirrored"], dropped=dropped)
+
+
+def _ply(data: bytes, entity: str, max_triangles: int) -> Decoded:
+    from rdsa.geometry import ply
+
+    try:
+        found = ply.read(data, entity, max_triangles, _check_stop)
+    except (struct.error, ValueError, KeyError, IndexError) as error:
+        if isinstance(error, WorkspaceError):
+            raise
+        raise _malformed(entity, "the PLY file cannot be read", str(error)) from None
+    return Decoded(format="ply", points=found["points"], triangles=found["triangles"],
+                   welded=True, primitive="triangles" if found["faces"] else "points",
+                   dropped=found["dropped"])
 
 
 # STL -----------------------------------------------------------------------------------------

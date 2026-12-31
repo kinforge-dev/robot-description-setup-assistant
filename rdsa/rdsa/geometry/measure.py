@@ -45,6 +45,9 @@ class Measurement(Contract):
     watertight: CheckStatus = "not_run"
     open_edges: int | None = None  # edges of only one triangle
     winding: Literal["consistent", "inconsistent", "unknown"] = "unknown"
+    primitive: Literal["triangles", "points"] = "triangles"  # points: a cloud without faces
+    mirrored: int = 0  # placements that mirror the mesh; their winding was reversed on reading
+    dropped: tuple[str, ...] = ()  # what the file has and was not read
 
 
 def bounds(points: list[Point]) -> Bounds | None:
@@ -105,12 +108,16 @@ def measure(mesh: Decoded) -> Measurement:
     manifold = all(n == 2 for n in undirected.values())
     consistent = all(n == 1 and directed.get((edge % size) * size + edge // size) == 1
                      for edge, n in directed.items())
+    cloud = mesh.primitive == "points"
     return Measurement(
         triangles=len(triangles), points=len(distinct), bounds=box, non_finite=non_finite,
-        degenerate=degenerate, bodies=bodies,
-        watertight="pass" if manifold and consistent and triangles else "fail",
-        open_edges=open_edges,
-        winding="consistent" if consistent else ("inconsistent" if manifold else "unknown"))
+        degenerate=degenerate, bodies=None if cloud else bodies,
+        watertight="not_run" if cloud else
+        ("pass" if manifold and consistent and triangles else "fail"),
+        open_edges=None if cloud else open_edges,
+        winding="unknown" if cloud else
+        ("consistent" if consistent else ("inconsistent" if manifold else "unknown")),
+        primitive=mesh.primitive, mirrored=mesh.mirrored, dropped=tuple(mesh.dropped))
 
 
 def observations(m: Measurement, entity: str) -> list[Diagnostic]:
@@ -127,6 +134,27 @@ def observations(m: Measurement, entity: str) -> list[Diagnostic]:
             message="the mesh has triangles without area", entity=entity,
             observed=m.degenerate, expected=0,
             next_action="Suggested repair: remove them in the CAD or mesh tool."))
+    if m.primitive == "points":
+        found.append(Diagnostic(
+            code="MESH_POINTS_ONLY", severity="info",
+            message="the file holds points and no faces: it can be shown as points, but it has "
+                    "no surface, volume or inertia", entity=entity, observed=m.points,
+            evidence="vertices without faces",
+            next_action="Use it as a reference only, or rebuild a surface in a mesh tool and "
+                        "check it before using it as a link's mesh."))
+    if m.mirrored:
+        found.append(Diagnostic(
+            code="MESH_MIRRORED_PLACEMENT", severity="info",
+            message="a placement mirrors the mesh; its triangles were reversed so that their "
+                    "normals still point out", entity=entity, observed=m.mirrored,
+            evidence="node transform with a negative determinant",
+            next_action="Check that the mirrored copy is meant (a left and a right part)."))
+    if m.dropped:
+        found.append(Diagnostic(
+            code="MESH_FEATURES_DROPPED", severity="info",
+            message="parts of the file were not read: " + ", ".join(m.dropped), entity=entity,
+            observed=list(m.dropped),
+            next_action="Only the geometry was read. Keep the source file for the rest."))
     if m.watertight == "fail":
         found.append(Diagnostic(
             code="MESH_NOT_WATERTIGHT", severity="info",

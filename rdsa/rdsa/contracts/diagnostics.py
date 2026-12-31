@@ -36,7 +36,7 @@ CATEGORIES: tuple[tuple[str, Category], ...] = (
     ("PACKAGE_", "artifact"), ("ARTIFACT_", "artifact"), ("INVENTORY_", "artifact"),
     ("REPORT_", "input"), ("STAGING_", "environment"), ("INTERNAL_", "internal"),
     ("TARGET_", "input"), ("REVISION_", "input"), ("REPAIR_", "input"), ("RECIPE_", "input"),
-    ("REPLAY_", "input"), ("DRAFT_", "input"),
+    ("REPLAY_", "input"), ("DRAFT_", "input"), ("SCENE_", "input"),
 )
 CODE = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")
 
