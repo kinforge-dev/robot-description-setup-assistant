@@ -321,6 +321,23 @@ def test_another_isaac_version_is_not_run(tmp_path, monkeypatch):
     assert {r.name: r.version for r in found.runtimes}["isaac_sim"] == "5.1.0"
 
 
+def test_runner_uses_only_names_openusd_has():
+    # The runner only runs in Isaac Sim; usd-core has the same pxr classes, so a misspelt one
+    # (XFormCache for XformCache cost a GPU run) is caught here.
+    import ast
+
+    import pxr
+    source = Path(runner.__file__).with_name("isaac_runner.py").read_text(encoding="utf-8")
+    used = {(node.value.id, node.attr) for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+            and node.value.id in ("Gf", "UsdGeom", "UsdPhysics", "Usd", "Sdf")}
+    assert used
+    missing = [f"{module}.{name}" for module, name in sorted(used)
+               if not hasattr(getattr(__import__("pxr", fromlist=[module]), module), name)]
+    assert not missing, missing
+    assert pxr
+
+
 @pytest.mark.parametrize(("found", "same"), [("6.2.0", True), ("6.2.0.0", True), ("6.2", True),
                                              ("6.2.0.1", False), ("6.2.1", False),
                                              ("5.1.0", False), (None, False)])
