@@ -1,0 +1,157 @@
+{
+  "$defs": {
+    "Resources": {
+      "additionalProperties": false,
+      "description": "What a job may use. A runner refuses a job that asks for more than it offers.",
+      "properties": {
+        "cpus": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 64,
+          "title": "Cpus",
+          "type": "number"
+        },
+        "memory_mb": {
+          "default": 2048,
+          "exclusiveMinimum": 0,
+          "maximum": 262144,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "gpu": {
+          "default": false,
+          "title": "Gpu",
+          "type": "boolean"
+        },
+        "network": {
+          "default": false,
+          "description": "Fetch pinned sources; off by default",
+          "title": "Network",
+          "type": "boolean"
+        }
+      },
+      "title": "Resources",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One verification of one artifact at one level.",
+  "properties": {
+    "protocol": {
+      "const": "rdsa.job/1",
+      "default": "rdsa.job/1",
+      "title": "Protocol",
+      "type": "string"
+    },
+    "job_id": {
+      "pattern": "^job_[A-Za-z0-9_-]{8,64}$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "artifact_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Artifact Digest",
+      "type": "string"
+    },
+    "artifact_path": {
+      "description": "Where the worker finds the bytes: a local path, a path in the container, or the name of the uploaded bundle",
+      "title": "Artifact Path",
+      "type": "string"
+    },
+    "target": {
+      "title": "Target",
+      "type": "string"
+    },
+    "options": {
+      "additionalProperties": true,
+      "title": "Options",
+      "type": "object"
+    },
+    "level": {
+      "description": "The verifier profile, such as generated or runtime",
+      "title": "Level",
+      "type": "string"
+    },
+    "model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Revision"
+    },
+    "recipe_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recipe Sha256"
+    },
+    "assets_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assets Sha256"
+    },
+    "runtime": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Image or version the job needs, such as an Isaac Sim release; None: what the worker has",
+      "title": "Runtime"
+    },
+    "capabilities": {
+      "default": [
+        "cpu"
+      ],
+      "description": "Such as cpu, gpu",
+      "items": {
+        "type": "string"
+      },
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "timeout_s": {
+      "default": 600.0,
+      "exclusiveMinimum": 0,
+      "maximum": 21600.0,
+      "title": "Timeout S",
+      "type": "number"
+    },
+    "resources": {
+      "$ref": "#/$defs/Resources"
+    }
+  },
+  "required": [
+    "job_id",
+    "artifact_digest",
+    "artifact_path",
+    "target",
+    "level"
+  ],
+  "title": "JobRequest",
+  "type": "object",
+  "$id": "https://github.com/sshaizkhan/robot-description-setup-assistant/schemas/job-request-1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

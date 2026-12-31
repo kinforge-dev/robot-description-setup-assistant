@@ -1,0 +1,137 @@
+{
+  "cases": [
+    {
+      "bounds_m": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.1,
+          0.1,
+          0.1
+        ]
+      ],
+      "codes": [],
+      "export_scale": 0.001,
+      "file": "cube_100mm.stl",
+      "metres_per_unit": 0.001,
+      "references": [],
+      "unit": "mm"
+    },
+    {
+      "bounds_m": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.1,
+          0.1,
+          0.1
+        ]
+      ],
+      "codes": [],
+      "export_scale": 1.0,
+      "file": "cube_0.1m.obj",
+      "metres_per_unit": 1.0,
+      "references": [
+        "cube.mtl"
+      ],
+      "unit": "m"
+    },
+    {
+      "bounds_m": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.1,
+          0.1,
+          0.1
+        ]
+      ],
+      "codes": [],
+      "export_scale": 1.0,
+      "file": "cube_meter_0.001.dae",
+      "metres_per_unit": 0.001,
+      "references": [],
+      "unit": null
+    },
+    {
+      "bounds_m": null,
+      "codes": [
+        "MESH_UNIT_MISSING"
+      ],
+      "export_scale": null,
+      "file": "cube_100mm.stl",
+      "metres_per_unit": null,
+      "references": [],
+      "unit": null
+    },
+    {
+      "bounds_m": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.001,
+          0.001,
+          0.001
+        ]
+      ],
+      "codes": [],
+      "export_scale": 0.01,
+      "file": "cube_0.1m.obj",
+      "metres_per_unit": 0.01,
+      "references": [
+        "cube.mtl"
+      ],
+      "unit": "cm"
+    },
+    {
+      "bounds_m": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.1,
+          0.1,
+          0.1
+        ]
+      ],
+      "codes": [],
+      "export_scale": 1.0,
+      "file": "cube_meter_0.001.dae",
+      "metres_per_unit": 0.001,
+      "references": [],
+      "unit": "mm"
+    },
+    {
+      "bounds_m": null,
+      "codes": [
+        "MESH_UNIT_CONFLICT"
+      ],
+      "export_scale": null,
+      "file": "cube_meter_0.001.dae",
+      "metres_per_unit": null,
+      "references": [],
+      "unit": "in"
+    }
+  ],
+  "files": {
+    "cube.mtl": "newmtl grey\nKd 0.7 0.7 0.7\nmap_Kd -s 1 1 1 textures/grey.png\n",
+    "cube_0.1m.obj": "# a 0.1 m cube\nmtllib cube.mtl\no cube\nv 0 0 0\nv 0 0 0.1\nv 0 0.1 0\nv 0 0.1 0.1\nv 0.1 0 0\nv 0.1 0 0.1\nv 0.1 0.1 0\nv 0.1 0.1 0.1\nusemtl grey\nf 1 3 7 5\nf 2 6 8 4\nf 1 5 6 2\nf 3 4 8 7\nf 1 2 4 3\nf 5 7 8 6\n",
+    "cube_100mm.stl": "solid cube_100mm\n  facet normal 0 0 0\n    outer loop\n      vertex 0 0 0\n      vertex 0 100 0\n      vertex 100 100 0\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 0 0 0\n      vertex 100 100 0\n      vertex 100 0 0\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 0 0 100\n      vertex 100 0 100\n      vertex 100 100 100\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 0 0 100\n      vertex 100 100 100\n      vertex 0 100 100\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 0 0 0\n      vertex 100 0 0\n      vertex 100 0 100\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 0 0 0\n      vertex 100 0 100\n      vertex 0 0 100\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 0 100 0\n      vertex 0 100 100\n      vertex 100 100 100\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 0 100 0\n      vertex 100 100 100\n      vertex 100 100 0\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 0 0 0\n      vertex 0 0 100\n      vertex 0 100 100\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 0 0 0\n      vertex 0 100 100\n      vertex 0 100 0\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 100 0 0\n      vertex 100 100 0\n      vertex 100 100 100\n    endloop\n  endfacet\n  facet normal 0 0 0\n    outer loop\n      vertex 100 0 0\n      vertex 100 100 100\n      vertex 100 0 100\n    endloop\n  endfacet\nendsolid cube_100mm\n",
+    "cube_meter_0.001.dae": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<COLLADA xmlns=\"http://www.collada.org/2005/11/COLLADASchema\" version=\"1.4.1\">\n  <asset><unit name=\"millimeter\" meter=\"0.001\"/><up_axis>Z_UP</up_axis></asset>\n  <library_geometries>\n    <geometry id=\"cube\" name=\"cube\"><mesh>\n      <source id=\"cube-pos\"><float_array id=\"cube-pos-array\" count=\"24\">-50 -50 -50 -50 -50 50 -50 50 -50 -50 50 50 50 -50 -50 50 -50 50 50 50 -50 50 50 50</float_array>\n        <technique_common><accessor source=\"#cube-pos-array\" count=\"8\" stride=\"3\">\n          <param name=\"X\" type=\"float\"/><param name=\"Y\" type=\"float\"/><param name=\"Z\" type=\"float\"/>\n        </accessor></technique_common></source>\n      <vertices id=\"cube-vtx\"><input semantic=\"POSITION\" source=\"#cube-pos\"/></vertices>\n      <triangles count=\"12\"><input semantic=\"VERTEX\" source=\"#cube-vtx\" offset=\"0\"/><p>0 2 6 0 6 4 1 5 7 1 7 3 0 4 5 0 5 1 2 3 7 2 7 6 0 1 3 0 3 2 4 6 7 4 7 5</p></triangles>\n    </mesh></geometry>\n  </library_geometries>\n  <library_visual_scenes>\n    <visual_scene id=\"scene\"><node id=\"cube-node\"><translate>50 50 50</translate>\n      <instance_geometry url=\"#cube\"/></node></visual_scene>\n  </library_visual_scenes>\n  <scene><instance_visual_scene url=\"#scene\"/></scene>\n</COLLADA>\n"
+  },
+  "note": "Written by rdsa/test/test_geometry.py (RDSA_WRITE_CASES=1). Do not edit."
+}

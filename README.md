@@ -8,19 +8,19 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sshaizkhan/robot-description-setup-assistant/actions/workflows/ci.yml"><img src="https://github.com/sshaizkhan/robot-description-setup-assistant/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
+  <a href="https://github.com/kinforge-dev/robot-description-setup-assistant/actions/workflows/ci.yml"><img src="https://github.com/kinforge-dev/robot-description-setup-assistant/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
   <a href="https://docs.ros.org/en/jazzy/"><img src="https://img.shields.io/badge/ROS_2-Jazzy_%7C_Humble-blue" alt="ROS 2 Jazzy and Humble"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue" alt="License: BSD-3-Clause"></a>
 </p>
 
 **Find an industrial robot, look at it in 3D in your browser, and download a ROS 2 package that starts it.** The catalog
 holds 206 arms from KUKA, FANUC, ABB, Yaskawa Motoman and Universal Robots, 2 Robotiq grippers, 2 simple tools and 5 bases. The
-[website](https://sshaizkhan.github.io/robot-description-setup-assistant/) has 204 of the arms: the license of the UR20
+[website](https://kinforge-dev.github.io/robot-description-setup-assistant/) has 204 of the arms: the license of the UR20
 and UR30 meshes does not allow it, so they are only in the app on your computer.
 
 Normally you search for a URDF, build it and open RViz, just to see whether it is the right robot. Here you click on it.
 
-**[Try it in your browser](https://sshaizkhan.github.io/robot-description-setup-assistant/)**, with nothing to install.
+**[Try it in your browser](https://kinforge-dev.github.io/robot-description-setup-assistant/)**, with nothing to install.
 Install it on your computer, as below, for **Live** and the UR20 and UR30. After the download,
 [docs/next-steps.md](docs/next-steps.md) shows how to go on to MoveIt 2 and simulation.
 
@@ -43,6 +43,12 @@ Install it on your computer, as below, for **Live** and the UR20 and UR30. After
   For tools without ROS, download or copy the URDF alone, or, in the app on your computer, the URDF with its meshes.
 - **Let an agent do it.** `rdsa-mcp` gives Claude Code, Codex and other MCP clients the catalog, assembly checks,
   inspection and export as tools, on your computer over stdio. See [docs/mcp.md](docs/mcp.md).
+- **Diagnose a description someone gave you.** Robot Doctor (`rdsa-doctor`, the MCP tool `diagnose_description` and
+  the Robot Doctor page of the local app) reads a URDF or package without running it and says what fails, where, what
+  probably causes what and what to do next. See [docs/doctor.md](docs/doctor.md).
+- **Review a change.** `python3 -m rdsa.changes before.urdf after.urdf` says what changed in the mechanics of a robot
+  (joints, axes, masses, collision meshes) and how far its tool moves at the poses you name. See
+  [docs/model-diff.md](docs/model-diff.md).
 
 ![A KUKA arm in the 3D viewer, with one slider per joint and a button for a random pose](docs/images/05-viewer-3d.png)
 
@@ -61,7 +67,7 @@ Node.js is optional: without `npm`, or with a Node older than 18, `run.sh` downl
 
 ```bash
 mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
-git clone https://github.com/sshaizkhan/robot-description-setup-assistant.git
+git clone https://github.com/kinforge-dev/robot-description-setup-assistant.git
 cd robot-description-setup-assistant
 ./bootstrap.sh
 ```
@@ -142,11 +148,11 @@ Docker needs neither ROS 2 nor Ubuntu on your machine. Start the published image
 docker run --rm --init -p 127.0.0.1:8000:8000 ghcr.io/sshaizkhan/robot-description-setup-assistant:latest
 ```
 
-Open <http://127.0.0.1:8000>. Each [release](https://github.com/sshaizkhan/robot-description-setup-assistant/releases)
+Open <http://127.0.0.1:8000>. Each [release](https://github.com/kinforge-dev/robot-description-setup-assistant/releases)
 has an image of its own version, such as `:1.0.0`. To build the image from a clone instead:
 
 ```bash
-git clone https://github.com/sshaizkhan/robot-description-setup-assistant.git
+git clone https://github.com/kinforge-dev/robot-description-setup-assistant.git
 cd robot-description-setup-assistant
 docker/image.sh build
 docker run --rm --init -p 127.0.0.1:8000:8000 rdsa

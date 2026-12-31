@@ -1,0 +1,537 @@
+{
+  "$defs": {
+    "Adapter": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "mass_kg": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: not known",
+          "title": "Mass Kg"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Adapter",
+      "type": "object"
+    },
+    "ArmConstraints": {
+      "additionalProperties": false,
+      "properties": {
+        "axes": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Axes"
+        },
+        "collaborative": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "true: only collaborative",
+          "title": "Collaborative"
+        },
+        "brands": {
+          "default": [],
+          "description": "Empty: any brand",
+          "items": {
+            "type": "string"
+          },
+          "title": "Brands",
+          "type": "array"
+        }
+      },
+      "title": "ArmConstraints",
+      "type": "object"
+    },
+    "BaseCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "pose": {
+          "$ref": "#/$defs/Pose",
+          "description": "Of the arm's mount frame in world, pedestal included"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "pose"
+      ],
+      "title": "BaseCandidate",
+      "type": "object"
+    },
+    "Pose": {
+      "additionalProperties": false,
+      "properties": {
+        "xyz": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Xyz",
+          "type": "array"
+        },
+        "rpy": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: the orientation is not given",
+          "title": "Rpy"
+        }
+      },
+      "required": [
+        "xyz"
+      ],
+      "title": "Pose",
+      "type": "object"
+    },
+    "Surface": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "top_z": {
+          "description": "Height of the top in world; context, not a target",
+          "title": "Top Z",
+          "type": "number"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "top_z"
+      ],
+      "title": "Surface",
+      "type": "object"
+    },
+    "Tolerance": {
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Length unit of the task",
+          "title": "Position"
+        },
+        "orientation": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Angle unit of the task",
+          "title": "Orientation"
+        }
+      },
+      "title": "Tolerance",
+      "type": "object"
+    },
+    "Tool": {
+      "additionalProperties": false,
+      "properties": {
+        "gripper": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Catalog id of the gripper, if any",
+          "title": "Gripper"
+        },
+        "mass_kg": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: the catalog's, or unknown",
+          "title": "Mass Kg"
+        },
+        "rated_payload_kg": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of the gripper. None: the catalog's, or unknown",
+          "title": "Rated Payload Kg"
+        },
+        "tcp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pose"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of the TCP in the flange frame, adapters included. None: not known"
+        }
+      },
+      "title": "Tool",
+      "type": "object"
+    },
+    "Units": {
+      "additionalProperties": false,
+      "properties": {
+        "length": {
+          "default": "m",
+          "enum": [
+            "m",
+            "mm"
+          ],
+          "title": "Length",
+          "type": "string"
+        },
+        "angle": {
+          "default": "rad",
+          "enum": [
+            "rad",
+            "deg"
+          ],
+          "title": "Angle",
+          "type": "string"
+        }
+      },
+      "title": "Units",
+      "type": "object"
+    },
+    "Waypoint": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "approach",
+            "pick",
+            "retreat",
+            "place"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "frame": {
+          "description": "Which frame pose places in world",
+          "enum": [
+            "tcp",
+            "workpiece"
+          ],
+          "title": "Frame",
+          "type": "string"
+        },
+        "pose": {
+          "$ref": "#/$defs/Pose"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tolerance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "surface": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Surface it is on or above",
+          "title": "Surface"
+        },
+        "stack_level": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stack Level"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "frame",
+        "pose"
+      ],
+      "title": "Waypoint",
+      "type": "object"
+    },
+    "Workpiece": {
+      "additionalProperties": false,
+      "properties": {
+        "mass_kg": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: not known",
+          "title": "Mass Kg"
+        },
+        "grasp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pose"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of the TCP in the workpiece frame while held. None: not known"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Length, width, height; context",
+          "title": "Size"
+        }
+      },
+      "title": "Workpiece",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "rdsa.pick-place-task",
+      "default": "rdsa.pick-place-task",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "pattern": "^1\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    },
+    "id": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Id"
+    },
+    "units": {
+      "$ref": "#/$defs/Units",
+      "default": {
+        "length": "m",
+        "angle": "rad"
+      }
+    },
+    "workpiece": {
+      "$ref": "#/$defs/Workpiece",
+      "default": {
+        "mass_kg": null,
+        "grasp": null,
+        "size": null
+      }
+    },
+    "tool": {
+      "$ref": "#/$defs/Tool",
+      "default": {
+        "gripper": null,
+        "mass_kg": null,
+        "rated_payload_kg": null,
+        "tcp": null
+      }
+    },
+    "adapters": {
+      "default": [],
+      "description": "Between flange and tool",
+      "items": {
+        "$ref": "#/$defs/Adapter"
+      },
+      "title": "Adapters",
+      "type": "array"
+    },
+    "bases": {
+      "default": [],
+      "description": "Alternatives",
+      "items": {
+        "$ref": "#/$defs/BaseCandidate"
+      },
+      "title": "Bases",
+      "type": "array"
+    },
+    "surfaces": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Surface"
+      },
+      "title": "Surfaces",
+      "type": "array"
+    },
+    "waypoints": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Waypoint"
+      },
+      "title": "Waypoints",
+      "type": "array"
+    },
+    "arm": {
+      "$ref": "#/$defs/ArmConstraints",
+      "default": {
+        "axes": null,
+        "collaborative": null,
+        "brands": []
+      }
+    },
+    "notes": {
+      "default": "",
+      "title": "Notes",
+      "type": "string"
+    }
+  },
+  "title": "PickPlaceTask",
+  "type": "object"
+}

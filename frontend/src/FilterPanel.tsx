@@ -12,6 +12,8 @@ import {
   type FilterForm,
 } from "./robotFilter";
 import { REPOSITORY } from "./site";
+import { TaskPanel } from "./TaskPanel";
+import type { TaskForm } from "./taskForm";
 
 interface FilterPanelProps {
   categories: CategoryInfo[];
@@ -19,6 +21,9 @@ interface FilterPanelProps {
   type: PartType | ""; // the tab above the list
   form: FilterForm;
   onChange: (form: FilterForm) => void;
+  // A pick-and-place task to screen the arms with (#326); only where arms are listed.
+  task?: TaskForm;
+  onTaskChange?: (task: TaskForm) => void;
 }
 
 interface ChoiceProps {
@@ -81,6 +86,8 @@ export function FilterPanel({
   type,
   form,
   onChange,
+  task,
+  onTaskChange,
 }: FilterPanelProps) {
   // Only matters on narrow screens, where the filters are folded away.
   const [open, setOpen] = useState(false);
@@ -217,6 +224,9 @@ export function FilterPanel({
         >
           Clear filters
         </button>
+        {task && onTaskChange && (type === "" || type === "arm") && (
+          <TaskPanel form={task} onChange={onTaskChange} />
+        )}
         <a
           className="request-robot"
           href={`${REPOSITORY}/issues/new?template=robot.yml`}

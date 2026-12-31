@@ -90,7 +90,11 @@ export interface RobotDefinition {
     string,
     { provenance?: string; confidence?: string; source?: string; note?: string }
   >;
+  extensions?: Record<string, unknown>;
 }
+
+/** Joints that would close a loop, kept as written (rdsa.authoring.explicit, #295). */
+export const CLOSED_CHAIN = "rdsa.closed_chain";
 
 export const PROFILES: Record<string, string[]> = {
   kinematic: ["kinematic"],
@@ -509,6 +513,18 @@ function kinematic(d: RobotDefinition): Diagnostic[] {
   const found: Diagnostic[] = [];
   const links = d.links ?? [];
   const joints = d.joints ?? [];
+  const closing = d.extensions?.[CLOSED_CHAIN];
+  if (Array.isArray(closing) && closing.length) {
+    found.push(
+      ask(
+        "DEFINITION_CLOSED_CHAIN",
+        "the component has a closed kinematic chain, which a tree cannot hold",
+        `extensions.${CLOSED_CHAIN}`,
+        null,
+        { observed: closing.map((j) => (j as { id?: string }).id) },
+      ),
+    );
+  }
   if (!links.length)
     found.push(
       ask(
