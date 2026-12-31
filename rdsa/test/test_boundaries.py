@@ -38,7 +38,8 @@ EXCEPTIONS: dict[tuple[str, str], tuple[str, str]] = {
     ("rdsa.guidance.run", "rdsa.mcp"): ("runs a guidance example through the tools", "#467"),
     ("rdsa.guidance.run", "rdsa.mcp.tools"): ("runs a guidance example through the tools",
                                                "#467"),
-    ("rdsa.jobs.worker", "rdsa.mcp.tools"): ("reads the tools' VERSION for its report", "#467"),
+    ("rdsa.operations", "rdsa.mcp.tools"): (
+        "operations() loads the operations not moved out of rdsa.mcp.tools yet", "#467"),
     ("rdsa.api", "rdsa.mcp.tools"): ("the Python Client dispatches through the MCP tools",
                                      "#467"),
     ("rdsa.cli", "rdsa.mcp.tools"): ("the CLI takes its commands and help from the MCP tools",

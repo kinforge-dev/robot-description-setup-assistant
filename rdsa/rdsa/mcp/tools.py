@@ -23,9 +23,9 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Generic, Literal, TypeVar
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
+from pydantic import BaseModel, Field
 
 from rdsa.applications.pick_place import Screen
 from rdsa.applications.pose_study import Box, PoseStudy, Settings
@@ -36,38 +36,31 @@ from rdsa.contracts.scene import SceneReport
 from rdsa.doctor import DoctorInput, DoctorReport
 from rdsa.guidance.model import Entry, Page
 from rdsa.inspection.report import InspectionReport
+from rdsa.operations import (  # noqa: F401  (re-exported: their home before #467)
+    OPERATIONS,
+    SUMMARY,
+    VERSION,
+    Envelope,
+    Model,
+    Needs,
+    Operation,
+    Status,
+    T,
+    call,
+    failure,
+    register,
+    short,
+)
 from rdsa.readiness.matrix import Matrix
 from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
-from rdsa.service.parts import DescribeQuery, Description, PartQuery, SearchResult
 from rdsa.service.resolved import ResolveInput, Summary
 from rdsa.service.resolved import summary as summarize
 
 log = logging.getLogger("rdsa.mcp")
 SERVER = "rdsa"
-VERSION = "0.1.0"  # of the tools: a tool whose answer changes meaning gets a new version
-SUMMARY = 300  # characters of a summary at most
 HANDLE_TTL_S = 3600.0  # a resolved model's handle is good for an hour of this process
-Status = Literal["ok", "needs_input", "blocked", "error"]
-T = TypeVar("T")
-
-
-class Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-
-
-class Needs(Model):
-    field: str  # the field of the input to give next, such as task.workpiece_mass_kg
-    question: str
-    options: list[str] = Field(default_factory=list)
-
-
-class Envelope(Model, Generic[T]):
-    status: Status
-    summary: str
-    diagnostics: list[Diagnostic] = Field(default_factory=list)
-    needs: Needs | None = None
-    result: T | None = None
-    _png: bytes | None = PrivateAttr(default=None)  # sent as image content, not in result
+Tool = Operation  # the old name of the descriptor
+TOOLS: dict[str, Operation] = OPERATIONS  # the same registry
 
 
 @dataclass
@@ -120,7 +113,6 @@ class Context:
 
     def local_part(self, handle: str) -> Any:
         """The part of a local handle of this session, or HANDLE_* / LOCAL_PART_DISPOSED."""
-        from rdsa.contracts.diagnostics import DiagnosticError
 
         self.handles.resolve(handle, "local", session=self.session, workspace=self.workspace)
         part = self.local.get(handle)
@@ -136,7 +128,6 @@ class Context:
 
     def folders(self, write: bool = True) -> Any:
         """rdsa.workspace.Workspace of the input and output folders; exports need one."""
-        from rdsa.contracts.diagnostics import DiagnosticError
         from rdsa.workspace.roots import Workspace
 
         if not write:
@@ -181,7 +172,6 @@ class Context:
     def resolution(self, handle: str) -> Any:
         """The resolution behind a handle of this session, checked again: a mesh or source
         commit that changed since gives HANDLE_STALE, and the handle is dropped."""
-        from rdsa.contracts.diagnostics import DiagnosticError
 
         found = self.handles.resolve(handle, "model", session=self.session,
                                      workspace=self.workspace)
@@ -197,7 +187,6 @@ class Context:
         catalog=False: the work names no catalog part, such as an assembly of the user's own
         components or the handle of one (#451). Without a catalog, that gets a service with an
         empty catalog instead of the error; a catalog part in it is then unknown."""
-        from rdsa.contracts.diagnostics import DiagnosticError
         from rdsa.service import Service
 
         found = self._catalog_service()
@@ -271,22 +260,6 @@ def _quiet(name: str) -> Callable[[str], Any]:
     return look
 
 
-@dataclass(frozen=True)
-class Tool:
-    name: str
-    title: str
-    description: str
-    input: type[BaseModel]
-    output: type[BaseModel]  # the result inside the envelope
-    run: Callable[[Context, Any], Envelope]
-    read_only: bool = True
-    slow: bool = False  # runs in a worker thread and can be cancelled
-
-
-def short(text: str) -> str:
-    return text if len(text) <= SUMMARY else text[: SUMMARY - 1] + "…"
-
-
 # get_capabilities ----------------------------------------------------------------------------
 
 
@@ -355,7 +328,6 @@ def _short_target(target: dict[str, Any]) -> dict[str, Any]:
 
 def get_capabilities(context: Context, args: CapabilitiesInput) -> Envelope:
     """What this server can do here, without starting anything."""
-    from rdsa.contracts.diagnostics import DiagnosticError
 
     missing: list[Diagnostic] = []
     try:
@@ -477,16 +449,6 @@ def _works_here(context: Context, catalog: CatalogState,
     return works
 
 
-TOOLS: dict[str, Tool] = {}
-
-
-def register(tool: Tool) -> Tool:
-    if tool.name in TOOLS:
-        raise ValueError(f"the tool {tool.name} is registered already")
-    TOOLS[tool.name] = tool
-    return tool
-
-
 register(Tool(
     name="get_capabilities", title="What RDSA can do here",
     description="List the catalog, the sourced ROS 2 distribution, the formats RDSA reads, the "
@@ -496,48 +458,12 @@ register(Tool(
     input=CapabilitiesInput, output=Capabilities, run=get_capabilities))
 
 
-# search_parts and describe_part (#241) ---------------------------------------------------------
+# search_parts and describe_part (#241), now in rdsa.operations.catalog (#467) ----------------
 
+from rdsa.operations import catalog as _catalog  # noqa: E402  (registers them here, in order)
 
-
-def search_parts(context: Context, query: PartQuery) -> Envelope:
-    result, notes = context.service().search_parts(query)
-    if result.total:
-        shown = ", ".join(item.id for item in result.items[:8])
-        more = f" and {len(result.items) - 8} more on this page" if len(result.items) > 8 else ""
-        summary = f"{result.total} parts match: {shown}{more}"
-        if result.next_cursor:
-            summary += " (more pages)"
-    else:
-        summary = "no part meets every constraint; " + (notes[0].next_action or "")
-    return Envelope[SearchResult](status="ok", summary=short(summary), diagnostics=notes,
-                                  result=result)
-
-
-def describe_part(context: Context, query: DescribeQuery) -> Envelope:
-    result, notes = context.service().describe_part(query)
-    known = {k: q.value for k, q in result.specifications.items() if q.value is not None}
-    facts = ", ".join(f"{k} {v:g}" for k, v in known.items())
-    summary = f"{result.name} ({result.type}): {facts or 'no data sheet values'}"
-    if result.joints is not None:
-        movable = sum(j.type != "fixed" for j in result.joints)
-        summary += f"; {movable} movable joints, {len(result.meshes or [])} meshes"
-    return Envelope[Description](status="ok", summary=short(summary), diagnostics=notes,
-                                 result=result)
-
-
-register(Tool(
-    name="search_parts", title="Search catalog parts",
-    description="Find arms, grippers and bases by kind, brand, rated payload, reach, axes and "
-    "words. Unknown values never match a range. An empty result explains which constraint to "
-    "change instead of dropping one. Pages are stable; pass next_cursor for the next.",
-    input=PartQuery, output=SearchResult, run=search_parts))
-register(Tool(
-    name="describe_part", title="Describe a catalog part",
-    description="Everything known about one part: data sheet values with their source, mass "
-    "and rated payload apart, mount, flange and nominal TCP frames, joints with limits and "
-    "mimics, mesh files, source commit and license, and what is unknown.",
-    input=DescribeQuery, output=Description, run=describe_part, slow=True))
+search_parts = _catalog.search_parts
+describe_part = _catalog.describe_part
 
 
 # screen_pick_place (#326) ----------------------------------------------------------------------
@@ -653,7 +579,6 @@ register(Tool(
 def with_payload(args: ResolveInput) -> dict[str, Any] | Needs:
     """The spec with the load the user named in its task, or the question to ask first.
     TASK_CONFLICT where the spec's task already says otherwise."""
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.rules.payload import Question, meaning_of
 
     spec = dict(args.spec)
@@ -800,7 +725,6 @@ def _pins_of(path: Path) -> list[str]:
 
 
 def _offline_ready(context: Context, path: Path) -> Any:
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.offline import preflight
 
     found = preflight(context.offline, repos=_pins_of(path))  # type: ignore[arg-type]
@@ -822,7 +746,6 @@ def artifact_of(context: Context, args: VerifyInput) -> Any:
     an assertion about that artifact, and one that does not hold refuses the request before a
     verifier or job starts; omitted ones assert nothing. Without a handle all three of path,
     expected_digest and target are needed."""
-    from rdsa.contracts.diagnostics import DiagnosticError
 
     given = args.model_fields_set
     if args.artifact:
@@ -884,7 +807,6 @@ def _handle_conflicts(context: Context, args: VerifyInput, given: set[str],
 
 def _retained(context: Context, args: VerifyInput) -> Any:
     """An artifact of an earlier session, named by its path and the digest it had."""
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.contracts.evidence import identify, producer
     from rdsa.service.artifacts import Artifact
     from rdsa.workspace.roots import relative_parts
@@ -1018,7 +940,6 @@ class RevokeInput(Model):
 
 
 def revoke_disclosure(context: Context, args: RevokeInput) -> Envelope:
-    from rdsa.contracts.diagnostics import DiagnosticError
 
     if args.grant:
         try:
@@ -1114,7 +1035,6 @@ class PreflightOut(Model):
 
 
 def preflight_offline(context: Context, args: PreflightInput) -> Envelope:
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.offline import preflight
 
     if context.offline is None:
@@ -1222,7 +1142,6 @@ register(Tool(
 # render_preview (#244) -------------------------------------------------------------------------
 
 def render_preview(context: Context, args: Any) -> Envelope:
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.service.preview import PreviewOut, preview
 
     if (args.model is None) == (args.spec is None):
@@ -1251,7 +1170,6 @@ def render_preview(context: Context, args: Any) -> Envelope:
 def read_preview(context: Context, uri: str) -> bytes:
     """The PNG of a preview URI of this session and workspace, if the model it shows is still
     the one resolved: HANDLE_STALE, HANDLE_EXPIRED or REVISION_CONFLICT otherwise."""
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.service.preview import URI
 
     if not uri.startswith(URI):
@@ -1294,37 +1212,7 @@ def _preview_tool() -> Tool:
 register(_preview_tool())
 
 
-# Calling a tool, for every adapter (the MCP server, rdsa.api, the CLI) ----------------------------
-
-def failure(status: str, diagnostics: Sequence[Diagnostic]) -> Envelope:
-    first = diagnostics[0] if diagnostics else None
-    return Envelope(status=status,  # type: ignore[arg-type]
-                    summary=short(f"{first.code}: {first.message}" if first else status),
-                    diagnostics=list(diagnostics))
-
-
-def call(context: Context, tool: Tool, arguments: dict[str, Any] | None) -> Envelope:
-    """One call, without any transport: what every adapter answers for these arguments."""
-    try:
-        args = tool.input.model_validate(arguments or {})
-    except ValidationError as error:
-        return failure("error", [Diagnostic(
-            code="ARGUMENT_INVALID", path=".".join(map(str, item["loc"])) or None,
-            message=item["msg"], observed=item.get("input") if isinstance(
-                item.get("input"), (str, int, float, bool)) else None,
-            next_action="Correct the argument; tools/list has the schema.")
-            for item in error.errors()])
-    try:
-        return tool.run(context, args)
-    except DiagnosticError as error:
-        blocked = any(d.category in ("input", "policy") for d in error.diagnostics)
-        return failure("blocked" if blocked else "error", error.diagnostics)
-    except Exception as error:
-        log.exception("the tool %s broke", tool.name)
-        return failure("error", [Diagnostic(
-            code="INTERNAL_TOOL_ERROR", category="internal", entity=tool.name,
-            message=f"{type(error).__name__}: {str(error)[:300]}",
-            next_action="Report this; the server keeps running and other calls work.")])
+# Calling a tool, for every adapter: rdsa.operations.call and failure (#467) -------------------
 
 
 def load_catalog(files: Sequence[Path]) -> Any:
@@ -1394,7 +1282,6 @@ def _part_out(handle: str, part: Any) -> LocalPartOut:
 
 
 def import_part(context: Context, args: Any) -> Envelope:
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.local import import_part as run
 
     taken: set[str] = set()
@@ -1661,7 +1548,6 @@ class ExplainOut(Model):
 
 def _component_registry(context: Context) -> Any:
     from rdsa.components import CatalogProvider, DirectoryProvider, Registry
-    from rdsa.contracts.diagnostics import DiagnosticError
 
     providers: list[Any] = []
     try:
@@ -1798,7 +1684,6 @@ class ReadinessInput(Model):
 def readiness_matrix(context: Context, args: ReadinessInput) -> Envelope:
     import json
 
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.contracts.evidence import digest_of, identify
     from rdsa.readiness.matrix import Current, from_reports
     from rdsa.workspace.roots import relative_parts

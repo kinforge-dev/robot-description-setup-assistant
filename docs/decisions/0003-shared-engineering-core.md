@@ -81,8 +81,9 @@ Arrows point from a caller to what it uses. Nothing in the core points to an ada
    reports each forbidden module that got asked for, with the chain of modules that asked. The
    Python API and the CLI may not import the MCP adapter.
 2. **Today's breaks are listed, each with its reason and the issue that removes it.** Six are
-   for #467 (`rdsa.api`, `rdsa.cli`, `rdsa.guidance.index`, `rdsa.guidance.run` twice,
-   `rdsa.jobs.worker`, all on `rdsa.mcp.tools`). Two stay: the optional preview renderer imports
+   for #467 (`rdsa.api`, `rdsa.cli`, `rdsa.guidance.index`, `rdsa.guidance.run` twice and,
+   since step 1, `rdsa.operations.operations()`, all on `rdsa.mcp.tools`; step 1 removed
+   `rdsa.jobs.worker`'s). Two stay: the optional preview renderer imports
    numpy. A new break fails the test, and so does a listed one that no longer happens.
 3. **What callers see is recorded.** `test_public_surface.py` keeps the 49 tool names with their
    titles, read-only and slow flags, input and output field names and required fields; every
@@ -110,8 +111,12 @@ Arrows point from a caller to what it uses. Nothing in the core points to an ada
 Each step is one pull request that leaves every caller working, keeps `rdsa.mcp.tools` names
 importable, and passes the three tests above without writing their fixtures again.
 
-1. **A read**: move `get_capabilities` or `search_parts` into `rdsa.operations`, with the
-   descriptor type and `call()`. `rdsa.mcp.tools` re-exports them.
+1. **A read** (done): `rdsa.operations` holds the descriptor `Operation`, the registry
+   `OPERATIONS`, `register`, `call`, `failure`, `short`, the envelope models and `VERSION`;
+   `search_parts` and `describe_part` live in `rdsa.operations.catalog`. `rdsa.mcp.tools`
+   re-exports all of them under their old names (`Tool`, `TOOLS` are the same objects), so no
+   caller changed, and the surface and baseline fixtures are unchanged. `operations()` still
+   imports `rdsa.mcp.tools` to load the operations not moved yet: that exception goes in step 5.
 2. **An approval**: move `draft_questions` and `finalize_draft`, together with the session parts
    they use (project handles, the store). Coordinate with #466, which changes approval itself.
 3. **An export**: move `export_model` and the export request cache in `Context.exported`.

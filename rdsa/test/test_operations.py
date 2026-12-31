@@ -1,0 +1,56 @@
+"""The operation layer (#467): rdsa.operations holds the descriptor, the registry and call();
+rdsa.mcp.tools re-exports them under their old names, and the moved operations answer exactly as
+before through every caller."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from rdsa.api import Client
+
+ROOT = Path(__file__).resolve().parents[2]
+CATALOG = ROOT / "rdsa_parts" / "catalog.yaml"
+
+
+def test_the_operation_layer_loads_without_the_mcp_adapter():
+    code = ("import json, sys, rdsa.operations, rdsa.operations.catalog; "
+            "print(json.dumps(sorted(m for m in sys.modules if m.startswith('rdsa.mcp')))); "
+            "print(json.dumps(sorted(rdsa.operations.OPERATIONS)))")
+    done = subprocess.run([sys.executable, "-c", code], cwd=ROOT / "rdsa", capture_output=True,
+                          text=True, check=True)
+    adapters, moved = (json.loads(line) for line in done.stdout.splitlines())
+    assert adapters == [] and moved == ["describe_part", "search_parts"]
+
+
+def test_the_old_names_are_the_same_objects():
+    import rdsa.mcp.tools as tools
+    import rdsa.operations as ops
+
+    assert tools.TOOLS is ops.OPERATIONS and ops.operations() is ops.OPERATIONS
+    assert tools.Tool is ops.Operation and tools.call is ops.call
+    for name in ("Envelope", "Model", "Needs", "failure", "register", "short", "VERSION"):
+        assert getattr(tools, name) is getattr(ops, name), name
+    assert tools.search_parts is ops.catalog.search_parts
+    assert list(ops.OPERATIONS)[:3] == ["get_capabilities", "search_parts", "describe_part"]
+
+
+def test_a_moved_operation_answers_the_same_through_call_and_the_client():
+    from rdsa.operations import call, operations
+
+    arguments = {"type": "arm", "min_rated_payload_kg": 10}
+    with Client([CATALOG]) as client:
+        direct = call(client.context, operations()["search_parts"], arguments)
+        through = client.search_parts(**arguments)
+    assert direct.model_dump() == through.model_dump()
+    assert direct.status == "ok" and direct.result.total > 0
+
+
+def test_invalid_arguments_are_refused_the_same_way():
+    from rdsa.operations import call, operations
+
+    with Client([CATALOG]) as client:
+        found = call(client.context, operations()["describe_part"], {"identifier": "x"})
+    assert found.status == "error"
+    assert {d.code for d in found.diagnostics} == {"ARGUMENT_INVALID"}

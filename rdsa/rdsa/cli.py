@@ -179,7 +179,7 @@ def schema_of(name: str) -> dict[str, Any] | None:
 def run(options: argparse.Namespace, client: Any) -> dict[str, Any]:
     """The JSON document of one command."""
     from rdsa.api import OUTCOMES, outcome
-    from rdsa.mcp.tools import failure
+    from rdsa.operations import failure
 
     if options.command in COMMANDS:
         try:
