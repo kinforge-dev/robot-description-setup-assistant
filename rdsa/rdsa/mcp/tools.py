@@ -1327,6 +1327,10 @@ register(Tool(
     "pass, fail, unknown, not_run or inapplicable, with its scope, what it does not claim, the "
     "exact evidence and its freshness against the current artifact. Runs nothing.",
     input=ReadinessInput, output=Matrix, run=readiness_matrix))
-# Verification jobs outside this process (#269) ----------------------------------------------------
 
-from . import jobs as _jobs  # noqa: E402,F401  (registers list_runners and the job tools)
+
+# Tools of other modules, which register themselves with the tools above: the verification jobs
+# outside this process (#269: list_runners and the job tools) and the authoring tools (#298).
+
+from . import authoring_tools as _authoring_tools  # noqa: E402,F401
+from . import jobs as _jobs  # noqa: E402,F401

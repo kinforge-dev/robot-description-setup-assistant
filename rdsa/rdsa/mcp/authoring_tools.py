@@ -1,0 +1,233 @@
+"""MCP tools for drafts of robot definitions (#298): inspect geometry, create, open and edit a
+draft, ask what it lacks, finalize it into a local part. See rdsa.authoring.drafts.
+
+Results carry ids, revisions, paths and questions, never model contents or file bytes.
+"""
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import Field
+
+from rdsa.contracts.diagnostics import Diagnostic
+from rdsa.mcp.tools import Context, Envelope, Model, Needs, Tool, register, short
+
+PROFILE = Literal["kinematic", "geometry", "urdf", "planning", "dynamic"]
+
+
+def _store(context: Context, write: bool) -> Any:
+    from rdsa.project.store import ProjectStore
+
+    return ProjectStore(context.folders(write=True) if write else _read_only(context))
+
+
+def _read_only(context: Context) -> Any:
+    """A workspace that reads the output folder's projects, and writes nothing."""
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.workspace.roots import Workspace
+
+    if context.outputs is None:
+        raise DiagnosticError([Diagnostic(
+            code="WORKSPACE_READ_ONLY", message="this server has no output folder, so it keeps "
+            "no drafts", next_action="Restart rdsa-mcp with --output <folder>.")])
+    return Workspace(context.inputs or context.outputs, context.outputs)
+
+
+# inspect_geometry ------------------------------------------------------------------------------
+
+class GeometryInput(Model):
+    folder: str = Field(default=".", description="Input-relative folder of the mesh files")
+
+
+class AssetOut(Model):
+    path: str
+    size: int
+    sha256: str
+    kind: str
+    metres_per_unit: float | None = Field(description="From the file (COLLADA); else ask")
+
+
+class GeometryOut(Model):
+    folder: str
+    digest: str
+    assets: list[AssetOut]
+
+
+def inspect_geometry(context: Context, args: GeometryInput) -> Envelope:
+    from rdsa.geometry.ingest import inventory
+
+    found = inventory(context.folders(write=False), args.folder)
+    out = GeometryOut(folder=found.folder, digest=found.digest, assets=[
+        AssetOut(path=a.path, size=a.size, sha256=a.sha256, kind=a.kind,
+                 metres_per_unit=a.file_metres_per_unit) for a in found.assets])
+    meshes = [a for a in found.assets if a.kind == "mesh"]
+    return Envelope[GeometryOut](status="ok", summary=short(
+        f"{len(meshes)} meshes in {found.folder}: " + ", ".join(a.path for a in meshes[:8])),
+        diagnostics=list(found.diagnostics), result=out)
+
+
+register(Tool(
+    name="inspect_geometry", title="List the mesh files of a folder",
+    description="READS ONLY: every file under an input folder with its size and SHA-256. STL "
+    "and OBJ have no unit: a definition must say mm, m, cm or in for each.",
+    input=GeometryInput, output=GeometryOut, run=inspect_geometry, slow=True))
+
+
+# Drafts ----------------------------------------------------------------------------------------
+
+class DraftOut(Model):
+    project: str
+    revision: int
+    components: list[str]
+    changed: list[str] = Field(default_factory=list, description="Entity paths written")
+    reused: bool = Field(default=False, description="An identical retry: nothing new was saved")
+
+
+class CreateInput(Model):
+    project: str = Field(description="Folder name of the draft under the output folder")
+    id: str = Field(description="Project id: lower case letters, digits and _")
+    title: str = ""
+
+
+def create_draft(context: Context, args: CreateInput) -> Envelope:
+    store = _store(context, write=True)
+    opened = store.create(args.project, args.id, args.title, message="new draft")
+    return Envelope[DraftOut](status="ok", summary=short(
+        f"draft {args.project} at revision {opened.revision}"),
+        result=DraftOut(project=args.project, revision=opened.revision, components=[]))
+
+
+class OpenInput(Model):
+    project: str
+
+
+def open_draft(context: Context, args: OpenInput) -> Envelope:
+    opened = _store(context, write=False).open(args.project)
+    components = sorted(opened.head.components)
+    return Envelope[DraftOut](status="ok", summary=short(
+        f"{args.project} revision {opened.revision}: {', '.join(components) or 'empty'}"),
+        diagnostics=list(opened.diagnostics),
+        result=DraftOut(project=args.project, revision=opened.revision, components=components))
+
+
+class EditIn(Model):
+    op: Literal["create", "set", "add", "remove"]
+    path: str = Field(description="<component>/<collection>/<id>/<field>..., ids not positions")
+    value: Any = None
+    unit: str | None = Field(default=None, description="Of a number value: mm, deg, ...")
+
+
+class EditInput(Model):
+    project: str
+    expected_revision: int = Field(description="The revision these edits start from")
+    edits: list[EditIn] = Field(min_length=1, max_length=200)
+    idempotency_key: str | None = Field(default=None, description="Same key and request: the "
+                                        "first answer again; same key, other request: refused")
+
+
+def edit_draft(context: Context, args: EditInput) -> Envelope:
+    from rdsa.authoring import drafts
+
+    store = _store(context, write=True)
+    applied = drafts.edit(store, args.project, args.expected_revision,
+                          [drafts.Edit(**e.model_dump()) for e in args.edits],
+                          key=args.idempotency_key)
+    return Envelope[DraftOut](status="ok", summary=short(
+        f"revision {applied.revision}: {len(applied.changed)} paths"
+        + (" (an identical retry)" if applied.reused else "")),
+        diagnostics=list(applied.warnings), result=DraftOut(
+            project=args.project, revision=applied.revision,
+            components=list(applied.components), changed=list(applied.changed),
+            reused=applied.reused))
+
+
+class QuestionsInput(Model):
+    project: str
+    component: str
+    profile: PROFILE = "urdf"
+
+
+class QuestionsOut(Model):
+    project: str
+    component: str
+    profile: str
+    revision: int
+    open: int = Field(description="How many questions are open; the first is in needs")
+
+
+def draft_questions(context: Context, args: QuestionsInput) -> Envelope:
+    from rdsa.authoring import drafts
+
+    store = _store(context, write=False)
+    found = drafts.questions(store, args.project, args.component, args.profile)
+    out = QuestionsOut(project=args.project, component=args.component, profile=args.profile,
+                       revision=store.open(args.project).revision, open=len(found))
+    if not found:
+        return Envelope[QuestionsOut](status="ok", summary=short(
+            f"{args.component} has every fact {args.profile} needs"), result=out)
+    first = found[0]
+    return Envelope[QuestionsOut](
+        status="needs_input", summary=short(f"{len(found)} open: {first.message}"),
+        needs=Needs(field=first.path or args.component, question=first.message,
+                    options=[str(o) for o in first.expected] if isinstance(
+                        first.expected, list) else []),
+        diagnostics=found, result=out)
+
+
+class FinalizeInput(Model):
+    project: str
+    component: str
+    profile: Literal["urdf", "planning", "dynamic"] = "urdf"
+    folder: str = Field(default=".", description="Input-relative folder the mesh paths start in")
+
+
+class FinalizeOut(Model):
+    handle: str = Field(description="For a local source in an AssemblySpec")
+    identity: str
+    profile: str
+    revision: int
+
+
+def finalize_draft(context: Context, args: FinalizeInput) -> Envelope:
+    from rdsa.authoring import drafts
+    from rdsa.local.authored import add_component
+
+    store = _store(context, write=True)
+    revision = store.open(args.project).revision
+    component = drafts.finalize(store, args.project, args.component, args.profile)
+    handle = context.handles.issue("local", component.identity, session=context.session,
+                                   workspace=context.workspace)
+    try:
+        add_component(context.folders(write=True), component, args.folder, context.local,
+                      handle)
+    except BaseException:
+        context.handles.revoke(handle)
+        raise
+    return Envelope[FinalizeOut](status="ok", summary=short(
+        f"{args.component} approved for {args.profile} at revision {revision}; handle {handle}"),
+        result=FinalizeOut(handle=handle, identity=component.identity, profile=args.profile,
+                           revision=revision))
+
+
+register(Tool(
+    name="create_draft", title="Start a draft robot", description="WRITES a new project "
+    "folder under the output folder, with no component yet.", input=CreateInput,
+    output=DraftOut, run=create_draft, read_only=False))
+register(Tool(
+    name="open_draft", title="Open a saved draft", description="READS ONLY: the newest valid "
+    "revision of a draft and its component ids. Opens only the project named.",
+    input=OpenInput, output=DraftOut, run=open_draft))
+register(Tool(
+    name="edit_draft", title="Edit a draft in one checked batch", description="WRITES one new "
+    "revision: create, set, add or remove by entity path. All edits or none; a newer revision "
+    "than expected_revision is a conflict. Returns the changed paths, not the model.",
+    input=EditInput, output=DraftOut, run=edit_draft, read_only=False))
+register(Tool(
+    name="draft_questions", title="Ask what a draft still lacks", description="READS ONLY: the "
+    "facts a profile still needs, as needs_input with the first question and the path to set.",
+    input=QuestionsInput, output=QuestionsOut, run=draft_questions))
+register(Tool(
+    name="finalize_draft", title="Approve a draft component", description="Approves a "
+    "component that has every fact the profile needs, and adds it as a part of your own: the "
+    "handle goes in an AssemblySpec as {\"kind\": \"local\", \"handle\": ...}.",
+    input=FinalizeInput, output=FinalizeOut, run=finalize_draft, read_only=False, slow=True))
