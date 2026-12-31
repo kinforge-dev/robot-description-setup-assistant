@@ -3,8 +3,8 @@
 # clean-workspace (tests/acceptance/ros_acceptance.py), where this test run cannot measure it;
 # tf_capture.py likewise runs in the job runtime-gate (tests/runtime_gate/ci_matrix.py).
 # The simulator exports need rdsa/requirements-sim.txt: the job simulator-models measures them.
-# The Gazebo verifier needs Gazebo Harmonic: the job gazebo-models measures it; its runner runs in
-# Gazebo's own Python, in a process of its own, where no coverage is taken.
+# The Gazebo and PyBullet verifiers need their runtimes: the job gazebo-models measures them;
+# their runners run in the runtime's own Python, in a process of their own, untraced.
 omit =
     */rdsa/verify/check_package.py
     */rdsa/verify/tf_capture.py
@@ -16,3 +16,5 @@ omit =
     */rdsa/verify/mujoco_observe.py
     */rdsa/verify/gazebo_model.py
     */rdsa/verify/gazebo_runner.py
+    */rdsa/verify/pybullet_bundle.py
+    */rdsa/verify/pybullet_runner.py

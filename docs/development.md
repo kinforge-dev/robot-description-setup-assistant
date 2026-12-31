@@ -82,7 +82,8 @@ The runner itself is [`rdsa/rdsa/verify/clean_workspace.py`](../rdsa/rdsa/verify
 `check_package.py` beside it; both need only the Python of ROS. The target `ros2_description` uses them as its
 verifier at the levels `generated` (files only, no ROS), `build` and `runtime`; without ROS 2, vcstool, colcon or rosdep
 the checks of the last two are `not_run`, never `pass`. The targets `urdf`, `urdf_bundle` and `xacro` write the URDF
-with its references, the URDF with its meshes beside it, and the editable xacro.
+with its references, the URDF with its meshes beside it, and the editable xacro. `urdf_bundle` is verified at the
+levels `static` and `pybullet`, which loads the same bundle in PyBullet (docs/simulators.md).
 
 A change of only text and pictures, such as `docs/`, `README.md` or the issue forms, skips the build: the list of such
 paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skips only when CI passed on the commit

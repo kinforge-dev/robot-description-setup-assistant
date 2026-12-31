@@ -140,6 +140,46 @@ Gazebo's world bounding box of a link turns only two corners of the local one, s
 compared in each body's own frame. A collision placed at an angle that is not a multiple of 90
 degrees in its link is still compared through Gazebo's local box, which has the same flaw.
 
+## PyBullet: level `pybullet` of `urdf_bundle` (#260)
+
+PyBullet reads a URDF, so nothing is generated for it: the verifier loads the portable bundle
+the other runtimes start from, and the report links the two by the sha256 of the URDF and of
+bundle.json. PyBullet 3.2.7 has wheels up to Python 3.11, so it runs in a Python of its own
+(`RDSA_PYBULLET_PYTHON`, else this Python if it has pybullet), as
+`rdsa/rdsa/verify/pybullet_runner.py`, in a process with a time limit (120 s) and one DIRECT
+connection that is always closed:
+
+```bash
+python3.11 -m venv /tmp/pb && /tmp/pb/bin/pip install pybullet==3.2.7 "numpy<2.4"
+RDSA_PYBULLET_PYTHON=/tmp/pb/bin/python ...
+```
+
+The bundle is copied into a scratch folder and loaded there with `useFixedBase` (a fixed base
+unless `base="floating"`) and the flags `URDF_USE_INERTIA_FROM_FILE | URDF_MAINTAIN_LINK_ORDER`,
+which the report records. Fixed links are not merged, so every frame keeps its name. Joint
+indices are found by name.
+
+| Check | What |
+| --- | --- |
+| `portable_bundle` | the static check of the bundle: a missing mesh fails here, before PyBullet runs |
+| `pybullet_load` | the base is the URDF's root, every joint and link is there by name, no mesh failed to load; the importer differences go into the loss report |
+| `pybullet_joints` | the joint table PyBullet built against the URDF: type, axis, lower, upper, effort, velocity |
+| `pybullet_poses` | every link frame over the vectors of #252, mimic joints set from the URDF's `<mimic>` |
+| `pybullet_smoke` | 240 steps of 1/240 s with gravity, the first joint driven by a velocity motor: finite, the fixed base stays, the joint moves |
+| `pybullet_dynamics` | not required: fails where PyBullet put its default mass on a link that moves |
+
+What PyBullet does differently, all in the loss report:
+
+- A link without an inertial gets 1 kg and a unit inertia. On the UR10e with its 2F-85 that is
+  4 kg on `ft_frame`, `flange`, `tool0` and the TCP, which move with the wrist
+  (`PHYSICS_DEFAULT_SUBSTITUTED`). `URDF_MERGE_FIXED_LINKS` avoids it, but drops those frames.
+- `<mimic>` is not read: the five coupled joints of the 2F-85 move on their own unless the
+  program adds a gear constraint (`MIMIC_NOT_SUPPORTED`).
+- Collision meshes of moving bodies are convex hulls.
+- `getJointInfo` gives a joint axis in the child's inertial frame, and
+  `getBasePositionAndOrientation` gives the base's centre of mass. The verifier turns both back
+  to the URDF link frame. Poses come back in single precision, about 1e-7 m.
+
 ## Poses
 
 Every simulator verifier compares its runtime with the reference URDF through the shared
@@ -191,7 +231,11 @@ that builds:
 3. negative controls that must fail: the turn of the arm reversed (named at `ur10e_turn_joint`),
    a mesh taken out (`MESH_MISSING`), the inertial of `forearm_link` taken out
    (`INERTIAL_MISSING`), the `tool0` frame taken out (`FRAME_MISSING`), the collision scale of
-   `upper_arm_link` changed (`GEOMETRY_SCALE_MISMATCH`).
+   `upper_arm_link` changed (`GEOMETRY_SCALE_MISMATCH`);
+4. PyBullet, in the image's Python 3.11: `rdsa/test/test_pybullet.py`, and
+   `tests/acceptance/check_pybullet.py` on the same moved bundle, with the tool poses against the
+   same file and two negative controls: the turn reversed (named at `ur10e_turn_joint`) and a
+   mesh taken out (`BUNDLE_FILE_MISSING`). `reports-gazebo/pybullet.json` is its loss report.
 
 The artifact `reports-gazebo` has `gazebo.json` (Gazebo, SDFormat, physics and Python versions,
 the artifact digest, the model inventory as written and as loaded, the pose errors per vector,

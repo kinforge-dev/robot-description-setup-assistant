@@ -769,6 +769,8 @@ jobs:
 
   # Gazebo Harmonic (#254): the SDF model directory of the acceptance assembly, spawned in a
   # fresh headless world from a moved copy, with every negative control of check_gazebo.py.
+  # PyBullet (#260) loads the moved URDF bundle itself, in the runner's Python 3.11 (pybullet
+  # 3.2.7 has no wheel for 3.12), with the negative controls of check_pybullet.py.
   # Gazebo comes from packages.osrfoundation.org for Ubuntu 24.04; its Python bindings are for
   # the system Python, which runs gazebo_runner.py; rdsa runs in a venv beside it.
   gazebo-models:
@@ -814,10 +816,17 @@ jobs:
           /tmp/gz/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt \
             -r app/rdsa/requirements-sim.txt
 
-      - name: Test the Gazebo export
+      - name: Get PyBullet in the image's Python 3.11
+        run: |
+          python311=$(ls -d /opt/hostedtoolcache/Python/3.11.*/x64/bin/python3 | sort -V | tail -1)
+          "$python311" -m venv /tmp/pb
+          /tmp/pb/bin/pip install pybullet==3.2.7 "numpy<2.4"
+
+      - name: Test the Gazebo export and the PyBullet profile
         run: |
           cd app/rdsa
-          RDSA_GAZEBO_PYTHON=/usr/bin/python3 /tmp/gz/bin/python -m pytest test/test_gazebo.py \
+          RDSA_GAZEBO_PYTHON=/usr/bin/python3 RDSA_PYBULLET_PYTHON=/tmp/pb/bin/python \
+            /tmp/gz/bin/python -m pytest test/test_gazebo.py test/test_pybullet.py \
             --cov --cov-config=.coveragerc-gazebo --cov-report=term-missing --cov-fail-under=90
 
       - name: Export and spawn the acceptance assembly in Gazebo
@@ -831,6 +840,15 @@ jobs:
             --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
             --out /tmp/gazebo --report "$GITHUB_WORKSPACE/reports/gazebo.json")
           cp /tmp/gazebo/*/gazebo.json reports/gazebo-model.json
+
+      - name: Load the acceptance bundle in PyBullet
+        run: |
+          (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
+            RDSA_PYBULLET_PYTHON=/tmp/pb/bin/python /tmp/gz/bin/python \
+            "$GITHUB_WORKSPACE/app/tests/acceptance/check_pybullet.py" \
+            "/tmp/moved here/ur10e_robotiq_2f85_pedestal_large" \
+            --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
+            --report "$GITHUB_WORKSPACE/reports/pybullet.json")
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
