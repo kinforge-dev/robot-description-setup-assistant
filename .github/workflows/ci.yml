@@ -543,8 +543,10 @@ jobs:
           assert any(c["status"] == "needs_input" for c in asked), asked  # the clarification
           assert authored["moved_bundle"] == "pass", authored["moved_bundle"]
           assert authored["delivery"]["urdf_bundle"]["status"] == "pass"
-          # No ROS here: the package is generated and its build is not run, never a pass.
-          assert authored["delivery"]["ros2_description"]["status"] == "not_run"
+          # The level generated reads the package's files only, so it passes without ROS (#501).
+          # No build runs here, and none is claimed.
+          assert authored["delivery"]["ros2_description"]["status"] == "pass"
+          assert authored["delivery"]["ros2_description"]["level"] == "generated"
           repair = json.loads((Path(sys.argv[1]) / "demo-repair/report.json").read_text())
           assert repair["repair"]["status"] == "repaired" and repair["originals"]["unchanged"]
           PY
