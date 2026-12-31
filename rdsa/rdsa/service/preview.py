@@ -19,11 +19,12 @@ import math
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
+from rdsa.contracts.spec import input_schema as spec_schema
 
 MAX_SIDE = 1024
 MAX_PNG_BYTES = 2_000_000  # a bigger picture is not sent; the answer says so
@@ -41,7 +42,8 @@ class Out(BaseModel):
 
 class PreviewInput(Out):
     model: str | None = Field(default=None, description="A handle from resolve_assembly")
-    spec: dict[str, Any] | None = Field(
+    spec: Annotated[dict[str, Any] | None, WithJsonSchema(
+        {"anyOf": [spec_schema(), {"type": "null"}]})] = Field(
         default=None, description="Instead of model: an AssemblySpec 1.x to draw as it "
         "resolves now, also when it is blocked or incomplete; no handle is made")
     joints: dict[str, float] = Field(

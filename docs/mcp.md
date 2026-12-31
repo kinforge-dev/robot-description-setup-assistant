@@ -134,7 +134,7 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 
 Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels with only `available` and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
 
-Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made.
+Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema.
 
 New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
@@ -388,6 +388,15 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   at zero joint values. They come from the definition that was written.
 - Why (#502): in benchmark #437 an agent searched the disk for the jaws generator's source to
   learn where the finger frames are, and its search used half of the run's time.
+
+### edit_draft values
+
+The schema of `edit_draft` describes the two values agents set most (#503):
+
+- `<component>/links/<link>/geometry`: a list of `{id, role, shape, mesh: {path, unit}, origin}`, with `role` one of `visual`, `collision` or `both`. The mesh `path` starts in the folder `finalize_draft` is given.
+- `<component>/links/<link>/inertial`: `{mass_kg, center_of_mass, inertia: {ixx, ixy, ixz, iyy, iyz, izz}}`, with the inertia in kg m² about the centre of mass.
+
+Origins are in the link frame, which `draft_generate` returns.
 
 ### resolve_assembly
 

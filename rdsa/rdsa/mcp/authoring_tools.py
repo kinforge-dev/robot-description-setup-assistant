@@ -39,12 +39,23 @@ class GeometryInput(Model):
     folder: str = Field(default=".", description="Input-relative folder of the mesh files")
 
 
+class MeshOut(Model):
+    """What inventory measured (#503), in the file's own numbers, before any unit."""
+    bounds_min: tuple[float, float, float] | None = None
+    bounds_max: tuple[float, float, float] | None = None
+    triangles: int
+    bodies: int | None = None
+    watertight: str = Field(description="pass, fail or not_run")
+
+
 class AssetOut(Model):
     path: str
     size: int
     sha256: str
     kind: str
     metres_per_unit: float | None = Field(description="From the file (COLLADA); else ask")
+    mesh: MeshOut | None = Field(default=None, description="Bounds in the file's numbers (times "
+                                 "the unit for metres), triangles, bodies and watertight")
 
 
 class GeometryOut(Model):
@@ -53,13 +64,22 @@ class GeometryOut(Model):
     assets: list[AssetOut]
 
 
+def _mesh(found: Any) -> MeshOut | None:
+    if found is None:
+        return None
+    box = found.bounds
+    return MeshOut(bounds_min=box.min if box else None, bounds_max=box.max if box else None,
+                   triangles=found.triangles, bodies=found.bodies, watertight=found.watertight)
+
+
 def inspect_geometry(context: Context, args: GeometryInput) -> Envelope:
     from rdsa.geometry.ingest import inventory
 
     found = inventory(context.folders(write=False), args.folder)
     out = GeometryOut(folder=found.folder, digest=found.digest, assets=[
         AssetOut(path=a.path, size=a.size, sha256=a.sha256, kind=a.kind,
-                 metres_per_unit=a.file_metres_per_unit) for a in found.assets])
+                 metres_per_unit=a.file_metres_per_unit, mesh=_mesh(a.measurement))
+        for a in found.assets])
     meshes = [a for a in found.assets if a.kind == "mesh"]
     return Envelope[GeometryOut](status="ok", summary=short(
         f"{len(meshes)} meshes in {found.folder}: " + ", ".join(a.path for a in meshes[:8])),
@@ -68,8 +88,9 @@ def inspect_geometry(context: Context, args: GeometryInput) -> Envelope:
 
 register(Tool(
     name="inspect_geometry", title="List the mesh files of a folder",
-    description="READS ONLY: every file under an input folder with its size and SHA-256. STL "
-    "and OBJ have no unit: a definition must say mm, m, cm or in for each.",
+    description="READS ONLY: every file under an input folder with its size and SHA-256, and "
+    "for each mesh its bounds in the file's own numbers, triangles, bodies and whether it is "
+    "watertight. STL and OBJ have no unit: a definition must say mm, m, cm or in for each.",
     input=GeometryInput, output=GeometryOut, run=inspect_geometry, slow=True))
 
 
@@ -145,10 +166,21 @@ def open_draft(context: Context, args: OpenInput) -> Envelope:
         result=DraftOut(project=args.project, revision=opened.revision, components=components))
 
 
+# The shapes of the values agents set most, from rdsa.contracts.definition (#503).
+VALUE_SHAPES = (
+    "The new value. <component>/links/<link>/geometry takes a list of {id, role: visual | "
+    "collision | both, shape: mesh, mesh: {path from the folder finalize_draft is given, "
+    "unit: m | mm | cm | in}, origin: {translation_m: [x, y, z], rpy_rad: [r, p, y]}}; box, "
+    "cylinder and sphere take size_m, radius_m and length_m instead of mesh. "
+    "<component>/links/<link>/inertial takes {mass_kg, center_of_mass: {translation_m, "
+    "rpy_rad}, inertia: {ixx, ixy, ixz, iyy, iyz, izz} in kg m^2 about the centre of mass}. "
+    "Origins are in the link frame that draft_generate's frames give.")
+
+
 class EditIn(Model):
     op: Literal["create", "set", "add", "remove"]
     path: str = Field(description="<component>/<collection>/<id>/<field>..., ids not positions")
-    value: Any = None
+    value: Any = Field(default=None, description=VALUE_SHAPES)
     unit: str | None = Field(default=None, description="Of a number value: mm, deg, ...")
 
 
@@ -366,7 +398,9 @@ def draft_generate(context: Context, args: GenerateInput) -> Envelope:
     frames = _frames(definition)
     return Envelope[GenerateOut](status="ok", summary=short(
         f"{args.id} from {args.file}: revision {applied.revision}; "
-        f"{sum(f.kind == 'link' for f in frames)} link frames in result.frames"),
+        f"{sum(f.kind == 'link' for f in frames)} link frames in result.frames; set meshes at "
+        f"{args.id}/links/<link>/geometry and masses at {args.id}/links/<link>/inertial "
+        "with edit_draft"),
         diagnostics=[d for d in found if d.severity != "error"] + list(applied.warnings),
         result=GenerateOut(project=args.project, revision=applied.revision,
                            components=list(applied.components), changed=list(applied.changed),

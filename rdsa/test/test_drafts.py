@@ -474,3 +474,39 @@ def test_draft_generate_says_where_the_frames_of_its_links_are(tmp_path, generat
         assert links["finger_left"].translation_m[1] == pytest.approx(
             -links["finger_right"].translation_m[1])
         assert named["pad_right"].rpy_rad[2] == pytest.approx(3.141592653589793)
+
+
+def test_inspect_geometry_gives_what_it_measured_of_each_mesh(tmp_path):
+    """#503: bounds, triangles and watertight, so an agent does not parse meshes itself."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source = tmp_path / "source"
+    demo_robot.write(source)
+    context = server.context_of(server.arguments(["--input", str(source)]))
+    found = server.call(context, TOOLS["inspect_geometry"], {"folder": "."})
+    assets = {a.path: a for a in found.result.assets}
+    assert assets["masses.yaml"].mesh is None
+    for _component, _link, path, unit, size, centre in demo_robot.PIECES:
+        mesh = assets[path].mesh
+        scale = 1000.0 if unit == "mm" else 1.0
+        assert mesh.watertight == "pass" and mesh.bodies == 1 and mesh.triangles == 12
+        for i in range(3):
+            assert mesh.bounds_min[i] == pytest.approx((centre[i] - size[i] / 2) * scale)
+            assert mesh.bounds_max[i] == pytest.approx((centre[i] + size[i] / 2) * scale)
+
+
+def test_edit_draft_shows_the_shapes_of_a_geometry_and_an_inertial():
+    """#503: the schema says what a geometry list and an inertial look like, and a value
+    written that way is accepted (authored_robot.binding_edits writes them so)."""
+    from rdsa.mcp.authoring_tools import VALUE_SHAPES, EditInput
+
+    schema = EditInput.model_json_schema()
+    text = str(schema)
+    for word in ("links/<link>/geometry", "links/<link>/inertial", "mass_kg", "center_of_mass",
+                 "ixx", "translation_m", "rpy_rad", "role"):
+        assert word in VALUE_SHAPES and word in text
