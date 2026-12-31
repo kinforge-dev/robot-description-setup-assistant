@@ -53,7 +53,7 @@ describe("Robot Designer in the page", () => {
     await act(async () => fireEvent.change(input, { target: { files: [file] } }));
     await screen.findByRole("heading", { name: "Two-link test arm" });
     fireEvent.click(document.querySelector('[data-id="link1"]')!);
-    expect(screen.getByText("acme_confidential/finger_rev7.stl")).toBeInTheDocument();
+    expect(screen.getAllByText("acme_confidential/finger_rev7.stl").length).toBeGreaterThan(0);
     await waitFor(() => expect(window.location.hash).toBe("#/designer"));
     expect(window.location.href).not.toMatch(/acme|finger|customer/);
     expect(sessionStorage.getItem("rdsa-session")).not.toMatch(/acme|finger|customer/);

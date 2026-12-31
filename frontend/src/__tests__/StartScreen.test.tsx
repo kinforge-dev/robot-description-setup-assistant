@@ -39,7 +39,7 @@ describe("StartScreen", () => {
 
   it("says what comes after the download (#223)", () => {
     show();
-    const steps = screen.getByRole("list", { name: /how it goes/i });
+    const steps = screen.getByRole("list", { name: /ways to start/i });
     expect(steps).toHaveTextContent(/pick/i);
     expect(steps).toHaveTextContent(/ros2 launch/);
     expect(screen.getByRole("link", { name: /moveit/i })).toHaveAttribute(

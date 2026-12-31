@@ -13,6 +13,7 @@ import {
   Crosshair,
   Eye,
   EyeOff,
+  FileUp,
   FolderOpen,
   Link2,
   ListTree,
@@ -27,9 +28,28 @@ import {
   Trash2,
   Undo2,
   X,
+  Bug,
+  Download,
+  Home,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { DesignerInspector, type Units } from "./DesignerInspector";
+import { Dialog } from "./DesignerDialog";
+import { AgentQuestions, IncomingDialog, MissingFiles, RelinkDialog, type Incoming } from "./DesignerExchange";
+import { aperture, checkPhysical, gripperOf, keepPrior, revertOverride, withStatus } from "./physical";
+import {
+  checkRelink,
+  ExchangeError,
+  makeChange,
+  missingAssets,
+  originOf,
+  rebase,
+  resolve,
+  withSource,
+  type MissingAsset,
+  type ProjectOrigin,
+  type Relink,
+} from "./draftExchange";
+import { DesignerInspector, show, unitOf, type Units } from "./DesignerInspector";
 import {
   addFrame,
   addLink,
@@ -42,9 +62,11 @@ import {
   findEntity,
   FRAME_ROLES,
   freeId,
+  getField,
   JOINT_TYPES,
   labelOf,
   planDelete,
+  provenanceKey,
   redo,
   references,
   rename,
@@ -52,6 +74,7 @@ import {
   select,
   setField,
   start,
+  targetOf,
   undo,
   type DeletePlan,
   type Finding,
@@ -59,7 +82,12 @@ import {
 } from "./designerModel";
 import exampleJson from "./designerExample.json";
 import { loadDraft, saveDraft } from "./designerSession";
-import { DesignerViewport } from "./DesignerViewport";
+import { ReportDialog, SampleList } from "./DesignerStart";
+import { DesignerViewport, type PickHit } from "./DesignerViewport";
+import type { PickMode } from "./DesignerPlacement";
+import { axisBetween, axisFrom, PlacementError, placedField, pointInParent, poseOf, shownPose, stored, toStored, type Basis } from "./frameEdit";
+import type { Vector3 } from "./robotDefinition";
+import type * as THREE from "three";
 import { ArchiveError, openArchive } from "./projectArchive";
 import { PROFILES, SCHEMA, type RobotDefinition } from "./robotDefinition";
 
@@ -67,6 +95,9 @@ import { PROFILES, SCHEMA, type RobotDefinition } from "./robotDefinition";
 export const RUNS_WHERE: { what: string; where: string }[] = [
   { what: "Open, edit, undo, check and save a definition file", where: "This page, also on the website without a service" },
   { what: "Open a project ZIP and see its meshes", where: "This page" },
+  { what: "Answer a draft's questions and write a change file for the agent", where: "This page, with no connection to the agent" },
+  { what: "Apply a change file to a draft, refusing one made on an old revision", where: "Local service or an MCP client (apply_draft_change)" },
+  { what: "Approve a draft and use it in Assembly Builder", where: "Local service or an MCP client (finalize_draft)" },
   { what: "Save into a project folder with revisions", where: "Local service (rdsa project, #294)" },
   { what: "Build a ROS 2 package, run simulators and Robot Doctor runtime checks", where: "Local service or an MCP client" },
 ];
@@ -102,37 +133,6 @@ function download(name: string, text: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/** A small dialog in the page: focus goes in, Escape closes, focus comes back. */
-function Dialog({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("input, select, button.primary, button")?.focus();
-    return () => before?.focus();
-  }, []);
-  return (
-    <div className="designer-dialog-backdrop">
-      <div
-        ref={ref}
-        className="designer-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            onClose();
-          }
-        }}
-      >
-        <h3>{title}</h3>
-        {children}
-        <div className="button-row">{actions}</div>
-      </div>
-    </div>
-  );
 }
 
 interface DrawerProps {
@@ -182,9 +182,9 @@ function afterDelete(d: RobotDefinition, id: string): string {
   return (d.joints ?? []).find((j) => j.child === id)?.parent ?? COMPONENT;
 }
 
-type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string };
+type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string; origin?: ProjectOrigin };
 
-async function readFile(file: File): Promise<Opened[]> {
+async function readFile(file: File, profile: string): Promise<Opened[]> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     const archive = await openArchive(bytes);
@@ -192,7 +192,7 @@ async function readFile(file: File): Promise<Opened[]> {
     const note = archive.diagnostics.map((d) => d.message).join(" ");
     return Object.values(archive.components)
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map((definition) => ({ definition, revision: archive.head.number, meshes, note }));
+      .map((definition) => ({ definition, revision: archive.head.number, meshes, note, origin: originOf(archive, definition.id, profile) }));
   }
   let data: unknown;
   try {
@@ -213,6 +213,11 @@ export function Designer() {
   );
   const [baseline, setBaseline] = useState<string | null>(restored?.baseline ?? null);
   const [revision, setRevision] = useState<number | null>(restored?.revision ?? null);
+  // The draft project this came from (#304): what a change file is made against.
+  const [origin, setOrigin] = useState<ProjectOrigin | null>(restored?.project ?? null);
+  const [incoming, setIncoming] = useState<(Incoming & { opened: Opened }) | null>(null);
+  const [relinked, setRelinked] = useState<Record<string, Relink["status"]>>({});
+  const [relinking, setRelinking] = useState<{ asset: MissingAsset; result: Relink; bytes: Uint8Array } | null>(null);
   const [meshes, setMeshes] = useState<Map<string, Uint8Array>>(() => new Map());
   const [notice, setNotice] = useState<string>(() =>
     restored && restored.baseline !== JSON.stringify(restored.definition) ? "Your unsaved changes in this tab were restored." : "",
@@ -224,10 +229,21 @@ export function Designer() {
   const [deleting, setDeleting] = useState<DeletePlan | null>(null);
   const [adding, setAdding] = useState<null | { what: "link" | "frame"; on: string }>(null);
   const [choosing, setChoosing] = useState<Opened[] | null>(null);
+  // Opening something else, or starting over, while there are unsaved changes (#332): asked first.
+  const [replacing, setReplacing] = useState<{ next: Opened | null } | null>(null);
+  const [reporting, setReporting] = useState(false);
   const [preview, setPreview] = useState<{ field: string; value: unknown } | null>(null);
   const [units, setUnits] = useState<Units>({ length: "m", angle: "deg" });
   const [drawer, setDrawer] = useState<null | "tree" | "inspector">(null);
   const [focusField, setFocusField] = useState<string | null>(null);
+  // Placing joints and frames (#302): view and picking state, none of it in the definition.
+  const [basis, setBasis] = useState<Basis>("parent");
+  const [picking, setPicking] = useState<PickMode | null>(null);
+  const [firstPoint, setFirstPoint] = useState<Vector3 | null>(null);
+  const [shownAt, setShownAt] = useState<number | null>(null);
+  // The gripper at a command (#303): view only, the definition keeps its reference pose.
+  const [gripperCommand, setGripperCommand] = useState<number | null>(null);
+  const [handles, setHandles] = useState(false);
   const narrow = useNarrow();
   const fileInput = useRef<HTMLInputElement>(null);
   const treeButton = useRef<HTMLButtonElement>(null);
@@ -237,8 +253,21 @@ export function Designer() {
 
   const d = history?.present.definition ?? null;
   const selected = history?.present.selection ?? COMPONENT;
+  // A pick, a shown pose and handles belong to the entity they were started on.
+  const [placingFor, setPlacingFor] = useState(selected);
+  if (placingFor !== selected) {
+    setPlacingFor(selected);
+    setPicking(null);
+    setFirstPoint(null);
+    setShownAt(null);
+    setHandles(false);
+  }
   const dirty = !!d && JSON.stringify(d) !== baseline;
-  const findings = useMemo(() => (d ? diagnose(d, profile) : []), [d, profile]);
+  // Mass and inertia the page can check (#303) are advisory: they never block saving a draft.
+  const findings = useMemo(
+    () => (d ? [...diagnose(d, profile), ...checkPhysical(d).map((x) => ({ ...x, level: "advisory" as const, target: targetOf(d, x.path) }))] : []),
+    [d, profile],
+  );
   const baselineDefinition = useMemo(() => (baseline ? (JSON.parse(baseline) as RobotDefinition) : null), [baseline]);
   const previewDefinition = useMemo(() => {
     if (!d || !preview) return null;
@@ -251,8 +280,8 @@ export function Designer() {
 
   // The draft is kept in this tab as it changes, and as the page goes.
   useEffect(() => {
-    saveDraft(d && history ? { definition: d, baseline, revision, selection: selected, history } : null);
-  }, [d, baseline, revision, selected, history]);
+    saveDraft(d && history ? { definition: d, baseline, revision, selection: selected, history, project: origin } : null);
+  }, [d, baseline, revision, selected, history, origin]);
 
   useEffect(() => {
     if (!notice) return;
@@ -260,11 +289,30 @@ export function Designer() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const open = (o: Opened) => {
+  const open = (o: Opened, force = false) => {
+    // Another revision of the draft I am changing: nothing of mine goes without a choice.
+    const mine = origin && d && JSON.stringify(d) !== origin.base;
+    if (!force && mine && o.origin && o.origin.projectId === origin.projectId && o.origin.component === origin.component) {
+      const base = JSON.parse(origin.base) as RobotDefinition;
+      if (o.origin.revision > origin.revision) {
+        try {
+          setIncoming({ kind: "newer", origin: o.origin, theirs: o.definition, result: rebase(origin.component, base, d, o.definition), opened: o });
+        } catch (e) {
+          setNotice(e instanceof ExchangeError ? `${e.diagnostic.code}: ${e.diagnostic.message}. ${e.diagnostic.next_action ?? ""}` : (e as Error).message);
+        }
+      } else setIncoming({ kind: "older", origin: o.origin, theirs: o.definition, opened: o });
+      return;
+    }
+    if (!force && d && JSON.stringify(d) !== baseline) {
+      setReplacing({ next: o });
+      return;
+    }
     const json = JSON.stringify(o.definition);
     setHistory(start(o.definition));
     setBaseline(json);
     setRevision(o.revision);
+    setOrigin(o.origin ?? null);
+    setRelinked({});
     setMeshes(o.meshes);
     setHidden(new Set());
     setIsolated(null);
@@ -277,7 +325,7 @@ export function Designer() {
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const found = await readFile(file);
+      const found = await readFile(file, profile);
       if (!found.length) setNotice("This project holds no component yet.");
       else if (found.length === 1) open(found[0]);
       else setChoosing(found);
@@ -302,6 +350,80 @@ export function Designer() {
 
   const choose = useCallback((id: string) => setHistory((h) => (h ? select(h, id) : h)), []);
 
+  const applyPreview = () => {
+    if (!preview || !d) return;
+    const { field, value } = preview;
+    change(`place ${labelOf(d, selected)} ${field}`, (now) => ({ definition: setField(now, selected, field, value) }));
+    setHandles(false);
+  };
+  const cancelPreview = () => {
+    setPreview(null);
+    setFirstPoint(null);
+    setPicking(null);
+  };
+
+  const placementFailed = (e: unknown) => {
+    if (e instanceof PlacementError) setNotice(`${e.diagnostic.code}: ${e.diagnostic.message}. ${e.diagnostic.next_action ?? ""}`);
+    else throw e;
+  };
+
+  /** A click on the geometry while picking: an origin, the points of an axis, or a normal. */
+  const onPick = (hit: PickHit) => {
+    if (!d || !picking) return;
+    const field = placedField(d, selected);
+    if (!field) return;
+    try {
+      if (picking === "origin") {
+        const at = pointInParent(d, selected, hit.point);
+        setPreview({ field, value: { ...(stored(d, selected) ?? {}), translation_m: at } });
+        setPicking(null);
+      } else if (picking === "axis") {
+        if (!firstPoint) {
+          setFirstPoint(hit.point);
+          setNotice(`First point at (${hit.point.join(", ")}) m. Click the second point.`);
+          return;
+        }
+        setPreview({ field: "axis", value: axisFrom(d, selected, axisBetween(firstPoint, hit.point)) });
+        setFirstPoint(null);
+        setPicking(null);
+      } else if (hit.normal) {
+        setPreview({ field: "axis", value: axisFrom(d, selected, hit.normal) });
+        setPicking(null);
+      }
+    } catch (e) {
+      setFirstPoint(null);
+      placementFailed(e);
+    }
+  };
+
+  /** A drag of the 3D handles: the new pose in the root's frame, converted into the parent's. */
+  const onHandleMove = (rootPose: THREE.Matrix4) => {
+    if (!d) return;
+    const field = placedField(d, selected);
+    if (!field) return;
+    try {
+      setPreview({ field, value: toStored(d, selected, "world", poseOf(rootPose)) });
+    } catch (e) {
+      placementFailed(e);
+    }
+  };
+
+  /** The numbers of a previewed pose, in the basis and units the inspector shows. */
+  const previewText = (): string | null => {
+    if (!preview || !previewDefinition || !d) return null;
+    const field = placedField(d, selected);
+    if (preview.field === "axis") {
+      const a = preview.value as number[];
+      return `Preview: axis (${a.map((v) => Number(v.toPrecision(6))).join(", ")}), not applied.`;
+    }
+    if (!field || !preview.field.startsWith(field)) return null;
+    const pose = shownPose(previewDefinition, selected, basis === "local" ? "parent" : basis);
+    if (!pose) return null;
+    const len = pose.translation_m.map((v) => show(v, "length", units)).join(", ");
+    const ang = pose.rpy_rad.map((v) => show(v, "angle", units)).join(", ");
+    return `Preview in ${basis === "local" ? "parent" : basis} axes: position (${len}) ${units.length}, roll, pitch, yaw (${ang}) ${units.angle}. Not applied.`;
+  };
+
   const save = () => {
     if (!d) return;
     if (!canSave(findings)) {
@@ -314,17 +436,83 @@ export function Designer() {
     setNotice(`Saved ${d.id}.json to your downloads. Nothing was sent anywhere.`);
   };
 
+  /** Back to the samples. Unsaved changes are never dropped without a choice (#332). */
+  const startOver = (force = false) => {
+    if (!force && dirty) {
+      setReplacing({ next: null });
+      return;
+    }
+    setHistory(null);
+    setBaseline(null);
+    setRevision(null);
+    setOrigin(null);
+    setRelinked({});
+    setMeshes(new Map());
+    setNotice("");
+  };
+  /** The draft as it is, even with problems that block saving: so nothing is lost. */
+  const keepCopy = () => {
+    if (!d) return;
+    download(`${d.id}-unsaved.json`, `${JSON.stringify(d, null, 2)}\n`);
+    setNotice(`Saved ${d.id}-unsaved.json to your downloads, as it is. Nothing was sent anywhere.`);
+  };
+
+  // Handing the draft back to the agent (#304) ------------------------------------------------
+  const exportChange = async () => {
+    if (!d || !origin) return;
+    if (!canSave(findings)) {
+      setNotice("Fix the problems under Blocks saving first.");
+      return;
+    }
+    try {
+      const file = await makeChange(origin, d, profile);
+      const name = `${origin.projectId}-r${origin.revision}-change.json`;
+      download(name, `${JSON.stringify(file, null, 2)}\n`);
+      setNotice(
+        `Saved ${name}: ${file.edits.length} ${file.edits.length === 1 ? "edit" : "edits"} on revision ${origin.revision}, ${file.answers.length} ${file.answers.length === 1 ? "answer" : "answers"}. Put it in the agent's input folder and ask it to run apply_draft_change. Nothing was sent anywhere.`,
+      );
+    } catch (e) {
+      setNotice(e instanceof ExchangeError ? `${e.diagnostic.message}. ${e.diagnostic.next_action ?? ""}` : (e as Error).message);
+    }
+  };
+
+  const takeIncoming = (choices: Record<string, "mine" | "theirs"> | null) => {
+    if (!incoming) return;
+    const { opened } = incoming;
+    setIncoming(null);
+    open(opened, true);
+    if (choices && incoming.kind === "newer") {
+      const merged = resolve(incoming.origin.component, incoming.result, choices);
+      setHistory((h) => (h ? commit(h, merged, h.present.selection, `changes made again on revision ${incoming.origin.revision}`) : h));
+      setNotice(`Opened revision ${incoming.origin.revision} with your changes made again on it. Undo shows it without them.`);
+    }
+  };
+
+  const relink = async (asset: MissingAsset, file: File) => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const result = await checkRelink(asset, bytes);
+    if (result.status === "match") takeRelinked(asset, bytes, result);
+    else setRelinking({ asset, result, bytes });
+  };
+  const takeRelinked = (asset: MissingAsset, bytes: Uint8Array, result: Relink) => {
+    setMeshes((m) => new Map(m).set(asset.path, bytes));
+    setRelinked((r) => ({ ...r, [asset.path]: result.status }));
+    setRelinking(null);
+    setNotice(`${asset.path} is drawn from the file you picked. It stays in this page.`);
+  };
+
   const doUndo = () => setHistory((h) => (h ? undo(h) : h));
   const doRedo = () => setHistory((h) => (h ? redo(h) : h));
 
   // Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y and Ctrl+S anywhere on the page while the Designer is open;
   // in a text field, Ctrl+Z stays the field's own undo.
-  const keys = useRef({ save, doUndo, doRedo });
-  keys.current = { save, doUndo, doRedo };
+  const keys = useRef({ save, doUndo, doRedo, cancel: () => {} });
+  keys.current = { save, doUndo, doRedo, cancel: cancelPreview };
   useEffect(() => {
     const onKeys = (e: globalThis.KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
       const typing = (e.target as HTMLElement | null)?.closest?.("input, select, textarea");
+      if (e.key === "Escape" && !typing && !e.defaultPrevented) keys.current.cancel();
+      if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key === "s") {
         e.preventDefault();
@@ -393,6 +581,7 @@ export function Designer() {
               <FolderOpen aria-hidden /> Open a definition or project
             </button>
           </div>
+          <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
           {notice && (
             <p className="notice" role="status">
               {notice}
@@ -446,9 +635,14 @@ export function Designer() {
   };
 
   const selectedKind = kindOf(selected);
+  const travelQ = (() => {
+    const found = findEntity(d, selected);
+    return found?.kind === "joint" && found.item.type === "prismatic" ? "length" : "angle";
+  })();
   const undoLabel = history.past.length ? `Undo ${history.present.label}` : "Nothing to undo";
   const redoLabel = history.future.length ? `Redo ${history.future[0].label}` : "Nothing to redo";
   const blockers = findings.filter((f) => f.level === "blocker").length;
+  const missing = missingAssets(d, meshes, origin?.assets);
 
   const tree = (
     <Panel id="designer-tree" title="Parts" narrow={narrow} open={drawer === "tree"} onClose={closeDrawer} className="designer-tree">
@@ -579,7 +773,8 @@ export function Designer() {
         <div className="designer-title">
           <h2>{d.name || d.id}</h2>
           <span className="designer-meta">
-            <code>{d.id}</code> · {revision != null ? `revision ${revision}` : "not in a project"} ·{" "}
+            <code>{d.id}</code> ·{" "}
+            {origin ? `project ${origin.title || origin.projectId}, revision ${origin.revision} · files only, no agent connection` : revision != null ? `revision ${revision}` : "not in a project"} ·{" "}
             {dirty ? <strong className="unsaved">Unsaved changes</strong> : <span>Saved</span>}
           </span>
         </div>
@@ -610,12 +805,26 @@ export function Designer() {
               ))}
             </select>
           </label>
+          <button type="button" className="button small" onClick={() => startOver()} title="Back to the samples; unsaved changes are asked about first">
+            <Home aria-hidden /> Start over
+          </button>
           <button type="button" className="button small" onClick={() => fileInput.current?.click()}>
             <FolderOpen aria-hidden /> Open
           </button>
           <button type="button" className="button small primary" onClick={save} disabled={!!blockers} title={blockers ? "Fix the problems under Blocks saving first" : "Save the definition as a JSON file (Ctrl+S)"}>
             <Save aria-hidden /> Save
           </button>
+          {origin && (
+            <button
+              type="button"
+              className="button small"
+              onClick={() => void exportChange()}
+              disabled={!!blockers}
+              title={`Write the changes since revision ${origin.revision} as a file for the agent's apply_draft_change`}
+            >
+              <FileUp aria-hidden /> Export change
+            </button>
+          )}
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         </div>
       </div>
@@ -635,6 +844,22 @@ export function Designer() {
           meshes={meshes}
           onSelect={choose}
           labelOf={(id) => labelOf(d, id)}
+          values={gripperCommand !== null ? aperture(d, gripperCommand).values : shownAt !== null ? { [selected]: shownAt } : null}
+          picking={!!picking}
+          onPick={onPick}
+          handles={handles}
+          onHandleMove={onHandleMove}
+          onApply={applyPreview}
+          onCancel={cancelPreview}
+          previewNote={
+            preview
+              ? previewText()
+              : shownAt !== null
+                ? `Shown with ${labelOf(d, selected)} at ${show(shownAt, travelQ, units)} ${unitOf(travelQ, units)}; the definition is unchanged.`
+                : gripperCommand !== null
+                  ? `Shown with the gripper at ${show(gripperCommand, gripperOf(d)?.kind === "angle" ? "angle" : "length", units)} ${unitOf(gripperOf(d)?.kind === "angle" ? "angle" : "length", units)}; the definition is unchanged.`
+                  : null
+          }
         />
         <Panel id="designer-inspector" title="Properties" narrow={narrow} open={drawer === "inspector"} onClose={closeDrawer} className="designer-inspector">
           <div ref={inspectorRef as RefObject<HTMLDivElement>}>
@@ -646,11 +871,40 @@ export function Designer() {
               onUnits={setUnits}
               onSelect={choose}
               onPreview={(field, value) => setPreview(value === null ? null : { field, value })}
+              placement={{
+                basis,
+                onBasis: setBasis,
+                picking,
+                onPick: (mode) => {
+                  setPicking(mode);
+                  setFirstPoint(null);
+                },
+                shownAt,
+                onShowAt: setShownAt,
+                handles,
+                onHandles: setHandles,
+              }}
               onCommit={(field, value) =>
-                change(`edit ${selectedKind === "component" ? "component" : labelOf(d, selected)} ${field.split(".").slice(0, 2).join(" ")}`, (now) => ({
-                  definition: setField(now, selected, field, value),
-                }))
+                change(`edit ${selectedKind === "component" ? "component" : labelOf(d, selected)} ${field.split(".").slice(0, 2).join(" ")}`, (now) => {
+                  const next = setField(now, selected, field, value);
+                  // A sourced value a user replaces is kept beside, so it can be put back (#303).
+                  const found = findEntity(now, selected);
+                  if (!found) return { definition: next };
+                  const key = provenanceKey(found.kind, selected, field);
+                  return { definition: keepPrior(now, next, key, getField(found.item, key.split(".").slice(2).join("."))) };
+                })
               }
+              physical={{
+                onStatus: (key, status) => change("status of a value", (now) => ({ definition: withStatus(now, key, status) })),
+                onRevert: (key) =>
+                  change("put back a sourced value", (now) => {
+                    const [collection, id, ...rest] = key.split(".");
+                    void collection;
+                    return { definition: revertOverride(now, key, (x, v) => setField(x, id, rest.join("."), v)) };
+                  }),
+                command: gripperCommand,
+                onCommand: setGripperCommand,
+              }}
             />
           </div>
         </Panel>
@@ -685,6 +939,19 @@ export function Designer() {
               </div>
             );
           })}
+          {origin && (
+            <AgentQuestions
+              origin={origin}
+              d={d}
+              profile={profile}
+              onReveal={(q) => {
+                const target = targetOf(d, q.at);
+                if (target) reveal({ code: q.code, severity: "info", message: q.message, level: "question", target });
+              }}
+              onSource={(key, source) => change("source of an answer", (now) => ({ definition: withSource(now, key, source) }))}
+            />
+          )}
+          <MissingFiles missing={missing} relinked={relinked} onPick={(asset, file) => void relink(asset, file)} />
           {!findings.length && <p className="diagnostic-ok">Nothing is missing for the {profile} profile, as far as this page can check.</p>}
           <div className="diagnostic-group unavailable">
             <h4>Not run here</h4>
@@ -692,6 +959,9 @@ export function Designer() {
               <span className="diagnostic-code">NOT_RUN</span> Building, simulating and runtime checks need the local RDSA service or an MCP client. A clean check here
               is no claim that the robot loads or moves correctly.
             </p>
+            <button type="button" className="button small" onClick={() => setReporting(true)}>
+              <Bug aria-hidden /> Report a problem
+            </button>
           </div>
         </div>
         <details className="designer-runs-where">
@@ -772,6 +1042,58 @@ export function Designer() {
 
       {adding && <AddDialog d={d} adding={adding} onClose={() => setAdding(null)} onAdd={(label, make) => change(label, make)} />}
 
+      {incoming && origin && (
+        <IncomingDialog incoming={incoming} current={origin} onMerge={(choices) => takeIncoming(choices)} onReplace={() => takeIncoming(null)} onClose={() => setIncoming(null)} />
+      )}
+      {relinking && (
+        <RelinkDialog asset={relinking.asset} result={relinking.result} onUse={() => takeRelinked(relinking.asset, relinking.bytes, relinking.result)} onClose={() => setRelinking(null)} />
+      )}
+
+      {replacing && (
+        <Dialog
+          title={replacing.next ? `Open ${replacing.next.definition.name || replacing.next.definition.id}?` : "Start over?"}
+          onClose={() => setReplacing(null)}
+          actions={
+            <>
+              <button type="button" className="button" onClick={keepCopy}>
+                <Download aria-hidden /> Download {d.id} as it is
+              </button>
+              <button
+                type="button"
+                className="button danger"
+                onClick={() => {
+                  const next = replacing.next;
+                  setReplacing(null);
+                  if (next) open(next, true);
+                  else startOver(true);
+                }}
+              >
+                {replacing.next ? "Open without my changes" : "Start over without my changes"}
+              </button>
+              <button type="button" className="button primary" onClick={() => setReplacing(null)}>
+                Keep editing
+              </button>
+            </>
+          }
+        >
+          <p>
+            {d.name || d.id} has unsaved changes. They are not kept {replacing.next ? "when another component opens" : "when you go back to the samples"}. Download them first to
+            keep a copy, even with problems that block saving.
+          </p>
+        </Dialog>
+      )}
+      {reporting && (
+        <ReportDialog
+          definition={d}
+          findings={findings}
+          onClose={() => setReporting(false)}
+          onSave={(text) => {
+            download("rdsa-problem-report.json", text);
+            setReporting(false);
+            setNotice("Saved rdsa-problem-report.json to your downloads. Nothing was sent anywhere.");
+          }}
+        />
+      )}
       {choosing && (
         <Dialog title="Which component?" onClose={() => setChoosing(null)} actions={<button type="button" className="button" onClick={() => setChoosing(null)}>Cancel</button>}>
           <ul className="delete-list">
