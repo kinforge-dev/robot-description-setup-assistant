@@ -270,6 +270,7 @@ class Capabilities(Model):
     tools: list[str]
     execution: ExecutionState | None = None  # (#319)
     privacy: dict[str, Any] | None = None  # levels, grants, account and telemetry (#319)
+    geometry: list[dict[str, Any]] | None = None  # each geometry reader and its operations (#310)
 
 
 def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
@@ -308,6 +309,7 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
             code="WORKSPACE_READ_ONLY", severity="info", category="policy",
             message="no output folder was given, so nothing can be exported",
             next_action="Start rdsa-mcp with --output <folder> to allow exports there."))
+    from rdsa.geometry.formats import readers as geometry_readers
     from rdsa.privacy import egress
 
     guard = egress.installed()
@@ -337,7 +339,7 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
         readable=["assembly-spec 1.x", "assembly.json 1", "URDF", "ROS 2 package folder",
                   "package ZIP", "STL, OBJ or COLLADA mesh of a part of your own"],
         targets=targets, workspace=workspace, tools=sorted(TOOLS), execution=execution,
-        privacy=privacy)
+        privacy=privacy, geometry=[r.model_dump(mode="json") for r in geometry_readers()])
     summary = (f"{catalog.parts} catalog parts" if catalog.available else "no catalog") + \
         f", ROS {ros.distro or 'not sourced'}, {len(targets)} targets, " + \
         ("exports allowed" if workspace.writable else "read-only")

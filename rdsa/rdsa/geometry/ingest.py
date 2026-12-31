@@ -37,6 +37,7 @@ from rdsa.contracts.diagnostics import Category, Contract, Diagnostic, Diagnosti
 from rdsa.contracts.evidence import InventoryEntry, inventory_digest
 from rdsa.contracts.spec import Transform
 from rdsa.geometry.decode import FORMATS, Decoded, Point, Reference, decode, mtl_textures
+from rdsa.geometry.formats import format_of, probe
 from rdsa.geometry.measure import Bounds, Measurement, bounds, measure, observations
 from rdsa.geometry.transform import (
     IDENTITY,
@@ -133,6 +134,14 @@ class AssetInventory(Contract):
 # Units and axes ------------------------------------------------------------------------------
 
 
+# Formats that state their own unit and up axis. glTF is metres and +Y up by its specification.
+FILE_UNIT_EVIDENCE = {"dae": "COLLADA <asset><unit meter>", "gltf": "the glTF specification "
+                      "(metres)", "glb": "the glTF specification (metres)"}
+FILE_UP_AXIS = {"dae": ("COLLADA", "COLLADA <asset><up_axis>"),
+                "gltf": ("glTF", "the glTF specification (+Y up, front +Z)"),
+                "glb": ("glTF", "the glTF specification (+Y up, front +Z)")}
+
+
 def normalize(mesh: Decoded, entity: str, unit: str | None, up_axis: UpAxis | None = None
               ) -> tuple[Normalization, list[Diagnostic], list[Point]]:
     """The unit and turn of one mesh, its points in metres in its own frame, and questions.
@@ -155,7 +164,7 @@ def normalize(mesh: Decoded, entity: str, unit: str | None, up_axis: UpAxis | No
                 "MESH_UNIT_CONFLICT", f"the file says 1 unit is {file:g} m, but the unit given "
                 f"is {unit} ({given:g} m)", "input", entity=entity,
                 expected=file, observed=given, unit="m",
-                evidence="COLLADA <asset><unit meter>",
+                evidence=FILE_UNIT_EVIDENCE.get(mesh.format, "the file"),
                 next_action="Drop the unit to use the file's, or correct the file. RDSA never "
                             "applies both."))
         else:
@@ -170,7 +179,7 @@ def normalize(mesh: Decoded, entity: str, unit: str | None, up_axis: UpAxis | No
             expected=sorted(MESH_UNITS),
             next_action="Say whether the file's numbers are m, mm, cm or in."))
     turn = (0.0, 0.0, 0.0)
-    if mesh.format == "dae":
+    if mesh.format in FILE_UP_AXIS:
         axis = mesh.up_axis
         if axis == "Z_UP":
             pass
@@ -179,10 +188,10 @@ def normalize(mesh: Decoded, entity: str, unit: str | None, up_axis: UpAxis | No
         elif up_axis != "as_authored":
             problems.append(_diag(
                 "MESH_UP_AXIS_UNCONFIRMED",
-                f"the COLLADA file's up axis is {axis}" if axis else
+                f"the {FILE_UP_AXIS[mesh.format][0]} file's up axis is {axis}" if axis else
                 "the COLLADA file names no up axis, which the format reads as Y_UP", "input",
                 entity=entity, observed=axis, expected="Z_UP",
-                evidence="COLLADA <asset><up_axis>",
+                evidence=FILE_UP_AXIS[mesh.format][1],
                 next_action="Choose as_authored (keep the file's x, y, z) or z_up (turn its up "
                             "axis to +z)."))
     exported = None if scale is None else (1.0 if file is not None else scale)
@@ -328,8 +337,18 @@ def inventory(workspace: Workspace, folder: str = ".",
         base = PurePosixPath(shown).parent.as_posix()
         refs: list[Reference] = []
         if suffix in FORMATS:
+            with file.open("rb") as stream:
+                head = stream.read(65536)
+            shown_as, claimed = probe(head, _size), format_of(file)
+            if shown_as is not None and shown_as != claimed:
+                problems.append(_diag(
+                    "MESH_FORMAT_MISMATCH", f"the file is named {suffix} but its content is "
+                    f"{shown_as.upper()}", "artifact", entity=shown, expected=claimed,
+                    observed=shown_as, evidence="the file's first bytes",
+                    next_action="Rename the file to its real format, or export it again."))
+                continue
             try:
-                mesh = decode(file, shown, limits, **(
+                mesh = decode(file, shown, limits, root=workspace.input_root, **(
                     {"max_triangles": max_triangles} if max_triangles else {}))
             except WorkspaceError as error:
                 if error.code == "JOB_CANCELLED":
@@ -493,7 +512,8 @@ def link_points(workspace: Workspace, definition: RobotDefinition, link: str, ge
         raise DiagnosticError([_diag("MESH_FILE_MISSING", "the mesh is not in the workspace",
                                      "input", entity=f"{link}.{geometry}",
                                      observed=shape.mesh.path)])
-    mesh = decode(workspace.input_path(resolved), resolved, workspace.limits)
+    mesh = decode(workspace.input_path(resolved), resolved, workspace.limits,
+                  root=workspace.input_root)
     _norm, questions, points = normalize(mesh, resolved, shape.mesh.unit, up_axis)
     if questions:
         raise DiagnosticError(questions)

@@ -1,0 +1,187 @@
+{
+ "schema": "rdsa.model-diff",
+ "version": "1.0",
+ "before": {
+  "model_revision": null,
+  "recipe_sha256": null,
+  "urdf_sha256": "2dd3af83c4eb9b5c4496e3d07ecc0841c1b20734f6f25a54a18c31d527693443",
+  "assets_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "resolver": "rdsa.resolve/1"
+ },
+ "after": {
+  "model_revision": null,
+  "recipe_sha256": null,
+  "urdf_sha256": "1c1071708f9ecfaa233cbf4bdb506b955a07152b9b0a759dfbaab76de047aeb4",
+  "assets_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "resolver": "rdsa.resolve/1"
+ },
+ "tolerances": {
+  "position_m": 1e-06,
+  "angle_rad": 1e-06,
+  "mass_kg": 1e-06,
+  "inertia_kg_m2": 1e-09,
+  "limit": 1e-06,
+  "scale": 1e-09,
+  "ratio": 1e-09
+ },
+ "status": "changed",
+ "complete": true,
+ "counts": {
+  "physical": 2
+ },
+ "matches": [],
+ "changes": [
+  {
+   "code": "JOINT_ORIGIN_MOVED",
+   "category": "physical",
+   "affects": [
+    "kinematics"
+   ],
+   "kind": "joint",
+   "entity": "palm_joint",
+   "renamed_to": null,
+   "role": null,
+   "field": "origin.xyz",
+   "before": [
+    0.0,
+    0.0,
+    0.02
+   ],
+   "after": [
+    0.0,
+    0.0,
+    0.035
+   ],
+   "delta": [
+    0.0,
+    0.0,
+    0.015000000000000003
+   ],
+   "unit": "m",
+   "message": "the origin of joint palm_joint moved 15 mm"
+  },
+  {
+   "code": "GEOMETRY_REMOVED",
+   "category": "physical",
+   "affects": [
+    "collision",
+    "assets"
+   ],
+   "kind": "geometry",
+   "entity": "palm",
+   "renamed_to": null,
+   "role": "collision 0",
+   "field": null,
+   "before": "box",
+   "after": null,
+   "delta": null,
+   "unit": null,
+   "message": "link palm no longer has its collision box"
+  }
+ ],
+ "poses": [
+  {
+   "configuration": "zero",
+   "joints": {},
+   "frame": "tcp",
+   "status": "changed",
+   "before_xyz_m": [
+    0.0,
+    0.0,
+    1.6700000000000004
+   ],
+   "after_xyz_m": [
+    0.0,
+    0.0,
+    1.685
+   ],
+   "before_quat": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "after_quat": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "delta_xyz_m": [
+    0.0,
+    0.0,
+    0.01499999999999968
+   ],
+   "distance_m": 0.01499999999999968,
+   "angle_rad": 0.0,
+   "relative_to": "flange",
+   "relative_delta_xyz_m": [
+    0.0,
+    0.0,
+    0.01499999999999968
+   ],
+   "relative_distance_m": 0.01499999999999968,
+   "relative_angle_rad": 0.0,
+   "attributed_to": {
+    "joint": "palm_joint",
+    "code": "JOINT_ORIGIN_MOVED",
+    "field": "origin.xyz"
+   },
+   "diagnostics": []
+  },
+  {
+   "configuration": "home",
+   "joints": {
+    "joint_2": 1.2,
+    "joint_3": -0.6
+   },
+   "frame": "tcp",
+   "status": "changed",
+   "before_xyz_m": [
+    0.9007942474977902,
+    0.0,
+    1.2166873007187893
+   ],
+   "after_xyz_m": [
+    0.9092638845987159,
+    0.0,
+    1.2290673349424344
+   ],
+   "before_quat": [
+    0.0,
+    0.29552020666133955,
+    0.0,
+    0.955336489125606
+   ],
+   "after_quat": [
+    0.0,
+    0.29552020666133955,
+    0.0,
+    0.955336489125606
+   ],
+   "delta_xyz_m": [
+    0.008469637100925631,
+    0.0,
+    0.012380034223645087
+   ],
+   "distance_m": 0.014999999999999984,
+   "angle_rad": 0.0,
+   "relative_to": "flange",
+   "relative_delta_xyz_m": [
+    1.249000902703301e-16,
+    0.0,
+    0.014999999999999986
+   ],
+   "relative_distance_m": 0.014999999999999986,
+   "relative_angle_rad": 0.0,
+   "attributed_to": {
+    "joint": "palm_joint",
+    "code": "JOINT_ORIGIN_MOVED",
+    "field": "origin.xyz"
+   },
+   "diagnostics": []
+  }
+ ],
+ "diagnostics": [],
+ "digest": "sha256:6e0334861a7ec554647bd8d7cfc9d0eba6e123f8a5e4484c71d133804f5fe79f"
+}

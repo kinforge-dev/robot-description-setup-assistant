@@ -163,6 +163,11 @@ def estimate(mesh: Decoded, entity: str, sha256: str, metres_per_unit: float, *,
     if not (math.isfinite(metres_per_unit) and metres_per_unit > 0):
         raise _refuse("MASS_UNIT_MISSING", "the mesh's unit is needed for its volume", entity,
                       category="input", next_action="Give the unit of the mesh first.")
+    if mesh.primitive == "points" or not mesh.triangles:
+        raise _refuse("MASS_POINTS_ONLY", "the file holds points and no faces, so it encloses "
+                      "no volume", entity, category="artifact", observed=len(mesh.points),
+                      next_action="Give the mass, centre of mass and inertia from the CAD tool. "
+                                  "RDSA does not turn a scan into a solid.")
     found = measure(mesh)
     if found.non_finite:
         raise _refuse("MASS_MESH_NOT_FINITE", "the mesh has coordinates that are not numbers",
