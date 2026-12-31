@@ -227,6 +227,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
   // The draft project this came from (#304): what a change file is made against.
   const [origin, setOrigin] = useState<ProjectOrigin | null>(restored?.project ?? null);
   const [incoming, setIncoming] = useState<(Incoming & { opened: Opened }) | null>(null);
+  const [mergeError, setMergeError] = useState("");
   const [relinked, setRelinked] = useState<Record<string, Relink["status"]>>({});
   const [relinking, setRelinking] = useState<{ asset: MissingAsset; result: Relink; bytes: Uint8Array } | null>(null);
   const [meshes, setMeshes] = useState<Map<string, Uint8Array>>(() => new Map());
@@ -500,11 +501,23 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
   const takeIncoming = (choices: Record<string, "mine" | "theirs"> | null) => {
     if (!incoming) return;
     const { opened } = incoming;
-    setIncoming(null);
-    open(opened, true);
+    // Resolve before anything of mine is replaced (#455): a merge that fails keeps my work, my
+    // undo history and the dialog with my choices, and says why in the dialog.
+    let merged: RobotDefinition | null = null;
     if (choices && incoming.kind === "newer") {
-      const merged = resolve(incoming.origin.component, incoming.result, choices);
-      setHistory((h) => (h ? commit(h, merged, h.present.selection, `changes made again on revision ${incoming.origin.revision}`) : h));
+      try {
+        merged = resolve(incoming.origin.component, incoming.result, choices);
+      } catch (e) {
+        setMergeError(e instanceof ExchangeError ? `${e.diagnostic.message}. ${e.diagnostic.next_action ?? ""}` : (e as Error).message);
+        return;
+      }
+    }
+    setIncoming(null);
+    setMergeError("");
+    open(opened, true);
+    if (merged) {
+      const result = merged;
+      setHistory((h) => (h ? commit(h, result, h.present.selection, `changes made again on revision ${incoming.origin.revision}`) : h));
       setNotice(`Opened revision ${incoming.origin.revision} with your changes made again on it. Undo shows it without them.`);
     }
   };
@@ -1153,7 +1166,17 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
       {adding && <AddDialog d={d} adding={adding} onClose={() => setAdding(null)} onAdd={(label, make) => change(label, make)} />}
 
       {incoming && origin && (
-        <IncomingDialog incoming={incoming} current={origin} onMerge={(choices) => takeIncoming(choices)} onReplace={() => takeIncoming(null)} onClose={() => setIncoming(null)} />
+        <IncomingDialog
+          incoming={incoming}
+          current={origin}
+          error={mergeError}
+          onMerge={(choices) => takeIncoming(choices)}
+          onReplace={() => takeIncoming(null)}
+          onClose={() => {
+            setIncoming(null);
+            setMergeError("");
+          }}
+        />
       )}
       {relinking && (
         <RelinkDialog asset={relinking.asset} result={relinking.result} onUse={() => takeRelinked(relinking.asset, relinking.bytes, relinking.result)} onClose={() => setRelinking(null)} />

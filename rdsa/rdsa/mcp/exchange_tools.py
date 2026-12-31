@@ -54,9 +54,10 @@ def export_draft(context: Context, args: ExportInput) -> Envelope:
     from rdsa.project.archive import export_archive
 
     store = _store(context, write=True)
-    revision = store.open(args.project).revision
+    opened = store.open(args.project)  # the one view the name, the answer and the ZIP use
+    revision = opened.revision
     name = args.output or f"{args.project}-r{revision}.zip"
-    published = export_archive(store, args.project, name)
+    published = export_archive(store, args.project, name, opened=opened)
     digest = published.inventory[0].sha256 if published.inventory else ""
     return Envelope[ExportOut](status="ok", summary=short(
         f"{args.project} revision {revision} as {name}: open it in the Robot Designer"),
