@@ -138,3 +138,9 @@ def test_master_takes_build_and_test_only_from_the_queue_run_of_the_same_commit(
         assert any(s["with"].get("run-id") == "${{ needs.changes.outputs.queue_run }}"
                    for s in steps), name
     assert "needs.changes.outputs.queue_meshes != ''" in jobs["publish-meshes"]["if"]
+    # A pattern that matches one artifact alone unpacks it without its folder, as on a master
+    # push whose packages-app-jazzy is in the queue run.
+    for step in jobs["clean-workspace"]["steps"]:
+        if "download-artifact" in step.get("uses", ""):
+            assert "pattern" not in step["with"], step
+            assert step["with"]["path"] == f"packages/{step['with']['name']}", step
