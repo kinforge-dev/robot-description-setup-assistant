@@ -184,6 +184,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `job_status` | #269 | Reads the job's state and report. |
 | `cancel_job` | #269 | **Stops** the job's worker and removes what it made. |
 | `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
+| `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
 
 ### inspect_description
 
