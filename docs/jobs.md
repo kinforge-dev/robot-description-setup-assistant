@@ -47,7 +47,10 @@ The response holds a VerificationReport or an error diagnostic. The worker is
 RDSA refuses an answer (`rejected`, `JOB_RESULT_MISMATCH`) when its `job_id`, its
 `artifact_digest`, its report's subject digest or its level differ from the request. A worker
 refuses bytes that are not the ones the request names (`JOB_INPUT_REJECTED`). So a mixed-up
-or late answer can never verify another artifact.
+or late answer can never verify another artifact. When a done job is read with `job_status`,
+the artifact is identified again: if its bytes changed after the job was submitted, the answer
+keeps the report, which holds for the bytes the job verified, and adds the warning
+`ARTIFACT_CHANGED`, so the report never stands for the artifact as it is now (#468).
 
 | Final state | Code | Meaning |
 |---|---|---|

@@ -163,6 +163,10 @@ class JobManager:
         job.thread.start()
         return job.state
 
+    def request(self, job_id: str) -> JobRequest:
+        """What the job was asked to do: the frozen identity it was submitted with."""
+        return self._job(job_id).request
+
     def status(self, job_id: str) -> JobState:
         job = self._job(job_id)
         self._overdue(job)

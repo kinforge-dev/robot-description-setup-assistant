@@ -132,9 +132,22 @@ def _error(code: str, message: str, **extra: Any) -> DiagnosticError:
     return DiagnosticError([Diagnostic(code=code, message=message, **extra)])
 
 
-def request_key(resolution: Any, args: ExportInput, name: str) -> str:
+def request_key(resolution: Any, args: ExportInput, name: str, registry: Any = None) -> str:
+    """What makes two export requests the same (#468): the resolved model's identity, the
+    target with its version and its exporter, the options as the target normalizes them, the
+    output name, strictness and the approved losses. Only this session's cache uses it."""
+    target: Any = None
+    options: Any = args.options
+    if registry is not None:
+        try:
+            target = registry.get(args.target)
+            options = registry.options(args.target, args.options).model_dump(mode="json")
+        except DiagnosticError:  # export() refuses the request with the same reason
+            target = None
     return digest_of({"model": resolution.model.identity.model_dump(mode="json"),
-                      "target": args.target, "options": args.options, "name": name,
+                      "target": args.target, "options": options, "name": name,
+                      "exporter": getattr(target, "version", None),
+                      "target_version": getattr(target, "target_version", None),
                       "strict": args.strict, "allow": sorted(args.allow_approximations)})
 
 
@@ -269,7 +282,7 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
         made_by=made_by, identity=identify(published.path), model_revision=revision,
         recipe_sha256=model.identity.recipe_sha256,
         assets_sha256=model.identity.assets_sha256,
-        request=request_key(resolution, args, name))
+        request=request_key(resolution, args, name, registry))
     if artifact.identity.digest != published.digest:
         raise _error("INTERNAL_DIGEST_MISMATCH", "the published inventory and its digest differ",
                      expected=published.digest, observed=artifact.identity.digest)
