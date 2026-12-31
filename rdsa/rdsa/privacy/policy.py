@@ -76,6 +76,8 @@ FIELDS: dict[str, DataCategory] = {
     # What was read from a file: observed holds it in diagnostics. expected is RDSA's.
     **dict.fromkeys(("observed", "excerpt", "text", "content", "snippet", "line"),
                     "source_text"),
+    # A datasheet value's citation and wording, as the document prints them (#420).
+    **dict.fromkeys(("quote", "original", "conditions"), "source_text"),
     # The pictures themselves. A preview's "image" holds only its digest, size and URI; the
     # PNG goes as image content and a resource, which the server sends only when render is
     # released.

@@ -809,6 +809,36 @@ def decide(review: Review, proposal_id: str, action: Action, by: str, *, note: s
         document_sha256=document.sha256, locator=locator, at=at)))
 
 
+ClaimReason = Literal["undecided", "in_conflict", "locator_failed", "document_changed",
+                      "conditions_missing", "not_measured"]
+
+
+def open_claims(review: Review, component: str | None = None) -> list[dict[str, str]]:
+    """What still needs a person: undecided, conflicting or stale proposals, and approved values
+    that are claims of a document rather than measurements."""
+    out = []
+    current = review.documents()
+    for entry in entries(review):
+        p = entry.proposal
+        if component is not None and p.component != component:
+            continue
+        reason: ClaimReason | None = None
+        read_before = current[p.locator.document].sha256 != p.locator.sha256
+        if entry.status == "needs_reconfirmation" or (entry.status == "pending" and read_before):
+            reason = "document_changed"
+        elif entry.status == "pending":
+            prop, _ = find_property(p.property)  # type: ignore[misc]
+            reason = "locator_failed" if p.checks.get("locator") == "fail" else \
+                "in_conflict" if entry.conflicts else \
+                "conditions_missing" if prop.conditions and not p.conditions else "undecided"
+        elif entry.status == "approved" and p.qualifier != "measured":
+            reason = "not_measured"
+        if reason is not None:
+            out.append({"proposal": p.id, "component": p.component, "property": p.property,
+                        "reason": reason})
+    return out
+
+
 def approved(review: Review, component: str | None = None) -> list[Entry]:
     return [e for e in entries(review) if e.status == "approved"
             and (component is None or e.proposal.component == component)]
