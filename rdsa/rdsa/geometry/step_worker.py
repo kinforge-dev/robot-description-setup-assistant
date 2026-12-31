@@ -1,7 +1,7 @@
-"""The STEP reader's own process (#308). Imports only the standard library and OpenCascade (OCP).
+"""The CAD reader's own process (#308, #310). Imports only the standard library and OCP.
 
 Run by rdsa.geometry.step as ``python -I step_worker.py <request.json>``: -I keeps this folder,
-the user's site and PYTHON* variables off the path. It reads one STEP file, writes one JSON
+the user's site and PYTHON* variables off the path. It reads one STEP or IGES file, writes one JSON
 result next to the request, and nothing else. The parent bounds its time and memory and kills it
 on cancellation; nothing here opens a network connection or another file than the one named.
 
@@ -9,7 +9,9 @@ Output, all lengths in metres (OpenCascade converts from the file's unit once, o
 - definitions: one per reusable shape (a part or a subassembly), keyed by its XCAF label entry,
   with name, colour, box and, for a part, its display triangles in its own frame;
 - occurrences: the tree of placements, each with the definition it places and its 4x4 transform
-  in its parent, so that one finger placed twice is two occurrences of one definition.
+  in its parent, so that one finger placed twice is two occurrences of one definition;
+- for each part, its topology: solids, shells, open shells and faces, so that an open IGES
+  surface is never taken for a solid.
 """
 from __future__ import annotations
 
@@ -30,6 +32,7 @@ def main(request_path: str) -> int:
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.IFSelect import IFSelect_RetDone
+    from OCP.IGESCAFControl import IGESCAFControl_Reader
     from OCP.OCP.collections import Sequence_TCollection_AsciiString, Sequence_TDF_Label
     from OCP.Quantity import Quantity_Color
     from OCP.STEPCAFControl import STEPCAFControl_Reader
@@ -37,7 +40,7 @@ def main(request_path: str) -> int:
     from OCP.TDataStd import TDataStd_Name
     from OCP.TDF import TDF_Label, TDF_Tool
     from OCP.TDocStd import TDocStd_Document
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopLoc import TopLoc_Location
     from OCP.TopoDS import TopoDS
@@ -45,7 +48,8 @@ def main(request_path: str) -> int:
 
     doc = TDocStd_Document(TCollection_ExtendedString("XmlXCAF"))
     XCAFDoc_DocumentTool.SetLengthUnit_s(doc, 1.0)  # metres: the reader scales the file once
-    reader = STEPCAFControl_Reader()
+    iges = request.get("format") == "iges"
+    reader = IGESCAFControl_Reader() if iges else STEPCAFControl_Reader()
     reader.SetNameMode(True)
     reader.SetColorMode(True)
     status = reader.ReadFile(request["path"])
@@ -54,9 +58,10 @@ def main(request_path: str) -> int:
         result["status"] = "unreadable"
         open(request["out"], "w", encoding="utf-8").write(json.dumps(result))
         return 0
-    lengths, angles, solids = (Sequence_TCollection_AsciiString() for _ in range(3))
-    reader.Reader().FileUnits(lengths, angles, solids)
-    result["file_units"] = sorted({u.ToCString() for u in lengths})
+    if not iges:  # IGES states its unit in the global section, which the parent reads
+        lengths, angles, solids = (Sequence_TCollection_AsciiString() for _ in range(3))
+        reader.Reader().FileUnits(lengths, angles, solids)
+        result["file_units"] = sorted({u.ToCString() for u in lengths})
     if not reader.Transfer(doc):
         result["status"] = "unreadable"
         open(request["out"], "w", encoding="utf-8").write(json.dumps(result))
@@ -105,6 +110,18 @@ def main(request_path: str) -> int:
             explorer.Next()
         return {"points": points, "triangles": triangles}
 
+    def topology(shape) -> dict[str, int]:  # type: ignore[no-untyped-def]
+        def count(kind) -> list:  # type: ignore[no-untyped-def]
+            found, explorer = [], TopExp_Explorer(shape, kind)
+            while explorer.More():
+                found.append(explorer.Current())
+                explorer.Next()
+            return found
+        shells = count(TopAbs_SHELL)
+        return {"solids": len(count(TopAbs_SOLID)), "shells": len(shells),
+                "open_shells": sum(1 for s in shells if not BRep_Tool.IsClosed_s(s)),
+                "faces": len(count(TopAbs_FACE))}
+
     def box(shape) -> list[list[float]] | None:  # type: ignore[no-untyped-def]
         found = Bnd_Box()
         BRepBndLib.AddOptimal_s(shape, found, False, False)
@@ -134,6 +151,7 @@ def main(request_path: str) -> int:
                     "matrix": _matrix(shapes.GetLocation_s(child))})
         else:
             item["mesh"] = tessellate(shape)
+            item["topology"] = topology(shape)
         return key
 
     roots = Sequence_TDF_Label()

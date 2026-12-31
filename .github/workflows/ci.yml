@@ -225,7 +225,7 @@ jobs:
           if python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
             apt-get install -y --no-install-recommends libgl1 libx11-6  # OpenCascade links them
             rdsa/.venv/bin/pip install -r rdsa/requirements-step.txt
-            (cd rdsa && .venv/bin/python -m pytest test/test_step.py)
+            (cd rdsa && .venv/bin/python -m pytest test/test_step.py test/test_formats.py)
           fi
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip

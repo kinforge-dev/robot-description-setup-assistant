@@ -498,9 +498,9 @@ def test_collada_transforms_primitives_and_library_nodes(tmp_path):
     (tmp_path / "u.dae").write_text(text.replace('meter="1"', 'meter="-2"'))
     with pytest.raises(WorkspaceError, match="positive"):
         decode(tmp_path / "u.dae", "u.dae")
-    (tmp_path / "x.ply").write_text("ply")
+    (tmp_path / "x.3mf").write_text("ply")
     with pytest.raises(WorkspaceError) as error:
-        decode(tmp_path / "x.ply", "x.ply")
+        decode(tmp_path / "x.3mf", "x.3mf")
     assert error.value.code == "MESH_FORMAT_UNSUPPORTED"
 
 
