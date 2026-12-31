@@ -126,7 +126,8 @@ def cases(oracle: dict, turn: float, links: dict[str, str]) -> dict[str, Any]:
 
 
 def author(source: Path, work: Path, turn: float):
-    """Returns export(**options): the moveit_config export of the authored cell."""
+    """Returns export(target, **options): an export of the authored cell, moveit_config by
+    default."""
     from rdsa.api import Client
 
     client = Client([ROOT / "rdsa_parts" / "catalog.yaml"], source, work)
@@ -158,14 +159,15 @@ def author(source: Path, work: Path, turn: float):
         {"id": "gripper", "source": {"kind": "local", "handle": handles["demo_jaws"]},
          "parent": {"instance": "arm", "frame": "flange"},
          "transform": {"translation_m": [0.0, 0.0, 0.0], "rpy_rad": [0.0, 0.0, turn]}}]}})
-    names = iter(("planning", "timed"))
+    names = iter(range(100))
 
-    def export(**more: Any) -> dict[str, Any]:
+    def export(target: str = "moveit_config", **more: Any) -> dict[str, Any]:
+        options = {"accept_collision_exclusions": ["Coupled"],
+                   "disable_collisions": [DECLARED]} if target == "moveit_config" else {}
         exported = call("export_model", {
-            "model": model["result"]["handle"], "target": "moveit_config",
-            "output_name": f"demo_cell-moveit-{next(names)}",
-            "options": {"accept_collision_exclusions": ["Coupled"],
-                        "disable_collisions": [DECLARED], **more}})["result"]
+            "model": model["result"]["handle"], "target": target,
+            "output_name": f"demo_cell-{target}-{next(names)}",
+            "options": {**options, **more}})["result"]
         return {"path": work / exported["path"], "digest": exported["digest"],
                 "verify": call("verify_artifact", {"artifact": exported["artifact"],
                                                    "level": "generated"})["result"]}
