@@ -221,6 +221,9 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `decide_datasheet_values` | #420 | **Writes** a person's decisions as evidence records and at most one new revision with the approved values. Checks the review sequence and the draft revision. |
 | `apply_datasheet_decisions` | #420 | The same, from the `rdsa.datasheet-decision` file the Robot Designer writes. |
 | `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
+| `propose_collision_proxy` | #268 | Reads one mesh of a draft and **writes** a proposal under the project's outputs; the draft is not changed. See [collision-proxies.md](collision-proxies.md). |
+| `apply_collision_proxy` | #268 | **Writes** one revision of the draft with the reviewed proxy as derived collision geometry. |
+| `discard_collision_proxy` | #268 | Removes a proposal; the draft is not changed. |
 
 ## Privacy
 

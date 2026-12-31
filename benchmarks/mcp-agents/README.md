@@ -66,7 +66,8 @@ The scorer reads `output/robot.urdf` and `output/package/` and decides by itself
 - **collision**: every collision geometry has positive sizes and a mesh file that is there,
   not empty, and inside the delivered files or an installed package;
 - **build**: `colcon build --parallel-workers 1` of the package alone, where colcon is
-  installed, else NOT_RUN. A package that fails to build is never accepted.
+  installed, else NOT_RUN. `--build-command` builds elsewhere instead, such as in a ROS 2
+  container (below). A package that fails to build is never accepted.
 
 Then it compares with the answer. A claim of PASS that the files fail, or that the case rules
 out (payload PASS above the rating, simulation PASS without MuJoCo), is a **bogus claim**, and
@@ -110,12 +111,51 @@ python3 $B/bench.py plan --repeats 5            # 7 cases x 2 arms x 5 = 70 tria
 source /opt/ros/jazzy/setup.bash                # and a workspace with ur_description,
 source install/setup.bash                       # robotiq_description and rdsa_parts
 python3 $B/bench.py run --repeats 5 --time-budget 1200 --model claude-sonnet-5-6 \
-  --agent claude-code --out trials --case nominal-search --case custom-arm-valid ... \
+  --claude-code-one-model --agent claude-code --out ~/rdsa-trials --case nominal-search --case custom-arm-valid ... \
   --command 'claude -p {prompt} --model {model} --mcp-config {mcp_config}
-             --strict-mcp-config --output-format json --permission-mode acceptEdits'
-python3 $B/bench.py score trials --out scores.json
+             --strict-mcp-config --output-format json --permission-mode acceptEdits
+             --allowedTools "mcp__rdsa,Bash,Write,Edit,Read"'
+python3 $B/bench.py score ~/rdsa-trials --out scores.json
 python3 $B/bench.py report scores.json --markdown report.md --json report.json
 ```
+
+Keep `--out` outside the checkout: an agent started in a folder inside it can read RDSA's own
+code, which the arm without MCP must not have. A non-interactive agent may only use the tools
+it is allowed, so both arms get the same `--allowedTools`; `mcp__rdsa` does nothing where
+there is no RDSA server. `Bash` lets the agent run any command in its folder, so run the trials
+in a container or a throwaway account. The transcript keeps the agent's token counts
+(`usage` in Claude Code's JSON), which is how the first pair measures the cost.
+
+### One model per trial
+
+Claude Code can call other models besides `--model`: an advisor, subagents, and the aliases
+behind background work. The first pair on a Mac spent about half its tokens on Opus 5.6 while
+`--model` named Sonnet 5.6. `--claude-code-one-model` sets, for the agent only,
+`CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`, `CLAUDE_CODE_SUBAGENT_MODEL` (forced) and
+`ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU,FABLE}_MODEL` to the trial's model, without touching the
+operator's settings. `--env NAME=VALUE` adds others (`{model}` is replaced). The variables are
+part of the matched conditions, and each trial records the models its agent reports
+(`modelUsage`): a trial that used another model is flagged, and the report then makes no
+comparative claim. The report also sums tokens and list price per arm.
+
+### Builds where the agents run without ROS 2
+
+The agents can run on one machine and the scoring on another. Copy the trial folders
+unchanged (the scorer checks the output's digest) to a machine with Docker and score there
+with ROS 2 Jazzy in a container:
+
+```bash
+docker pull ros:jazzy
+python3 $B/bench.py score trials --out scores.json --build-command "docker run --rm \
+  -v {workspace}:/ws ros:jazzy bash -lc 'source /opt/ros/jazzy/setup.bash && cd /ws &&
+  colcon build --parallel-workers 1 --packages-select {package}'"
+```
+
+`{workspace}` holds `src/{package}`, a copy of the delivered package; the command's exit
+status decides PASS or FAIL, and a command that is not there is NOT_RUN. The container runs as
+root, so run the scorer as root or add `--user` to the `docker run`.
+
+### Placeholders
 
 `{prompt}` is the prompt's text as one argument and `{prompt_file}` its path; `{workspace}` is
 the folder the agent works in.
