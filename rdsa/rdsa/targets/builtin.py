@@ -8,6 +8,7 @@ from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from . import ExportJob, ExportOutput, Options, Registry, Support, Target
 from .portable import ros_verifier, urdf, urdf_bundle, xacro
 from .simulators import mjcf, usd_stage
+from .visual import gltf_scene
 
 # URDF holds all of these as they are: a ROS 2 package writes the model's own URDF and xacro.
 URDF_SUPPORT: dict[str, Support] = {
@@ -92,4 +93,5 @@ def default_registry(offline: Any = None) -> Registry:
     registry.register(xacro())
     registry.register(mjcf())
     registry.register(usd_stage())
+    registry.register(gltf_scene())
     return registry

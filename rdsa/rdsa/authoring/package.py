@@ -111,6 +111,21 @@ def plan(spec: AssemblySpec, parts: Mapping[str, Any]) -> list[Diagnostic]:
     return found
 
 
+def _derived(definition: Any, cid: str) -> list[dict[str, Any]]:
+    """The geometry RDSA derived (#268), such as a collision proxy, with its provenance."""
+    found = []
+    for link in definition.links:
+        for geometry in link.geometry:
+            trace = definition.provenance.get(f"links.{link.id}.geometry.{geometry.id}")
+            if trace is None or trace.provenance != "derived" or geometry.mesh is None:
+                continue
+            found.append({"link": link.id, "geometry": geometry.id, "role": geometry.role,
+                          "path": f"meshes/{cid}/{geometry.mesh.path}",
+                          "sha256": geometry.mesh.sha256, "source": trace.source,
+                          "formula": trace.formula, "note": trace.note})
+    return found
+
+
 def _parent_link(spec: AssemblySpec, parts: Mapping[str, Any], instance: Any) -> str:
     if instance.parent is None:
         return "world"
@@ -152,7 +167,8 @@ def files(spec: AssemblySpec, parts: Mapping[str, Any], *, name: str | None = No
                 out[f"meshes/{cid}/{path}"] = copy.read_bytes()
         provenance[cid] = {
             "identity": component.identity, "profile": component.profile,
-            "sources": [{"path": p, "sha256": d} for p, d in part.authored.sources]}
+            "sources": [{"path": p, "sha256": d} for p, d in part.authored.sources],
+            "derived": _derived(component.definition, cid)}
     missing = [_problem("MESH_MISSING", f"{cid} has no file for {g.mesh.path}",
                         "Add the component again with its meshes.", entity=f"{link.id}.{g.id}")
                for cid, component in components.items()

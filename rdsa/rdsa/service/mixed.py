@@ -21,7 +21,7 @@ from rdsa.local.parts import CUSTOM_PACKAGE, PREFIX, LocalPart
 # Targets that can carry the meshes of a local part. A URDF with package://rdsa_custom/ addresses
 # would point at files that exist only in this session. The simulator targets start from the
 # URDF bundle and copy its meshes (#316).
-LOCAL_TARGETS = ("urdf_bundle", "mjcf", "usd_stage")
+LOCAL_TARGETS = ("urdf_bundle", "mjcf", "usd_stage", "gltf_scene")
 AUTHORED_TARGETS = ("ros2_description",)
 
 
