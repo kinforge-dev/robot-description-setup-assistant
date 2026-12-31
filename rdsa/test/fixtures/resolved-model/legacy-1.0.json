@@ -1,0 +1,264 @@
+{
+ "extensions": [
+  {
+   "name": "slide_trans",
+   "tag": "transmission",
+   "xml": "<transmission name=\"slide_trans\"><type>transmission_interface/SimpleTransmission</type></transmission>"
+  }
+ ],
+ "frames": [
+  {
+   "instance": "tool",
+   "link": "tcp",
+   "name": "tool.tcp",
+   "pose_at_zero": [
+    0.014000000000000002,
+    0.021,
+    0.14350000000000002,
+    -0.2896294776255155,
+    -0.9447024859948943,
+    0.1537919979889642,
+    0.9362933635841992,
+    -0.3129918257854679,
+    -0.15934507930797792,
+    0.19866933079506122,
+    0.09784339500725571,
+    0.975170327201816
+   ],
+   "trace": {
+    "confidence": "datasheet",
+    "formula": null,
+    "note": null,
+    "provenance": "sourced",
+    "source": "tool datasheet rev B"
+   }
+  }
+ ],
+ "identity": {
+  "assets_sha256": "c03e89d0c9a5286d943e4ad514e2acee2bc394fd19f1604373bf95e187266458",
+  "model_revision": null,
+  "recipe_sha256": null,
+  "resolver": "rdsa.resolve/1",
+  "urdf_sha256": "3b2075e22d39fdf79531e80d1499acaf542e6f5b35b3929cf7da82f7163493a7"
+ },
+ "instances": [],
+ "joints": [
+  {
+   "axis": null,
+   "child": "body",
+   "instance": null,
+   "limit": null,
+   "mimic": null,
+   "name": "mount",
+   "origin": {
+    "rpy": [
+     0.0,
+     0.0,
+     1.5707963267948966
+    ],
+    "xyz": [
+     0.0,
+     0.0,
+     0.0125
+    ]
+   },
+   "parent": "flange",
+   "trace": {
+    "confidence": "unqualified",
+    "formula": null,
+    "note": null,
+    "provenance": "sourced",
+    "source": "tool@0123abc:urdf/tool.urdf"
+   },
+   "type": "fixed"
+  },
+  {
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "child": "finger",
+   "instance": null,
+   "limit": {
+    "effort": 40.0,
+    "lower": 0.0,
+    "upper": 0.025,
+    "velocity": 0.05
+   },
+   "mimic": null,
+   "name": "slide",
+   "origin": {
+    "rpy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "xyz": [
+     0.012,
+     0.0,
+     0.08
+    ]
+   },
+   "parent": "body",
+   "trace": {
+    "confidence": "unqualified",
+    "formula": null,
+    "note": null,
+    "provenance": "sourced",
+    "source": "tool@0123abc:urdf/tool.urdf"
+   },
+   "type": "prismatic"
+  },
+  {
+   "axis": null,
+   "child": "tcp",
+   "instance": null,
+   "limit": null,
+   "mimic": null,
+   "name": "tool_point",
+   "origin": {
+    "rpy": [
+     0.1,
+     -0.2,
+     0.3
+    ],
+    "xyz": [
+     0.021,
+     -0.014,
+     0.131
+    ]
+   },
+   "parent": "body",
+   "trace": {
+    "confidence": "unqualified",
+    "formula": null,
+    "note": null,
+    "provenance": "sourced",
+    "source": "tool@0123abc:urdf/tool.urdf"
+   },
+   "type": "fixed"
+  }
+ ],
+ "links": [
+  {
+   "geometry": [],
+   "inertial": null,
+   "instance": null,
+   "name": "flange"
+  },
+  {
+   "geometry": [
+    {
+     "asset_sha256": "abababababababababababababababababababababababababababababababab",
+     "material": null,
+     "name": null,
+     "origin": {
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "xyz": [
+       0.0,
+       0.0,
+       0.03
+      ]
+     },
+     "role": "visual",
+     "scale": [
+      0.001,
+      0.001,
+      0.001
+     ],
+     "shape": "mesh",
+     "size": {},
+     "uri": "package://tool/meshes/body.stl"
+    },
+    {
+     "asset_sha256": null,
+     "material": null,
+     "name": null,
+     "origin": {
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "role": "collision",
+     "scale": null,
+     "shape": "cylinder",
+     "size": {
+      "length": [
+       0.09
+      ],
+      "radius": [
+       0.035
+      ]
+     },
+     "uri": null
+    }
+   ],
+   "inertial": {
+    "inertia": [
+     0.00031,
+     1.2e-06,
+     0.0,
+     0.00029,
+     0.0,
+     0.00012
+    ],
+    "mass_kg": 0.735,
+    "origin": {
+     "rpy": [
+      0.0,
+      0.0,
+      0.25
+     ],
+     "xyz": [
+      0.001,
+      -0.002,
+      0.045
+     ]
+    },
+    "override": null,
+    "trace": {
+     "confidence": "unqualified",
+     "formula": null,
+     "note": null,
+     "provenance": "sourced",
+     "source": "tool@0123abc:urdf/tool.urdf"
+    }
+   },
+   "instance": null,
+   "name": "body"
+  },
+  {
+   "geometry": [],
+   "inertial": null,
+   "instance": null,
+   "name": "finger"
+  },
+  {
+   "geometry": [],
+   "inertial": null,
+   "instance": null,
+   "name": "tcp"
+  }
+ ],
+ "name": "legacy_tool",
+ "root": "flange",
+ "schema": "rdsa.resolved-model",
+ "snapshot": {
+  "package://tool/meshes/body.stl": "abababababababababababababababababababababababababababababababab"
+ },
+ "unknowns": [],
+ "unsupported": [],
+ "version": "1.0"
+}

@@ -170,9 +170,14 @@ def features(model: ResolvedModel) -> dict[str, list[str]]:
             add("frame.tcp", frame.name)
     for extension in model.extensions:
         add(f"extension.{extension.tag}", extension.name or extension.tag)
-    for problem in model.unsupported:
-        if problem.code == "KINEMATIC_LOOP_UNSUPPORTED":
-            add("kinematic.closed_loop", problem.entity or "")
+    # Each joint that closes a loop (ResolvedModel 1.1 relations); a 1.0 model names the link.
+    for relation in model.relations:
+        if relation.kind == "loop_closure":
+            add("kinematic.closed_loop", relation.joint)
+    if not model.relations:
+        for problem in model.unsupported:
+            if problem.code == "KINEMATIC_LOOP_UNSUPPORTED":
+                add("kinematic.closed_loop", problem.entity or "")
     return dict(sorted(found.items()))
 
 

@@ -169,6 +169,10 @@ written from `rdsa/rdsa/contracts/model.py`.
 - **Kept, not converted:** `<gazebo>`, `<transmission>`, `<ros2_control>` and others are kept as
   they are in `extensions`. A closed loop, a link with two parents or a joint to a missing link is
   reported in `unsupported` (`KINEMATIC_LOOP_UNSUPPORTED`), and no joint is dropped to make a tree.
+  Since 1.1 each joint that closes a loop is also a `loop_closure` relation.
+- **Version 1.1** (#471) adds unknown inertial values, declared defaults, joint damping and
+  friction, and relations. [resolved-model.md](resolved-model.md) has the field ownership table,
+  the feature inventory and the migration from 1.0.
 
 `rdsa.resolve.to_semantics` gives the model in the form of `semantics()`, so the comparator of
 #233 checks a model against any URDF; `test_resolve.py` checks it against the cases of
