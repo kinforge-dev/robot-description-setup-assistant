@@ -315,7 +315,7 @@ def test_another_isaac_version_is_not_run(tmp_path, monkeypatch):
     monkeypatch.delenv("RDSA_ISAAC_SIM_PYTHON", raising=False)
     monkeypatch.setenv("ISAAC_PATH", str(home))
     monkeypatch.setenv("RDSA_ISAAC_FAKE_GPU", "NVIDIA RTX 4080, 16376 MiB")
-    found = runner.probe("runtime")
+    found = runner.probe("runtime", deep=True)
     assert not found.available
     assert [d.code for d in found.missing] == ["RUNTIME_ISAAC_SIM_VERSION"]
     assert {r.name: r.version for r in found.runtimes}["isaac_sim"] == "5.1.0"

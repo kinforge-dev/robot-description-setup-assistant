@@ -46,11 +46,14 @@ def isaac_python() -> Path | None:
     return None
 
 
-def isaac_version(python: Path) -> str | None:
-    """VERSION of the install beside python.sh, or the version of the isaacsim package."""
+def isaac_version(python: Path, deep: bool = True) -> str | None:
+    """VERSION of the install beside python.sh, or, deep only, the version of the isaacsim
+    package as that Python reports it. Capability discovery is not deep: it starts no program."""
     version_file = python.parent / "VERSION"
     if version_file.is_file():
         return version_file.read_text(encoding="utf-8").split("-")[0].strip()
+    if not deep:
+        return None
     try:
         found = subprocess.run(
             [str(python), "-c", "import importlib.metadata as m; print(m.version('isaacsim'))"],
@@ -60,9 +63,15 @@ def isaac_version(python: Path) -> str | None:
     return found.stdout.strip() or None if found.returncode == 0 else None
 
 
-def gpu() -> str | None:
+def gpu(deep: bool = True) -> str | None:
+    """The NVIDIA GPU: by nvidia-smi when deep, else only whether the driver shows a device."""
     if os.environ.get("RDSA_ISAAC_FAKE_GPU"):  # tests with a fake runner
         return os.environ["RDSA_ISAAC_FAKE_GPU"]
+    if not deep:
+        devices = Path("/proc/driver/nvidia/gpus")
+        return "NVIDIA GPU (driver device)" if (
+            devices.is_dir() and any(devices.iterdir())) or Path("/dev/nvidia0").exists() \
+            else None
     try:
         found = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total",
                                 "--format=csv,noheader"], capture_output=True, text=True,
@@ -73,7 +82,9 @@ def gpu() -> str | None:
         else None
 
 
-def probe(level: str) -> Probe:
+def probe(level: str, deep: bool = False) -> Probe:
+    """What is here. deep (before a run) asks nvidia-smi and the Isaac Python; otherwise only
+    files are read, so that listing capabilities starts no program."""
     missing: list[Diagnostic] = []
     try:
         import pxr  # noqa: F401
@@ -85,8 +96,8 @@ def probe(level: str) -> Probe:
                                   next_action="pip install usd-core"))
     if level == "runtime":
         python = isaac_python()
-        version = isaac_version(python) if python and python.exists() else None
-        card = gpu()
+        version = isaac_version(python, deep) if python and python.exists() else None
+        card = gpu(deep)
         runtimes += [Runtime(name="isaac_sim", version=version,
                              detail=str(python) if python else None),
                      Runtime(name="nvidia_gpu", version=card)]
@@ -96,6 +107,13 @@ def probe(level: str) -> Probe:
                 message="no Isaac Sim here", expected=ISAAC_SIM_VERSION,
                 next_action="Install Isaac Sim " + ISAAC_SIM_VERSION + " on a machine with an "
                             "RTX GPU and set RDSA_ISAAC_SIM_PYTHON; see docs/isaac-sim.md."))
+        elif version is None and not deep:
+            missing.append(Diagnostic(
+                code="RUNTIME_ISAAC_SIM_UNPROBED", category="environment",
+                expected=ISAAC_SIM_VERSION, severity="info",
+                message="the Isaac Sim version is read from its Python when a verification "
+                        "runs; listing capabilities starts no program",
+                next_action="Verify at level runtime; it reports the version it found."))
         elif version != ISAAC_SIM_VERSION:
             missing.append(Diagnostic(
                 code="RUNTIME_ISAAC_SIM_VERSION", category="environment",
@@ -122,7 +140,7 @@ def _not_run(diagnostics, summary: str) -> Check:
 
 
 def runtime_check(folder: Path, options) -> Check:
-    found = probe("runtime")
+    found = probe("runtime", deep=True)
     if not found.available:
         return _not_run(found.missing, "Isaac Sim did not run: " + "; ".join(
             d.message for d in found.missing))
@@ -330,5 +348,5 @@ def judge(result: dict, *, job_id: str, digest: str, record: dict, names: dict,
 
 
 if __name__ == "__main__":  # python -m rdsa.verify.isaac <stage folder>: the probe, as JSON
-    print(json.dumps(probe("runtime").model_dump(mode="json"), indent=1))
+    print(json.dumps(probe("runtime", deep=True).model_dump(mode="json"), indent=1))
     sys.exit(0)
