@@ -215,7 +215,15 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `update_component` | #320 | Stages an update. **Writes** the lock only with `apply`, and needs `accept_review` for an identity change. |
 | `get_disclosure_policy` | #319 | Reads nothing. What replies may hold, grants, network and runners, data boundaries. |
 | `preflight_offline` | #322 | Reads the offline bundle and says what build and runtime would miss. Runs and fetches nothing. |
+| `import_datasheet` | #420 | Reads an `rdsa.datasheet-proposal` file and, if named, the source document under `--input` (digest and quotes checked here; nothing is sent). **Writes** evidence records of the draft's review only. See [datasheet-review.md](datasheet-review.md). |
+| `import_engineering_table` | #420 | Reads a CSV under `--input`. **Writes** evidence records only; formulas, missing units and repeated rows are left out. |
+| `datasheet_review` | #420 | Reads the draft's review: proposals with their citations and status, conflicts side by side, open claims. Writes nothing. |
+| `decide_datasheet_values` | #420 | **Writes** a person's decisions as evidence records and at most one new revision with the approved values. Checks the review sequence and the draft revision. |
+| `apply_datasheet_decisions` | #420 | The same, from the `rdsa.datasheet-decision` file the Robot Designer writes. |
 | `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
+| `propose_collision_proxy` | #268 | Reads one mesh of a draft and **writes** a proposal under the project's outputs; the draft is not changed. See [collision-proxies.md](collision-proxies.md). |
+| `apply_collision_proxy` | #268 | **Writes** one revision of the draft with the reviewed proxy as derived collision geometry. |
+| `discard_collision_proxy` | #268 | Removes a proposal; the draft is not changed. |
 
 ## Privacy
 

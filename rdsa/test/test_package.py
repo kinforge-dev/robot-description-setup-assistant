@@ -205,3 +205,63 @@ def test_export_model_writes_the_source_package_for_authored_parts_only(setup):
         "model": answer.result.handle, "target": "ros2_description"})
     assert refused.status == "blocked"
     assert refused.diagnostics[0].code == "TARGET_LOCAL_PARTS"
+
+
+def _dae(unit_m: float | None) -> bytes:
+    """A one-triangle COLLADA file, with or without its own <unit>."""
+    unit = f'<unit meter="{unit_m}" name="u"/>' if unit_m is not None else ""
+    return f"""<?xml version="1.0"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+ <asset>{unit}<up_axis>Z_UP</up_axis></asset>
+ <library_geometries><geometry id="g"><mesh>
+  <source id="p"><float_array id="pa" count="9">0 0 0 200 0 0 0 40 0</float_array>
+   <technique_common><accessor source="#pa" count="3" stride="3">
+    <param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/>
+   </accessor></technique_common></source>
+  <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+  <triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+ </mesh></geometry></library_geometries>
+ <library_visual_scenes><visual_scene id="s"><node id="n">
+  <instance_geometry url="#g"/></node></visual_scene></library_visual_scenes>
+ <scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>""".encode()
+
+
+def _dae_arm(setup, unit_m: float | None, unit: str):
+    document = arm_definition()
+    document["links"][1]["geometry"][0]["mesh"].update(path="meshes/link1.dae", unit=unit)
+    (setup[3] / "arm" / "meshes" / "link1.dae").write_bytes(_dae(unit_m))
+    return add(setup, document, "arm")
+
+
+def _scale_of(urdf: str, mesh: str) -> str | None:
+    [found] = {m.get("scale") for m in ET.fromstring(urdf).iter("mesh")
+               if m.get("filename").endswith(mesh)}  # visual and collision agree
+    return found
+
+
+@pytest.mark.parametrize(("unit_m", "unit", "scale"), [
+    (0.001, "mm", None),  # the file says mm: RViz and the browser apply it, so no URDF scale
+    (None, "mm", "0.001 0.001 0.001"),  # the file says nothing: the definition's unit is the scale
+    (1.0, "m", None),
+])
+def test_a_dae_that_states_its_unit_is_scaled_once(setup, unit_m, unit, scale):
+    """#422: a COLLADA <unit> is applied by the viewer, so <mesh scale> must not repeat it."""
+    arm = _dae_arm(setup, unit_m, unit)
+    data = spec(local("arm", arm))
+    files = P.files(setup[2].spec(data), parts_of(setup, data), name=NAME)
+    for urdf in (files["urdf/two_link_arm.xacro"], files["urdf/authored_cell.urdf"]):
+        assert _scale_of(urdf, "link1.dae") == scale
+    # The decoded file at the written scale is 200 mm long, whichever way the unit was given.
+    from rdsa.geometry.decode import decode
+    folder = parts_of(setup, data)["arm"].folder
+    shape = decode(folder / "meshes/link1.dae", "link1")
+    length = max(p[0] for p in shape.points) * (shape.metres_per_unit or 1.0) \
+        * float((scale or "1").split()[0])
+    assert length == pytest.approx(200 * (unit_m or 0.001))
+
+
+def test_a_dae_unit_that_disagrees_with_the_definition_is_refused(setup):
+    with pytest.raises(DiagnosticError) as error:
+        _dae_arm(setup, 0.001, "m")
+    assert error.value.diagnostics[0].code == "MESH_UNIT_CONFLICT"

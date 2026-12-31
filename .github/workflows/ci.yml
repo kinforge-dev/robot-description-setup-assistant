@@ -225,7 +225,9 @@ jobs:
           if python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
             apt-get install -y --no-install-recommends libgl1 libx11-6  # OpenCascade links them
             rdsa/.venv/bin/pip install -r rdsa/requirements-step.txt
-            (cd rdsa && .venv/bin/python -m pytest test/test_step.py test/test_formats.py test/test_axes.py)
+            # RDSA_REQUIRE_STEP: here a missing reader fails #288's acceptance instead of skipping.
+            (cd rdsa && RDSA_REQUIRE_STEP=1 .venv/bin/python -m pytest test/test_step.py \
+              test/test_formats.py test/test_axes.py test/test_epic_288.py)
           fi
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
@@ -746,7 +748,7 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           cd app/rdsa
           /tmp/sim/bin/python -m pytest test/test_simulators.py test/test_simulator_frames.py \
-            test/test_runtime_gate.py \
+            test/test_runtime_gate.py test/test_gltf_scene.py \
             --cov --cov-config=.coveragerc-sim --cov-report=term-missing --cov-fail-under=90
 
       - name: Export and check the acceptance assembly in MuJoCo and USD
@@ -904,6 +906,64 @@ jobs:
         if: always()
         with:
           name: reports-runtime-gate
+          path: reports
+          if-no-files-found: ignore
+
+  # The MoveIt 2 configuration of #257 on the authored robot of #300: built with one worker,
+  # move_group with and without a prefix, poses against the hand-derived oracle of #316, a plan,
+  # an unreachable goal, a goal in a box, and a missing kinematics plugin. Planning only.
+  # Then ros2_control of #258 on mock hardware: controllers, claimed interfaces, trajectories,
+  # the mimic finger, one /joint_states publisher and a refused duplicate claim.
+  moveit-config:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - name: Get MoveIt, ros2_control, xacro and the Python of RDSA
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv ros-jazzy-xacro \
+            ros-jazzy-moveit-ros-move-group ros-jazzy-moveit-kinematics \
+            ros-jazzy-moveit-planners-ompl ros-jazzy-moveit-configs-utils \
+            ros-jazzy-moveit-simple-controller-manager ros-jazzy-robot-state-publisher \
+            ros-jazzy-ros2-control ros-jazzy-joint-trajectory-controller \
+            ros-jazzy-joint-state-broadcaster
+          python3 -m venv --system-site-packages /tmp/rdsa
+          /tmp/rdsa/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt
+
+      - name: Plan with the MoveIt configuration in Jazzy
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          /tmp/rdsa/bin/python app/tests/planning/run_moveit.py /tmp/moveit
+
+      - name: Move the mock controllers in Jazzy
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          /tmp/rdsa/bin/python app/tests/planning/run_control.py /tmp/control
+
+      - name: Keep the reports
+        if: always()
+        run: |
+          mkdir -p reports
+          cp /tmp/moveit/*.json reports/ || true
+          mkdir -p reports/control
+          cp /tmp/control/*.json reports/control/ || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-moveit-config
           path: reports
           if-no-files-found: ignore
 

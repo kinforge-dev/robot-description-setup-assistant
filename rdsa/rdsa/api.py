@@ -30,7 +30,15 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
-from rdsa.contracts.recipe import Recipe, Sources, differences
+from rdsa.contracts.recipe import (
+    DraftStep,
+    Recipe,
+    Sources,
+    differences,
+    drafted_components,
+    finalized,
+    with_handles,
+)
 from rdsa.mcp.tools import TOOLS, Context, Envelope, call, load_catalog, short
 
 # What a run came to, and the exit code of the CLI for it. One table, so a script, CI and the
@@ -190,11 +198,21 @@ class Client:
         if output_name and parsed.export:
             parsed = parsed.model_copy(update={"export": parsed.export.model_copy(
                 update={"output_name": output_name})})
+        gaps = draft_gaps(parsed)
+        if gaps:
+            return _finish(name, dry_run, [_failed("read", gaps)])
         if dry_run:
             return _finish(name, True, [self._check(parsed)], recipe=parsed)
-        resolve = {"spec": parsed.spec, "payload_kg": parsed.payload_kg,
+        steps: list[Step] = []
+        spec = parsed.spec
+        if parsed.draft:
+            handles = self._draft(parsed.draft, steps)
+            if handles is None:
+                return _finish(name, False, steps, recipe=parsed)
+            spec = with_handles(parsed.spec, handles)
+        resolve = {"spec": spec, "payload_kg": parsed.payload_kg,
                    "payload_meaning": parsed.payload_meaning}
-        steps = [_step("resolve_assembly", resolve, self.call("resolve_assembly", resolve))]
+        steps.append(_step("resolve_assembly", resolve, self.call("resolve_assembly", resolve)))
         if steps[-1].outcome != "ok":
             return _finish(name, False, steps, recipe=parsed)
         summary = steps[-1].result
@@ -220,25 +238,54 @@ class Client:
             steps.append(_step("verify_artifact", verify, self.call("verify_artifact", verify)))
         return _finish(name, False, steps, observed, changes, refresh, parsed)
 
+    def _draft(self, recorded: list[DraftStep], steps: list[Step]) -> dict[str, str] | None:
+        """Run the recorded draft steps (#421); the handle of each finalized component, or None
+        when a step did not do what it did when it was recorded."""
+        handles: dict[str, str] = {}
+        for k, step in enumerate(recorded):
+            steps.append(_step(step.tool, step.arguments, self.call(step.tool, step.arguments)))
+            if steps[-1].outcome != "ok":
+                return None
+            result = steps[-1].result or {}
+            if step.tool == "finalize_draft":
+                handles[str(step.arguments.get("component"))] = result["handle"]
+            observed = result.get("revision")
+            if step.revision is not None and observed != step.revision:
+                steps.append(_failed(step.tool, [Diagnostic(
+                    code="REPLAY_DRAFT_DIVERGED", path=f"draft[{k}].revision",
+                    entity=step.arguments.get("project"), expected=step.revision,
+                    observed=observed,
+                    message="the draft step left another revision than when it was recorded",
+                    next_action="Replay into an output folder without this project, or record "
+                                "the steps again.")]))
+                return None
+        return handles
+
     def _check(self, recipe: Recipe) -> Step:
-        """The dry run: everything that can be refused without xacro or writing a file."""
+        """The dry run: everything that can be refused without xacro or writing a file. With
+        draft steps, their arguments and the folders; the spec needs the components they
+        finalize, so it is checked by the replay."""
         from rdsa.mcp.tools import Needs, with_payload
         from rdsa.service.resolved import ResolveInput
 
         arguments = {"spec": recipe.spec, "payload_kg": recipe.payload_kg,
                      "payload_meaning": recipe.payload_meaning}
         try:
-            spec = with_payload(ResolveInput.model_validate(arguments))
-            if isinstance(spec, Needs):
-                return Step(tool="validate", arguments=arguments, status="needs_input",
-                            outcome="needs_input", summary=short(spec.question),
-                            result={"needs": spec.model_dump(mode="json")})
             service = self.context.service()
-            service.assembly_of_spec(service.spec(spec))  # parts and their order, no xacro
-            checked = service.check_task(spec)
-            blocking = list(checked.blocking)
-            if blocking:
-                return _failed("validate", blocking, "blocked")
+            if recipe.draft:
+                self.context.folders()  # WORKSPACE_READ_ONLY: the steps write a project
+                draft_arguments(recipe.draft)
+            else:
+                spec = with_payload(ResolveInput.model_validate(arguments))
+                if isinstance(spec, Needs):
+                    return Step(tool="validate", arguments=arguments, status="needs_input",
+                                outcome="needs_input", summary=short(spec.question),
+                                result={"needs": spec.model_dump(mode="json")})
+                service.assembly_of_spec(service.spec(spec))  # parts and their order, no xacro
+                checked = service.check_task(spec)
+                blocking = list(checked.blocking)
+                if blocking:
+                    return _failed("validate", blocking, "blocked")
             if recipe.export:
                 if service.targets is None:
                     raise DiagnosticError([Diagnostic(
@@ -262,11 +309,40 @@ class Client:
         except DiagnosticError as error:
             blocked = any(d.category in ("input", "policy") for d in error.diagnostics)
             return _failed("validate", error.diagnostics, "blocked" if blocked else "error")
-        steps = ["resolve_assembly", *(["export_model"] if recipe.export else []),
+        steps = [*(s.tool for s in recipe.draft or []), "resolve_assembly",
+                 *(["export_model"] if recipe.export else []),
                  *(["verify_artifact"] if recipe.verify else [])]
         return Step(tool="validate", arguments=arguments, status="ok", outcome="ok",
                     summary=short(f"valid; a replay would run {', '.join(steps)}; nothing was "
                                   "written"), result={"would_run": steps})
+
+
+def draft_gaps(recipe: Recipe) -> list[Diagnostic]:
+    """RECIPE_DRAFT_COMPONENT for each draft source of the spec that no step finalizes."""
+    made = set(finalized(recipe.draft or []))
+    return [Diagnostic(
+        code="RECIPE_DRAFT_COMPONENT", path=f"spec.instances[{i}].source.component",
+        entity=component, expected=sorted(made), observed=component,
+        message="no draft step of the recipe finalizes this component",
+        next_action="Add its finalize_draft step to draft, or give the instance a catalog "
+                    "source.") for i, component in drafted_components(recipe.spec)
+        if component not in made]
+
+
+def draft_arguments(steps: list[DraftStep]) -> None:
+    """DiagnosticError RECIPE_INVALID when a step's arguments are not its tool's input."""
+    found = []
+    for k, step in enumerate(steps):
+        try:
+            TOOLS[step.tool].input.model_validate(step.arguments)
+        except ValidationError as error:
+            found += [Diagnostic(
+                code="RECIPE_INVALID", entity=step.tool,
+                path=".".join(map(str, (f"draft[{k}].arguments", *item["loc"]))),
+                message=item["msg"], next_action=f"Correct the arguments; rdsa schema "
+                f"{step.tool} has the tool's schema.") for item in error.errors()]
+    if found:
+        raise DiagnosticError(found)
 
 
 def refused(name: str | None, diagnostics: Iterable[Diagnostic]) -> Replay:
@@ -329,4 +405,7 @@ def _finish(name: str | None, dry_run: bool, steps: list[Step], sources: Sources
 
 
 def dump(model: BaseModel) -> str:
-    return json.dumps(model.model_dump(mode="json", by_alias=True), indent=2, sort_keys=True)
+    data = model.model_dump(mode="json", by_alias=True)
+    if isinstance(model, Recipe) and model.draft is None:
+        data.pop("draft")  # a recipe without draft steps stays readable by RDSA that reads 1.0
+    return json.dumps(data, indent=2, sort_keys=True)

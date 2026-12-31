@@ -2,7 +2,8 @@
 # A program for the Python of ROS that launches the package: CI runs it in the job
 # clean-workspace (tests/acceptance/ros_acceptance.py), where this test run cannot measure it;
 # tf_capture.py likewise runs in the job runtime-gate (tests/runtime_gate/ci_matrix.py).
-# The simulator exports need rdsa/requirements-sim.txt: the job simulator-models measures them.
+# The simulator exports need rdsa/requirements-sim.txt: the job simulator-models measures them,
+# and the trimesh reload of a glTF scene (#261).
 # The Gazebo and PyBullet verifiers need their runtimes: the job gazebo-models measures them;
 # their runners run in the runtime's own Python, in a process of their own, untraced.
 omit =
@@ -16,5 +17,6 @@ omit =
     */rdsa/verify/mujoco_observe.py
     */rdsa/verify/gazebo_model.py
     */rdsa/verify/gazebo_runner.py
+    */rdsa/verify/gltf_reload.py
     */rdsa/verify/pybullet_bundle.py
     */rdsa/verify/pybullet_runner.py

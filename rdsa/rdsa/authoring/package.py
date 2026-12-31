@@ -111,6 +111,21 @@ def plan(spec: AssemblySpec, parts: Mapping[str, Any]) -> list[Diagnostic]:
     return found
 
 
+def _derived(definition: Any, cid: str) -> list[dict[str, Any]]:
+    """The geometry RDSA derived (#268), such as a collision proxy, with its provenance."""
+    found = []
+    for link in definition.links:
+        for geometry in link.geometry:
+            trace = definition.provenance.get(f"links.{link.id}.geometry.{geometry.id}")
+            if trace is None or trace.provenance != "derived" or geometry.mesh is None:
+                continue
+            found.append({"link": link.id, "geometry": geometry.id, "role": geometry.role,
+                          "path": f"meshes/{cid}/{geometry.mesh.path}",
+                          "sha256": geometry.mesh.sha256, "source": trace.source,
+                          "formula": trace.formula, "note": trace.note})
+    return found
+
+
 def _parent_link(spec: AssemblySpec, parts: Mapping[str, Any], instance: Any) -> str:
     if instance.parent is None:
         return "world"
@@ -145,14 +160,16 @@ def files(spec: AssemblySpec, parts: Mapping[str, Any], *, name: str | None = No
         if cid in components:
             continue
         components[cid] = component
-        out[f"urdf/{cid}.xacro"] = emit.xacro_macro(component, mesh_uri=uri, notes=notes)
+        out[f"urdf/{cid}.xacro"] = emit.xacro_macro(component, mesh_uri=uri, notes=notes,
+                                                     mesh_scale=part.authored.scale)
         for path, _digest in part.copied:
             copy = part.folder / path
             if copy.is_file():  # gone: MESH_MISSING below, before anything is written
                 out[f"meshes/{cid}/{path}"] = copy.read_bytes()
         provenance[cid] = {
             "identity": component.identity, "profile": component.profile,
-            "sources": [{"path": p, "sha256": d} for p, d in part.authored.sources]}
+            "sources": [{"path": p, "sha256": d} for p, d in part.authored.sources],
+            "derived": _derived(component.definition, cid)}
     missing = [_problem("MESH_MISSING", f"{cid} has no file for {g.mesh.path}",
                         "Add the component again with its meshes.", entity=f"{link.id}.{g.id}")
                for cid, component in components.items()
@@ -215,7 +232,7 @@ def expanded(spec: AssemblySpec, parts: Mapping[str, Any], mesh_uri: emit.MeshUr
         for element in emit._elements(
                 component, f"{prefix}{component.definition.id}_",
                 parent if parent == "world" else prefix + parent,
-                instance.transform, mesh_uri, []):
+                instance.transform, mesh_uri, [], part.authored.scale):
             root.append(element)
     return emit._text(root)
 
