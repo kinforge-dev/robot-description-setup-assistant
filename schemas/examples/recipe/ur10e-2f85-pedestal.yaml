@@ -1,0 +1,33 @@
+# A UR10e with a Robotiq 2F-85 on the 600 mm pedestal, exported as a ROS 2 Jazzy package and
+# checked at the level "generated". Units are in the keys: metres, radians, kilograms.
+#
+#   rdsa validate schemas/examples/recipe/ur10e-2f85-pedestal.yaml
+#   rdsa --output out replay schemas/examples/recipe/ur10e-2f85-pedestal.yaml --save cell.yaml
+#   rdsa --output out2 replay cell.yaml      # elsewhere, later: the same sources, or exit 7
+schema: rdsa.recipe
+version: "1.0"
+name: UR10e with a 2F-85 on a 600 mm pedestal
+spec:
+  schema: rdsa.assembly-spec
+  version: "1.0"
+  id: ur10e_cell
+  instances:
+    - id: pedestal
+      source: {kind: catalog, part: pedestal_large}
+      transform: {translation_m: [0, 0, 0], rpy_rad: [0, 0, 0]}
+    - id: arm
+      source: {kind: catalog, part: ur10e}
+      parent: {instance: pedestal, frame: flange}
+      transform: {translation_m: [0, 0, 0], rpy_rad: [0, 0, 0]}
+    - id: gripper
+      source: {kind: catalog, part: robotiq_2f85}
+      parent: {instance: arm, frame: flange}
+      transform: {translation_m: [0, 0, 0], rpy_rad: [0, 0, 0]}
+  task:
+    min_rated_payload_kg: 10
+    workpiece_mass_kg: 2
+export:
+  target: ros2_description
+  options: {ros_distro: jazzy}
+verify:
+  level: generated

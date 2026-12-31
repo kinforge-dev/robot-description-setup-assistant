@@ -66,6 +66,10 @@ class Service:
     digests: Callable[[str], dict[str, str | None]] | None = None
     # Whether a package is installed here; None where that cannot be told (no ROS).
     installed: Callable[[str], bool | None] = field(default=lambda package: _installed(package))
+    # Parts of the user's own (#249): a local handle to its rdsa.local.LocalPart (raises
+    # DiagnosticError), and a package://rdsa_custom/ address to its private file.
+    local: Callable[[str], Any] | None = None
+    local_file: Callable[[str], Any] | None = None
 
     # Parts ------------------------------------------------------------------------------
 
@@ -203,8 +207,9 @@ class Service:
         part's values are unknown; an instance between arm and gripper is an adapter."""
         from rdsa.rules.payload import Adapter, Terms
 
-        parts = {i.id: self.catalog.get(i.source.part) if i.source.kind == "catalog" else None
-                 for i in spec.instances}
+        from .mixed import kind_part
+
+        parts = {i.id: kind_part(self, i) for i in spec.instances}
         kind = {k: (p.type if p else None) for k, p in parts.items()}
         arm = next((k for k, v in kind.items() if v == "arm"), None)
         gripper = next((k for k, v in kind.items() if v == "end_effector"), None)
@@ -244,23 +249,108 @@ class Service:
         """The payload rules and the evidence of each mounting, before anything is written."""
         from rdsa.rules.payload import TaskCheck, attachments, check
 
+        from .mixed import kind_part
+
         spec = self.spec(data)
         terms = self.payload_terms(spec)
-        kinds = {i.id: (getattr(self.catalog.get(i.source.part), "type", None)
-                        if i.source.kind == "catalog" else None) for i in spec.instances}
+        kinds = {i.id: getattr(kind_part(self, i), "type", None) for i in spec.instances}
         return TaskCheck(terms=terms, payload=check(terms), mounting=attachments(spec, kinds))
+
+    def screen_pick_place(self, data: Mapping[str, Any] | Any,
+                          catalog_revision: str | None = None) -> Any:
+        """Every arm of the catalog against a pick-and-place task (#326): advisory."""
+        from pydantic import ValidationError
+
+        from rdsa.applications.pick_place import PickPlaceTask, screen
+
+        if catalog_revision and catalog_revision != self.catalog_revision:
+            raise _error("PART_CATALOG_CHANGED", "the catalog is not the revision you saw",
+                         path="catalog_revision", expected=catalog_revision,
+                         observed=self.catalog_revision,
+                         next_action="Screen again; ids and values may have changed.")
+        try:
+            task = data if isinstance(data, PickPlaceTask) else PickPlaceTask.model_validate(data)
+        except ValidationError as error:
+            raise DiagnosticError([Diagnostic(
+                code="TASK_INVALID", path=".".join(str(p) for p in e["loc"]) or None,
+                message=e["msg"], observed=None if isinstance(e.get("input"), dict)
+                else e.get("input"), next_action="Correct the task; see "
+                "schemas/pick-place-task-1.schema.json.") for e in error.errors()]) from error
+        return screen(task, list(self.catalog.parts), self.catalog_revision)
+
+    def study_pick_place(self, data: Mapping[str, Any] | Any, arm: str,
+                         settings: Mapping[str, Any] | None = None,
+                         obstacles: list[Mapping[str, Any]] | None = None,
+                         link_radius_m: float | None = None, previous: Any = None) -> Any:
+        """A pose study of one catalog arm for a pick-and-place task (#327): advisory."""
+        import xml.etree.ElementTree as ET
+
+        from pydantic import ValidationError
+
+        from rdsa.applications.pick_place import PickPlaceTask
+        from rdsa.applications.pose_study import Box, SegmentBoxes, Settings, study
+
+        try:
+            task = data if isinstance(data, PickPlaceTask) else PickPlaceTask.model_validate(data)
+            chosen = Settings.model_validate(settings or {})
+            boxes = [Box.model_validate(b) for b in obstacles or []]
+        except ValidationError as error:
+            raise DiagnosticError([Diagnostic(
+                code="TASK_INVALID", path=".".join(str(p) for p in e["loc"]) or None,
+                message=e["msg"], next_action="Correct the request.")
+                for e in error.errors()]) from error
+        if boxes and link_radius_m is None:
+            raise _error("TASK_INVALID", "obstacles need link_radius_m, the radius of the "
+                         "capsules that stand in for the arm's links", path="link_radius_m",
+                         next_action="Give a radius that covers the arm, such as 0.08 m.")
+        part = self.part(arm, "arm")
+        urdf = self.urdf(self.assembly({"arm": arm}))
+        robot = ET.fromstring(urdf)
+        children = {j.find("child").get("link") for j in robot.findall("joint")  # type: ignore[union-attr]
+                    if j.find("child") is not None}
+        roots = [link.get("name") for link in robot.findall("link")
+                 if link.get("name") not in children]
+        if len(roots) != 1:
+            raise _error("KINEMATIC_TREE_INVALID", f"{arm} has {len(roots)} root links",
+                         entity=arm)
+        backend = SegmentBoxes(boxes, link_radius_m or 0.0) if boxes else None
+        try:
+            return study(task, arm, urdf, roots[0] or "", part.flange, settings=chosen,
+                         collision=backend, previous=previous)
+        except ValueError as error:
+            raise _error("KINEMATIC_CHAIN_UNSUPPORTED", str(error), entity=arm,
+                         next_action="Only revolute, continuous, prismatic and fixed joints "
+                         "without mimics are studied.") from error
 
     def resolve(self, data: Mapping[str, Any] | AssemblySpec) -> tuple[ResolvedModel, Model]:
         """The full-precision model of a spec, and the URDF it was read from."""
         from rdsa.resolve import resolve
 
+        from . import mixed
+
         spec = self.spec(data)
+        if mixed.is_mixed(spec):
+            resolved, urdf = mixed.resolve(self, spec)
+            return resolved, Model(None, urdf, resolved.identity.model_revision or "")  # type: ignore[arg-type]
         model = self.model(self.assembly_of_spec(spec))
         resolved = resolve(spec, self.catalog, urdf=model.urdf, sources=self.sources,
                            licenses=self.licenses, digests=self.mesh_digests(model.urdf))
         return resolved, model
 
     def mesh_digests(self, urdf: str) -> dict[str, str | None]:
+        found = self._mesh_digests(urdf)
+        from rdsa.local.parts import PREFIX
+
+        if any(address.startswith(PREFIX) for address in found):
+            from rdsa.resolve import sha256
+
+            for address in found:
+                if address.startswith(PREFIX):  # a part of the user's own: its private copy
+                    file = self.local_file(address) if self.local_file else None
+                    found[address] = sha256(file.read_bytes()) if file else None
+        return found
+
+    def _mesh_digests(self, urdf: str) -> dict[str, str | None]:
         if self.digests is not None:
             return self.digests(urdf)
         from rdsa.resolve import fresh_digests
@@ -271,6 +361,16 @@ class Service:
             import xml.etree.ElementTree as ET
 
             return {m.get("filename") or "": None for m in ET.fromstring(urdf).iter("mesh")}
+
+    def export_source(self, resolution: Any) -> Any:
+        """What an exporter reads: the catalog assembly and its URDF, or for a model with
+        parts of the user's own the joined URDF and where its files are."""
+        from . import mixed
+
+        if mixed.is_mixed(resolution.spec):
+            return mixed.export_source(self, resolution)
+        return Model(self.assembly_of_spec(resolution.spec), resolution.urdf,
+                     resolution.model.identity.model_revision or "")
 
     def resolution(self, data: Mapping[str, Any] | AssemblySpec) -> Any:
         """The model of a spec and its task checks, as rdsa.service.resolved.Resolution.
@@ -299,9 +399,18 @@ class Service:
         with the same size and time."""
         from rdsa.resolve import sha256
 
+        from . import mixed
+
         changed = self.recheck(resolution)
         try:
-            urdf = self.expand_fresh(self.assembly_of_spec(resolution.spec))
+            if mixed.is_mixed(resolution.spec):
+                urdf = mixed.joined_urdf(self, resolution.spec, fresh=True).urdf
+            else:
+                urdf = self.expand_fresh(self.assembly_of_spec(resolution.spec))
+        except DiagnosticError as error:
+            return [*changed, Diagnostic(code="REVISION_CONFLICT", message=f"the model can no "
+                                         f"longer be made: {error}",
+                                         next_action="Resolve the assembly again.")]
         except (AssemblyError, FileNotFoundError) as error:
             return [*changed, Diagnostic(code="REVISION_CONFLICT", message=f"the description "
                                          f"no longer expands: {error}",

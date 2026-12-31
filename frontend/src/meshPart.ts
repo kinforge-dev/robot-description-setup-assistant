@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Object3D } from "three";
 import { mountingSide, newId, SIDE_DOWN, type MeshPart, type Side, type Vec3 } from "./custom";
 import { meshBox, readMesh } from "./customMesh";
+import { chooseUnit, meshFacts, meshWarnings, type MeshFacts } from "./geometryIngest";
 
 const DEG = Math.PI / 180;
 export const round = (n: number) => Math.round(n * 10) / 10;
@@ -15,7 +16,9 @@ export function useMeshPart(type: "end_effector" | "base") {
   const [file, setFile] = useState<File | null>(null);
   const [mesh, setMesh] = useState<Object3D | null>(null);
   const [name, setName] = useState("");
-  const [scale, setScale] = useState(0.001);
+  // No unit is assumed: an STL or OBJ file does not say it, so the user chooses (#293).
+  const [unit, setUnit] = useState<string | null>(null);
+  const [facts, setFacts] = useState<MeshFacts | null>(null);
   const [turn, setTurn] = useState(["0", "0", "0"]);
   const [center, setCenter] = useState(true);
   const [mount, setMount] = useState(["0", "0", "0"]);
@@ -36,18 +39,33 @@ export function useMeshPart(type: "end_effector" | "base") {
     setTurn(SIDE_DOWN[down].map((r) => String(round(r / DEG))));
   }, [down, mesh]);
 
-  // A COLLADA file says its unit itself (<unit>), and RViz and the 3D view use it.
-  const dae = !!file && file.name.toLowerCase().endsWith(".dae");
-  useEffect(() => {
-    if (dae) setScale(1);
-  }, [dae]);
+  // A COLLADA file may say its unit itself (<unit>), and RViz and the 3D view apply it, so its
+  // URDF scale is 1. One without <unit> needs the user's unit, like an STL file.
+  const choice = facts ? chooseUnit(facts, unit) : null;
+  const scale = choice?.exportScale ?? null;
+  const fileUnit = facts?.metresPerUnit ?? null;
+  const warnings = facts ? meshWarnings(facts, new Set([file?.name ?? ""])) : [];
   useEffect(() => {
     if (!file) return;
     let current = true;
-    readMesh(file.name, file).then(
-      (object) => current && (setMesh(object), setError("")),
-      (e: Error) => current && (setMesh(null), setError(e.message)),
-    );
+    const stl = file.name.toLowerCase().endsWith(".stl");
+    (stl ? Promise.resolve("") : file.text())
+      .then(async (text) => {
+        const found = meshFacts(file.name, text);
+        const object = await readMesh(file.name, file);
+        if (current) {
+          setFacts(found);
+          setMesh(object);
+          setError("");
+        }
+      })
+      .catch((e: Error) => {
+        if (current) {
+          setFacts(null);
+          setMesh(null);
+          setError(e.message);
+        }
+      });
     return () => {
       current = false;
     };
@@ -56,7 +74,8 @@ export function useMeshPart(type: "end_effector" | "base") {
   // The mesh in the link: its box, and where it goes.
   const turnKey = turn.join(" ");
   const box = useMemo(
-    () => (mesh ? meshBox(mesh, scale, nums(turnKey.split(" ")).map((d) => d * DEG) as Vec3) : null),
+    () =>
+      mesh && scale != null ? meshBox(mesh, scale, nums(turnKey.split(" ")).map((d) => d * DEG) as Vec3) : null,
     [mesh, scale, turnKey],
   );
   // The snap fills the offset in; the user can change it afterwards.
@@ -86,7 +105,7 @@ export function useMeshPart(type: "end_effector" | "base") {
 
   /** The part, once the mesh is read. */
   const part = (): MeshPart | null => {
-    if (!file || !box) return null;
+    if (!file || !box || scale == null) return null;
     const meshName = file.name;
     return {
       id: newId(name),
@@ -110,8 +129,8 @@ export function useMeshPart(type: "end_effector" | "base") {
   };
 
   return {
-    file, setFile, mesh, name, setName, scale, setScale, turn, setTurn, center, setCenter,
-    mount, setMount, mountTurn, setMountTurn, mass, setMass, error, side, setSide, detected,
-    dae, box, offset, setOffset, size, part,
+    file, setFile, mesh, name, setName, scale, unit, setUnit, fileUnit, warnings, turn, setTurn,
+    center, setCenter, mount, setMount, mountTurn, setMountTurn, mass, setMass, error, side,
+    setSide, detected, box, offset, setOffset, size, part,
   };
 }

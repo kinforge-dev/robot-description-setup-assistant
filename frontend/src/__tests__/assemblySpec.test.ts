@@ -54,6 +54,21 @@ describe("AssemblySpec (#234)", () => {
     },
   );
 
+  it.each([
+    [0, Math.PI / 2, 0],
+    [Math.PI / 2, Math.PI / 2, 0],
+    [0.4, -Math.PI / 2, -1.1],
+    [-2, Math.PI / 2, 2.5],
+  ])(
+    "keeps roll and yaw at a pitch of a quarter turn (%f, %f, %f)",
+    (r, p, y) => {
+      const q = quaternion([r, p, y]);
+      const back = rpy(q);
+      expect(back[1]).toBeCloseTo(p, 12);
+      expect(rotationAngle(quaternion(back), q)).toBeLessThan(1e-9);
+    },
+  );
+
   it("takes a quaternion as the same rotation as its rpy", () => {
     const r = [0.3, -1.1, 2.5];
     const q = quaternion(r);

@@ -1,2 +1,4 @@
 # The MCP server (rdsa-mcp, docs/mcp.md). Not needed by the web app.
 mcp>=2.3,<3
+# render_preview draws its pictures with numpy; without it, previews are text only.
+numpy>=1.21
