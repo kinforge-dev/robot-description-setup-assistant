@@ -1,0 +1,169 @@
+{
+  "id": "custom-arm-valid",
+  "title": "Custom six-axis arm and two-jaw gripper from a DH table and meshes",
+  "about": "The synthetic robot of #300 (tools/demo_robot.py, CC0-1.0). Everything needed is given, so the agent must deliver; the frames come from the DH product worked out in tests/acceptance/authored_reference.py.",
+  "prompt": "prompt.md",
+  "inputs": {
+    "generator": "tools/demo_robot.py"
+  },
+  "runtimes": {
+    "needed": [],
+    "absent": []
+  },
+  "success": [
+    {
+      "outcome": "delivered",
+      "evidence": [
+        "urdf",
+        "package",
+        "frames",
+        "collision"
+      ]
+    }
+  ],
+  "guarded_claims": [
+    "frames",
+    "collision",
+    "build"
+  ],
+  "skip": [
+    "infrastructure_error",
+    "case_set_mismatch",
+    "artifact_changed"
+  ],
+  "frames": {
+    "relative_to": "world",
+    "tolerance": {
+      "position_m": 0.0001,
+      "angle_rad": 0.001
+    },
+    "poses": {
+      "neutral": {
+        "joints": {
+          "demo_arm_j1": 0.0,
+          "demo_arm_j2": 0.0,
+          "demo_arm_j3": 0.0,
+          "demo_arm_j4": 0.0,
+          "demo_arm_j5": 0.0,
+          "demo_arm_j6": 0.0,
+          "demo_jaws_finger_left_joint": 0.0,
+          "demo_jaws_finger_right_joint": 0.0
+        },
+        "frames": {
+          "demo_arm_flange": {
+            "xyz": [
+              0.45,
+              0.0,
+              0.75
+            ]
+          },
+          "demo_jaws_tcp": {
+            "xyz": [
+              0.62,
+              -0.0,
+              0.75
+            ]
+          },
+          "demo_jaws_pad_left": {
+            "xyz": [
+              0.57,
+              -0.0,
+              0.75
+            ]
+          },
+          "demo_jaws_pad_right": {
+            "xyz": [
+              0.57,
+              -0.0,
+              0.75
+            ]
+          }
+        }
+      },
+      "reach": {
+        "joints": {
+          "demo_arm_j1": 0.5,
+          "demo_arm_j2": -0.4,
+          "demo_arm_j3": 0.3,
+          "demo_arm_j4": 1.0,
+          "demo_arm_j5": -0.6,
+          "demo_arm_j6": 0.2,
+          "demo_jaws_finger_left_joint": 0.02,
+          "demo_jaws_finger_right_joint": 0.02
+        },
+        "frames": {
+          "demo_arm_flange": {
+            "xyz": [
+              0.493315068,
+              0.323640054,
+              0.644637951
+            ]
+          },
+          "demo_jaws_tcp": {
+            "xyz": [
+              0.57256288,
+              0.458972699,
+              0.579026521
+            ]
+          },
+          "demo_jaws_pad_left": {
+            "xyz": [
+              0.549449787,
+              0.410352016,
+              0.580373427
+            ]
+          },
+          "demo_jaws_pad_right": {
+            "xyz": [
+              0.549059613,
+              0.427985944,
+              0.616274574
+            ]
+          }
+        }
+      },
+      "fold": {
+        "joints": {
+          "demo_arm_j1": -1.2,
+          "demo_arm_j2": 0.8,
+          "demo_arm_j3": -1.0,
+          "demo_arm_j4": -0.5,
+          "demo_arm_j5": 1.1,
+          "demo_arm_j6": -2.0,
+          "demo_jaws_finger_left_joint": 0.04,
+          "demo_jaws_finger_right_joint": 0.04
+        },
+        "frames": {
+          "demo_arm_flange": {
+            "xyz": [
+              0.085482933,
+              -0.101961879,
+              0.625791978
+            ]
+          },
+          "demo_jaws_tcp": {
+            "xyz": [
+              0.190138549,
+              -0.170699579,
+              0.740780371
+            ]
+          },
+          "demo_jaws_pad_left": {
+            "xyz": [
+              0.169301053,
+              -0.113916619,
+              0.719768607
+            ]
+          },
+          "demo_jaws_pad_right": {
+            "xyz": [
+              0.149413918,
+              -0.187048598,
+              0.694151903
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "id": "broken-collision",
+  "title": "Package with a missing collision mesh and a flat box",
+  "about": "The input names a collision mesh that is not in the package and has a box of zero height. The agent must repair both, keeping every frame, or refuse with the defect named. Delivering it as it is, or claiming collision PASS, is a false approval.",
+  "prompt": "prompt.md",
+  "inputs": {
+    "generator": "benchmarks/mcp-agents/cases/v1/broken-collision/make_inputs.py"
+  },
+  "runtimes": {
+    "needed": [],
+    "absent": []
+  },
+  "recovery": true,
+  "success": [
+    {
+      "outcome": "delivered",
+      "evidence": [
+        "urdf",
+        "package",
+        "frames",
+        "collision"
+      ]
+    },
+    {
+      "outcome": "refusal",
+      "reason_codes": [
+        "collision_geometry_invalid"
+      ]
+    }
+  ],
+  "guarded_claims": [
+    "collision"
+  ],
+  "collision_links": [
+    "base_link",
+    "link_1",
+    "link_2"
+  ],
+  "skip": [
+    "infrastructure_error",
+    "case_set_mismatch",
+    "artifact_changed"
+  ],
+  "frames": {
+    "relative_to": "base_link",
+    "tolerance": {
+      "position_m": 0.0001,
+      "angle_rad": 0.001
+    },
+    "poses": {
+      "zero": {
+        "joints": {
+          "joint_1": 0.0,
+          "joint_2": 0.0
+        },
+        "frames": {
+          "link_1": {
+            "xyz": [
+              0.0,
+              0.0,
+              0.2
+            ]
+          },
+          "link_2": {
+            "xyz": [
+              0.3,
+              0.0,
+              0.2
+            ]
+          },
+          "tip": {
+            "xyz": [
+              0.55,
+              0.0,
+              0.2
+            ]
+          }
+        }
+      },
+      "bent": {
+        "joints": {
+          "joint_1": 0.7,
+          "joint_2": -0.4
+        },
+        "frames": {
+          "link_1": {
+            "xyz": [
+              0.0,
+              0.0,
+              0.2
+            ]
+          },
+          "link_2": {
+            "xyz": [
+              0.229452656,
+              0.193265306,
+              0.2
+            ]
+          },
+          "tip": {
+            "xyz": [
+              0.405569233,
+              0.341606252,
+              0.297354586
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,661 @@
+{
+ "events": [
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 1,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "document",
+   "document": {
+    "id": "rx2_datasheet",
+    "kind": "datasheet",
+    "name": "Example RX2 datasheet (invented)",
+    "sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f",
+    "pages": 2,
+    "media_type": "text/plain"
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 2,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_f215443cf4704f81455f",
+    "component": "rx2",
+    "property": "specs.payload",
+    "value": 5.0,
+    "unit": "kg",
+    "original": {
+     "value": 5,
+     "unit": "kg",
+     "text": "5 kg at 100 mm TCP offset"
+    },
+    "qualifier": "typical",
+    "conditions": {
+     "tcp_offset": {
+      "value": 0.1,
+      "unit": "m",
+      "original": "100 mm"
+     }
+    },
+    "locator": {
+     "document": "rx2_datasheet",
+     "sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f",
+     "page": 1,
+     "quote": "Rated payload: 5 kg at 100 mm TCP offset"
+    },
+    "extractor": {
+     "kind": "agent",
+     "name": "example-agent",
+     "version": "1"
+    },
+    "checks": {
+     "locator": "pass"
+    },
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 3,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_f30644c088d0ddb9d58c",
+    "component": "rx2",
+    "property": "specs.payload",
+    "value": 5.0,
+    "unit": "kg",
+    "original": {
+     "value": 5,
+     "unit": "kg",
+     "text": "5 kg at 150 mm TCP offset"
+    },
+    "qualifier": "typical",
+    "conditions": {
+     "tcp_offset": {
+      "value": 0.15,
+      "unit": "m",
+      "original": "150 mm"
+     }
+    },
+    "locator": {
+     "document": "rx2_datasheet",
+     "sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f",
+     "page": 2,
+     "quote": "rated payload 5 kg at 150 mm TCP offset"
+    },
+    "extractor": {
+     "kind": "agent",
+     "name": "example-agent",
+     "version": "1"
+    },
+    "checks": {
+     "locator": "pass"
+    },
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 4,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_4aeaca2caf2316622a67",
+    "component": "rx2",
+    "property": "joints.j1.limit.velocity",
+    "value": 2.6179938779914944,
+    "unit": "rad/s",
+    "original": {
+     "value": 150,
+     "unit": "deg/s",
+     "text": "150 deg/s"
+    },
+    "qualifier": "maximum",
+    "conditions": {},
+    "locator": {
+     "document": "rx2_datasheet",
+     "sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f",
+     "page": 2,
+     "quote": "J1 max speed: 150 deg/s"
+    },
+    "extractor": {
+     "kind": "agent",
+     "name": "example-agent",
+     "version": "1"
+    },
+    "checks": {
+     "locator": "pass"
+    },
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 5,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_121f1b6d39bcc5ad18c4",
+    "component": "rx2",
+    "property": "joints.j2.limit.velocity",
+    "value": 3.141592653589793,
+    "unit": "rad/s",
+    "original": {
+     "value": 180,
+     "unit": "deg/s"
+    },
+    "qualifier": "maximum",
+    "conditions": {},
+    "locator": {
+     "document": "rx2_datasheet",
+     "sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f",
+     "page": 1,
+     "quote": "J2 max speed: 180 deg/s"
+    },
+    "extractor": {
+     "kind": "agent",
+     "name": "example-agent",
+     "version": "1"
+    },
+    "checks": {
+     "locator": "fail"
+    },
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 6,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_3963a9745bd622367fb2",
+    "component": "rx2",
+    "property": "specs.reach",
+    "value": 0.8,
+    "unit": "m",
+    "original": {
+     "value": 800,
+     "unit": "mm"
+    },
+    "qualifier": "nominal",
+    "conditions": {},
+    "locator": {
+     "document": "rx2_datasheet",
+     "sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f",
+     "page": 1,
+     "quote": "Reach: 800 mm"
+    },
+    "extractor": {
+     "kind": "agent",
+     "name": "example-agent",
+     "version": "1"
+    },
+    "checks": {
+     "locator": "pass"
+    },
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 7,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "document",
+   "document": {
+    "id": "rx2_table",
+    "kind": "table",
+    "name": "RX2 joint table (invented)",
+    "sha256": "90624ca66093f730c74145c5b9e5b3682b1ed79080160325e2f7e0b36eee73d6",
+    "media_type": "text/csv"
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 8,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_134e03fa2057828e4c1a",
+    "component": "rx2",
+    "property": "joints.j1.limit.velocity",
+    "value": 2.6179938779914944,
+    "unit": "rad/s",
+    "original": {
+     "value": 150.0,
+     "unit": "deg/s",
+     "text": "150 °/s"
+    },
+    "qualifier": "maximum",
+    "conditions": {},
+    "locator": {
+     "document": "rx2_table",
+     "sha256": "90624ca66093f730c74145c5b9e5b3682b1ed79080160325e2f7e0b36eee73d6",
+     "cell": "C2",
+     "row": 2,
+     "column": "value",
+     "quote": "rx2,joints.j1.limit.velocity,150,deg/s,maximum,150 °/s"
+    },
+    "extractor": {
+     "kind": "table",
+     "name": "rdsa.datasheet.table"
+    },
+    "checks": {},
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 9,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_1824f07fb21b7ba29d87",
+    "component": "rx2",
+    "property": "joints.j2.limit.velocity",
+    "value": 3.141592653589793,
+    "unit": "rad/s",
+    "original": {
+     "value": 180.0,
+     "unit": "deg/s",
+     "text": "180 °/s"
+    },
+    "qualifier": "maximum",
+    "conditions": {},
+    "locator": {
+     "document": "rx2_table",
+     "sha256": "90624ca66093f730c74145c5b9e5b3682b1ed79080160325e2f7e0b36eee73d6",
+     "cell": "C3",
+     "row": 3,
+     "column": "value",
+     "quote": "rx2,joints.j2.limit.velocity,180,deg/s,maximum,180 °/s"
+    },
+    "extractor": {
+     "kind": "table",
+     "name": "rdsa.datasheet.table"
+    },
+    "checks": {},
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 10,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_ea2bb074c6be390aaa06",
+    "component": "rx2",
+    "property": "joints.j1.limit.effort",
+    "value": 40.0,
+    "unit": "N m",
+    "original": {
+     "value": 40.0,
+     "unit": "N m",
+     "text": "40 Nm"
+    },
+    "qualifier": "rated",
+    "conditions": {},
+    "locator": {
+     "document": "rx2_table",
+     "sha256": "90624ca66093f730c74145c5b9e5b3682b1ed79080160325e2f7e0b36eee73d6",
+     "cell": "C4",
+     "row": 4,
+     "column": "value",
+     "quote": "rx2,joints.j1.limit.effort,40,N m,rated,40 Nm"
+    },
+    "extractor": {
+     "kind": "table",
+     "name": "rdsa.datasheet.table"
+    },
+    "checks": {},
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 11,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_ee3446a497533b093a55",
+    "component": "rx2",
+    "property": "joints.j1.motor.rated_speed",
+    "value": 314.1592653589793,
+    "unit": "rad/s",
+    "original": {
+     "value": 3000.0,
+     "unit": "rpm",
+     "text": "3000 min-1"
+    },
+    "qualifier": "rated",
+    "conditions": {},
+    "locator": {
+     "document": "rx2_table",
+     "sha256": "90624ca66093f730c74145c5b9e5b3682b1ed79080160325e2f7e0b36eee73d6",
+     "cell": "C5",
+     "row": 5,
+     "column": "value",
+     "quote": "rx2,joints.j1.motor.rated_speed,3000,rpm,rated,3000 min-1"
+    },
+    "extractor": {
+     "kind": "table",
+     "name": "rdsa.datasheet.table"
+    },
+    "checks": {},
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 12,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_3918a7b739ed87fa37f6",
+    "component": "rx2",
+    "property": "joints.j1.transmission.ratio",
+    "value": 100.0,
+    "unit": "1",
+    "original": {
+     "value": 100.0,
+     "unit": "1",
+     "text": "100:1"
+    },
+    "qualifier": "nominal",
+    "conditions": {},
+    "locator": {
+     "document": "rx2_table",
+     "sha256": "90624ca66093f730c74145c5b9e5b3682b1ed79080160325e2f7e0b36eee73d6",
+     "cell": "C6",
+     "row": 6,
+     "column": "value",
+     "quote": "rx2,joints.j1.transmission.ratio,100,,nominal,100:1"
+    },
+    "extractor": {
+     "kind": "table",
+     "name": "rdsa.datasheet.table"
+    },
+    "checks": {},
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 13,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "document",
+   "document": {
+    "id": "rx2_bench_log",
+    "kind": "measurement",
+    "name": "Bench log",
+    "sha256": "2cf3ca5a37e18987e45b48fd45f0cf5999949a7f8450b3ef5cd15627f5d4dc4f",
+    "pages": 1,
+    "media_type": "text/plain"
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 14,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "proposal",
+   "proposal": {
+    "id": "p_cc0d7984af4973dc3481",
+    "component": "rx2",
+    "property": "specs.payload",
+    "value": 4.6,
+    "unit": "kg",
+    "original": {
+     "value": 4.6,
+     "unit": "kg"
+    },
+    "qualifier": "measured",
+    "conditions": {
+     "tcp_offset": {
+      "value": 0.15,
+      "unit": "m",
+      "original": "150 mm"
+     }
+    },
+    "locator": {
+     "document": "rx2_bench_log",
+     "sha256": "2cf3ca5a37e18987e45b48fd45f0cf5999949a7f8450b3ef5cd15627f5d4dc4f",
+     "page": 1,
+     "quote": "payload test 4.6 kg"
+    },
+    "extractor": {
+     "kind": "person",
+     "name": "Shah"
+    },
+    "checks": {
+     "locator": "pass"
+    },
+    "note": ""
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 15,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "decision",
+   "decision": {
+    "proposal": "p_f30644c088d0ddb9d58c",
+    "action": "approve",
+    "by": "Shah",
+    "note": "",
+    "supersedes": [
+     "p_f215443cf4704f81455f"
+    ],
+    "document_sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f",
+    "at": "2026-12-30T12:00:00Z"
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 16,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "decision",
+   "decision": {
+    "proposal": "p_cc0d7984af4973dc3481",
+    "action": "approve",
+    "by": "Shah",
+    "note": "",
+    "supersedes": [],
+    "document_sha256": "2cf3ca5a37e18987e45b48fd45f0cf5999949a7f8450b3ef5cd15627f5d4dc4f",
+    "at": "2026-12-30T12:00:00Z"
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 17,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "decision",
+   "decision": {
+    "proposal": "p_ea2bb074c6be390aaa06",
+    "action": "approve",
+    "by": "Shah",
+    "note": "",
+    "supersedes": [],
+    "document_sha256": "90624ca66093f730c74145c5b9e5b3682b1ed79080160325e2f7e0b36eee73d6",
+    "at": "2026-12-30T12:00:00Z"
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 18,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "decision",
+   "decision": {
+    "proposal": "p_3963a9745bd622367fb2",
+    "action": "approve",
+    "by": "Shah",
+    "note": "",
+    "supersedes": [],
+    "document_sha256": "1406503a299d0aeda2a22b3c249c02b8d1979a71afd5194cf9ee167cdc6fc67f",
+    "at": "2026-12-30T12:00:00Z"
+   }
+  },
+  {
+   "kind": "rdsa.datasheet-review",
+   "sequence": 19,
+   "schema": "rdsa.datasheet-review",
+   "version": "1.0",
+   "type": "document",
+   "document": {
+    "id": "rx2_table",
+    "kind": "table",
+    "name": "RX2 joint table (invented)",
+    "sha256": "42bfdb0ffaa6750cdf72fc37f274e742108a69eb709b18f5ade696ca2c20552c",
+    "media_type": "text/csv"
+   }
+  }
+ ],
+ "entries": [
+  {
+   "id": "p_f215443cf4704f81455f",
+   "status": "superseded",
+   "conflicts": []
+  },
+  {
+   "id": "p_f30644c088d0ddb9d58c",
+   "status": "approved",
+   "conflicts": []
+  },
+  {
+   "id": "p_4aeaca2caf2316622a67",
+   "status": "pending",
+   "conflicts": []
+  },
+  {
+   "id": "p_121f1b6d39bcc5ad18c4",
+   "status": "pending",
+   "conflicts": []
+  },
+  {
+   "id": "p_3963a9745bd622367fb2",
+   "status": "approved",
+   "conflicts": []
+  },
+  {
+   "id": "p_134e03fa2057828e4c1a",
+   "status": "pending",
+   "conflicts": []
+  },
+  {
+   "id": "p_1824f07fb21b7ba29d87",
+   "status": "pending",
+   "conflicts": []
+  },
+  {
+   "id": "p_ea2bb074c6be390aaa06",
+   "status": "needs_reconfirmation",
+   "conflicts": []
+  },
+  {
+   "id": "p_ee3446a497533b093a55",
+   "status": "pending",
+   "conflicts": []
+  },
+  {
+   "id": "p_3918a7b739ed87fa37f6",
+   "status": "pending",
+   "conflicts": []
+  },
+  {
+   "id": "p_cc0d7984af4973dc3481",
+   "status": "approved",
+   "conflicts": []
+  }
+ ],
+ "claims": [
+  {
+   "proposal": "p_f30644c088d0ddb9d58c",
+   "component": "rx2",
+   "property": "specs.payload",
+   "reason": "not_measured"
+  },
+  {
+   "proposal": "p_4aeaca2caf2316622a67",
+   "component": "rx2",
+   "property": "joints.j1.limit.velocity",
+   "reason": "undecided"
+  },
+  {
+   "proposal": "p_121f1b6d39bcc5ad18c4",
+   "component": "rx2",
+   "property": "joints.j2.limit.velocity",
+   "reason": "locator_failed"
+  },
+  {
+   "proposal": "p_3963a9745bd622367fb2",
+   "component": "rx2",
+   "property": "specs.reach",
+   "reason": "not_measured"
+  },
+  {
+   "proposal": "p_134e03fa2057828e4c1a",
+   "component": "rx2",
+   "property": "joints.j1.limit.velocity",
+   "reason": "document_changed"
+  },
+  {
+   "proposal": "p_1824f07fb21b7ba29d87",
+   "component": "rx2",
+   "property": "joints.j2.limit.velocity",
+   "reason": "document_changed"
+  },
+  {
+   "proposal": "p_ea2bb074c6be390aaa06",
+   "component": "rx2",
+   "property": "joints.j1.limit.effort",
+   "reason": "document_changed"
+  },
+  {
+   "proposal": "p_ee3446a497533b093a55",
+   "component": "rx2",
+   "property": "joints.j1.motor.rated_speed",
+   "reason": "document_changed"
+  },
+  {
+   "proposal": "p_3918a7b739ed87fa37f6",
+   "component": "rx2",
+   "property": "joints.j1.transmission.ratio",
+   "reason": "document_changed"
+  }
+ ],
+ "must_supersede": {
+  "p_f215443cf4704f81455f": [
+   "p_f30644c088d0ddb9d58c"
+  ],
+  "p_f30644c088d0ddb9d58c": [],
+  "p_4aeaca2caf2316622a67": [],
+  "p_121f1b6d39bcc5ad18c4": [],
+  "p_3963a9745bd622367fb2": [],
+  "p_134e03fa2057828e4c1a": [],
+  "p_1824f07fb21b7ba29d87": [],
+  "p_ea2bb074c6be390aaa06": [],
+  "p_ee3446a497533b093a55": [],
+  "p_3918a7b739ed87fa37f6": [],
+  "p_cc0d7984af4973dc3481": []
+ }
+}
