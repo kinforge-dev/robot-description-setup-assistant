@@ -43,8 +43,9 @@ EXAMPLES: list[dict[str, Any]] = [
      "title": "Build a custom robot arm and gripper from a DH table and meshes",
      "summary": "The authoring route for a robot without an existing URDF: inspect_geometry of "
                 "the meshes, create_draft, draft_generate of the arm from a DH table (dh_table) "
-                "and of a gripper from its parameters (parallel_jaws), edit_draft to bind "
-                "meshes and masses, draft_questions for what is missing, finalize_draft, then "
+                "and of a gripper from its parameters (parallel_jaws), edit_draft to add "
+                "meshes (geometry) and mass properties (inertial, mass, inertia), "
+                "draft_questions for what is missing, finalize_draft, then "
                 "resolve_assembly with source.kind local, export_model to a URDF bundle or ROS "
                 "2 description package, and verify_artifact. Needs no catalog and no ROS.",
      "tool": "create_draft", "arguments": {"project": "robot", "id": "robot"},
@@ -69,13 +70,20 @@ EXAMPLES: list[dict[str, Any]] = [
           "fill": {"expected_revision": "result.revision of the call before"},
           "sample": {"expected_revision": 2},
           "why": "A parallel gripper from its parameters."},
-         {"tool": "edit_draft", "arguments": {"project": "robot"},
-          "fill": {"expected_revision": "result.revision of the call before",
-                   "edits": "set <component>/links/<link>/geometry and inertial for each mesh"},
-          "sample": {"expected_revision": 3, "edits": [
-              {"op": "set", "path": "arm/links/link_1/geometry/body/mesh/unit",
-               "value": "mm"}]},
-          "why": "Bind each mesh, with its unit, and the masses the user gave."},
+         {"tool": "edit_draft", "arguments": {"project": "robot", "edits": [
+             {"op": "set", "path": "arm/links/link_1/geometry", "value": [
+                 {"id": "body", "role": "both", "shape": "mesh",
+                  "mesh": {"path": "meshes/link_1.stl", "unit": "mm"},
+                  "origin": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}}]},
+             {"op": "set", "path": "arm/links/link_1/inertial", "value": {
+                 "mass_kg": 2.0,
+                 "center_of_mass": {"translation_m": [0, 0, 0.1], "rpy_rad": [0, 0, 0]},
+                 "inertia": {"ixx": 0.01, "ixy": 0, "ixz": 0, "iyy": 0.01, "iyz": 0,
+                             "izz": 0.005}}}]},
+          "fill": {"expected_revision": "result.revision of the call before"},
+          "sample": {"expected_revision": 3},
+          "why": "Bind each mesh (path relative to the finalize_draft folder, with its unit) "
+                 "and set the mass properties the user gave; one edit per link and field."},
          {"tool": "draft_questions", "arguments": {"project": "robot", "component": "arm"},
           "why": "needs_input names the next missing fact; answer it with edit_draft."},
          {"tool": "finalize_draft", "arguments": {"project": "robot", "component": "arm",
