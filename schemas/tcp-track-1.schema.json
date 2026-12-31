@@ -1,0 +1,1099 @@
+{
+  "$defs": {
+    "ArtifactIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "file",
+            "directory"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "files": {
+          "title": "Files",
+          "type": "integer"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "digest",
+        "files",
+        "bytes"
+      ],
+      "title": "ArtifactIdentity",
+      "type": "object"
+    },
+    "Binding": {
+      "additionalProperties": false,
+      "properties": {
+        "model_sha256": {
+          "title": "Model Sha256",
+          "type": "string"
+        },
+        "recording_sha256": {
+          "title": "Recording Sha256",
+          "type": "string"
+        },
+        "calibration_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Calibration Revision"
+        },
+        "mapping_sha256": {
+          "title": "Mapping Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_sha256",
+        "recording_sha256",
+        "calibration_revision",
+        "mapping_sha256"
+      ],
+      "title": "Binding",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "description": "The outcome of one named check.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "summary": {
+          "default": "",
+          "title": "Summary",
+          "type": "string"
+        },
+        "diagnostics": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          },
+          "title": "Diagnostics",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "Diagnostic": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "Stable, such as GRIPPER_PAYLOAD_EXCEEDED",
+          "title": "Code",
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "message": {
+          "description": "One readable sentence",
+          "title": "Message",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "input",
+                "environment",
+                "artifact",
+                "policy",
+                "internal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filled in from the code",
+          "title": "Category"
+        },
+        "expected": {
+          "default": null,
+          "title": "Expected"
+        },
+        "observed": {
+          "default": null,
+          "title": "Observed"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SI unit, such as kg",
+          "title": "Unit"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where observed comes from",
+          "title": "Evidence"
+        },
+        "next_action": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What to do about it",
+          "title": "Next Action"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "Diagnostic",
+      "type": "object"
+    },
+    "Draft": {
+      "additionalProperties": false,
+      "description": "A correction to review. Never applied, never approved here.",
+      "properties": {
+        "hypothesis": {
+          "title": "Hypothesis",
+          "type": "string"
+        },
+        "target": {
+          "enum": [
+            "model",
+            "calibration",
+            "mapping"
+          ],
+          "title": "Target",
+          "type": "string"
+        },
+        "change": {
+          "title": "Change",
+          "type": "string"
+        },
+        "values": {
+          "additionalProperties": true,
+          "title": "Values",
+          "type": "object"
+        },
+        "holdout_before": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Holdout Before"
+        },
+        "holdout_after": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Holdout After"
+        },
+        "status": {
+          "const": "draft",
+          "default": "draft",
+          "title": "Status",
+          "type": "string"
+        },
+        "applied": {
+          "const": false,
+          "default": false,
+          "title": "Applied",
+          "type": "boolean"
+        },
+        "needs_review": {
+          "const": true,
+          "default": true,
+          "title": "Needs Review",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hypothesis",
+        "target",
+        "change",
+        "values",
+        "holdout_before",
+        "holdout_after"
+      ],
+      "title": "Draft",
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "properties": {
+        "xyz": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Xyz",
+          "type": "array"
+        },
+        "quat": {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Quat",
+          "type": "array"
+        }
+      },
+      "title": "Frame",
+      "type": "object"
+    },
+    "Hypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "enum": [
+            "world_offset",
+            "tool_offset",
+            "world_and_tool",
+            "timing",
+            "tool_rotation",
+            "world_rotation"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "position",
+            "orientation"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "estimate": {
+          "additionalProperties": true,
+          "title": "Estimate",
+          "type": "object"
+        },
+        "ci95": {
+          "additionalProperties": true,
+          "description": "Half widths, from the fit's residual spread",
+          "title": "Ci95",
+          "type": "object"
+        },
+        "identifiable": {
+          "title": "Identifiable",
+          "type": "boolean"
+        },
+        "why": {
+          "title": "Why",
+          "type": "string"
+        },
+        "fit_rms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fit Rms"
+        },
+        "holdout_before": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Holdout Before"
+        },
+        "holdout_after": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Holdout After"
+        },
+        "supported": {
+          "default": false,
+          "title": "Supported",
+          "type": "boolean"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rank"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "estimate",
+        "ci95",
+        "identifiable",
+        "why",
+        "fit_rms",
+        "holdout_before",
+        "holdout_after"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "Producer": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "target_version": {
+          "title": "Target Version",
+          "type": "string"
+        },
+        "exporter": {
+          "title": "Exporter",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
+        },
+        "options_sha256": {
+          "default": "",
+          "title": "Options Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "target_version",
+        "exporter"
+      ],
+      "title": "Producer",
+      "type": "object"
+    },
+    "Runtime": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Version"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "Runtime",
+      "type": "object"
+    },
+    "Sample": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "t": {
+          "title": "T",
+          "type": "number"
+        },
+        "row": {
+          "description": "Row of the observation in its recording",
+          "title": "Row",
+          "type": "integer"
+        },
+        "set": {
+          "enum": [
+            "fit",
+            "holdout"
+          ],
+          "title": "Set",
+          "type": "string"
+        },
+        "method": {
+          "enum": [
+            "exact",
+            "interpolated",
+            "nearest"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "skew_s": {
+          "title": "Skew S",
+          "type": "number"
+        },
+        "q": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Q",
+          "type": "array"
+        },
+        "predicted": {
+          "$ref": "#/$defs/Frame"
+        },
+        "observed": {
+          "$ref": "#/$defs/Frame",
+          "description": "In the model's base"
+        },
+        "has_orientation": {
+          "title": "Has Orientation",
+          "type": "boolean"
+        },
+        "residual": {
+          "description": "observed - predicted, m, in the base",
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Residual",
+          "type": "array"
+        },
+        "residual_tool": {
+          "description": "The same in the predicted tool frame",
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Residual Tool",
+          "type": "array"
+        },
+        "position_m": {
+          "title": "Position M",
+          "type": "number"
+        },
+        "angle_rad": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Angle Rad"
+        },
+        "outlier": {
+          "default": false,
+          "title": "Outlier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "index",
+        "t",
+        "row",
+        "set",
+        "method",
+        "skew_s",
+        "q",
+        "predicted",
+        "observed",
+        "has_orientation",
+        "residual",
+        "residual_tool",
+        "position_m",
+        "angle_rad"
+      ],
+      "title": "Sample",
+      "type": "object"
+    },
+    "Stat": {
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "median": {
+          "title": "Median",
+          "type": "number"
+        },
+        "median_ci95": {
+          "description": "From order statistics",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Median Ci95",
+          "type": "array"
+        },
+        "p95": {
+          "title": "P95",
+          "type": "number"
+        },
+        "max": {
+          "title": "Max",
+          "type": "number"
+        },
+        "rms": {
+          "title": "Rms",
+          "type": "number"
+        },
+        "worst": {
+          "description": "Index of the worst sample",
+          "title": "Worst",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "n",
+        "median",
+        "median_ci95",
+        "p95",
+        "max",
+        "rms",
+        "worst"
+      ],
+      "title": "Stat",
+      "type": "object"
+    },
+    "Subject": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "$ref": "#/$defs/ArtifactIdentity"
+        },
+        "model_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Revision"
+        },
+        "recipe_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recipe Sha256"
+        },
+        "assets_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assets Sha256"
+        }
+      },
+      "required": [
+        "artifact"
+      ],
+      "title": "Subject",
+      "type": "object"
+    },
+    "Tolerance": {
+      "additionalProperties": false,
+      "properties": {
+        "position_m": {
+          "default": 0.001,
+          "exclusiveMinimum": 0,
+          "title": "Position M",
+          "type": "number"
+        },
+        "angle_rad": {
+          "default": 0.005,
+          "exclusiveMinimum": 0,
+          "title": "Angle Rad",
+          "type": "number"
+        }
+      },
+      "title": "Tolerance",
+      "type": "object"
+    },
+    "VerificationReport": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "rdsa.verification-report",
+          "default": "rdsa.verification-report",
+          "title": "Schema",
+          "type": "string"
+        },
+        "version": {
+          "default": "1.0",
+          "title": "Version",
+          "type": "string"
+        },
+        "level": {
+          "title": "Level",
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "producer": {
+          "$ref": "#/$defs/Producer"
+        },
+        "runtimes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Runtime"
+          },
+          "title": "Runtimes",
+          "type": "array"
+        },
+        "required": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required",
+          "type": "array"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "blocking": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Diagnostic"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "binding": {
+          "title": "Binding",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "subject",
+        "producer",
+        "required",
+        "checks",
+        "status",
+        "binding"
+      ],
+      "title": "VerificationReport",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "rdsa.tcp-track",
+      "default": "rdsa.tcp-track",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "title": "Version",
+      "type": "string"
+    },
+    "binding": {
+      "$ref": "#/$defs/Binding"
+    },
+    "base": {
+      "title": "Base",
+      "type": "string"
+    },
+    "model_frame": {
+      "title": "Model Frame",
+      "type": "string"
+    },
+    "joints": {
+      "description": "The model joints, in the order of each q",
+      "items": {
+        "type": "string"
+      },
+      "title": "Joints",
+      "type": "array"
+    },
+    "tolerance": {
+      "$ref": "#/$defs/Tolerance"
+    },
+    "samples": {
+      "items": {
+        "$ref": "#/$defs/Sample"
+      },
+      "title": "Samples",
+      "type": "array"
+    },
+    "position": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stat"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "angle": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stat"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "by_set": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": "object"
+      },
+      "title": "By Set",
+      "type": "object"
+    },
+    "direction": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Mean residual vector in the base and in the tool frame, with its length",
+      "title": "Direction"
+    },
+    "exclusions": {
+      "additionalProperties": true,
+      "title": "Exclusions",
+      "type": "object"
+    },
+    "separability": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "0: world and tool offsets look the same; 1: fully separable",
+      "title": "Separability"
+    },
+    "hypotheses": {
+      "items": {
+        "$ref": "#/$defs/Hypothesis"
+      },
+      "title": "Hypotheses",
+      "type": "array"
+    },
+    "conclusion": {
+      "additionalProperties": {
+        "enum": [
+          "within_tolerance",
+          "supported",
+          "ambiguous",
+          "underdetermined",
+          "unexplained",
+          "no_data",
+          "unaligned"
+        ],
+        "type": "string"
+      },
+      "title": "Conclusion",
+      "type": "object"
+    },
+    "explanation": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Explanation",
+      "type": "object"
+    },
+    "drafts": {
+      "items": {
+        "$ref": "#/$defs/Draft"
+      },
+      "title": "Drafts",
+      "type": "array"
+    },
+    "warnings": {
+      "additionalProperties": {
+        "items": {
+          "$ref": "#/$defs/Diagnostic"
+        },
+        "type": "array"
+      },
+      "description": "timing, frames and evidence, kept apart from model errors",
+      "title": "Warnings",
+      "type": "object"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/Check"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "report": {
+      "$ref": "#/$defs/VerificationReport"
+    },
+    "independent": {
+      "description": "The independent verification badge",
+      "title": "Independent",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "binding",
+    "base",
+    "model_frame",
+    "joints",
+    "tolerance",
+    "samples",
+    "position",
+    "angle",
+    "by_set",
+    "direction",
+    "exclusions",
+    "separability",
+    "hypotheses",
+    "conclusion",
+    "explanation",
+    "drafts",
+    "warnings",
+    "checks",
+    "report",
+    "independent"
+  ],
+  "title": "Track",
+  "type": "object"
+}

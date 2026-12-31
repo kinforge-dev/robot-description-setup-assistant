@@ -14,6 +14,9 @@ const LazyDesigner = lazy(() =>
 const LazyWorkcell = lazy(() =>
   import("./Workcell").then((module) => ({ default: module.Workcell })),
 );
+const LazyTrackView = lazy(() =>
+  import("./TrackView").then((module) => ({ default: module.TrackView })),
+);
 const LazyCustomPartForm = lazy(() =>
   import("./CustomPartForm").then((module) => ({ default: module.CustomPartForm })),
 );
@@ -48,6 +51,15 @@ export function Workcell() {
   return (
     <Suspense fallback={<LoadingModel />}>
       <LazyWorkcell />
+    </Suspense>
+  );
+}
+
+/** A recorded TCP path against the model (#330), with three.js, only once it is opened. */
+export function TrackView() {
+  return (
+    <Suspense fallback={<LoadingModel />}>
+      <LazyTrackView />
     </Suspense>
   );
 }
