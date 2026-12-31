@@ -152,21 +152,44 @@ class Session:
 
         found = self.handles.resolve(handle, "model", session=self.session,
                                      workspace=self.workspace)
-        changed = self.service(catalog=_names_catalog(found.spec)).recheck(found)
+        changed = self.service_for(found.spec).recheck(found)
         if changed:
             self.handles.revoke(handle)
             raise DiagnosticError(changed)
         return found
+
+    def service_for(self, spec: Any) -> Any:
+        """The service for a spec, by the sources it declares (#469): local components only
+        need no catalog; a catalog instance needs it, and when it cannot be loaded each such
+        instance is named, with the part it asks for."""
+        needs = catalog_needs(spec)
+        if needs == []:
+            return self.service(catalog=False)
+        try:
+            return self.service(catalog=True)
+        except DiagnosticError as error:
+            first = error.diagnostics[0] if error.diagnostics else None
+            if not needs or first is None or first.code != "RUNTIME_CATALOG_UNAVAILABLE":
+                raise
+            raise DiagnosticError([first.model_copy(update={
+                "path": path, "entity": ident, "observed": part,
+                "message": f"the instance {ident} is the catalog part {part}, and "
+                           f"{first.message}"}) for path, ident, part in needs]) from None
 
     def service(self, catalog: bool = True) -> Any:
         """rdsa.service.Service, or a DiagnosticError that says why there is no catalog.
 
         catalog=False: the work names no catalog part, such as an assembly of the user's own
         components or the handle of one (#451). Without a catalog, that gets a service with an
-        empty catalog instead of the error; a catalog part in it is then unknown."""
+        empty catalog instead of the error; a catalog part in it is then unknown. It never
+        loads the catalog either (#469): finding one means asking ament, which a fully local
+        request does not need; a catalog loaded already is used."""
         from rdsa.service import Service
 
-        found = self._catalog_service()
+        found = self._catalog_service() if catalog else self._service
+        if found is not None and found.local is None:
+            found.local = self.local_part
+            found.local_file = self.local.by_address
         if found is not None or catalog:
             if found is None:
                 assert self._catalog_error is not None
@@ -246,6 +269,26 @@ class Session:
 
     def __exit__(self, *_exc: object) -> None:
         self.close()
+
+
+def catalog_needs(spec: Any) -> list[tuple[str, str, str | None]] | None:
+    """The instances of a spec that come from the catalog, as (path, instance id, part), in
+    order (#469). None: the spec cannot be read as one, so the catalog decides."""
+    try:
+        instances = spec.instances if hasattr(spec, "instances") else spec["instances"]
+        found = []
+        for index, instance in enumerate(instances):
+            source = instance.source if hasattr(instance, "source") else instance["source"]
+            kind = source.kind if hasattr(source, "kind") else source["kind"]
+            if kind == "local":
+                continue
+            ident = instance.id if hasattr(instance, "id") else instance.get("id")
+            part = getattr(source, "part", None) if hasattr(source, "kind") else \
+                source.get("part")
+            found.append((f"instances[{index}].source", str(ident), part))
+    except (KeyError, TypeError, AttributeError):
+        return None
+    return found if instances else None
 
 
 def _names_catalog(spec: Any) -> bool:

@@ -16,7 +16,6 @@ from rdsa.operations import (
 from rdsa.operations.artifacts import _incomplete
 from rdsa.operations.session import (
     Context,
-    _names_catalog,
 )
 
 Tool = Operation
@@ -35,7 +34,7 @@ def render_preview(context: Context, args: Any) -> Envelope:
     if args.model is not None:
         resolution = context.resolution(args.model)  # HANDLE_STALE if a mesh changed since
     else:
-        resolution = context.service(catalog=_names_catalog(args.spec)).resolution(args.spec)
+        resolution = context.service_for(args.spec).resolution(args.spec)
         notes += list(resolution.task.blocking) + _incomplete(resolution)
     held, found = preview(
         resolution, args, handle=args.model, workspace=context.workspace,
@@ -69,7 +68,7 @@ def read_preview(context: Context, uri: str) -> bytes:
                 message="this picture shows another revision than the handle has now",
                 next_action="Render the preview again.")])
     else:
-        changed = context.service(catalog=_names_catalog(held.resolution.spec)).recheck(
+        changed = context.service_for(held.resolution.spec).recheck(
             held.resolution)
         if changed:
             context.handles.revoke(uri[len(URI):])
