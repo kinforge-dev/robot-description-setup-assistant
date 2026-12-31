@@ -209,26 +209,40 @@ def test_floating_and_fixed_bases_differ(registry, model, tmp_path):
     assert isaac.stage_check(folder).status == "pass"
 
 
-def test_a_missing_root_constraint_is_found(registry, model, tmp_path):
+def world_joint(folder: Path) -> str:
+    return json.loads((folder / "names.json").read_text())["root_attachment"]["joint"]
+
+
+def editing_layer_of(folder: Path, path: str):
+    """The stage below the Isaac layer, editing the layer that defines the prim at path."""
     from pxr import Usd
 
+    stage = Usd.Stage.Open(str(folder / json.loads((folder / "names.json").read_text())
+                               ["stage"]))
+    layer = next(spec.layer for spec in stage.GetPrimAtPath(path).GetPrimStack()
+                 if spec.specifier == 0)  # the def
+    stage.SetEditTarget(Usd.EditTarget(layer))
+    return stage, layer
+
+
+def test_a_missing_root_constraint_is_found(registry, model, tmp_path):
     _, folder, _ = export(registry, model, tmp_path)
-    stage = Usd.Stage.Open(str(folder / "arm.usda"))
-    stage.RemovePrim("/arm/joints/world_fixed")
-    stage.GetRootLayer().Save()
+    stage, layer = editing_layer_of(folder, world_joint(folder))
+    stage.RemovePrim(world_joint(folder))
+    layer.Save()
     check = isaac.stage_check(folder)
     assert check.status == "fail"
     assert "ARTIFACT_ROOT_CONSTRAINT_MISSING" in {d.code for d in check.diagnostics}
 
 
 def test_an_excluded_root_constraint_does_not_count(registry, model, tmp_path):
-    from pxr import Sdf, Usd
+    from pxr import Sdf
 
     _, folder, _ = export(registry, model, tmp_path)
-    stage = Usd.Stage.Open(str(folder / "arm.usda"))
-    stage.GetPrimAtPath("/arm/joints/world_fixed").CreateAttribute(
+    stage, layer = editing_layer_of(folder, world_joint(folder))
+    stage.GetPrimAtPath(world_joint(folder)).CreateAttribute(
         "physics:excludeFromArticulation", Sdf.ValueTypeNames.Bool).Set(True)
-    stage.GetRootLayer().Save()
+    layer.Save()
     assert "ARTIFACT_ROOT_CONSTRAINT_MISSING" in {
         d.code for d in isaac.stage_check(folder).diagnostics}
 
