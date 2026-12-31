@@ -228,8 +228,13 @@ def test_verification_outcomes(context):
     jsonschema.validate(sent, listing.output_schema)
     assert sent["result"]["schema"] == "rdsa.verification-report"
     assert len(failed.result.checks[0].diagnostics[0].message) <= 1000  # bounded
+    # building needs the operator's --allow-build (#322), fetching also allow_network
+    build = call(context, "verify_artifact", artifact=written.artifact, level="build")
+    assert build.diagnostics[0].code == "OPERATION_NOT_ALLOWED"
+    context.privacy.execution = True
     network = call(context, "verify_artifact", artifact=written.artifact, level="build")
     assert network.diagnostics[0].code == "NETWORK_NOT_ALLOWED"
+    context.privacy.execution = False
     unknown_level = call(context, "verify_artifact", artifact=written.artifact, level="sim")
     assert unknown_level.diagnostics[0].code == "ARGUMENT_INVALID"
     Hooks.fail_files = False

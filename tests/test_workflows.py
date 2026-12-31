@@ -75,7 +75,7 @@ def test_the_image_is_made_of_pinned_parts():
 def test_the_website_uses_the_image_of_its_release():
     website = (GITHUB / "workflows/website.yml").read_text()
     assert 'docker pull "$image"' in website and 'docker tag "$image" rdsa' in website
-    # #380: releases from before the move to kinforge-dev are still found under the old owner.
+    # #380: releases from before the move to an organization are still found under the old owner.
     assert '"ghcr.io/$GITHUB_REPOSITORY:${REF#v}"' in website
     assert '"ghcr.io/sshaizkhan/robot-description-setup-assistant:${REF#v}"' in website
 
@@ -116,3 +116,25 @@ def test_the_merge_queue_runs_only_what_it_waits_for():
             assert "github.event_name != 'merge_group'" in str(job.get("if", "")), name
     for name in ["lint", "mcp-install"]:
         assert "(inputs.ros || 'jazzy') == 'jazzy'" in str(jobs[name]["if"]), name
+
+
+def test_master_takes_build_and_test_only_from_the_queue_run_of_the_same_commit():
+    """A push to master skips build-and-test only when a merge_group run of the very same
+    commit passed it, and the jobs that need its artifacts then take them from that run."""
+    yaml = pytest.importorskip("yaml")
+    jobs = yaml.safe_load((GITHUB / "workflows/ci.yml").read_text())["jobs"]
+    queue = jobs["changes"]["steps"][0]
+    assert queue["id"] == "queue"
+    assert "github.event_name == 'push' && github.ref == 'refs/heads/master'" in queue["if"]
+    assert "(inputs.ros || 'jazzy') == 'jazzy'" in queue["if"]  # Humble never ran in the queue
+    for text in ["event=merge_group", "head_sha=$GITHUB_SHA", "select(.head_sha == env.GITHUB_SHA)",
+                 '.name == "build-and-test" and .conclusion == "success"', "packages-app-jazzy"]:
+        assert text in queue["run"], text
+    # A failed "changes" leaves the output empty, so build-and-test still runs.
+    assert "needs.changes.outputs.queue_run == ''" in jobs["build-and-test"]["if"]
+    assert "needs.changes.result" not in jobs["build-and-test"]["if"]
+    for name in ["clean-workspace", "simulator-models", "publish-meshes"]:
+        steps = [s for s in jobs[name]["steps"] if "download-artifact" in s.get("uses", "")]
+        assert any(s["with"].get("run-id") == "${{ needs.changes.outputs.queue_run }}"
+                   for s in steps), name
+    assert "needs.changes.outputs.queue_meshes != ''" in jobs["publish-meshes"]["if"]

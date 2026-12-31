@@ -33,13 +33,13 @@ describe("StartScreen", () => {
     const link = screen.getByRole("link", { name: `Version ${version}` });
     expect(link).toHaveAttribute(
       "href",
-      `https://github.com/kinforge-dev/robot-description-setup-assistant/releases/tag/v${version}`,
+      `https://github.com/tinfoilmoon/robot-description-setup-assistant/releases/tag/v${version}`,
     );
   });
 
   it("says what comes after the download (#223)", () => {
     show();
-    const steps = screen.getByRole("list", { name: /how it goes/i });
+    const steps = screen.getByRole("list", { name: /ways to start/i });
     expect(steps).toHaveTextContent(/pick/i);
     expect(steps).toHaveTextContent(/ros2 launch/);
     expect(screen.getByRole("link", { name: /moveit/i })).toHaveAttribute(

@@ -61,6 +61,9 @@ def start_verification_job(context: Context, args: JobInput) -> Envelope:
             code="NETWORK_NOT_ALLOWED", path="allow_network",
             message=f"the level {args.level} fetches the pinned sources from the network",
             next_action="Ask the user, then call again with allow_network true.")])
+    if args.level in NETWORK_LEVELS and context.privacy is not None:
+        context.privacy.authorize_network(f"start_verification_job {args.level}")  # (#319)
+        context.privacy.authorize_execution(f"start_verification_job {args.level}")  # (#322)
     artifact = artifact_of(context, args)
     resources = args.resources.model_copy(update={"network": args.allow_network,
                                                   "gpu": args.resources.gpu

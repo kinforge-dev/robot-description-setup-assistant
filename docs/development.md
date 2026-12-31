@@ -100,6 +100,13 @@ there, and they run on the pull request and again on the push to `master`. A job
 `merge_group` again, because GitHub counts a skipped job as passed. `lint` and `mcp-install` do not depend on the ROS
 version, so the Humble run (`humble.yml`, and the Humble half of `weekly.yml` and `release.yml`) leaves them to Jazzy.
 
+The queue makes `master` the very commit it tested. So on a push to `master`, `build-and-test` (Jazzy) does not run
+again when a `merge_group` run of that same commit passed it and still has its packages: `changes` finds that run,
+and `clean-workspace`, `simulator-models` and `publish-meshes` take its packages and new meshes from there. A push
+that did not come through the queue, a queue run that failed, or one whose artifacts expired builds as before. Every
+other job, Humble included, runs on `master` as it did, so Release and the website still start only from a CI run
+that passed completely.
+
 ## Tools
 
 | File | Purpose |
@@ -111,6 +118,7 @@ version, so the Humble run (`humble.yml`, and the Humble half of `weekly.yml` an
 | [`tools/render_images.py`](../tools/render_images.py) | Draws the catalog pictures with the 3D viewer of a running app |
 | [`frontend/start-animation/`](../frontend/start-animation) | Draws the start screen animation: robots, poses and timing are in `timeline.ts`, how to run it is in `render.py`. `readme_gif.py` makes the README pictures from it |
 | [`tools/check-submodules.sh`](../tools/check-submodules.sh) | Checks that every submodule commit is on a branch or tag |
+| [`tools/set-repo-owner.sh`](../tools/set-repo-owner.sh) | Points every link to this repository and its website at a new GitHub owner, such as after a rename of the organization: `tools/set-repo-owner.sh <owner>`. `tests/test_repo_owner.py` fails while a link names another owner |
 | [`tools/robot_check/`](../tools/robot_check) | The check of the robot packages |
 | [`docker/image.sh`](../docker/image.sh) | Builds and tests the Docker image |
 

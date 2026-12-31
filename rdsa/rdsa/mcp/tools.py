@@ -33,7 +33,9 @@ from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exporte
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import VerificationReport
 from rdsa.doctor import DoctorInput, DoctorReport
+from rdsa.guidance.model import Entry, Page
 from rdsa.inspection.report import InspectionReport
+from rdsa.readiness.matrix import Matrix
 from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
 from rdsa.service.parts import DescribeQuery, Description, PartQuery, SearchResult
 from rdsa.service.resolved import ResolveInput, Summary
@@ -85,6 +87,8 @@ class Context:
     local: Any = None  # rdsa.local.LocalStore: parts of the user's own, for this session
     repairs: dict[str, int] = field(default_factory=dict)  # input path -> repairs applied
     jobs: Any = None  # rdsa.jobs.JobManager; a local runner only, made when first needed
+    privacy: Any = None  # rdsa.privacy.DisclosurePolicy: what a reply may hold (#319)
+    offline: Path | None = None  # a bundle of rdsa.offline for build and runtime (#322)
     _service: Any = None
     _catalog_error: Diagnostic | None = None
 
@@ -93,6 +97,11 @@ class Context:
             from rdsa.workspace.handles import HandleRegistry
 
             self.handles = HandleRegistry(ttl_s=HANDLE_TTL_S)
+        if self.privacy is None:
+            from rdsa.privacy import DisclosurePolicy, local_roots
+
+            self.privacy = DisclosurePolicy(roots=local_roots(self.inputs, self.outputs),
+                                            salt=self.session)
         if self.previews is None:
             from rdsa.service.preview import Previews
 
@@ -240,6 +249,15 @@ class WorkspaceState(Model):
     writable: bool
 
 
+class ExecutionState(Model):
+    general_shell: bool = False  # never: only operations declared in code run
+    runs_programs: list[str]  # what can start a program here, such as verify_artifact build
+    network: str  # disabled, or allowed by the operator
+    egress: dict[str, Any] | None = None  # the guard of this process, when it is installed
+    build: str = "disabled"  # --allow-build: may exports be built and launched here (#322)
+    offline: dict[str, Any] | None = None  # the bundle and its preflight status (#322)
+
+
 class Capabilities(Model):
     server: dict[str, Any]
     catalog: CatalogState
@@ -248,6 +266,8 @@ class Capabilities(Model):
     targets: list[dict[str, Any]]
     workspace: WorkspaceState
     tools: list[str]
+    execution: ExecutionState | None = None  # (#319)
+    privacy: dict[str, Any] | None = None  # levels, grants, account and telemetry (#319)
 
 
 def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
@@ -286,12 +306,36 @@ def get_capabilities(context: Context, _args: CapabilitiesInput) -> Envelope:
             code="WORKSPACE_READ_ONLY", severity="info", category="policy",
             message="no output folder was given, so nothing can be exported",
             next_action="Start rdsa-mcp with --output <folder> to allow exports there."))
+    from rdsa.privacy import egress
+
+    guard = egress.installed()
+    privacy = context.privacy.state()
+    privacy.pop("boundaries")  # get_disclosure_policy has them
+    offline = None
+    if context.offline is not None:
+        from rdsa.offline import preflight
+
+        found = preflight(context.offline, check_files=False)
+        offline = {"bundle": found.bundle, "status": found.status,
+                   "missing": [i.to_json() for i in found.missing][:10]}
+    execution = ExecutionState(
+        runs_programs=[f"verify_artifact {level}" for level in ("build", "runtime")]
+        if context.outputs is not None and context.privacy.execution else [],
+        network=privacy["network"], egress=guard.state() if guard else None,
+        build=privacy["execution"], offline=offline)
+    if not context.privacy.network:
+        missing.append(Diagnostic(
+            code="NETWORK_DISABLED", severity="info", category="policy",
+            message="RDSA reaches no other computer here; verification levels that fetch "
+                    "sources are refused", next_action="The user can restart rdsa-mcp with "
+                    "--allow-network for build and runtime verification."))
     result = Capabilities(
         server={"name": SERVER, "version": VERSION, "session": context.session},
         catalog=catalog, ros=ros,
         readable=["assembly-spec 1.x", "assembly.json 1", "URDF", "ROS 2 package folder",
                   "package ZIP", "STL, OBJ or COLLADA mesh of a part of your own"],
-        targets=targets, workspace=workspace, tools=sorted(TOOLS))
+        targets=targets, workspace=workspace, tools=sorted(TOOLS), execution=execution,
+        privacy=privacy)
     summary = (f"{catalog.parts} catalog parts" if catalog.available else "no catalog") + \
         f", ROS {ros.distro or 'not sourced'}, {len(targets)} targets, " + \
         ("exports allowed" if workspace.writable else "read-only")
@@ -558,16 +602,52 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
 
 
 def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
-    from rdsa.service.artifacts import verify
+    from rdsa.service.artifacts import NETWORK_LEVELS, verify
 
+    offline = False
+    if args.level in NETWORK_LEVELS:  # the operator's permissions, not the model's (#319, #322)
+        operation = f"verify_artifact {args.level}"
+        if args.allow_network:
+            context.privacy.authorize_network(operation)
+        context.privacy.authorize_execution(operation)
+        offline = context.offline is not None
     artifact = artifact_of(context, args)
+    if offline:  # every pin must be in the bundle first: there is no network fallback
+        _offline_ready(context, artifact.path)
     found = verify(context.service().targets, artifact, args.level, args.allow_network,
-                   stop_requested())
+                   stop_requested(), offline=offline)
     blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
     summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
     return Envelope[VerificationReport](
         status="ok", summary=short(summary), result=found,
         diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+
+
+def _pins_of(path: Path) -> list[str]:
+    """The dependencies.repos texts of an exported package, a folder or a ZIP."""
+    import zipfile
+
+    if path.is_file() and zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            return [archive.read(n).decode("utf-8", "replace") for n in archive.namelist()
+                    if n.endswith("/dependencies.repos") or n == "dependencies.repos"]
+    return [p.read_text(encoding="utf-8") for p in sorted(path.rglob("dependencies.repos"))
+            if not p.is_symlink()]
+
+
+def _offline_ready(context: Context, path: Path) -> Any:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.offline import preflight
+
+    found = preflight(context.offline, repos=_pins_of(path))  # type: ignore[arg-type]
+    blocking = [i for i in found.missing if i.kind in ("manifest", "file", "source", "ros",
+                                                        "tool", "permissions", "host")]
+    if blocking:
+        raise DiagnosticError([Diagnostic(
+            code="OFFLINE_PREFLIGHT_FAILED", category="environment", entity=item.name,
+            message=f"{item.kind} {item.name}: {item.reason}", expected=item.expected,
+            observed=item.observed, next_action=item.supply) for item in blocking[:20]])
+    return found
 
 
 def artifact_of(context: Context, args: VerifyInput) -> Any:
@@ -632,7 +712,10 @@ register(Tool(
     description="Runs one level of the target's checks on the artifact's bytes as they are now "
     "and returns a new VerificationReport bound to their digest. Writes only in a temporary "
     "folder. generated and static read files; build and runtime fetch the pinned sources and "
-    "run colcon and the launch file, and need allow_network. A missing runtime gives not_run, "
+    "run colcon and the launch file: they need a server started with --allow-build, and "
+    "either allow_network on a server started with --allow-network (NETWORK_DISABLED "
+    "otherwise), or a server with --offline-bundle, whose preflight must pass first "
+    "(OFFLINE_PREFLIGHT_FAILED, never a download). A missing runtime gives not_run, "
     "changed bytes ARTIFACT_CHANGED.",
     input=VerifyInput, output=VerificationReport, run=verify_artifact, read_only=False,
     slow=True))
@@ -679,6 +762,81 @@ register(Tool(
     input=InspectInput, output=InspectionReport, run=inspect_description, slow=True))
 
 
+# get_disclosure_policy and revoke_disclosure (#319) ---------------------------------------------
+
+class PolicyInput(Model):
+    pass
+
+
+class DisclosureState(Model):
+    levels: dict[str, str]
+    choices: dict[str, list[str]]
+    private_terms: int  # how many the operator named; never the terms themselves
+    redactions: int
+    grants: list[str]
+    revoked: list[str]
+    network: str
+    execution: str
+    runners: list[str]
+    account_required: bool
+    telemetry: bool
+    external_endpoints: list[str]
+    boundaries: dict[str, str]
+
+
+def get_disclosure_policy(context: Context, _args: PolicyInput) -> Envelope:
+    state = DisclosureState.model_validate(context.privacy.state())
+    shown = ", ".join(f"{k} {v}" for k, v in state.levels.items())
+    return Envelope[DisclosureState](status="ok", summary=short(
+        f"replies hold: {shown}; network {state.network}; no account, no telemetry"),
+        result=state)
+
+
+class RevokeInput(Model):
+    category: str | None = Field(default=None, description="Narrow this category for the rest "
+                                 "of the session, such as label")
+    level: str | None = Field(default=None, description="The narrower level, such as opaque "
+                              "or withhold; get_disclosure_policy lists the choices")
+    grant: str | None = Field(default=None, description="Or drop this grant, as "
+                              "operation:category:destination")
+
+
+def revoke_disclosure(context: Context, args: RevokeInput) -> Envelope:
+    from rdsa.contracts.diagnostics import DiagnosticError
+
+    if args.grant:
+        try:
+            dropped = context.privacy.revoke_grant(args.grant)
+        except ValueError as error:
+            raise DiagnosticError([Diagnostic(code="ARGUMENT_INVALID", path="grant",
+                                              message=str(error)[:300])]) from None
+        what = f"grant {args.grant} " + ("dropped" if dropped else "was not held")
+    elif args.category and args.level:
+        context.privacy.revoke(args.category, args.level)
+        what = f"{args.category} is {args.level} until this server stops"
+    else:
+        raise DiagnosticError([Diagnostic(
+            code="ARGUMENT_INVALID", path="category", message="give category and level, or "
+            "grant", next_action="get_disclosure_policy lists both.")])
+    state = DisclosureState.model_validate(context.privacy.state())
+    return Envelope[DisclosureState](status="ok", summary=short(what), result=state)
+
+
+register(Tool(
+    name="get_disclosure_policy", title="What replies may hold",
+    description="The data categories (path, label, source_text, render, diagnostic, log, "
+    "artifact_body) and how much of each a reply holds, the grants for sending data anywhere "
+    "else, the network and runner settings, and the data boundaries. RDSA needs no account and "
+    "sends no telemetry. Only the user sets wider levels, when starting the server.",
+    input=PolicyInput, output=DisclosureState, run=get_disclosure_policy))
+register(Tool(
+    name="revoke_disclosure", title="Narrow what replies hold",
+    description="Narrow one category, such as label to opaque, or drop one grant, for the rest "
+    "of this session. A wider level is refused (DISCLOSURE_WIDEN_REFUSED): only the user can "
+    "widen it by restarting rdsa-mcp. Nothing is stored; a restart starts from the flags given.",
+    input=RevokeInput, output=DisclosureState, run=revoke_disclosure))
+
+
 # diagnose_description: Robot Doctor (#311) -----------------------------------------------------
 
 def diagnose_description(context: Context, args: DoctorInput) -> Envelope:
@@ -713,6 +871,132 @@ register(Tool(
     "mujoco, start a reviewed runtime on a staged copy only when named, and a missing runtime "
     "is not_run. compare_with lists what a staged repair resolved, kept and introduced.",
     input=DoctorInput, output=DoctorReport, run=diagnose_description, slow=True))
+
+
+# preflight_offline (#322) ----------------------------------------------------------------------
+
+class PreflightInput(Model):
+    artifact: str | None = Field(default=None, description="Also check the pins of this "
+                                 "export_model handle")
+
+
+class PreflightItem(Model):
+    kind: str
+    name: str
+    status: str
+    expected: str | None = None
+    observed: str | None = None
+    reason: str | None = None
+    supply: str | None = None
+
+
+class PreflightOut(Model):
+    bundle: str | None
+    status: str  # PASS, FAIL, UNKNOWN or NOT_RUN
+    items: list[PreflightItem]
+    missing: list[PreflightItem]
+
+
+def preflight_offline(context: Context, args: PreflightInput) -> Envelope:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.offline import preflight
+
+    if context.offline is None:
+        raise DiagnosticError([Diagnostic(
+            code="OFFLINE_BUNDLE_MISSING", category="environment",
+            message="this server was started without an offline bundle",
+            next_action="Restart rdsa-mcp with --offline-bundle <folder> (docs/offline.md).")])
+    repos: list[str] = []
+    if args.artifact:
+        held = context.handles.resolve(args.artifact, "artifact", session=context.session,
+                                       workspace=context.workspace)
+        repos = _pins_of(held.path)
+    from rdsa.offline.bundle import available_docker
+
+    found = preflight(context.offline, repos=repos, docker=available_docker())
+    result = PreflightOut.model_validate(found.to_json())
+    first = f"; {result.missing[0].kind} {result.missing[0].name}: {result.missing[0].reason}" \
+        if result.missing else ""
+    return Envelope[PreflightOut](status="ok", summary=short(
+        f"{result.bundle}: {result.status}, {len(result.items)} items{first}"), result=result)
+
+
+register(Tool(
+    name="preflight_offline", title="Check the offline bundle",
+    description="Reads the offline bundle the server was started with and says what is "
+    "missing for build and runtime verification without a network: each file's digest, the "
+    "pinned sources (of an artifact, if given), ROS, colcon, rosdep, the Python and pinned "
+    "images, with the approved way to supply each. Runs nothing and fetches nothing.",
+    input=PreflightInput, output=PreflightOut, run=preflight_offline, slow=True))
+
+
+# search_guidance and get_guidance (#325) -------------------------------------------------------
+
+class GuidanceSearch(Model):
+    query: str = Field(default="", max_length=200, description="Words in the id, title or "
+                       "summary, such as collision mesh or mimic")
+    kind: Literal["diagnostic", "question", "feature", "target", "profile", "frame",
+                  "example"] | None = None
+    available_only: bool = Field(default=False, description="Only what this installation can "
+                                 "do now")
+    cursor: str | None = Field(default=None, max_length=40,
+                               description="next_cursor of the page before")
+    limit: int = Field(default=20, ge=1, le=50)
+
+
+class GuidanceGet(Model):
+    id: str = Field(max_length=120, description="An entry id such as diagnostic:MESH_MISSING, "
+                    "feature:joint.mimic or example:payload-meaning-question; a bare code "
+                    "means its diagnostic")
+
+
+def _guidance(context: Context) -> Any:
+    from rdsa.guidance import build, default_installation
+
+    return build(default_installation(context))
+
+
+def search_guidance(context: Context, args: GuidanceSearch) -> Envelope:
+    page = _guidance(context).search(args.query, args.kind, args.available_only, args.cursor,
+                                     args.limit)
+    more = f"; next_cursor {page.next_cursor}" if page.next_cursor else ""
+    return Envelope[Page](status="ok", summary=short(
+        f"{page.total} entries, {len(page.entries)} shown{more}"), result=page)
+
+
+def get_guidance(context: Context, args: GuidanceGet) -> Envelope:
+    index = _guidance(context)
+    entry = index.get(args.id)
+    if entry is None:
+        near = index.near(args.id)
+        return Envelope[Entry](status="error", summary=short(
+            "no guidance has this id" + (f"; did you mean {', '.join(near)}?" if near else "")),
+            diagnostics=[Diagnostic(
+                code="GUIDANCE_NOT_FOUND", category="input", path="id", expected=near,
+                message="no guidance entry has this id",
+                next_action="Use one of expected, or search_guidance; a code RDSA reports but "
+                            "has no curated text for yet is not invented here.")])
+    state = entry.availability.status
+    return Envelope[Entry](status="ok", summary=short(f"{entry.id} v{entry.version} "
+                                                      f"({state}): {entry.title}"), result=entry)
+
+
+register(Tool(
+    name="search_guidance", title="Search RDSA's guidance",
+    description="Lists reviewed guidance of this installation: what a diagnostic code means and "
+    "how to recover, the questions RDSA asks, what each target does with a model feature, "
+    "targets, execution profiles, named frames and reviewed example calls. Each entry says "
+    "whether it is available here. Pages of at most 50, with a cursor. Offline; reads no files.",
+    input=GuidanceSearch, output=Page, run=search_guidance))
+register(Tool(
+    name="get_guidance", title="Read one guidance entry",
+    description="One entry by id (or a bare diagnostic code): meaning, units, recovery steps, "
+    "next calls that fit the tools' schemas here, verification commands, related entries and "
+    "examples, its version and source revision, and why it is unavailable here if it is. "
+    "Curated text only; nothing from user files.",
+    input=GuidanceGet, output=Entry, run=get_guidance))
+
+
 # render_preview (#244) -------------------------------------------------------------------------
 
 def render_preview(context: Context, args: Any) -> Envelope:
@@ -1080,6 +1364,80 @@ register(Tool(
     input=_APPLY_IN, output=_RESULT, run=apply_repair, read_only=False, slow=True))
 
 
-# Verification jobs outside this process (#269) ----------------------------------------------------
+# readiness_matrix (#331) -----------------------------------------------------------------------
 
-from . import jobs as _jobs  # noqa: E402,F401  (registers list_runners and the job tools)
+class ReadinessInput(Model):
+    target: str = Field(max_length=60, description="Such as ros2_description, mjcf, usd_stage "
+                        "or isaac_sim")
+    reports: list[str] = Field(default_factory=list, max_length=20, description="Report JSON "
+                               "files relative to the input folder: VerificationReport, "
+                               "DoctorReport, physical audit or runtime gate report")
+    features: list[str] = Field(default_factory=list, max_length=10,
+                                description="Features of the model, such as gripper")
+    artifact: str | None = Field(default=None, description="The current export, relative to "
+                                 "the output folder: evidence about other bytes is stale")
+    subjects: list[str] = Field(default_factory=list, max_length=20,
+                                description="Other current digests, such as an input_digest")
+    options: dict[str, Any] | None = Field(default=None, description="The current export "
+                                           "options of target")
+    runtimes: dict[str, str] = Field(default_factory=dict, description="Runtime versions "
+                                     "installed now")
+
+
+def readiness_matrix(context: Context, args: ReadinessInput) -> Envelope:
+    import json
+
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.contracts.evidence import digest_of, identify
+    from rdsa.readiness.matrix import Current, from_reports
+    from rdsa.workspace.roots import relative_parts
+
+    workspace = context.folders(write=False) if args.reports else None
+    reports = []
+    for name in args.reports:
+        path = workspace.input_path(name)  # type: ignore[union-attr]
+        try:
+            reports.append((name, json.loads(path.read_text(encoding="utf-8"))))
+        except (OSError, ValueError) as error:
+            raise DiagnosticError([Diagnostic(
+                code="READINESS_REPORT_INVALID", category="input", entity=name,
+                message=f"the report cannot be read as JSON: {type(error).__name__}",
+                next_action="Give the JSON file a tool or CLI of RDSA wrote.")]) from error
+    subjects = list(args.subjects)
+    if args.artifact:
+        path = context.folders().output_root.joinpath(*relative_parts(args.artifact,
+                                                                      "artifact"))
+        if path.is_symlink() or not path.exists():
+            raise DiagnosticError([Diagnostic(
+                code="ARTIFACT_NOT_FOUND", entity=args.artifact,
+                message="nothing is at this path in the output folder",
+                next_action="Give the path export_model reported.")])
+        subjects.append(identify(path).digest)
+    current = Current(subjects=tuple(subjects), runtimes=args.runtimes,
+                      options_sha256={args.target: digest_of(args.options)}
+                      if args.options is not None else {})
+    matrix = from_reports(args.target, reports, args.features, current)
+    counts: dict[str, int] = {}
+    for row in matrix.rows:
+        counts[row.status] = counts.get(row.status, 0) + 1
+    summary = f"{matrix.target}: " + ", ".join(f"{n} {s}" for s, n in sorted(counts.items()))
+    return Envelope[Matrix](status="ok", summary=short(summary), result=matrix)
+
+
+register(Tool(
+    name="readiness_matrix", title="What the reports support, per capability",
+    description="Projects stored reports (VerificationReport, DoctorReport, physical audit, "
+    "runtime gate) for one target into a matrix: geometry, kinematics, planning inputs, "
+    "passive and driven dynamics, runtime execution, paired runtimes and gripper motion, each "
+    "pass, fail, unknown, not_run or inapplicable, with its scope, what it does not claim, the "
+    "exact evidence and its freshness against the current artifact. Runs nothing.",
+    input=ReadinessInput, output=Matrix, run=readiness_matrix))
+
+
+# Tools of other modules, which register themselves with the tools above: the verification jobs
+# outside this process (#269: list_runners and the job tools), the authoring tools (#298) and
+# the Robot Designer change files (#304).
+
+from . import authoring_tools as _authoring_tools  # noqa: E402,F401
+from . import exchange_tools as _exchange_tools  # noqa: E402,F401
+from . import jobs as _jobs  # noqa: E402,F401

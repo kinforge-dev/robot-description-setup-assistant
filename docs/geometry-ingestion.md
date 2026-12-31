@@ -86,6 +86,63 @@ coordinates of the whole robot need the inverse of their link's placement at the
 chain has an unknown one. `link_points(..., frame="root")` gives a bound mesh's points in the root link; the tests check
 that a link-local mesh and its world-space twin give the same points to 1e-12 m, in both frames.
 
+## Mass properties from a closed mesh (#307)
+
+[`rdsa/rdsa/geometry/mass.py`](../rdsa/rdsa/geometry/mass.py) estimates volume, mass, centre of mass and the full
+inertia tensor of a mesh, in SI. It does this only when asked (`opt_in=True`), and only for a mesh that encloses a volume.
+
+```python
+from rdsa.geometry import decode
+from rdsa.geometry.mass import apply_to_model, estimate, for_definition
+
+mesh = decode(path, "meshes/finger.stl")
+est = estimate(mesh, "meshes/finger.stl", sha256, 0.001, opt_in=True,
+               density_kg_m3=2700, density_source="6061 aluminium, solid")   # or mass_kg=0.042
+est.mass_kg, est.com_m, est.inertia        # kg; m in the mesh frame; kg m^2 about the COM, mesh axes
+model = apply_to_model(model, "finger_left", est, geometry_origin)          # kept as an override
+value, provenance = for_definition(est, "finger_left", geometry_origin)     # for a RobotDefinition draft
+```
+
+**Method.** The welded mesh is split into signed tetrahedra from a point of each body (the mean of its vertices), and their
+volumes, first moments and covariances are summed (divergence theorem). This is exact for the polyhedron the triangles bound.
+Integrating about the body itself instead of the file's origin keeps the digits of a part drawn far from it, as a whole-robot
+CAD export is. The tensor about the centre of mass is `trace(C) E - C`, with `C` the covariance about the centre.
+
+**Refused, never guessed** (all `MASS_*`, category `input` or `artifact`):
+
+| Code | When |
+|---|---|
+| `MASS_ESTIMATE_NOT_ALLOWED` | not asked for |
+| `MASS_UNIT_MISSING` | the mesh's unit is unknown ([units](#units-once)) |
+| `MASS_MESH_NOT_CLOSED` | an edge is not shared by exactly two triangles of opposite direction: no defensible volume |
+| `MASS_VOLUME_ZERO` | a body encloses no volume |
+| `MASS_BODIES_AMBIGUOUS` | several bodies, and the caller has not said `union` or `separate` |
+| `MASS_BODIES_OVERLAP`, `MASS_BODIES_NESTED` | separate bodies whose boxes overlap, or an inward body inside an outward one (a cavity) |
+| `MASS_INPUT_MISSING`, `MASS_INPUT_INVALID`, `MASS_DENSITY_INVALID`, `MASS_DENSITY_SOURCE` | no mass and no density, a mass that is not positive, a density without its source |
+| `MASS_OVERRIDE_EXISTS` | `apply_to_model` on a link that already has a user's or measured value, without `replace=True` |
+| `INERTIAL_*` (#251) | the result fails the checks of `rules.physical`: the estimate is refused as a whole |
+
+A mesh whose faces all point inward is the same solid. Its integrals are negated back, and the warning `MASS_WINDING_INWARD` says so.
+
+**Bodies.** `union` is one solid with one mass, shared by volume. `separate` is one mass per body (in the order of their
+first triangles). Both combine the bodies with the parallel-axis theorem, `I = sum(I_i + m_i (|d_i|^2 E - d_i d_i^T))`.
+
+**What the estimate says about itself.** Algorithm and version, mesh path and SHA-256, metres per unit, body mode, mass or
+density and its source, volume, the frame (mesh axes after the unit and any up-axis turn), the caveats (uniform density;
+cavities and undrawn parts are not modelled; tessellation error), and `recompute_when`. `stale(est, sha256, unit)` gives
+`MASS_ESTIMATE_STALE` when the mesh or its unit changed. As a model value its `Trace` is `estimated`, with all of this in
+`source`, `formula` and `note`.
+
+**Into the link.** `in_link` and `inertial` use the geometry origin: `COM' = R COM + t` and `I' = R I R^T`. The result is
+the link's `override`: the source's or supplier's value stays where it was. #251's checks (`rules.physical.effective`)
+judge the override. No exporter writes overrides into its files yet: that is for #299 and the simulator targets. `for_definition` gives the `inertial` and three provenance entries for a RobotDefinition.
+Choosing between it and a measured value is the user's step.
+
+**Precision.** Tests compare against textbook solids, not the mesh code. A 10 g, 10 mm cube gives 1.6667e-7 kg m^2 per
+diagonal to 1e-12 relative. An off-centre box turned by (0.3, -0.5, 1.1) rad matches `R I R^T` in every term, the products
+of inertia included, to 1e-12 kg m^2. Metres and millimetres agree to 1e-9. Doubling the size at a fixed density multiplies
+the mass by 8 and the tensor by 32.
+
 ## Memory and time
 
 The decoders and measurement are plain Python, with no 3D library to install. On a 200,000-triangle binary STL
@@ -172,5 +229,5 @@ definition placed twice with different offsets and turns.
 ## Not done here
 
 - Simplification (#268) and portable output (#247) use the inventory; they are not part of it.
-- No mesh is converted or written. A tolerant weld, hole filling and inertia from a closed mesh are later work.
+- No mesh is converted or written. A tolerant weld and hole filling are later work.
 - COLLADA skins, morphs, splines and `<lines>` give no triangles; only `triangles`, `polylist` and `polygons` count.

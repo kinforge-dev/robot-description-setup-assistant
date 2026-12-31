@@ -17,6 +17,7 @@ import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
 import { DoctorView } from "./DoctorView";
 import { FilterPanel } from "./FilterPanel";
+import { Designer } from "./lazy";
 import { screenTask } from "./pickPlace";
 import { TaskResults } from "./TaskResults";
 import { EMPTY_TASK, taskOf, type TaskForm } from "./taskForm";
@@ -27,6 +28,7 @@ import { RobotGrid } from "./RobotGrid";
 import { RobotView } from "./RobotView";
 import { loadSession, saveSession, type Session, type View } from "./session";
 import { linkOf, readLink, type LinkState } from "./shareLink";
+import { loadDraft } from "./designerSession";
 import { StartScreen } from "./StartScreen";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
@@ -58,7 +60,7 @@ function startOf(): { session: Session; robot: string | null } {
   const session = loadSession();
   const link = readLink(window.location.hash);
   if (!link) return { session, robot: null };
-  if (link.view === "start" || link.view === "doctor")
+  if (link.view === "start" || link.view === "designer" || link.view === "doctor")
     return { session: { ...session, view: link.view }, robot: null };
   if (link.view === "catalog") {
     const { filter, typeFilter } = link;
@@ -418,6 +420,8 @@ export function App() {
       <StartScreen
         onBegin={() => setView("catalog")}
         onBuild={() => setView("builder")}
+        onDesign={() => setView("designer")}
+        draft={designerDraft()}
         theme={theme}
         onThemeToggle={themeToggle}
         robotCount={catalogSize}
@@ -451,7 +455,14 @@ export function App() {
             aria-current={view === "builder" ? "page" : undefined}
             onClick={() => setView("builder")}
           >
-            Assembly Builder
+            <span className="nav-long">Assembly</span> Builder
+          </button>
+          <button
+            type="button"
+            aria-current={view === "designer" ? "page" : undefined}
+            onClick={() => setView("designer")}
+          >
+            <span className="nav-long">Robot</span> Designer
           </button>
           <button
             type="button"
@@ -477,7 +488,9 @@ export function App() {
         </div>
       </header>
 
-      {view === "doctor" ? (
+      {view === "designer" ? (
+        <Designer />
+      ) : view === "doctor" ? (
         <DoctorView />
       ) : view === "builder" ? (
         <Builder
@@ -578,4 +591,11 @@ export function App() {
       )}
     </div>
   );
+}
+
+/** The Robot Designer draft still in this tab, for the start screen's Resume (#332). */
+function designerDraft(): { name: string; unsaved: boolean } | null {
+  const draft = loadDraft();
+  if (!draft) return null;
+  return { name: draft.definition.name || draft.definition.id, unsaved: draft.baseline !== JSON.stringify(draft.definition) };
 }

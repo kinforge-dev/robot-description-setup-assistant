@@ -56,6 +56,8 @@ jobs:
               except ET.ParseError as error:
                   sys.exit(f"{name}: {error}")'
           pipx run --spec actionlint-py==1.7.12.25 actionlint
+          # The consumer example of #315 is a workflow too, outside .github/workflows.
+          pipx run --spec actionlint-py==1.7.12.25 actionlint docs/ci-examples/github-consumer.yml
 
   # Text and pictures cannot break the app, so a change of nothing else skips the build.
   # tools/ci_changes.py has the list of such paths. Manual runs, tags, weekly runs and the
@@ -65,7 +67,40 @@ jobs:
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.files.outputs.docs_only }}
+      queue_run: ${{ steps.queue.outputs.run }}
+      queue_meshes: ${{ steps.queue.outputs.meshes }}
     steps:
+      # The merge queue makes master the very commit that it tested, so a push to master
+      # takes the result of build-and-test from there instead of running it again (#384).
+      # Only a Jazzy build-and-test that passed in a merge_group run of this same commit
+      # counts. Everything else, and every other job, still runs here.
+      - id: queue
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/master'
+          && (inputs.ros || 'jazzy') == 'jazzy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs="$(gh api "$api/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_sha == env.GITHUB_SHA) | .id' || true)"
+          for run in $runs; do
+            passed="$(gh api "$api/runs/$run/jobs?filter=latest&per_page=100" \
+              --jq '[.jobs[] | select(.name == "build-and-test" and .conclusion == "success")] | length' \
+              || true)"
+            packages="$(gh api "$api/runs/$run/artifacts?name=packages-app-jazzy" \
+              --jq '[.artifacts[] | select(.expired | not)] | length' || true)"
+            if [ "${passed:-0}" = 1 ] && [ "${packages:-0}" -ge 1 ] 2> /dev/null; then
+              meshes="$(gh api "$api/runs/$run/artifacts?per_page=100" \
+                --jq '[.artifacts[] | select((.name | startswith("meshes-")) and (.expired | not))
+                  | .name | ltrimstr("meshes-")] | first // ""')"
+              echo "build-and-test passed on $GITHUB_SHA in the merge queue: run $run."
+              { echo "run=$run"; echo "meshes=$meshes"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No merge-queue run passed build-and-test on $GITHUB_SHA: build here."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: >-
           github.event_name == 'pull_request'
@@ -107,7 +142,9 @@ jobs:
   build-and-test:
     needs: changes
     # GitHub counts a skipped check as passed, so never skip because "changes" failed.
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && needs.changes.outputs.queue_run == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75 # about 5 minutes, 30 when all meshes are converted again
     container: ros:${{ inputs.ros || 'jazzy' }}
@@ -457,6 +494,25 @@ jobs:
           /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_clean_arm"
           status=0; /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" || status=$?
           if [ "$status" != 1 ]; then echo "::error::rdsa-doctor exited $status, not 1"; exit 1; fi
+          # rdsa-ci (#315): the sample consumer passes (0); with a missing collision mesh it
+          # fails (1), the negative control.
+          cp -r "$GITHUB_WORKSPACE/rdsa/test/fixtures/ci_consumer" /tmp/consumer
+          /opt/rdsa/bin/rdsa-ci --repo /tmp/consumer check
+          rm /tmp/consumer/arm_b/meshes/collision/link_1.stl
+          status=0; /opt/rdsa/bin/rdsa-ci --repo /tmp/consumer check || status=$?
+          if [ "$status" != 1 ]; then echo "::error::rdsa-ci exited $status, not 1"; exit 1; fi
+          # Readiness (#331): the broken arm's report fails geometry and claims no runtime.
+          /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" --json > "$RUNNER_TEMP/doctor.json" || true
+          /opt/rdsa/bin/rdsa-readiness --target ros2_description "$RUNNER_TEMP/doctor.json" \
+            --format json > "$RUNNER_TEMP/readiness.json"
+          /opt/rdsa/bin/python - "$RUNNER_TEMP/readiness.json" <<'PY'
+          import json, sys
+          rows = {r["capability"]: r["status"] for r in json.load(open(sys.argv[1]))["rows"]}
+          assert rows["geometry"] == "fail" and rows["runtime"] == "not_run", rows
+          PY
+          # Guidance (#325): the shipped examples still fit the installed tools, and run.
+          /opt/rdsa/bin/rdsa-guide check --run --repo "$GITHUB_WORKSPACE"
+          /opt/rdsa/bin/rdsa-guide show MESH_MISSING > /dev/null
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
@@ -492,6 +548,21 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # The reusable robot-check workflow of #315, on its sample consumer repository, as a
+  # consumer runs it: static, then the trusted runtime job (the sample has no profiles).
+  robot-checks:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    uses: ./.github/workflows/rdsa-check.yml
+    with:
+      working-directory: rdsa/test/fixtures/ci_consumer
+      rdsa-from-checkout: true
+      use-pr-base: false # the fixture is RDSA's own test data, not a trust boundary
+      trusted: true
+      retention-days: 7
+
   # As a user who has ROS 2 and nothing of this repository. Follows the README in each package.
   clean-workspace:
     needs: [changes, build-and-test, docker]
@@ -513,6 +584,15 @@ jobs:
         with:
           pattern: packages-*
           path: packages
+
+      # build-and-test ran in the merge queue for this commit, so its packages are there.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run != ''
+        with:
+          name: packages-app-jazzy
+          path: packages/packages-app-jazzy
+          run-id: ${{ needs.changes.outputs.queue_run }}
+          github-token: ${{ github.token }}
 
       - name: Get what the test itself needs
         run: |
@@ -600,9 +680,18 @@ jobs:
           path: app
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run == ''
         with:
           name: packages-app-jazzy
           path: packages
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run != ''
+        with:
+          name: packages-app-jazzy
+          path: packages
+          run-id: ${{ needs.changes.outputs.queue_run }}
+          github-token: ${{ github.token }}
 
       - name: Get MuJoCo, usd-core and the mesh readers
         run: |
@@ -640,25 +729,38 @@ jobs:
           if-no-files-found: ignore
 
   # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
+  # New meshes come from build-and-test of this run, or of the merge-queue run whose result
+  # this run took.
   publish-meshes:
-    needs: build-and-test
+    needs: [changes, build-and-test]
     if: >-
-      github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-      && needs.build-and-test.outputs.new_meshes == 'true' && (inputs.ros || 'jazzy') == 'jazzy'
+      ${{ !cancelled() && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      && (inputs.ros || 'jazzy') == 'jazzy'
+      && ((needs.build-and-test.result == 'success' && needs.build-and-test.outputs.new_meshes == 'true')
+        || (needs.build-and-test.result == 'skipped' && needs.changes.result == 'success'
+          && needs.changes.outputs.queue_meshes != '')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.build-and-test.result == 'success'
         with:
           name: meshes-${{ needs.build-and-test.outputs.mesh_bundle }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.build-and-test.result == 'skipped'
+        with:
+          name: meshes-${{ needs.changes.outputs.queue_meshes }}
+          run-id: ${{ needs.changes.outputs.queue_run }}
+          github-token: ${{ github.token }}
 
       - name: Publish the mesh bundle
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: meshes-${{ needs.build-and-test.outputs.mesh_bundle }}
+          TAG: meshes-${{ needs.build-and-test.outputs.mesh_bundle || needs.changes.outputs.queue_meshes }}
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then exit; fi
           gh release create "$TAG" meshes-opt.tar.gz --target "$GITHUB_SHA" \
