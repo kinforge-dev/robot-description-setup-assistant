@@ -140,7 +140,7 @@ def test_confirmation_needs_every_answer_and_invents_no_motor_data():
     assert distance_to_line(HINGE_POINT, tuple(joint.origin.translation_m[i]
                                                + (0.05, 0, 0)[i] for i in range(3)),
                             HINGE_AXIS) < 1e-9
-    assert joint.extensions["rdsa_axis_evidence"]["candidate"] == c.id
+    assert joint.extensions[axes.AXIS_EVIDENCE]["candidate"] == c.id
 
 
 def test_preview_turns_about_the_axis_without_changing_anything():
@@ -170,6 +170,71 @@ def test_rejecting_leaves_the_definition_as_it_was():
     text = draft.model_dump_json()
     axes.suggest(hinge())  # suggested, looked at, rejected: no call writes anything
     assert draft.model_dump_json() == text and not draft.joints
+
+
+def _rounded(value):
+    if isinstance(value, float):
+        return round(value, 12) + 0.0
+    if isinstance(value, (list, tuple)):
+        return [_rounded(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _rounded(v) for k, v in value.items()}
+    return value
+
+
+def test_browser_cases_match():
+    """frontend/src/__tests__/axisCases.json: the suggestions the Designer opens, the previews and
+    the confirmations of this module, which axisCandidates.ts must give the same way."""
+    import json
+    import os
+    from pathlib import Path
+
+    sets = {"hinge": axes.suggest(hinge()), "bolted": axes.suggest(bolted()),
+            "pinned": axes.suggest(pinned()), "spheres": axes.suggest(spheres())}
+    previews, confirms = [], []
+    for name, found in sets.items():
+        for c in found.candidates:
+            for angle, sign in ((0.0, 1), (0.7, 1), (0.7, -1), (-2.0, 1)):
+                try:
+                    matrix = [list(row) for row in axes.preview(c, angle, sign)]
+                    previews.append({"set": name, "candidate": c.id, "angle": angle, "sign": sign,
+                                     "matrix": matrix})
+                except DiagnosticError as e:
+                    previews.append({"set": name, "candidate": c.id, "angle": angle, "sign": sign,
+                                     "code": e.diagnostics[0].code})
+            a, b = c.bodies
+            for answers in (
+                {"joint_type": "revolute", "parent": a, "child": b, "sign": 1,
+                 "zero_at_reference": True, "lower": -1.0, "upper": 1.0},
+                {"joint_type": "continuous", "parent": b, "child": a, "sign": -1,
+                 "zero_at_reference": True},
+                {"joint_type": "fixed", "parent": a, "child": b, "sign": 1,
+                 "zero_at_reference": True},
+                {"joint_type": "revolute", "parent": a, "child": b, "sign": None,
+                 "zero_at_reference": None},
+                {"joint_type": "revolute", "parent": a, "child": "other", "sign": 2,
+                 "zero_at_reference": False, "lower": 0.0, "upper": 1.0},
+            ):
+                case = {"set": name, "candidate": c.id, "answers": answers,
+                        "parent_origin": [0.01, 0.0, -0.02]}
+                try:
+                    joint = axes.confirm(found, c.id, joint_id="j", **answers,
+                                         parent_origin=(0.01, 0.0, -0.02))
+                    case["joint"] = joint.model_dump(mode="json", exclude_none=True)
+                except DiagnosticError as e:
+                    d = e.diagnostics[0]
+                    case["code"] = d.code
+                    case["expected"] = d.expected
+                    case["message"] = d.message
+                confirms.append(case)
+    case = {"suggestions": {k: v.model_dump(mode="json", by_alias=True) for k, v in sets.items()},
+            "previews": previews, "confirms": confirms}
+    text = json.dumps(_rounded(case), indent=1, sort_keys=True) + "\n"
+    path = Path(__file__).resolve().parents[2] / "frontend" / "src" / "__tests__" / "axisCases.json"
+    if os.environ.get("RDSA_WRITE_CASES"):
+        path.write_text(text)
+    assert json.loads(path.read_text()) == json.loads(text), \
+        "run RDSA_WRITE_CASES=1 pytest test_axes.py to write axisCases.json"
 
 
 # Analytic faces from a STEP file (needs the optional reader) -----------------------------------

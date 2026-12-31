@@ -49,6 +49,7 @@ import {
   type ProjectOrigin,
   type Relink,
 } from "./draftExchange";
+import { useAxisCandidates } from "./DesignerAxisCandidates";
 import { DesignerInspector, show, unitOf, type Units } from "./DesignerInspector";
 import {
   addFrame,
@@ -278,6 +279,7 @@ export function Designer() {
     }
   }, [d, preview, selected]);
 
+  const axes = useAxisCandidates(d ?? null, selected, (label, next) => change(label, () => ({ definition: next })));
   // The draft is kept in this tab as it changes, and as the page goes.
   useEffect(() => {
     saveDraft(d && history ? { definition: d, baseline, revision, selection: selected, history, project: origin } : null);
@@ -837,22 +839,25 @@ export function Designer() {
         {tree}
         <DesignerViewport
           definition={d}
-          preview={previewDefinition}
+          preview={axes.preview?.definition ?? previewDefinition}
           selected={selected}
           hidden={hidden}
           isolated={isolated}
           meshes={meshes}
           onSelect={choose}
           labelOf={(id) => labelOf(d, id)}
-          values={gripperCommand !== null ? aperture(d, gripperCommand).values : shownAt !== null ? { [selected]: shownAt } : null}
+          values={axes.preview ? axes.preview.values : gripperCommand !== null ? aperture(d, gripperCommand).values : shownAt !== null ? { [selected]: shownAt } : null}
           picking={!!picking}
           onPick={onPick}
           handles={handles}
           onHandleMove={onHandleMove}
-          onApply={applyPreview}
-          onCancel={cancelPreview}
+          onApply={axes.preview ? undefined : applyPreview}
+          onCancel={axes.preview ? axes.stop : cancelPreview}
+          axisLines={axes.lines}
           previewNote={
-            preview
+            axes.preview
+              ? axes.preview.note
+              : preview
               ? previewText()
               : shownAt !== null
                 ? `Shown with ${labelOf(d, selected)} at ${show(shownAt, travelQ, units)} ${unitOf(travelQ, units)}; the definition is unchanged.`
@@ -871,6 +876,7 @@ export function Designer() {
               onUnits={setUnits}
               onSelect={choose}
               onPreview={(field, value) => setPreview(value === null ? null : { field, value })}
+              axes={axes.panel}
               placement={{
                 basis,
                 onBasis: setBasis,

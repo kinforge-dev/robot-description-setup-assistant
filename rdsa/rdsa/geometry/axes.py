@@ -40,6 +40,8 @@ from rdsa.contracts.spec import Transform
 SCHEMA = "rdsa.axis-suggestions"
 VERSION = "1.0"
 ALGORITHM = "rdsa.geometry.axes 1"
+# Joint extensions key: the candidate and features a confirmed joint came from.
+AXIS_EVIDENCE = "rdsa.axis_evidence"
 Vector = tuple[float, float, float]
 Matrix4 = tuple[tuple[float, float, float, float], ...]
 
@@ -583,6 +585,6 @@ def confirm(suggestions: Suggestions, candidate_id: str, *, joint_id: str,
                  axis=None if joint_type == "fixed" else axis,  # type: ignore[arg-type]
                  limit=Limit(lower=lower, upper=upper, effort=effort, velocity=velocity)
                  if joint_type == "revolute" else None,
-                 extensions={"rdsa_axis_evidence": {"candidate": found.id,
+                 extensions={AXIS_EVIDENCE: {"candidate": found.id,
                                                     "features": list(found.features),
                                                     "algorithm": ALGORITHM}})

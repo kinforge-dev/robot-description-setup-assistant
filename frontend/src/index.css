@@ -583,6 +583,20 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .placement-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .placement-tools .button[aria-pressed="true"], .placement-tools .button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .designer-viewport.picking canvas { cursor: crosshair; }
+.axis-list, .axis-abstentions { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.axis-abstentions li { color: var(--ink-2); font-size: 0.8rem; }
+.axis-card { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.axis-card.active { border-color: var(--accent); }
+.axis-card p { margin: 0; }
+.axis-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.axis-status { padding: 1px 8px; border-radius: 999px; font-size: 0.74rem; background: var(--accent-soft); }
+.axis-status.needs_selection, .axis-status.fixed_evidence { background: transparent; border: 1px solid var(--warn); color: var(--warn); }
+.axis-features { font-size: 0.78rem; }
+.axis-features ul { margin: 4px 0 0; padding-left: 16px; }
+.axis-angle input, .axis-limits input { width: 64px; }
+.axis-answers { display: grid; gap: 6px; margin: 0; padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r-sm); font-size: 0.84rem; }
+.axis-limits { display: flex; flex-wrap: wrap; gap: 8px; }
+.axis-check { display: flex; align-items: center; gap: 6px; }
 .designer-preview-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .designer-tree, .designer-inspector { overflow-y: auto; background: var(--surface); }
 .designer-tree { border-right: 1px solid var(--line); }

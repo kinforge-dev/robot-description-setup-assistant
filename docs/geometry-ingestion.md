@@ -274,6 +274,76 @@ box as glTF with a separate buffer, as GLB and with a `data:` buffer, placed twi
 millimetres as a binary PLY with faces and as an ASCII point cloud; a closed IGES box and an open IGES face. The tests
 copy the folder to two places and check that both give the same digest, measurements and diagnostics.
 
+## Joint-axis and mounting suggestions (#309)
+
+`rdsa.geometry.axes` proposes where two parts could turn or be fastened, and says when it has no
+evidence. It never makes a joint by itself: a candidate is evidence beside the robot, and only
+`confirm()` (Python) or Accept in the Designer turns it into a joint, with the engineer's answers.
+
+**Evidence.** A STEP or IGES file gives analytic faces from the reader worker (cylinders with their
+axis, radius, extent and arc; planes with their normal, centre and area), so no fit is needed. A
+mesh is welded, split into smooth regions, and each region is fitted: a plane, or a cylinder (axis
+from the normals, circle by least squares). A fit is kept only if its RMS residual is under
+`fit_residual_m` (0.5 mm) and it turns at least `min_arc_rad` (90°) round its axis. A bore is a
+surface that faces its own axis.
+
+**Candidates.** Cylinders of two bodies whose axes agree within `angle_rad` (1°) and `offset_m`
+(0.5 mm) form one axis. Each candidate lists the source feature ids, the angle and offset between
+them, the length along the axis with evidence, and its parent options; it never picks the parent.
+
+| What the parts show | Candidate | Status |
+| --- | --- | --- |
+| One shared axis between two bodies (hinge, pin) | `revolute` | `suggested` |
+| The same axis shared by three or more bodies (separate pin) | one `revolute` per pair | `needs_selection`, with `alternatives` |
+| More than one shared axis between the same two bodies (bolt circle) | `fixed` | `fixed_evidence`: only a fixed joint follows |
+| Coplanar faces with opposite normals | `mount` | `suggested`, fixed only |
+| One body, no cylinder, or no axis two bodies share | none | `AXIS_NO_EVIDENCE` with the reason and the manual path |
+
+**Ids.** A candidate id is a digest of the bodies' geometry, the features and the algorithm. New
+geometry gives new ids: `stale()` reports `AXIS_CANDIDATE_STALE` for the old ones, and
+`confirm()` refuses them.
+
+**Confirmation.** `confirm()` needs the joint type, parent, child, the sign of the direction, that
+the imported pose is the zero, and both limits of a revolute joint (`AXIS_CONFIRMATION_INCOMPLETE`
+lists what is missing). It refuses a moving joint from fixed or mounting evidence, a parent and
+child that are not the candidate's bodies, and another zero (`AXIS_CONFIRMATION_INVALID`). Effort
+and velocity stay unknown. The joint keeps the candidate and features under the extension
+`rdsa.axis_evidence`.
+
+**Preview.** `preview(candidate, angle, sign)` gives the 4x4 that turns the child about the axis.
+It changes nothing and refuses a candidate that does not move (`AXIS_NOT_MOVABLE`).
+
+**MCP.** `suggest_joint_axes` (reads only) takes meshes (`[{body, path, unit}]`, the same unit
+questions as the inventory) or a STEP/IGES file, optional tolerances and an optional preview of
+one candidate, and returns the suggestions and the preview matrix.
+
+**Designer.** In a joint's inspector, *Axis suggestions* opens that JSON. It lists the candidates
+between the joint's parent and child, draws each as a dashed line in the 3D view (orange: turning,
+blue: fixed), shows the child turned to a test angle without changing the definition, flips the
+direction, rejects (no line, no change; *Show again* brings it back) and accepts with the engineer's
+type, parent, zero and limits. Accept is one history step, so Undo takes it back whole. It puts the
+joint origin on the axis and re-expresses the child's geometry, centre of mass, frames and child
+joints, so nothing the child carries moves. `frontend/src/axisCandidates.ts` is the browser's copy
+of the preview and confirmation rules; `rdsa/test/test_axes.py` writes
+`frontend/src/__tests__/axisCases.json` with `RDSA_WRITE_CASES=1`.
+
+### Fixtures and results
+
+`rdsa/test/axis_shapes.py` builds the shapes from numbers, so every expected axis is known.
+
+| Shape | Expected | Result |
+| --- | --- | --- |
+| Hinge: bracket with two bores, arm with a pin, axis (1, 2, 2)/3 | one revolute axis | found; noise 0 mm: 0° and 0 mm off |
+| Hinge, 0.02 mm vertex noise | the same axis | 0.0039° and 0.0015 mm off, fit residual 0.012 mm |
+| Pinned: a separate pin through two links | a choice | 3 candidates, each `needs_selection` |
+| Bolted plates: 4 holes on a 30 mm circle | not a joint | `fixed_evidence` and a mounting face; no revolute |
+| Fused: the hinge as one mesh | abstain | `AXIS_NO_EVIDENCE` (one body) |
+| Two balls | abstain | `AXIS_NO_EVIDENCE` (no cylindrical surface) |
+| Two cubes side by side | abstain from an axis | a mounting face only |
+| STEP hinge from the OCP kernel (optional reader) | analytic axis | found from CAD faces, no fit |
+
+No false positive: no shape without a turning pair gave a revolute candidate.
+
 ## Not done here
 
 - Simplification (#268) and portable output (#247) use the inventory; they are not part of it.
@@ -282,3 +352,6 @@ copy the folder to two places and check that both give the same digest, measurem
 - The browser's part form still takes STL, OBJ and DAE only; glTF, PLY and IGES are read by the Python service and MCP.
 - A glTF or PLY file is read for analysis. Whether RViz or a simulator loads it as a URDF mesh is not checked here:
   export STL or DAE for a description package.
+- Axis suggestions (#309) cover cylinders and planes. Cones, spheres, splines and slots are not
+  fitted, and a prismatic joint is never suggested. The browser does not fit: it opens the JSON of
+  `suggest_joint_axes`. Only the imported pose can be the zero of an accepted joint.
