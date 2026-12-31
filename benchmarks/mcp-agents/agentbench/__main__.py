@@ -20,7 +20,7 @@ def _trials(folders: list[Path]) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bench.py", description=__doc__)
     parser.add_argument("--case-set", type=int, default=1, help="version of the case set")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("cases", help="list the cases and the set's digest")
 
     p = sub.add_parser("run", help="run an agent on cases; never part of CI")
@@ -67,12 +67,12 @@ def main(argv: list[str] | None = None) -> int:
     options = parser.parse_args(argv)
 
     digest, found = cases.load(options.case_set)
-    if options.command == "cases":
+    if options.action == "cases":
         print(f"case set v{options.case_set} {digest}")
         for case in found.values():
             print(f"  {case.id}: {case.data['title']}")
         return 0
-    if options.command == "run":
+    if options.action == "run":
         chosen = options.case or list(found)
         arms = list(ARMS) if options.arm == "both" else [options.arm]
         for case_id in chosen:
@@ -83,11 +83,11 @@ def main(argv: list[str] | None = None) -> int:
                                      options.time_budget, options.catalog_file)
                     print(path)
         return 0
-    if options.command == "annotate":
+    if options.action == "annotate":
         trial.annotate(options.trial, options.retries, options.manual_edits,
                        options.infrastructure_error)
         return 0
-    if options.command == "score":
+    if options.action == "score":
         rows = []
         for folder in _trials(options.folders):
             record = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
                                            "trials": rows}, indent=2) + "\n")
         print(f"{len(rows)} trials scored into {options.out}")
         return 0
-    if options.command == "report":
+    if options.action == "report":
         data = json.loads(options.scores.read_text(encoding="utf-8"))
         result = report.report(data["trials"], data["case_set"], options.min_pairs)
         if options.json:
@@ -109,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             options.markdown.write_text(text)
         print(text)
         return 0
-    if options.command == "publish":
+    if options.action == "publish":
         for folder in _trials(options.folders):
             record = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
             clean = trial.anonymous(record, found[record["case"]])

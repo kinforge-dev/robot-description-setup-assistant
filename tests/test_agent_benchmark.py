@@ -496,3 +496,12 @@ def test_cli_end_to_end(tmp_path):
                           "--output-mtok", "0.1", "--price-input", "3", "--price-output", "15"],
                          check=True, capture_output=True, text=True).stdout
     assert "28 trials" in out and "4.50 USD a trial" in out
+    agent = tmp_path / "agent.py"
+    agent.write_text('import json\nprint("```json")\nprint(json.dumps({"outcome": "failed"}))\n'
+                     'print("```")\n')
+    subprocess.run([*bench, "run", "--case", "missing-vendor-data", "--arm", "baseline",
+                    "--model", "m", "--out", str(tmp_path / "runs"), "--time-budget", "30",
+                    "--command", f"{sys.executable} {agent}"], check=True, capture_output=True)
+    record = json.loads((tmp_path / "runs" / "missing-vendor-data" / "baseline-0"
+                         / "trial.json").read_text())
+    assert record["answer"] == {"outcome": "failed"}
