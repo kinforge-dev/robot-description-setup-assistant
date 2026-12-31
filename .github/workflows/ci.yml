@@ -748,7 +748,7 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           cd app/rdsa
           /tmp/sim/bin/python -m pytest test/test_simulators.py test/test_simulator_frames.py \
-            test/test_runtime_gate.py \
+            test/test_runtime_gate.py test/test_gltf_scene.py \
             --cov --cov-config=.coveragerc-sim --cov-report=term-missing --cov-fail-under=90
 
       - name: Export and check the acceptance assembly in MuJoCo and USD

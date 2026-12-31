@@ -53,14 +53,20 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+DERIVED = "rdsa-derived/"  # meshes RDSA derived into a project (rdsa.authoring.proxies)
+
+
 def _join(folder: str, path: str) -> str:
     return path if folder in ("", ".") else f"{folder.rstrip('/')}/{path}"
 
 
 def add_component(workspace: Any, component: Component, folder: str, store: LocalStore,
-                  handle: str, *, definition_file: str | None = None) -> LocalPart:
+                  handle: str, *, definition_file: str | None = None,
+                  derived: Any = None) -> LocalPart:
     """Register ``component``, whose mesh paths are relative to ``folder`` (input-relative), in
-    ``store`` under ``handle``. ``definition_file`` (input-relative) is rechecked on use."""
+    ``store`` under ``handle``. ``definition_file`` (input-relative) is rechecked on use.
+    ``derived`` gives the file of a mesh RDSA derived into the project (``rdsa-derived/...``,
+    #268), which is not in the input folder."""
     from rdsa.authoring import emit
     from rdsa.geometry.ingest import export_scale
 
@@ -90,7 +96,16 @@ def add_component(workspace: Any, component: Component, folder: str, store: Loca
                 if geometry.mesh is None or geometry.mesh.path is None:
                     continue
                 relative = _join(folder, geometry.mesh.path)
-                real = workspace.input_path(relative)  # missing, outside or linked out: refused
+                if geometry.mesh.path.startswith(DERIVED) and derived is not None:
+                    found = derived(geometry.mesh.path)
+                    if found is None:
+                        raise DiagnosticError([Diagnostic(
+                            code="MESH_MISSING", entity=geometry.mesh.path, role=geometry.role,
+                            message=f"the project holds no {geometry.mesh.path}",
+                            next_action="Apply the collision proxy again.")])
+                    relative, real = geometry.mesh.path, found
+                else:
+                    real = workspace.input_path(relative)  # missing, outside or linked out
                 data = real.read_bytes()
                 digest = hashlib.sha256(data).hexdigest()
                 scales[(link.id, geometry.id)] = export_scale(
@@ -169,6 +184,8 @@ def recheck(part: LocalPart, workspace: Any | None = None) -> list[Diagnostic]:
                            next_action="Add the component in this workspace.")]
     found = []
     for relative, digest in authored.sources:
+        if relative.startswith(DERIVED):
+            continue  # a project blob, kept by its digest: it cannot change
         try:
             now = _sha(authored.workspace.input_path(relative))
         except DiagnosticError:
