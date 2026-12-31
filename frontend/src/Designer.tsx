@@ -31,6 +31,7 @@ import {
   Bug,
   Download,
   Home,
+  Activity,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Dialog } from "./DesignerDialog";
@@ -82,7 +83,9 @@ import {
 } from "./designerModel";
 import exampleJson from "./designerExample.json";
 import { loadDraft, saveDraft } from "./designerSession";
+import { DesignerPlayground, type Trail } from "./DesignerPlayground";
 import { ReportDialog, SampleList } from "./DesignerStart";
+import { sampleMotion } from "./samples";
 import { DesignerViewport, type PickHit } from "./DesignerViewport";
 import type { PickMode } from "./DesignerPlacement";
 import { axisBetween, axisFrom, PlacementError, placedField, pointInParent, poseOf, shownPose, stored, toStored, type Basis } from "./frameEdit";
@@ -95,6 +98,7 @@ import { PROFILES, SCHEMA, type RobotDefinition } from "./robotDefinition";
 export const RUNS_WHERE: { what: string; where: string }[] = [
   { what: "Open, edit, undo, check and save a definition file", where: "This page, also on the website without a service" },
   { what: "Open a project ZIP and see its meshes", where: "This page" },
+  { what: "Play a trajectory, check limits and conditioning (Playground)", where: "This page; collision checks need the local service" },
   { what: "Answer a draft's questions and write a change file for the agent", where: "This page, with no connection to the agent" },
   { what: "Apply a change file to a draft, refusing one made on an old revision", where: "Local service or an MCP client (apply_draft_change)" },
   { what: "Approve a draft and use it in Assembly Builder", where: "Local service or an MCP client (finalize_draft)" },
@@ -244,6 +248,11 @@ export function Designer() {
   // The gripper at a command (#303): view only, the definition keeps its reference pose.
   const [gripperCommand, setGripperCommand] = useState<number | null>(null);
   const [handles, setHandles] = useState(false);
+  // The playground (#305): its pose and trail, drawn by the viewport while it is open.
+  const [playground, setPlayground] = useState(false);
+  const [played, setPlayed] = useState<{ values: Record<string, number>; note: string | null } | null>(null);
+  const [trail, setTrail] = useState<Trail | null>(null);
+  const onPlayPose = useCallback((values: Record<string, number> | null, note: string | null) => setPlayed(values ? { values, note } : null), []);
   const narrow = useNarrow();
   const fileInput = useRef<HTMLInputElement>(null);
   const treeButton = useRef<HTMLButtonElement>(null);
@@ -768,7 +777,7 @@ export function Designer() {
   );
 
   return (
-    <div className="designer">
+    <div className={`designer${playground ? " with-playground" : ""}`}>
       <div className="designer-bar">
         <div className="designer-title">
           <h2>{d.name || d.id}</h2>
@@ -825,6 +834,9 @@ export function Designer() {
               <FileUp aria-hidden /> Export change
             </button>
           )}
+          <button type="button" className="button small" aria-pressed={playground} onClick={() => setPlayground((on) => !on)} title="Play a trajectory: limits, conditioning and a TCP trail against time">
+            <Activity aria-hidden /> Playground
+          </button>
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         </div>
       </div>
@@ -844,7 +856,8 @@ export function Designer() {
           meshes={meshes}
           onSelect={choose}
           labelOf={(id) => labelOf(d, id)}
-          values={gripperCommand !== null ? aperture(d, gripperCommand).values : shownAt !== null ? { [selected]: shownAt } : null}
+          values={played ? played.values : gripperCommand !== null ? aperture(d, gripperCommand).values : shownAt !== null ? { [selected]: shownAt } : null}
+          trail={playground ? trail : null}
           picking={!!picking}
           onPick={onPick}
           handles={handles}
@@ -852,7 +865,9 @@ export function Designer() {
           onApply={applyPreview}
           onCancel={cancelPreview}
           previewNote={
-            preview
+            played
+              ? played.note
+              : preview
               ? previewText()
               : shownAt !== null
                 ? `Shown with ${labelOf(d, selected)} at ${show(shownAt, travelQ, units)} ${unitOf(travelQ, units)}; the definition is unchanged.`
@@ -909,6 +924,18 @@ export function Designer() {
           </div>
         </Panel>
       </div>
+      {playground && (
+        <DesignerPlayground
+          definition={d}
+          units={units}
+          labelOf={(id) => labelOf(d, id)}
+          onSelect={choose}
+          onPose={onPlayPose}
+          onTrail={setTrail}
+          onClose={() => setPlayground(false)}
+          sampleMotion={sampleMotion(d.id)}
+        />
+      )}
       <section className="designer-diagnostics" aria-label="Diagnostics">
         <h3>
           Diagnostics <span className="designer-meta">for the {profile} profile</span>
