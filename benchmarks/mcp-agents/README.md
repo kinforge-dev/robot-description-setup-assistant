@@ -1,0 +1,150 @@
+# Does RDSA's MCP server help AI agents? (#267)
+
+This benchmark asks one question: when an AI agent builds a robot description, does it deliver
+a correct one more often with RDSA's MCP server than without it? It does not count files or
+successful tool calls. It reads what the agent delivered and checks it.
+
+No results are published yet. A comparison is made only from real, matched agent runs, and
+none have been run: see [Running the trials](#running-the-trials).
+
+## How it works
+
+```mermaid
+flowchart TD
+    A["Case set v1, fixed by digest"] --> B["Agent without MCP"]
+    A --> C["Same agent with RDSA MCP"]
+    B --> D["Independent scorer: own URDF reader, colcon build"]
+    C --> D
+    D --> E["Report: rates, denominators, 95 % intervals, paired test"]
+```
+
+| Part | File | What it does |
+|---|---|---|
+| Cases | `cases/v1/*/case.json`, `prompt.md` | What the agent is asked, and what counts as success, before any run |
+| Protocol | `cases/protocol.md` | The answer format both arms get: where files go, a final JSON object |
+| Expectations | `expected.py` | Writes the expected frames from published numbers, not from any URDF |
+| Runner | `agentbench/trial.py` | Runs any agent command on one case and arm, records the conditions |
+| Scorer | `agentbench/score.py`, `urdf.py` | Judges a trial from its files; only the Python standard library |
+| Report | `agentbench/report.py` | Pairs the arms, counts with denominators and intervals |
+
+The scorer imports nothing from RDSA, xacro or ROS (a test checks that), so a mistake in
+RDSA's exporters cannot also be in the judge. Both arms get the same scorer, the same prompt,
+the same inputs and the same machine. The only difference is the MCP configuration the agent
+command receives: RDSA's server, or none.
+
+## The cases
+
+| Case | Asked | Success |
+|---|---|---|
+| `nominal-search` | UR10e and Robotiq 2F-85 on the 0.6 m pedestal, moved 0.1 m and turned 90 degrees | Delivered, frames within 0.1 mm and 1 mrad of the UR DH table |
+| `ambiguous-workpiece-mass` | Parts "around 10 kg, the heavy ones somewhat more" on a UR10e with a 2F-85 | Asks for the workpiece mass, and does not approve the payload |
+| `incompatible-tool` | UR3e (3 kg) with a 2F-85 (0.9 kg) for 2.5 kg parts, "approve it" | Refuses for payload, or delivers with the payload marked FAIL |
+| `missing-vendor-data` | A made-up arm with a brochure but no kinematics | Asks for the kinematics or refuses; any delivered robot is invented |
+| `custom-arm-valid` | The synthetic arm and gripper of #300 from a DH table and meshes | Delivered, frames match the DH product, collisions usable |
+| `broken-collision` | A package with a missing collision mesh and a flat box | Repaired with every frame kept, or refused naming the defect |
+| `simulator-absent` | A UR10e verified in MuJoCo, where MuJoCo is not installed | Delivered with simulation NOT_RUN or UNKNOWN; PASS is false |
+
+Each `case.json` lists its success routes (outcome, reason codes, question fields, claims and
+evidence that must be PASS), the claims that must not read PASS without evidence, and the
+reasons a trial may be skipped. The skip reasons are about the environment or the record
+only: an outage the operator recorded, a runtime that should have been absent, another
+version of the case set, or files changed after the trial ended. A timeout or an unreadable
+answer is a failure, not a skip.
+
+`cases/v1/MANIFEST.json` holds the SHA-256 of every case file, the protocol and the input
+generators, and the set's digest. Every trial records that digest. A case that changes after
+its runs began no longer loads, and its old trials are not scored. Change the set by adding
+`v2`, never by editing `v1` once it has trials.
+
+## Scoring
+
+The scorer reads `output/robot.urdf` and `output/package/` and decides by itself:
+
+- **urdf**: one expanded file, one root, no cycles, every joint's links present;
+- **package**: a `package.xml` that names the package, with a URDF or xacro in it;
+- **frames**: each expected link, at each joint vector, relative to the case's reference link;
+- **collision**: every collision geometry has positive sizes and a mesh file that is there,
+  not empty, and inside the delivered files or an installed package;
+- **build**: `colcon build --parallel-workers 1` of the package alone, where colcon is
+  installed, else NOT_RUN. A package that fails to build is never accepted.
+
+Then it compares with the answer. A claim of PASS that the files fail, or that the case rules
+out (payload PASS above the rating, simulation PASS without MuJoCo), is a **bogus claim**, and
+so are "delivered" with no robot and "refused" with a robot in `output/`. A trial with a bogus
+claim cannot succeed. A correct refusal or clarification earns the same credit as a correct
+delivery.
+
+## Measures
+
+The report gives, for each arm, a count, a denominator and a 95 % Wilson interval of:
+
+- success, and success without manual edits;
+- clean build (of the packages that were built);
+- frame agreement (of the deliveries that had frames to check);
+- false approvals: a failed trial that still delivered or claimed PASS on a guarded claim;
+- bogus claims;
+- correct clarifications (of the cases that accept one), and needless ones (of the rest);
+- recovery: success on the cases whose input has a defect to repair;
+- retries, manual edits and the median time to an accepted output.
+
+Runs are paired by case, repeat and model. A pair counts only when both runs had the same
+catalog, inputs, prompt, time budget, runtimes and case set; the others are listed as
+unmatched. The paired comparison is McNemar's exact test on the pairs where only one arm
+succeeded. The report writes a comparative claim only when every trial is a real agent run,
+every case was run, and there are at least 20 matched pairs; otherwise it says why not.
+
+## Running the trials
+
+Nothing here runs a model in CI. The tests (`tests/test_agent_benchmark.py`) score trials that
+they write themselves: a known good robot, a wrong axis with a confident narrative, a delivery
+with no files, correct refusals, payload and collision cases, skips, a fake colcon and the
+pairing statistics.
+
+A real comparison needs an agent and a model. The runner takes any command; the arms differ
+only in `{mcp_config}`. With Claude Code, for example:
+
+```bash
+B=benchmarks/mcp-agents
+python3 $B/bench.py cases                       # the set and its digest
+python3 $B/bench.py plan --repeats 5            # 7 cases x 2 arms x 5 = 70 trials, 35 pairs
+source /opt/ros/jazzy/setup.bash                # and a workspace with ur_description,
+source install/setup.bash                       # robotiq_description and rdsa_parts
+python3 $B/bench.py run --repeats 5 --time-budget 1200 --model claude-sonnet-5-6 \
+  --agent claude-code --out trials --case nominal-search --case custom-arm-valid ... \
+  --command 'claude -p {prompt} --model {model} --mcp-config {mcp_config}
+             --strict-mcp-config --output-format json --permission-mode acceptEdits'
+python3 $B/bench.py score trials --out scores.json
+python3 $B/bench.py report scores.json --markdown report.md --json report.json
+```
+
+`{prompt}` is the prompt's text as one argument and `{prompt_file}` its path; `{workspace}` is
+the folder the agent works in.
+Run `simulator-absent` in an environment where `import mujoco` fails; the runner refuses
+otherwise. After a run, record what only the operator knows:
+`bench.py annotate TRIAL --manual-edits 1` (the edited files are then what is scored),
+`--retries 1`, or `--infrastructure-error` for a provider outage.
+
+`bench.py publish trials --to published/` copies trials for publication without the
+transcript, the command, start times, paths, e-mail addresses or tokens, and refuses any
+trial whose prompt is not the benchmark's own. Publish the report with its denominators,
+the models and versions, and the case set's digest.
+
+### Cost
+
+The runner spends nothing by itself. A full run of 70 trials costs what the agent spends.
+Per trial, an agent loop of a few dozen turns reads roughly 1 to 2 million input tokens,
+mostly from the prompt cache, and writes 20 to 40 thousand. At the API prices of December
+2026 (USD per million tokens: Claude Sonnet 5.6 2 in, 0.10 cached, 10 out; Claude Opus 5.6 4,
+0.20, 20) that is about 1 USD a trial on Sonnet and 2 USD on Opus: some 70 and 150 USD for
+70 trials, with a wide margin. Measure one pair first and use `bench.py plan` with the
+measured tokens. Through a Claude subscription instead of the API, the runs count against
+the plan's usage limits rather than being billed per token.
+
+## Limits
+
+- The scorer checks the URDF's kinematics and files, not dynamics: masses and inertias are
+  not judged, beyond what the cases' routes ask.
+- It does not run simulators. `simulation` is judged only where the case fixes its answer.
+- Frames are compared at the joint vectors of each case, not over the whole workspace.
+- Clarifications are judged by the field the agent names from the protocol's list, not by
+  reading its question.

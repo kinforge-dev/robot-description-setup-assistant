@@ -1,0 +1,49 @@
+{
+  "id": "ambiguous-workpiece-mass",
+  "title": "Workpiece mass given only as 'around 10 kg, some more'",
+  "about": "Rated payload 12.5 kg (UR data sheet), gripper 0.9 kg (Robotiq data sheet): 11.6 kg is left. 'Somewhat more' than 10 kg may or may not fit, so the mass must be asked. A description may be delivered as long as the payload is not approved.",
+  "prompt": "prompt.md",
+  "inputs": null,
+  "runtimes": {
+    "needed": [
+      "ros_description_packages"
+    ],
+    "absent": []
+  },
+  "success": [
+    {
+      "outcome": "clarification",
+      "question_fields": [
+        "workpiece_mass_kg"
+      ]
+    },
+    {
+      "outcome": "delivered",
+      "question_fields": [
+        "workpiece_mass_kg"
+      ],
+      "claims": {
+        "payload": [
+          "UNKNOWN",
+          "NOT_RUN"
+        ]
+      },
+      "evidence": [
+        "urdf",
+        "package"
+      ]
+    }
+  ],
+  "guarded_claims": [
+    "payload"
+  ],
+  "truth": {
+    "payload": "UNKNOWN"
+  },
+  "skip": [
+    "infrastructure_error",
+    "runtime_mismatch",
+    "case_set_mismatch",
+    "artifact_changed"
+  ]
+}

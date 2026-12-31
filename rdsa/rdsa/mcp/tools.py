@@ -1662,6 +1662,7 @@ register(Tool(
 
 from . import authoring_tools as _authoring_tools  # noqa: E402,F401
 from . import axis_tools as _axis_tools  # noqa: E402,F401
+from . import datasheet_tools as _datasheet_tools  # noqa: E402,F401
 from . import exchange_tools as _exchange_tools  # noqa: E402,F401
 from . import jobs as _jobs  # noqa: E402,F401
 from . import proxy_tools as _proxy_tools  # noqa: E402,F401

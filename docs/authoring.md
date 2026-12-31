@@ -293,5 +293,5 @@ can carry a `unit` such as `mm` or `deg`, which the loader converts once.
 
 The tests are in `rdsa/test/test_drafts.py`. They include a real stdio client that creates a
 draft, gets the missing-unit question, answers it, finalizes and resolves, and a check that
-Python and MCP give the same normalized definition and diagnostics. The CLI's `rdsa replay` does
-not take draft steps yet.
+Python and MCP give the same normalized definition and diagnostics. A recipe's `draft` steps
+replay the same calls with `rdsa replay` ([replay.md](replay.md#draft-steps-11), #421).
