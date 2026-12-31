@@ -47,7 +47,9 @@ class ExportInput(Out):
     expected_revision: str | None = Field(
         default=None, description="The model_revision you reviewed; another one is refused")
     target: str = Field(description="Target id from get_capabilities, such as ros2_description")
-    options: dict[str, Any] = Field(default_factory=dict, description="The target's options")
+    options: dict[str, Any] = Field(default_factory=dict, description=(
+        "The target's options: their names are in get_capabilities, their schema in "
+        "get_capabilities with detail true. Leave it empty for the defaults"))
     output_name: str | None = Field(
         default=None, description="Name under the output folder; it must not exist. Default: "
         "<model>-<target>-<revision>")

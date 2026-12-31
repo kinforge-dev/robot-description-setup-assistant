@@ -14,7 +14,9 @@ The steps of a package, each a result of its own in REPORTS/<package>.json:
 
 - base: none of the packages that it needs are in the ROS base already;
 - pins: assembly.json names a source for each of them, dependencies.repos has that repository
-  at that commit, and package.xml declares them. Read from the files, nothing is run;
+  at that commit, and package.xml declares them. Read from the files, nothing is run. A package
+  of authored components (provenance.json, no assembly.json, #501) has no catalog part, so it
+  has nothing to pin, fetch or fetch again;
 - acquire: vcs import of dependencies.repos, and the commit of each repository. Offline (#322,
   --sources BUNDLE): copied from a prepared bundle instead, after its digests are checked;
 - rosdep: the system dependencies. The description packages themselves are skipped, so that
@@ -198,7 +200,15 @@ class Package:
         self.results.append(result("unpack", "pass", f"{self.name} in {self.workspace}"))
         return True
 
+    @property
+    def authored(self) -> bool:
+        """Written from robot definitions alone (#299): provenance.json, no assembly.json."""
+        folder = self.workspace / "src" / self.name
+        return not (folder / "assembly.json").exists() and (folder / "provenance.json").is_file()
+
     def recipe(self) -> dict:
+        if self.authored:
+            return {"packages": {}}
         return json.loads((self.workspace / "src" / self.name / "assembly.json").read_text())
 
     def check_base(self) -> bool:
@@ -216,6 +226,8 @@ class Package:
 
     def check_pins(self) -> bool:
         folder = self.workspace / "src" / self.name
+        if self.authored:
+            return self.check_provenance(folder)
         recipe = self.recipe()
         text = (folder / "dependencies.repos").read_text()
         pins = repositories(text)
@@ -256,13 +268,35 @@ class Package:
             pins=pins))
         return not errors
 
+    def check_provenance(self, folder: Path) -> bool:
+        """An authored package: every component has its identity, and nothing is to be pinned."""
+        found = []
+        try:
+            components = json.loads((folder / "provenance.json").read_text())["components"]
+        except (ValueError, KeyError, TypeError) as error:
+            components = []
+            found.append(problem("PROVENANCE_INVALID", f"provenance.json cannot be read: "
+                                 f"{type(error).__name__}", next_action="Export the package again"))
+        if not found and not components:
+            found.append(problem("PROVENANCE_INVALID", "provenance.json names no component",
+                                 next_action="Export the package again"))
+        if (folder / "dependencies.repos").exists():
+            found.append(problem("DEPENDENCY_PIN_UNEXPECTED", "a package of authored components "
+                                 "has dependencies.repos", next_action="Export the package again"))
+        self.results.append(result(
+            "pins", "fail" if found else "pass",
+            f"{len(components)} authored components, no catalog part: nothing to pin", found,
+            pins={}))
+        return not found
+
     def check_readme(self) -> bool:
         """The README tells users exactly the commands that RDSA writes, and those that this
         test runs (readme_commands.py beside this file)."""
-        readme = (self.workspace / "src" / self.name / "README.md").read_text()
+        path = self.workspace / "src" / self.name / "README.md"
         found = []
         try:
-            lines = _readme_commands().commands(readme, self.name)
+            lines = _readme_commands().commands(
+                path.read_text() if path.is_file() else "", self.name)
         except ValueError as error:
             lines = []
             found.append(problem("README_COMMAND_UNKNOWN", str(error),
@@ -270,6 +304,8 @@ class Package:
         text = "\n".join(lines)
         wanted = [f"vcs import src < src/{self.name}/dependencies.repos", "rosdep install",
                   f"colcon build --packages-up-to {self.name} --parallel-workers 1"]
+        if self.authored:
+            wanted = wanted[1:]
         found += [problem("README_COMMAND_MISSING", f"the README has no {c!r}")
                   for c in wanted if not found and c not in text]
         self.results.append(result("readme", "fail" if found else "pass",
@@ -277,6 +313,10 @@ class Package:
         return not found
 
     def acquire(self) -> bool:
+        if self.authored:
+            self.results.append(result("acquire", "pass", "no catalog part: nothing to fetch",
+                                       commits={}))
+            return True
         if getattr(self.options, "sources", None):
             return self.stage_offline("acquire")
         ok, output, seconds = self.run(
@@ -411,6 +451,9 @@ class Package:
         self.add("rviz", ok, output, seconds)
 
     def again(self) -> bool:
+        if self.authored:
+            self.results.append(result("again", "pass", "no catalog part: nothing fetched"))
+            return True
         if getattr(self.options, "sources", None):
             return self.again_offline()
         before = self.commits()
@@ -462,6 +505,12 @@ class Package:
 
     def steps(self, level: str) -> None:
         if not self.unpack():
+            return
+        folder = self.workspace / "src" / self.name
+        if not self.authored and not (folder / "assembly.json").is_file():
+            self.results.append(result("pins", "fail", "", [problem(
+                "PACKAGE_RECIPE_MISSING", "the package has neither assembly.json nor "
+                "provenance.json, so RDSA did not write it", next_action="Export it again")]))
             return
         self.needed = list(self.recipe()["packages"])
         fine = [self.check_base() if level != "generated" else True,

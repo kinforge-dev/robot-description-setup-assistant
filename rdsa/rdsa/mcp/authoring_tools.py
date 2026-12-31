@@ -39,12 +39,23 @@ class GeometryInput(Model):
     folder: str = Field(default=".", description="Input-relative folder of the mesh files")
 
 
+class MeshOut(Model):
+    """What inventory measured (#503), in the file's own numbers, before any unit."""
+    bounds_min: tuple[float, float, float] | None = None
+    bounds_max: tuple[float, float, float] | None = None
+    triangles: int
+    bodies: int | None = None
+    watertight: str = Field(description="pass, fail or not_run")
+
+
 class AssetOut(Model):
     path: str
     size: int
     sha256: str
     kind: str
     metres_per_unit: float | None = Field(description="From the file (COLLADA); else ask")
+    mesh: MeshOut | None = Field(default=None, description="Bounds in the file's numbers (times "
+                                 "the unit for metres), triangles, bodies and watertight")
 
 
 class GeometryOut(Model):
@@ -53,13 +64,22 @@ class GeometryOut(Model):
     assets: list[AssetOut]
 
 
+def _mesh(found: Any) -> MeshOut | None:
+    if found is None:
+        return None
+    box = found.bounds
+    return MeshOut(bounds_min=box.min if box else None, bounds_max=box.max if box else None,
+                   triangles=found.triangles, bodies=found.bodies, watertight=found.watertight)
+
+
 def inspect_geometry(context: Context, args: GeometryInput) -> Envelope:
     from rdsa.geometry.ingest import inventory
 
     found = inventory(context.folders(write=False), args.folder)
     out = GeometryOut(folder=found.folder, digest=found.digest, assets=[
         AssetOut(path=a.path, size=a.size, sha256=a.sha256, kind=a.kind,
-                 metres_per_unit=a.file_metres_per_unit) for a in found.assets])
+                 metres_per_unit=a.file_metres_per_unit, mesh=_mesh(a.measurement))
+        for a in found.assets])
     meshes = [a for a in found.assets if a.kind == "mesh"]
     return Envelope[GeometryOut](status="ok", summary=short(
         f"{len(meshes)} meshes in {found.folder}: " + ", ".join(a.path for a in meshes[:8])),
@@ -68,8 +88,9 @@ def inspect_geometry(context: Context, args: GeometryInput) -> Envelope:
 
 register(Tool(
     name="inspect_geometry", title="List the mesh files of a folder",
-    description="READS ONLY: every file under an input folder with its size and SHA-256. STL "
-    "and OBJ have no unit: a definition must say mm, m, cm or in for each.",
+    description="READS ONLY: every file under an input folder with its size and SHA-256, and "
+    "for each mesh its bounds in the file's own numbers, triangles, bodies and whether it is "
+    "watertight. STL and OBJ have no unit: a definition must say mm, m, cm or in for each.",
     input=GeometryInput, output=GeometryOut, run=inspect_geometry, slow=True))
 
 
@@ -81,6 +102,41 @@ class DraftOut(Model):
     components: list[str]
     changed: list[str] = Field(default_factory=list, description="Entity paths written")
     reused: bool = Field(default=False, description="An identical retry: nothing new was saved")
+
+
+class FrameOut(Model):
+    id: str = Field(description="A link id, or the id of a named frame such as tcp or pad_left")
+    kind: Literal["link", "frame"]
+    link: str = Field(description="The link the frame is on; for a link, itself")
+    translation_m: tuple[float, float, float]
+    rpy_rad: tuple[float, float, float]
+
+
+class GenerateOut(DraftOut):
+    frames: list[FrameOut] = Field(default_factory=list, description=(
+        "Where each link frame and named frame of the new component is, in its root link's "
+        "frame with every joint at zero. Mesh and inertial origins are given in the link "
+        "frame, so this is where a mesh drawn in the root frame needs its origin."))
+
+
+def _frames(definition: Any) -> list[FrameOut]:
+    """Read from the definition itself (#502), so nothing is guessed."""
+    from rdsa.authoring import frames as F
+    from rdsa.contracts.diagnostics import DiagnosticError
+
+    try:
+        poses = F.link_poses(definition)
+    except DiagnosticError:
+        return []
+    def frame(id: str, kind: Any, link: str, pose: Any) -> FrameOut:
+        found = F.to_transform(pose, digits=12)
+        return FrameOut(id=id, kind=kind, link=link, translation_m=found.translation_m,
+                        rpy_rad=found.rpy_rad or (0.0, 0.0, 0.0))
+
+    out = [frame(link.id, "link", link.id, poses[link.id]) for link in definition.links]
+    out += [frame(item.id, "frame", item.link, F.frame_pose(definition, item.id, poses=poses))
+            for item in definition.frames if item.transform is not None and item.link in poses]
+    return out
 
 
 class CreateInput(Model):
@@ -110,10 +166,21 @@ def open_draft(context: Context, args: OpenInput) -> Envelope:
         result=DraftOut(project=args.project, revision=opened.revision, components=components))
 
 
+# The shapes of the values agents set most, from rdsa.contracts.definition (#503).
+VALUE_SHAPES = (
+    "The new value. <component>/links/<link>/geometry takes a list of {id, role: visual | "
+    "collision | both, shape: mesh, mesh: {path from the folder finalize_draft is given, "
+    "unit: m | mm | cm | in}, origin: {translation_m: [x, y, z], rpy_rad: [r, p, y]}}; box, "
+    "cylinder and sphere take size_m, radius_m and length_m instead of mesh. "
+    "<component>/links/<link>/inertial takes {mass_kg, center_of_mass: {translation_m, "
+    "rpy_rad}, inertia: {ixx, ixy, ixz, iyy, iyz, izz} in kg m^2 about the centre of mass}. "
+    "Origins are in the link frame that draft_generate's frames give.")
+
+
 class EditIn(Model):
     op: Literal["create", "set", "add", "remove"]
     path: str = Field(description="<component>/<collection>/<id>/<field>..., ids not positions")
-    value: Any = None
+    value: Any = Field(default=None, description=VALUE_SHAPES)
     unit: str | None = Field(default=None, description="Of a number value: mm, deg, ...")
 
 
@@ -328,17 +395,22 @@ def draft_generate(context: Context, args: GenerateInput) -> Envelope:
     applied = drafts.edit(store, args.project, args.expected_revision, [
         drafts.Edit("create", args.id, definition.dump())], key=args.idempotency_key,
         message=f"{args.generator} {args.file}")
-    return Envelope[DraftOut](status="ok", summary=short(
-        f"{args.id} from {args.file}: revision {applied.revision}"),
+    frames = _frames(definition)
+    return Envelope[GenerateOut](status="ok", summary=short(
+        f"{args.id} from {args.file}: revision {applied.revision}; "
+        f"{sum(f.kind == 'link' for f in frames)} link frames in result.frames; set meshes at "
+        f"{args.id}/links/<link>/geometry and masses at {args.id}/links/<link>/inertial "
+        "with edit_draft"),
         diagnostics=[d for d in found if d.severity != "error"] + list(applied.warnings),
-        result=DraftOut(project=args.project, revision=applied.revision,
-                        components=list(applied.components), changed=list(applied.changed),
-                        reused=applied.reused))
+        result=GenerateOut(project=args.project, revision=applied.revision,
+                           components=list(applied.components), changed=list(applied.changed),
+                           reused=applied.reused, frames=frames))
 
 
 register(Tool(
     name="draft_generate", title="Start a component from a DH table or gripper parameters",
     description="WRITES one new revision with a component built from an input file: a DH "
     "table (CSV that declares convention, length_unit and angle_unit) or the parameters of "
-    "two parallel jaws. Geometry and mass are added afterwards with edit_draft.",
-    input=GenerateInput, output=DraftOut, run=draft_generate, read_only=False))
+    "two parallel jaws. Geometry and mass are added afterwards with edit_draft. Returns where "
+    "each link frame and named frame is, in the root link's frame at zero joint values.",
+    input=GenerateInput, output=GenerateOut, run=draft_generate, read_only=False))

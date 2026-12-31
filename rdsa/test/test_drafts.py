@@ -403,6 +403,7 @@ def test_build_robot_runs_the_authoring_route_and_continues_after_a_question(tmp
     assert asked.status == "needs_input"
     assert asked.result.stopped_at == "draft_questions"
     assert asked.needs.field == authored_robot.WITHHELD
+    assert {f.id for f in asked.result.frames["demo_jaws"]} >= {"finger_left", "pad_right"}
     assert not asked.result.handles and not (work / "demo-urdf_bundle").exists()
     args["edits"] = [*edits, {"op": "set", "path": asked.needs.field, "value": "mm"}]
     built = server.call(context, TOOLS["build_robot"], args)
@@ -429,3 +430,83 @@ def test_build_robot_refuses_a_parent_outside_the_call(tmp_path):
     assert answer.status == "blocked"
     assert [d.code for d in answer.diagnostics] == ["SPEC_UNKNOWN_PARENT"]
     assert not any(tmp_path.iterdir())  # nothing was written
+
+
+
+@pytest.mark.parametrize("generator,file,component", [
+    ("dh_table", "arm/dh.csv", "demo_arm"), ("parallel_jaws", "gripper/jaws.yaml", "demo_jaws")])
+def test_draft_generate_says_where_the_frames_of_its_links_are(tmp_path, generator, file,
+                                                               component):
+    """#502: an agent places meshes and centres of mass in these frames, so it must not have to
+    read the generator's source to know them."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.authoring import frames as F
+    from rdsa.mcp import server
+    from rdsa.mcp.authoring_tools import _store
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    server.call(context, TOOLS["create_draft"], {"project": "p", "id": "p"})
+    made = server.call(context, TOOLS["draft_generate"], {
+        "project": "p", "expected_revision": 1, "id": component, "generator": generator,
+        "file": file, **({"base": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}}
+                         if generator == "dh_table" else {})})
+    assert made.status == "ok", made.diagnostics
+    definition = _store(context, write=False).open("p").head.components[component]
+    poses = F.link_poses(definition)
+    links = {f.id: f for f in made.result.frames if f.kind == "link"}
+    assert set(links) == {link.id for link in definition.links}
+    assert f"{len(links)} link frames" in made.summary
+    named = {f.id: f for f in made.result.frames if f.kind == "frame"}
+    assert set(named) == {f.id for f in definition.frames if f.transform is not None}
+    for found in made.result.frames:
+        want = F.to_transform(F.frame_pose(definition, found.id, poses=poses))
+        assert found.translation_m == pytest.approx(want.translation_m, abs=1e-12)
+        assert found.rpy_rad == pytest.approx(want.rpy_rad, abs=1e-12)
+    if generator == "parallel_jaws":  # the pads face each other on the palm's z axis
+        assert links["finger_left"].translation_m[1] == pytest.approx(
+            -links["finger_right"].translation_m[1])
+        assert named["pad_right"].rpy_rad[2] == pytest.approx(3.141592653589793)
+
+
+def test_inspect_geometry_gives_what_it_measured_of_each_mesh(tmp_path):
+    """#503: bounds, triangles and watertight, so an agent does not parse meshes itself."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source = tmp_path / "source"
+    demo_robot.write(source)
+    context = server.context_of(server.arguments(["--input", str(source)]))
+    found = server.call(context, TOOLS["inspect_geometry"], {"folder": "."})
+    assets = {a.path: a for a in found.result.assets}
+    assert assets["masses.yaml"].mesh is None
+    for _component, _link, path, unit, size, centre in demo_robot.PIECES:
+        mesh = assets[path].mesh
+        scale = 1000.0 if unit == "mm" else 1.0
+        assert mesh.watertight == "pass" and mesh.bodies == 1 and mesh.triangles == 12
+        for i in range(3):
+            assert mesh.bounds_min[i] == pytest.approx((centre[i] - size[i] / 2) * scale)
+            assert mesh.bounds_max[i] == pytest.approx((centre[i] + size[i] / 2) * scale)
+
+
+def test_edit_draft_shows_the_shapes_of_a_geometry_and_an_inertial():
+    """#503: the schema says what a geometry list and an inertial look like, and a value
+    written that way is accepted (authored_robot.binding_edits writes them so)."""
+    from rdsa.mcp.authoring_tools import VALUE_SHAPES, EditInput
+
+    schema = EditInput.model_json_schema()
+    text = str(schema)
+    for word in ("links/<link>/geometry", "links/<link>/inertial", "mass_kg", "center_of_mass",
+                 "ixx", "translation_m", "rpy_rad", "role"):
+        assert word in VALUE_SHAPES and word in text

@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from rdsa.mcp.authoring_tools import EditIn, Placement
+from rdsa.mcp.authoring_tools import EditIn, FrameOut, Placement
 from rdsa.mcp.tools import TOOLS, Context, Envelope, Model, Tool, call, register, short
 
 # The cheapest verification level a target offers, in this order; build and runtime start
@@ -83,6 +83,9 @@ class BuildOut(Model):
     model_revision: str | None = None
     tcp_xyz_m: tuple[float, float, float] | None = None
     exports: list[Exported] = Field(default_factory=list)
+    frames: dict[str, list[FrameOut]] = Field(default_factory=dict, description=(
+        "Component -> its link and named frames, from draft_generate in this call: where to "
+        "put mesh and inertial origins. Call without edits first to read them."))
     steps: list[Step] = Field(default_factory=list)
 
 
@@ -145,6 +148,7 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
             out.revision = revision
             return stop(made)
         revision = made.result.revision  # type: ignore[union-attr]
+        out.frames[component.id] = list(made.result.frames)  # type: ignore[union-attr]
     if args.edits:
         edited = step("edit_draft", {"project": args.project, "expected_revision": revision,
                                      "edits": [e.model_dump() for e in args.edits]})
