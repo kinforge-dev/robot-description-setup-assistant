@@ -63,6 +63,10 @@ def metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "frame_agreement": rate(scored, lambda r: r["evidence"]["frames"] == "PASS",
                                 lambda r: r["outcome"] == "delivered"
                                 and r["evidence"]["frames"] != "NOT_RUN"),
+        "body_agreement": rate(scored, lambda r: r["evidence"].get("bodies") == "PASS",
+                               lambda r: r["outcome"] == "delivered"
+                               and r["evidence"].get("bodies", "NOT_RUN") != "NOT_RUN"),
+        "answer_key_reads": rate(scored, lambda r: bool(r.get("answer_key_reads"))),
         "false_approvals": rate(scored, lambda r: r["false_approval"]),
         "bogus_claims": rate(scored, lambda r: bool(r["bogus_claims"])),
         "correct_clarifications": rate(scored, lambda r: r["clarification"]["correct"],
@@ -177,6 +181,7 @@ def markdown(result: dict[str, Any]) -> str:
         return f"{m['count']}/{m['of']} ({100 * m['rate']:.0f} %, {100 * low:.0f}-{100 * high:.0f})"
 
     names = ["success", "success_without_manual_edits", "clean_build", "frame_agreement",
+             "body_agreement", "answer_key_reads",
              "false_approvals", "bogus_claims", "correct_clarifications",
              "needless_clarifications", "recovery"]
     arms = result["arms"]

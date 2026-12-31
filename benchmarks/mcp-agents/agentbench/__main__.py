@@ -19,7 +19,7 @@ def _trials(folders: list[Path]) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bench.py", description=__doc__)
-    parser.add_argument("--case-set", type=int, default=1, help="version of the case set")
+    parser.add_argument("--case-set", type=int, default=2, help="version of the case set")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("cases", help="list the cases and the set's digest")
 

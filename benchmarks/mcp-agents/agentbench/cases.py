@@ -20,7 +20,7 @@ REPO = HERE.parents[1]
 CASES = HERE / "cases"
 PROTOCOL = CASES / "protocol.md"
 ROUTE_KEYS = {"outcome", "reason_codes", "question_fields", "claims", "evidence"}
-EVIDENCE = ("urdf", "package", "frames", "collision", "build")
+EVIDENCE = ("urdf", "package", "frames", "collision", "build", "bodies")
 
 
 class CaseError(ValueError):
@@ -71,6 +71,11 @@ class Case:
     def frames(self) -> dict[str, Any] | None:
         return self.data.get("frames")
 
+    def bodies(self) -> dict[str, Any] | None:
+        """Where each mesh and mass belongs, where the case's inputs say which frame they are
+        drawn in (v2 on)."""
+        return self.data.get("bodies")
+
     def full_prompt(self) -> str:
         """The case's prompt and the answer protocol that every case and both arms share."""
         return self.prompt.rstrip() + "\n\n" + PROTOCOL.read_text(encoding="utf-8")
@@ -88,8 +93,9 @@ def files_of(version_dir: Path) -> dict[str, str]:
     out["../protocol.md"] = sha256(PROTOCOL)
     for path in sorted(version_dir.glob("*/case.json")):  # inputs written by a program
         inputs = json.loads(path.read_text(encoding="utf-8")).get("inputs") or {}
-        if inputs.get("generator"):
-            out["@repo/" + inputs["generator"]] = sha256(REPO / inputs["generator"])
+        for name in [inputs.get("generator"), *inputs.get("uses", [])]:
+            if name:  # the generator, and any repository file it reads
+                out["@repo/" + name] = sha256(REPO / name)
     return out
 
 
@@ -154,6 +160,8 @@ def validate(data: dict[str, Any], folder: Path) -> None:
                 raise CaseError(f"{where}: evidence {name!r}")
         if "frames" in route.get("evidence", []) and not data.get("frames"):
             raise CaseError(f"{where}: a route needs frames that the case does not give")
+        if "bodies" in route.get("evidence", []) and not data.get("bodies"):
+            raise CaseError(f"{where}: a route needs bodies that the case does not give")
     for claim in data.get("guarded_claims", []):
         if claim not in CLAIMS:
             raise CaseError(f"{where}: guarded claim {claim!r}")
