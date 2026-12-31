@@ -393,3 +393,14 @@ def test_the_shared_files_are_current(path, make):
         path.write_text(text, encoding="utf-8")
     assert path.read_text(encoding="utf-8") == text, \
         f"run RDSA_WRITE_CASES=1 pytest {Path(__file__).name} to write {path.name}"
+
+
+@pytest.mark.parametrize("pitch", [math.pi / 2, -math.pi / 2])
+@pytest.mark.parametrize("roll, yaw", [(0.0, 0.0), (math.pi / 2, 0.0), (0.4, -1.1),
+                                       (-2.0, 2.5)])
+def test_a_pitch_of_a_quarter_turn_keeps_its_roll_and_yaw(roll, pitch, yaw):
+    """At pitch +-pi/2, roll and yaw turn about one axis: the rotation must survive rpy()."""
+    q = spec.quaternion((roll, pitch, yaw))
+    back = spec.rpy(q)
+    assert back[1] == pytest.approx(pitch)
+    assert spec.rotation_angle(spec.quaternion(back), q) < 1e-9

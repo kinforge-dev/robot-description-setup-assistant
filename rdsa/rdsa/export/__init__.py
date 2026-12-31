@@ -232,8 +232,8 @@ For MoveIt 2, start the MoveIt Setup Assistant on `urdf/{robot}.urdf.xacro`. See
 Before you share or release this package, put your name and address in place of
 `user@example.com` in `package.xml`, and a version of your own in `<version>`.
 
-[rdsa]: https://github.com/sshaizkhan/robot-description-setup-assistant
-[next]: https://github.com/sshaizkhan/robot-description-setup-assistant/blob/master/docs/next-steps.md
+[rdsa]: https://github.com/kinforge-dev/robot-description-setup-assistant
+[next]: https://github.com/kinforge-dev/robot-description-setup-assistant/blob/master/docs/next-steps.md
 """
 
 # Without it, git leaves the meshes compressed. Only for this command, not in the settings of git.
