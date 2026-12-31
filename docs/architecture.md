@@ -47,7 +47,8 @@ flowchart LR
     HTTP["server (FastAPI)"] --> Service
     MCP["mcp (stdio)"] --> Service
     CLI["cli"] --> Service
-    Service --> Contracts["contracts: spec, model, diagnostics, evidence"]
+    Service --> Contracts["contracts: spec, definition, model, diagnostics, evidence"]
+    Geometry["geometry: mesh files, units, link frames (#293)"] --> Contracts
     Service --> Assembly["assembly, resolve, export"]
     Assembly --> Catalog["catalog"]
 ```
@@ -56,6 +57,12 @@ Arrows point from a caller to what it uses; nothing points back. `rdsa.service`,
 and `rdsa.contracts` import neither FastAPI nor the MCP SDK nor any runtime (a test checks it).
 A problem is a `DiagnosticError`; the server answers 404 for `PART_NOT_FOUND`, 409 for
 `REVISION_CONFLICT` and 422 for the others, with the same messages as before.
+
+The MCP server, the CLI and the Python API also share `rdsa.mcp.tools`, which holds the tool
+table and the session. Which module may import which, who owns what, and the order in which that
+dispatch moves to a transport-free operation layer are in
+[decision 3](decisions/0003-shared-engineering-core.md) (#465); `rdsa/test/test_boundaries.py`
+enforces the import rules.
 
 ```python
 from rdsa.catalog import Catalog

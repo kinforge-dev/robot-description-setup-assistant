@@ -19,6 +19,7 @@ import os
 import shutil
 import tempfile
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 
 from rdsa.contracts.diagnostics import Check, Diagnostic
@@ -31,6 +32,7 @@ ROS_LEVELS: dict[str, tuple[str, ...]] = {
                 "check", "again"),
 }
 TOOLS = ("vcs", "colcon", "rosdep")
+OFFLINE_TOOLS = ("colcon", "rosdep")  # sources come from the bundle, not vcs (#322)
 _FIELDS = set(Diagnostic.model_fields)
 
 
@@ -59,7 +61,7 @@ def ros_distros() -> list[str]:
         if root.is_dir() else []
 
 
-def ros_missing(distro: str) -> list[Diagnostic]:
+def ros_missing(distro: str, offline: Offline | None = None) -> list[Diagnostic]:
     """What a build or runtime verification in distro would need and is not here."""
     found = []
     if distro not in ros_distros():
@@ -68,7 +70,8 @@ def ros_missing(distro: str) -> list[Diagnostic]:
             message=f"ROS 2 {distro} is not installed in /opt/ros",
             next_action=f"Verify on a computer or in a container with ROS 2 {distro}, such as "
                         f"the image ros:{distro}; the level generated needs no ROS."))
-    for tool in TOOLS:
+    for tool in (*OFFLINE_TOOLS, *(("unshare",) if offline.isolate else ())) if offline \
+            else TOOLS:  # isolate None never needs unshare: without it, the system isolates
         if shutil.which(tool) is None:
             found.append(Diagnostic(
                 code="RUNTIME_MISSING", category="environment", entity=tool,
@@ -84,9 +87,30 @@ def ros_runtimes(distro: str) -> tuple[Runtime, ...]:
               for tool in TOOLS))
 
 
+@dataclass(frozen=True)
+class Offline:
+    """Build and runtime from a checked offline bundle, with no network (#322)."""
+
+    sources: Path  # the bundle folder of rdsa.offline
+    # Each command in a network namespace of its own (unshare -rn). None: where the system
+    # allows it; a container started with --network none is isolated already.
+    isolate: bool | None = None
+
+    def isolating(self) -> bool:
+        if self.isolate is not None:
+            return self.isolate
+        import subprocess
+
+        try:
+            return subprocess.run(["unshare", "-rn", "true"], capture_output=True, timeout=10,
+                                  check=False).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+
 def ros2_package(path: Path, level: str, distro: str = "jazzy", *,
                  expect: list[str] | None = None, stop: threading.Event | None = None,
-                 workspace: Path | None = None) -> list[Check]:
+                 workspace: Path | None = None, offline: Offline | None = None) -> list[Check]:
     """Verify the package at path, a ZIP or its folder, at level, in a workspace of its own.
 
     A missing ROS or tool makes the required checks above generated not_run, never pass.
@@ -96,21 +120,24 @@ def ros2_package(path: Path, level: str, distro: str = "jazzy", *,
     if level not in ROS_LEVELS:
         raise ValueError(f"no level {level}: one of {', '.join(ROS_LEVELS)}")
     if level != "generated":
-        missing = ros_missing(distro)
+        missing = ros_missing(distro, offline)
         if missing:
             checks = as_checks(_run(path, "generated", distro, expect, stop, workspace,
-                                    Package, Settings))
+                                    Package, Settings, offline))
             ran = {check.id for check in checks}
             return checks + [Check(id=step, status="not_run", summary="the runtime is missing",
                                    diagnostics=tuple(missing))
                              for step in ROS_LEVELS[level] if step not in ran]
-    return as_checks(_run(path, level, distro, expect, stop, workspace, Package, Settings))
+    return as_checks(_run(path, level, distro, expect, stop, workspace, Package, Settings,
+                          offline))
 
 
-def _run(path, level, distro, expect, stop, workspace, package_class, settings_class) -> dict:
+def _run(path, level, distro, expect, stop, workspace, package_class, settings_class,
+         offline=None) -> dict:
+    extra = {"sources": str(offline.sources), "isolate": offline.isolating()} if offline else {}
     with tempfile.TemporaryDirectory(prefix="rdsa-verify-", dir=workspace) as root:
         package = package_class(Path(path), Path(root), _domain(), distro, settings_class(
-            expect=list(expect or []), stop=stop))
+            expect=list(expect or []), stop=stop, **extra))
         return package.go(level)
 
 

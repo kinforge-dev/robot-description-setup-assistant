@@ -1,0 +1,15 @@
+{
+  "assemblies": {
+    "cell_a": ["catalog/ur5e", "acme/gripper", "acme/pedestal"],
+    "cell_b": ["catalog/ur10e", "acme/screwdriver", "acme/pedestal"]
+  },
+  "requires": {
+    "acme/gripper": "^1.0",
+    "acme/pedestal": "^1.0",
+    "acme/screwdriver": "^2.0",
+    "catalog/ur10e": "*",
+    "catalog/ur5e": "*"
+  },
+  "schema": "rdsa.workcell",
+  "version": "1.0"
+}

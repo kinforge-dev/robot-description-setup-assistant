@@ -19,7 +19,9 @@ def inside(folder: Path, relative: str) -> Path | None:
 
 
 def package_folder(package: str) -> Path | None:
-    """The share folder of an installed package. Not kept, so it is where xacro looks too."""
+    """The share folder of an installed package. Not kept, so it is where xacro looks too.
+    None when it is not installed, or when ament_index_python is there but AMENT_PREFIX_PATH is
+    not set (#452); ImportError without ament_index_python."""
     from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 
     if not re.fullmatch(r"[A-Za-z][\w-]*", package):
@@ -27,6 +29,8 @@ def package_folder(package: str) -> Path | None:
     try:
         return Path(get_package_share_directory(package))
     except PackageNotFoundError:
+        return None
+    except OSError:  # ament is installed, but no workspace is sourced: no package is found
         return None
 
 

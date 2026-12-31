@@ -117,6 +117,12 @@ jobs:
             echo "::error file=frontend/package.json::Tag $TAG does not match version $version"
             exit 1
           fi
+          # pip reads this one, for rdsa-mcp (#265).
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' rdsa/pyproject.toml)"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error file=rdsa/pyproject.toml::Tag $TAG does not match version $version"
+            exit 1
+          fi
           if ! grep -qF "## [${TAG#v}]" CHANGELOG.md; then
             echo "::error file=CHANGELOG.md::CHANGELOG.md has no section for ${TAG#v}"
             exit 1

@@ -8,7 +8,14 @@ from pathlib import Path
 
 import pytest
 from pydantic import BaseModel
-from rdsa.catalog.answers import BrandOut, PartOut, SourceOut, SpecificationsOut, UrdfOut
+from rdsa.catalog.answers import (
+    BadgeOut,
+    BrandOut,
+    PartOut,
+    SourceOut,
+    SpecificationsOut,
+    UrdfOut,
+)
 
 API = Path(__file__).resolve().parents[2] / "frontend/src/api.ts"
 
@@ -33,7 +40,8 @@ BROWSER = {"RobotConfig": {"custom"}, "UrdfResponse": {"frames"}}
 
 @pytest.mark.parametrize(("interface", "model"), [
     ("RobotConfig", PartOut), ("RobotSpecifications", SpecificationsOut),
-    ("CategoryInfo", BrandOut), ("PackageSource", SourceOut)])
+    ("CategoryInfo", BrandOut), ("PackageSource", SourceOut),
+    ("CompatibilityBadge", BadgeOut)])
 def test_same_fields(interface, model):
     page = {k: v for k, v in TYPES[interface].items() if k not in BROWSER.get(interface, ())}
     assert page == fields(model)

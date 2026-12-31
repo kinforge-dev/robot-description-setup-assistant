@@ -1,0 +1,24 @@
+{
+  "schema": "rdsa.component-sources",
+  "version": "1.0",
+  "sources": [
+    {
+      "name": "acme-internal",
+      "url": "https://components.acme.example/mirror/",
+      "namespaces": ["acme"],
+      "credential": "env:ACME_COMPONENTS_TOKEN"
+    },
+    {
+      "name": "acme-publish",
+      "url": "/srv/rdsa-mirror",
+      "namespaces": ["acme"],
+      "access": "publish"
+    },
+    {
+      "name": "tooling-team",
+      "url": "file:~/mirrors/tooling",
+      "namespaces": ["tooling"],
+      "credential": "file:~/.config/rdsa/tooling.token"
+    }
+  ]
+}

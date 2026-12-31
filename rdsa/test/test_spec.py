@@ -237,6 +237,26 @@ def test_invalid_specs_are_refused_with_a_field_path(name, parts_catalog):
     assert all(d.next_action for d in found)
 
 
+@pytest.mark.parametrize("name", ["transform left out", "no rotation"])
+def test_a_missing_placement_or_rotation_shows_the_shape_of_a_transform(name):
+    """#497: an agent got "Field required" and "Correct the value." and needed four calls."""
+    found = validate(INVALID[name][0])[1]
+    assert found[0].expected == spec.TRANSFORM_SHAPE
+    assert "rpy_rad" in found[0].next_action and "even when it is zero" in found[0].next_action
+
+
+def test_resolve_assembly_shows_the_whole_spec_in_its_input_schema():
+    """#497: the input said only "schemas/assembly-spec-1.schema.json", a file an agent cannot
+    open; one searched the whole disk for it for two minutes."""
+    from rdsa.service.resolved import ResolveInput
+
+    text = json.dumps(ResolveInput.model_json_schema())
+    assert "$ref" not in text and "$defs" not in text
+    instance = ResolveInput.model_json_schema()["properties"]["spec"]["properties"]["instances"]
+    assert "transform" in instance["items"]["required"]
+    assert "rpy_rad" in instance["items"]["properties"]["transform"]["properties"]
+
+
 def test_non_finite_numbers_are_refused():
     result, found = validate(NOT_FINITE)
     assert result is None
@@ -393,3 +413,14 @@ def test_the_shared_files_are_current(path, make):
         path.write_text(text, encoding="utf-8")
     assert path.read_text(encoding="utf-8") == text, \
         f"run RDSA_WRITE_CASES=1 pytest {Path(__file__).name} to write {path.name}"
+
+
+@pytest.mark.parametrize("pitch", [math.pi / 2, -math.pi / 2])
+@pytest.mark.parametrize("roll, yaw", [(0.0, 0.0), (math.pi / 2, 0.0), (0.4, -1.1),
+                                       (-2.0, 2.5)])
+def test_a_pitch_of_a_quarter_turn_keeps_its_roll_and_yaw(roll, pitch, yaw):
+    """At pitch +-pi/2, roll and yaw turn about one axis: the rotation must survive rpy()."""
+    q = spec.quaternion((roll, pitch, yaw))
+    back = spec.rpy(q)
+    assert back[1] == pytest.approx(pitch)
+    assert spec.rotation_angle(spec.quaternion(back), q) < 1e-9

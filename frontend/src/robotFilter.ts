@@ -9,6 +9,7 @@ export interface FilterForm {
   maxReach: string;
   dof: string;
   collaborativeOnly: boolean;
+  verifiedOn: string; // a profile that the part passed on (#324), or ""
   sort: SortBy | ""; // not a filter: the order of what is found (#222)
 }
 
@@ -21,6 +22,7 @@ export const EMPTY_FORM: FilterForm = {
   maxReach: "",
   dof: "",
   collaborativeOnly: false,
+  verifiedOn: "",
   sort: "",
 };
 
@@ -30,8 +32,8 @@ type Kind = PartType | ""; // "" is all kinds
 const FIELDS: Record<Kind, readonly (keyof FilterForm)[]> = {
   "": Object.keys(EMPTY_FORM) as (keyof FilterForm)[],
   arm: Object.keys(EMPTY_FORM) as (keyof FilterForm)[],
-  end_effector: ["searchText", "category", "minPayload", "maxPayload", "sort"],
-  base: ["searchText", "category"],
+  end_effector: ["searchText", "category", "minPayload", "maxPayload", "verifiedOn", "sort"],
+  base: ["searchText", "category", "verifiedOn"],
 };
 
 export const hasField = (type: Kind, field: keyof FilterForm) =>
@@ -76,6 +78,7 @@ export function buildRobotFilter(form: FilterForm): RobotFilter {
   const dof = num(form.dof);
   if (dof !== undefined) f.degrees_of_freedom = dof;
   if (form.collaborativeOnly) f.collaborative_only = true;
+  if (form.verifiedOn) f.verified_on = form.verifiedOn;
   if (form.sort) f.sort_by = form.sort;
   return f;
 }

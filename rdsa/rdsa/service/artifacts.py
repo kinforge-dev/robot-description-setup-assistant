@@ -47,7 +47,9 @@ class ExportInput(Out):
     expected_revision: str | None = Field(
         default=None, description="The model_revision you reviewed; another one is refused")
     target: str = Field(description="Target id from get_capabilities, such as ros2_description")
-    options: dict[str, Any] = Field(default_factory=dict, description="The target's options")
+    options: dict[str, Any] = Field(default_factory=dict, description=(
+        "The target's options: their names are in get_capabilities, their schema in "
+        "get_capabilities with detail true. Leave it empty for the defaults"))
     output_name: str | None = Field(
         default=None, description="Name under the output folder; it must not exist. Default: "
         "<model>-<target>-<revision>")
@@ -87,13 +89,21 @@ class ArtifactOut(Out):
 
 
 class VerifyInput(Out):
-    artifact: str | None = Field(default=None, description="Handle from export_model")
+    """Name the artifact by its handle, or after a restart by path, expected_digest and target.
+    Beside a handle, each of those that is given must match the handle's artifact
+    (ARGUMENT_CONFLICT otherwise); without one, all three are needed (#448)."""
+
+    artifact: str | None = Field(default=None, description="Handle from export_model. Give it "
+                                 "alone; any path, expected_digest, target or options beside it "
+                                 "must match its artifact (ARGUMENT_CONFLICT otherwise)")
     path: str | None = Field(
         default=None, description="Instead of a handle, after a restart: the artifact's path "
-        "under the output folder, with expected_digest, target and options")
-    expected_digest: str | None = None
-    target: str | None = None
-    options: dict[str, Any] = Field(default_factory=dict)
+        "under the output folder, with expected_digest and target (all three needed)")
+    expected_digest: str | None = Field(default=None, description="With path: the digest "
+                                        "export_model reported")
+    target: str | None = Field(default=None, description="With path: the artifact's target")
+    options: dict[str, Any] = Field(default_factory=dict, description="With path: the options "
+                                    "it was exported with")
     level: str = Field(description="Such as generated, static, build or runtime; "
                        "get_capabilities lists each target's levels")
     allow_network: bool = Field(
@@ -128,21 +138,79 @@ def request_key(resolution: Any, args: ExportInput, name: str) -> str:
                       "strict": args.strict, "allow": sorted(args.allow_approximations)})
 
 
-def staged_meshes(root: Path, snapshot: dict[str, Any]) -> list[Diagnostic]:
-    """A copied mesh whose bytes are not those that were resolved: a change during staging."""
+def check_revision(resolution: Any, expected: str | None) -> None:
+    """REVISION_CONFLICT unless the model is the revision the caller reviewed (#447).
+
+    The one precondition of every export, run before anything else looks at the request, so a
+    request that was refused once is refused again after an earlier export of the same model.
+    An omitted expected revision accepts the revision of the handle."""
+    observed = resolution.model.identity.model_revision
+    if expected is not None and expected != observed:
+        raise _error("REVISION_CONFLICT", "the model is not the revision you reviewed",
+                     path="expected_revision", expected=expected, observed=observed,
+                     next_action="Review the model of this handle, or resolve again.")
+
+
+def _changed(uri: str, digest: str, observed: str) -> Diagnostic:
+    return Diagnostic(
+        code="REVISION_CONFLICT", entity=uri, role="mesh", expected=digest, observed=observed,
+        message=f"the staged copy of {uri} is not the mesh that was resolved",
+        next_action="Resolve the assembly again; nothing was published.")
+
+
+def staged_meshes(root: Path, snapshot: dict[str, Any],
+                  staged: dict[str, str] | None = None) -> list[Diagnostic]:
+    """A copied mesh whose bytes are not those that were resolved: a change during staging.
+
+    staged maps a source address to the path of its copy under root, as the exporter wrote it
+    (#453): each copy is compared with its own digest, and a declared copy that is not there is
+    reported. Without it, a copy is found by its path: the one that ends in the package and the
+    path in it, or, where a target drops the package, one that ends in the path in the package
+    and whose bytes are those of none of the addresses that share that path."""
     from rdsa.contracts.evidence import sha256_file
 
-    found = []
-    for uri, digest in snapshot.items():
-        tail = uri.split("://", 1)[-1]
-        for file in root.rglob(Path(tail).name):
-            if file.is_file() and file.as_posix().endswith(tail.split("/", 1)[-1]) and \
-                    digest and sha256_file(file) != digest:
+    found: list[Diagnostic] = []
+    hashes: dict[Path, str] = {}
+
+    def digest_of_file(file: Path) -> str:
+        if file not in hashes:
+            hashes[file] = sha256_file(file)
+        return hashes[file]
+
+    if staged is not None:
+        for uri, relative in sorted(staged.items()):
+            digest = snapshot.get(uri)
+            if not digest:
+                continue
+            file = root / relative
+            if not file.is_file():
                 found.append(Diagnostic(
-                    code="REVISION_CONFLICT", entity=uri, role="mesh",
-                    expected=digest, observed=sha256_file(file),
-                    message=f"the staged copy of {uri} is not the mesh that was resolved",
-                    next_action="Resolve the assembly again; nothing was published."))
+                    code="EXPORT_INCOMPLETE", entity=uri, role="mesh", path=relative,
+                    message=f"the copy of {uri} that the export declared is not there",
+                    next_action="Export again; nothing was published."))
+            elif digest_of_file(file) != digest:
+                found.append(_changed(uri, digest, digest_of_file(file)))
+        return found
+    files = [f for f in root.rglob("*") if f.is_file()]  # once, not once per mesh
+    posix = {f: "/" + f.relative_to(root).as_posix() for f in files}
+    tails = {uri: uri.split("://", 1)[-1] for uri in snapshot}
+    by_inner: dict[str, set[str]] = {}
+    for uri, tail in tails.items():
+        if snapshot[uri]:
+            by_inner.setdefault(tail.split("/", 1)[-1], set()).add(snapshot[uri])
+    for uri, digest in snapshot.items():
+        if not digest:
+            continue
+        tail = tails[uri]
+        exact = [f for f in files if posix[f].endswith("/" + tail)]
+        if exact:
+            found += [_changed(uri, digest, digest_of_file(f)) for f in exact
+                      if digest_of_file(f) != digest]
+            continue
+        inner = tail.split("/", 1)[-1]
+        allowed = by_inner.get(inner, set())
+        found += [_changed(uri, digest, digest_of_file(f)) for f in files
+                  if posix[f].endswith("/" + inner) and digest_of_file(f) not in allowed]
     return found
 
 
@@ -152,18 +220,19 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
     from rdsa.targets import ExportJob
     from rdsa.workspace.staging import publish_directory
 
-    from . import Model
-
     registry = service.targets
     model = resolution.model
     revision = model.identity.model_revision
-    if args.expected_revision and args.expected_revision != revision:
-        raise _error("REVISION_CONFLICT", "the model is not the revision you reviewed",
-                     expected=args.expected_revision, observed=revision,
-                     next_action="Review the model of this handle, or resolve again.")
+    check_revision(resolution, args.expected_revision)
     if resolution.task.blocking:  # a handle is only made without them; checked anyway
         raise DiagnosticError(resolution.task.blocking)
     target = registry.get(args.target)
+    from .mixed import authored_parts, is_mixed, target_allowed
+
+    if is_mixed(resolution.spec):
+        refused = target_allowed(target.id, authored_parts(service, resolution.spec) is not None)
+        if refused:
+            raise DiagnosticError(refused)
     options = registry.options(args.target, args.options)
     preflight = registry.preflight(model, args.target, strict=args.strict,
                                    allow=tuple(args.allow_approximations))
@@ -172,8 +241,7 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
     changed = service.confirm(resolution)
     if changed:
         raise DiagnosticError(changed)
-    source = Model(service.assembly_of_spec(resolution.spec), resolution.urdf,
-                   revision or "")
+    source = service.export_source(resolution)
     name = args.output_name or f"{model.name}-{args.target}-{(revision or 'unpinned')[:8]}"
     holder: dict[str, Any] = {}
 
@@ -185,7 +253,9 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
                                                    destination=folder, source=source))
         if stop is not None and stop.is_set():
             raise _error("JOB_CANCELLED", "the export was cancelled; nothing was published")
-        during = [*service.confirm(resolution), *staged_meshes(folder, model.snapshot)]
+        staged = getattr(holder["output"], "staged", None)
+        during = [*service.confirm(resolution),
+                  *staged_meshes(folder, model.snapshot, dict(staged) if staged else None)]
         if during:
             raise DiagnosticError(during)
 
@@ -237,7 +307,8 @@ def _bounded(check: Check) -> Check:
 
 def verify(registry: Any, artifact: Artifact, level: str, allow_network: bool,
            stop: threading.Event | None = None,
-           run: Callable[..., list[Check]] | None = None) -> VerificationReport:
+           run: Callable[..., list[Check]] | None = None,
+           offline: bool = False) -> VerificationReport:
     """One attempt at one level, on the bytes there are now."""
     target = registry.get(artifact.target)
     verifier = target.verifier
@@ -248,7 +319,7 @@ def verify(registry: Any, artifact: Artifact, level: str, allow_network: bool,
     if level not in verifier.levels:
         raise _error("ARGUMENT_INVALID", f"{target.id} has no level {level}", path="level",
                      observed=level, expected=list(verifier.levels))
-    if level in NETWORK_LEVELS and not allow_network:
+    if level in NETWORK_LEVELS and not allow_network and not offline:
         raise _error("NETWORK_NOT_ALLOWED", f"the level {level} fetches the pinned sources "
                      "from the network", path="allow_network",
                      next_action="Ask the user, then call again with allow_network true; the "

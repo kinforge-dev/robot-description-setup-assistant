@@ -7,7 +7,7 @@ from __future__ import annotations
 import xml.etree.ElementTree as ET
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from rdsa.packages import in_package, package_folder
 from rdsa.sources import public, source_of
@@ -33,6 +33,21 @@ class SpecificationsOut(Answer):
     collaborative: bool
 
 
+class BadgeOut(Answer):
+    """One result of a part on one profile (#324). Not vendor approval or certification."""
+
+    profile: str  # such as ros2-jazzy
+    label: str  # such as ROS 2 Jazzy
+    status: Literal["pass", "fail", "unknown", "not_run", "stale", "claimed"]
+    version: str  # the target version the result is for
+    date: str | None = None
+    scenario: str | None = None
+    verifier: str | None = None
+    evidence: str | None = None
+    revision: str | None = None  # the component revision the result is for
+    reason: str | None = None  # why it is stale, unknown, claimed or not run
+
+
 class PartOut(Answer):
     id: str
     type: PartType
@@ -43,6 +58,8 @@ class PartOut(Answer):
     flange_rpy: str
     tcp: str  # of a gripper: "x y z" in metres, or empty
     specifications: SpecificationsOut
+    # Results per profile, only for parts that were tested (#324)
+    compatibility: list[BadgeOut] = Field(default_factory=list)
 
 
 class BrandOut(Answer):
@@ -68,9 +85,9 @@ class UrdfOut(Answer):
     error: str  # why there is no model
 
 
-def part_json(part: Part) -> dict:
+def part_json(part: Part, badges: list[dict] | None = None) -> dict:
     specs = part.specifications
-    return PartOut(
+    answer = PartOut(
         id=part.id,
         type=part.type,  # type: ignore[arg-type]  # the catalog checks the kind
         display_name=part.name,
@@ -87,7 +104,11 @@ def part_json(part: Part) -> dict:
             repeatability_mm=specs.repeatability_mm,
             collaborative=specs.collaborative,
         ),
-    ).model_dump()
+        compatibility=[BadgeOut(**b) for b in badges or []],
+    ).model_dump(exclude_none=True)
+    if not answer["compatibility"]:  # untested: the answer is as before #324
+        del answer["compatibility"]
+    return answer
 
 
 def source_json(package: str) -> dict | None:

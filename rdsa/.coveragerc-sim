@@ -1,0 +1,13 @@
+[run]
+# The simulator exports, which the job simulator-models measures with rdsa/requirements-sim.txt.
+include =
+    */rdsa/export/meshload.py
+    */rdsa/export/mjcf.py
+    */rdsa/export/simtree.py
+    */rdsa/export/usd.py
+    */rdsa/verify/gltf_reload.py
+    */rdsa/targets/simulators.py
+    */rdsa/verify/mujoco_model.py
+    */rdsa/verify/mujoco_observe.py
+    */rdsa/verify/poses.py
+    */rdsa/verify/usd_stage.py

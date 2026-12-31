@@ -1,0 +1,15 @@
+# The sibling of two_link_arm.yaml that cannot be saved: link1 is given twice, and the two
+# joints form a loop. validate() points to links[2].id and joints[0].parent.
+schema: rdsa.robot-definition
+version: "1.0"
+id: two_link_arm
+kind: arm
+root: base_link
+links:
+  - {id: base_link}
+  - {id: link1}
+  - {id: link1}
+  - {id: link2}
+joints:
+  - {id: j1, type: revolute, parent: link2, child: link1}
+  - {id: j2, type: revolute, parent: link1, child: link2}

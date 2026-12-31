@@ -1,0 +1,219 @@
+{
+  "schema": "rdsa.robot-definition",
+  "version": "1.0",
+  "id": "two_link_missing_collision",
+  "name": "Two-link arm, collision file missing",
+  "kind": "arm",
+  "root": "base_link",
+  "links": [
+    {
+      "id": "base_link",
+      "name": "Base",
+      "geometry": [
+        {
+          "id": "body",
+          "role": "both",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/base.stl",
+            "unit": "mm"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "inertial": {
+        "mass_kg": 2.0,
+        "center_of_mass": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.05
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "inertia": {
+          "ixx": 0.01,
+          "ixy": 0.0,
+          "ixz": 0.0,
+          "iyy": 0.01,
+          "iyz": 0.0,
+          "izz": 0.005
+        }
+      },
+      "extensions": {}
+    },
+    {
+      "id": "link1",
+      "name": "Upper arm",
+      "geometry": [
+        {
+          "id": "body",
+          "role": "visual",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/link1.stl",
+            "unit": "mm"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "id": "contact",
+          "role": "collision",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/link1_collision.stl",
+            "unit": "mm"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "extensions": {}
+    }
+  ],
+  "joints": [
+    {
+      "id": "j1",
+      "name": "Shoulder",
+      "type": "revolute",
+      "parent": "base_link",
+      "child": "link1",
+      "origin": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.1
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limit": {
+        "lower": 0.0,
+        "upper": 3.141592653589793,
+        "effort": 10.0,
+        "velocity": 1.5
+      },
+      "extensions": {}
+    }
+  ],
+  "frames": [
+    {
+      "id": "mount",
+      "name": "",
+      "role": "mount",
+      "link": "base_link",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "flange",
+      "name": "",
+      "role": "flange",
+      "link": "link1",
+      "transform": {
+        "translation_m": [
+          0.2,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          1.5707963267948966,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "tool",
+      "name": "Off-axis tool",
+      "role": "tcp",
+      "link": "link1",
+      "transform": {
+        "translation_m": [
+          0.2,
+          0.03,
+          0.05
+        ],
+        "rpy_rad": [
+          0.0,
+          1.5707963267948966,
+          0.0
+        ]
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "joint_table",
+      "kind": "drawing",
+      "ref": "synthetic joint table of"
+    }
+  ],
+  "provenance": {
+    "joints.j1.limit.upper": {
+      "provenance": "user",
+      "source": "source:joint_table",
+      "formula": "180 deg as rad"
+    },
+    "joints.j1.origin.translation_m": {
+      "provenance": "user",
+      "formula": "[0, 0, 100] mm as m"
+    }
+  },
+  "extensions": {},
+  "notes": "Synthetic sample for the getting-started walkthrough (#332). CC0-1.0. The collision file meshes/link1_collision.stl is missing on purpose."
+}

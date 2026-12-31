@@ -1,7 +1,9 @@
+import { testedProfiles } from "./compat";
 import { Link } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchCategories,
+  filterRobots,
   filterRobotsPage,
   type CategoryInfo,
   type PartType,
@@ -14,7 +16,12 @@ import type { Offsets } from "./parts";
 import { partsOfType } from "./catalogStore";
 import { customConfig } from "./custom";
 import { customParts, storageProblem } from "./customStore";
+import { DoctorView } from "./DoctorView";
 import { FilterPanel } from "./FilterPanel";
+import { Designer, TrackView, Workcell } from "./lazy";
+import { screenTask } from "./pickPlace";
+import { TaskResults } from "./TaskResults";
+import { EMPTY_TASK, taskOf, type TaskForm } from "./taskForm";
 import { Logo } from "./Logo";
 import type { SavedPose } from "./pose";
 import { buildRobotFilter, formFor, type FilterForm } from "./robotFilter";
@@ -22,6 +29,7 @@ import { RobotGrid } from "./RobotGrid";
 import { RobotView } from "./RobotView";
 import { loadSession, saveSession, type Session, type View } from "./session";
 import { linkOf, readLink, type LinkState } from "./shareLink";
+import { loadDraft } from "./designerSession";
 import { StartScreen } from "./StartScreen";
 import { ThemeToggle, type Theme } from "./ThemeToggle";
 
@@ -53,8 +61,15 @@ function startOf(): { session: Session; robot: string | null } {
   const session = loadSession();
   const link = readLink(window.location.hash);
   if (!link) return { session, robot: null };
-  if (link.view === "start")
-    return { session: { ...session, view: "start" }, robot: null };
+  if (
+    link.view === "start" ||
+    link.view === "doctor" ||
+    link.view === "track" ||
+    link.view === "workcell"
+  )
+    return { session: { ...session, view: link.view }, robot: null };
+  if (link.view === "designer")
+    return { session: { ...session, view: link.view, compare: !!link.compare }, robot: null };
   if (link.view === "catalog") {
     const { filter, typeFilter } = link;
     return {
@@ -119,6 +134,29 @@ export function App() {
   // Of the whole catalog, for the start screen.
   const [catalogSize, setCatalogSize] = useState(0);
   const [filter, setFilter] = useState<FilterForm>(restored.filter);
+  // A pick-and-place task screens every arm of the catalog (#326).
+  const [taskForm, setTaskForm] = useState<TaskForm>(EMPTY_TASK);
+  const task = useMemo(() => taskOf(taskForm), [taskForm]);
+  const [allArms, setAllArms] = useState<RobotConfig[] | null>(null);
+  const [armsError, setArmsError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!task || allArms) return;
+    let current = true;
+    filterRobots({ type: "arm" })
+      .then((arms) => current && setAllArms(arms))
+      .catch((e) => current && setArmsError(reason(e)));
+    return () => {
+      current = false;
+    };
+  }, [task, allArms]);
+  const screen = useMemo(
+    () => (task && allArms ? screenTask(task, allArms) : null),
+    [task, allArms],
+  );
+  const armsById = useMemo(
+    () => new Map((allArms ?? []).map((r) => [r.id, r])),
+    [allArms],
+  );
   const [typeFilter, setTypeFilter] = useState<PartType | "">(
     restored.typeFilter,
   );
@@ -142,6 +180,8 @@ export function App() {
   const assemblyPose = useRef<SavedPose | null>(restored.pose);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [view, setView] = useState<View>(restored.view);
+  // The Designer's comparison of two revisions (#313).
+  const [compare, setCompare] = useState(!!restored.compare);
 
   // The saved parts as the catalog and this browser have them now, not as they were saved: a
   // flange or a turn may have changed since (#190). A part that is gone is left out. Until
@@ -194,11 +234,12 @@ export function App() {
         turns,
         offsets,
         pose: assemblyPose.current,
+        ...(compare && { compare }),
       });
     save();
     window.addEventListener("pagehide", save);
     return () => window.removeEventListener("pagehide", save);
-  }, [view, filter, typeFilter, assembly, turns, offsets, settled, restored]);
+  }, [view, filter, typeFilter, assembly, turns, offsets, settled, restored, compare]);
 
   // The robot of a link, once the catalog has it. A robot that is not there is left out.
   useEffect(() => {
@@ -230,7 +271,9 @@ export function App() {
         }
       : view === "catalog"
         ? { view, typeFilter, filter, ...(selected && { robot: selected.id }) }
-        : { view },
+        : view === "designer"
+          ? { view, ...(compare && { compare }) }
+          : { view },
   );
   const linkReady = settled && !wantedRobot;
   useEffect(() => {
@@ -253,6 +296,7 @@ export function App() {
       const to: LinkState | null = readLink(window.location.hash);
       if (!to) return;
       setView(to.view);
+      if (to.view === "designer") setCompare(!!to.compare);
       if (to.view !== "catalog") setSelected(null);
       if (to.view === "catalog") {
         setFilter(to.filter);
@@ -334,6 +378,8 @@ export function App() {
     [asked],
   );
 
+  // The profiles that some part has a result for: only those can be filtered by (#324).
+  const [profiles, setProfiles] = useState<string[]>([]);
   const loadPage = useCallback(
     (offset: number) => {
       const token = ++listReq.current;
@@ -347,6 +393,10 @@ export function App() {
             foundWith: effectiveFilter,
           }));
           setCatalogSize((size) => Math.max(size, count));
+          setProfiles((known) => {
+            const found = testedProfiles(items, known);
+            return found.length === known.length ? known : found;
+          });
         })
         .catch((e) => {
           if (token === listReq.current) setError(reason(e));
@@ -390,6 +440,8 @@ export function App() {
       <StartScreen
         onBegin={() => setView("catalog")}
         onBuild={() => setView("builder")}
+        onDesign={() => setView("designer")}
+        draft={designerDraft()}
         theme={theme}
         onThemeToggle={themeToggle}
         robotCount={catalogSize}
@@ -423,7 +475,35 @@ export function App() {
             aria-current={view === "builder" ? "page" : undefined}
             onClick={() => setView("builder")}
           >
-            Assembly Builder
+            <span className="nav-long">Assembly</span> Builder
+          </button>
+          <button
+            type="button"
+            aria-current={view === "designer" ? "page" : undefined}
+            onClick={() => setView("designer")}
+          >
+            <span className="nav-long">Robot</span> Designer
+          </button>
+          <button
+            type="button"
+            aria-current={view === "doctor" ? "page" : undefined}
+            onClick={() => setView("doctor")}
+          >
+            Robot Doctor
+          </button>
+          <button
+            type="button"
+            aria-current={view === "workcell" ? "page" : undefined}
+            onClick={() => setView("workcell")}
+          >
+            Workcell
+          </button>
+          <button
+            type="button"
+            aria-current={view === "track" ? "page" : undefined}
+            onClick={() => setView("track")}
+          >
+            <span className="nav-long">Recorded</span> Path
           </button>
         </nav>
         <div className="header-tools">
@@ -442,7 +522,15 @@ export function App() {
         </div>
       </header>
 
-      {view === "builder" ? (
+      {view === "designer" ? (
+        <Designer compare={compare} onCompare={setCompare} />
+      ) : view === "doctor" ? (
+        <DoctorView />
+      ) : view === "workcell" ? (
+        <Workcell />
+      ) : view === "track" ? (
+        <TrackView />
+      ) : view === "builder" ? (
         <Builder
           parts={assembly}
           onChange={changeAssembly}
@@ -461,6 +549,9 @@ export function App() {
             type={typeFilter}
             form={filter}
             onChange={setFilter}
+            task={taskForm}
+            onTaskChange={setTaskForm}
+            profiles={profiles}
           />
           <main>
             <div
@@ -505,6 +596,14 @@ export function App() {
                   Try again
                 </button>
               </div>
+            ) : task && (typeFilter === "" || typeFilter === "arm") ? (
+              screen ? (
+                <TaskResults screen={screen} robots={armsById} onSelect={setSelected} />
+              ) : (
+                <p className="pose-note" role="status">
+                  {armsError ? `The arms could not be loaded. ${armsError}` : "Screening the arms…"}
+                </p>
+              )
             ) : (
               <RobotGrid
                 robots={robots}
@@ -531,4 +630,11 @@ export function App() {
       )}
     </div>
   );
+}
+
+/** The Robot Designer draft still in this tab, for the start screen's Resume (#332). */
+function designerDraft(): { name: string; unsaved: boolean } | null {
+  const draft = loadDraft();
+  if (!draft) return null;
+  return { name: draft.definition.name || draft.definition.id, unsaved: draft.baseline !== JSON.stringify(draft.definition) };
 }

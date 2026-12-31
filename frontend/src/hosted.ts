@@ -12,6 +12,7 @@ import type {
   SortBy,
   UrdfResponse,
 } from "./api";
+import { passedOn } from "./compat";
 import { partLinks, turnPackage, turnUrdf, type Turn } from "./hostedTurns";
 import { assemblyName, FLOOR_UP, isMoved } from "./parts";
 import { BASE } from "./site";
@@ -156,6 +157,7 @@ export function matches(robot: RobotConfig, filter: RobotFilter): boolean {
     (filter.degrees_of_freedom === undefined ||
       filter.degrees_of_freedom === specs?.degrees_of_freedom) &&
     (!filter.collaborative_only || !!specs?.collaborative) &&
+    (!filter.verified_on || passedOn(robot, filter.verified_on)) &&
     (filter.search_text ?? "")
       .split(/\s+/)
       .every((word) => text.includes(plain(word)))

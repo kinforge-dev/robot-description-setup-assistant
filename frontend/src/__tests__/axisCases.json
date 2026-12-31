@@ -1,0 +1,2590 @@
+{
+ "confirms": [
+  {
+   "answers": {
+    "child": "bracket",
+    "joint_type": "revolute",
+    "lower": -1.0,
+    "parent": "arm",
+    "sign": 1,
+    "upper": 1.0,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-4492ad26b0e81122",
+   "joint": {
+    "axis": [
+     0.333333333333,
+     0.666666666667,
+     0.666666666667
+    ],
+    "child": "bracket",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-4492ad26b0e81122",
+      "features": [
+       "arm#cylinder:0",
+       "bracket#cylinder:0",
+       "bracket#cylinder:1"
+      ]
+     }
+    },
+    "id": "j",
+    "limit": {
+     "lower": -1.0,
+     "upper": 1.0
+    },
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "arm",
+    "type": "revolute"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "hinge"
+  },
+  {
+   "answers": {
+    "child": "arm",
+    "joint_type": "continuous",
+    "parent": "bracket",
+    "sign": -1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-4492ad26b0e81122",
+   "joint": {
+    "axis": [
+     -0.333333333333,
+     -0.666666666667,
+     -0.666666666667
+    ],
+    "child": "arm",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-4492ad26b0e81122",
+      "features": [
+       "arm#cylinder:0",
+       "bracket#cylinder:0",
+       "bracket#cylinder:1"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "bracket",
+    "type": "continuous"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "hinge"
+  },
+  {
+   "answers": {
+    "child": "bracket",
+    "joint_type": "fixed",
+    "parent": "arm",
+    "sign": 1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-4492ad26b0e81122",
+   "joint": {
+    "child": "bracket",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-4492ad26b0e81122",
+      "features": [
+       "arm#cylinder:0",
+       "bracket#cylinder:0",
+       "bracket#cylinder:1"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "arm",
+    "type": "fixed"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "hinge"
+  },
+  {
+   "answers": {
+    "child": "bracket",
+    "joint_type": "revolute",
+    "parent": "arm",
+    "sign": null,
+    "zero_at_reference": null
+   },
+   "candidate": "axc-4492ad26b0e81122",
+   "code": "AXIS_CONFIRMATION_INCOMPLETE",
+   "expected": [
+    "sign",
+    "zero_at_reference",
+    "lower",
+    "upper"
+   ],
+   "message": "a joint needs the engineer's answers: sign, zero_at_reference, lower, upper",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "hinge"
+  },
+  {
+   "answers": {
+    "child": "other",
+    "joint_type": "revolute",
+    "lower": 0.0,
+    "parent": "arm",
+    "sign": 2,
+    "upper": 1.0,
+    "zero_at_reference": false
+   },
+   "candidate": "axc-4492ad26b0e81122",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "parent and child must be the candidate's bodies ['arm', 'bracket']; sign is 1 or -1; only the imported pose can be the zero here; move the parts in CAD and import again for another",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "hinge"
+  },
+  {
+   "answers": {
+    "child": "upper_plate",
+    "joint_type": "revolute",
+    "lower": -1.0,
+    "parent": "lower_plate",
+    "sign": 1,
+    "upper": 1.0,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-b302915d70247d60",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "the evidence is fixed_evidence: only a fixed joint follows from it",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "lower_plate",
+    "joint_type": "continuous",
+    "parent": "upper_plate",
+    "sign": -1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-b302915d70247d60",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "the evidence is fixed_evidence: only a fixed joint follows from it",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "upper_plate",
+    "joint_type": "fixed",
+    "parent": "lower_plate",
+    "sign": 1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-b302915d70247d60",
+   "joint": {
+    "child": "upper_plate",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-b302915d70247d60",
+      "features": [
+       "lower_plate#cylinder:0",
+       "lower_plate#cylinder:1",
+       "lower_plate#cylinder:2",
+       "lower_plate#cylinder:3",
+       "upper_plate#cylinder:0",
+       "upper_plate#cylinder:1",
+       "upper_plate#cylinder:2",
+       "upper_plate#cylinder:3"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      -0.01,
+      0.0,
+      0.02
+     ]
+    },
+    "parent": "lower_plate",
+    "type": "fixed"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "upper_plate",
+    "joint_type": "revolute",
+    "parent": "lower_plate",
+    "sign": null,
+    "zero_at_reference": null
+   },
+   "candidate": "axc-b302915d70247d60",
+   "code": "AXIS_CONFIRMATION_INCOMPLETE",
+   "expected": [
+    "sign",
+    "zero_at_reference",
+    "lower",
+    "upper"
+   ],
+   "message": "a joint needs the engineer's answers: sign, zero_at_reference, lower, upper",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "other",
+    "joint_type": "revolute",
+    "lower": 0.0,
+    "parent": "lower_plate",
+    "sign": 2,
+    "upper": 1.0,
+    "zero_at_reference": false
+   },
+   "candidate": "axc-b302915d70247d60",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "parent and child must be the candidate's bodies ['lower_plate', 'upper_plate']; the evidence is fixed_evidence: only a fixed joint follows from it; sign is 1 or -1; only the imported pose can be the zero here; move the parts in CAD and import again for another",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "upper_plate",
+    "joint_type": "revolute",
+    "lower": -1.0,
+    "parent": "lower_plate",
+    "sign": 1,
+    "upper": 1.0,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-8c9196d39744ef71",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "the evidence is suggested: only a fixed joint follows from it",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "lower_plate",
+    "joint_type": "continuous",
+    "parent": "upper_plate",
+    "sign": -1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-8c9196d39744ef71",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "the evidence is suggested: only a fixed joint follows from it",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "upper_plate",
+    "joint_type": "fixed",
+    "parent": "lower_plate",
+    "sign": 1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-8c9196d39744ef71",
+   "joint": {
+    "child": "upper_plate",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-8c9196d39744ef71",
+      "features": [
+       "lower_plate#plane:5",
+       "upper_plate#plane:4"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      -0.01,
+      0.0,
+      0.03
+     ]
+    },
+    "parent": "lower_plate",
+    "type": "fixed"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "upper_plate",
+    "joint_type": "revolute",
+    "parent": "lower_plate",
+    "sign": null,
+    "zero_at_reference": null
+   },
+   "candidate": "axc-8c9196d39744ef71",
+   "code": "AXIS_CONFIRMATION_INCOMPLETE",
+   "expected": [
+    "sign",
+    "zero_at_reference",
+    "lower",
+    "upper"
+   ],
+   "message": "a joint needs the engineer's answers: sign, zero_at_reference, lower, upper",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "other",
+    "joint_type": "revolute",
+    "lower": 0.0,
+    "parent": "lower_plate",
+    "sign": 2,
+    "upper": 1.0,
+    "zero_at_reference": false
+   },
+   "candidate": "axc-8c9196d39744ef71",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "parent and child must be the candidate's bodies ['lower_plate', 'upper_plate']; the evidence is suggested: only a fixed joint follows from it; sign is 1 or -1; only the imported pose can be the zero here; move the parts in CAD and import again for another",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "bolted"
+  },
+  {
+   "answers": {
+    "child": "link_b",
+    "joint_type": "revolute",
+    "lower": -1.0,
+    "parent": "link_a",
+    "sign": 1,
+    "upper": 1.0,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-558b463386abc3fc",
+   "joint": {
+    "axis": [
+     0.333333333333,
+     0.666666666667,
+     0.666666666667
+    ],
+    "child": "link_b",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-558b463386abc3fc",
+      "features": [
+       "link_a#cylinder:0",
+       "link_b#cylinder:0"
+      ]
+     }
+    },
+    "id": "j",
+    "limit": {
+     "lower": -1.0,
+     "upper": 1.0
+    },
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "link_a",
+    "type": "revolute"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "link_a",
+    "joint_type": "continuous",
+    "parent": "link_b",
+    "sign": -1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-558b463386abc3fc",
+   "joint": {
+    "axis": [
+     -0.333333333333,
+     -0.666666666667,
+     -0.666666666667
+    ],
+    "child": "link_a",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-558b463386abc3fc",
+      "features": [
+       "link_a#cylinder:0",
+       "link_b#cylinder:0"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "link_b",
+    "type": "continuous"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "link_b",
+    "joint_type": "fixed",
+    "parent": "link_a",
+    "sign": 1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-558b463386abc3fc",
+   "joint": {
+    "child": "link_b",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-558b463386abc3fc",
+      "features": [
+       "link_a#cylinder:0",
+       "link_b#cylinder:0"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "link_a",
+    "type": "fixed"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "link_b",
+    "joint_type": "revolute",
+    "parent": "link_a",
+    "sign": null,
+    "zero_at_reference": null
+   },
+   "candidate": "axc-558b463386abc3fc",
+   "code": "AXIS_CONFIRMATION_INCOMPLETE",
+   "expected": [
+    "sign",
+    "zero_at_reference",
+    "lower",
+    "upper"
+   ],
+   "message": "a joint needs the engineer's answers: sign, zero_at_reference, lower, upper",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "other",
+    "joint_type": "revolute",
+    "lower": 0.0,
+    "parent": "link_a",
+    "sign": 2,
+    "upper": 1.0,
+    "zero_at_reference": false
+   },
+   "candidate": "axc-558b463386abc3fc",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "parent and child must be the candidate's bodies ['link_a', 'link_b']; sign is 1 or -1; only the imported pose can be the zero here; move the parts in CAD and import again for another",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "pin",
+    "joint_type": "revolute",
+    "lower": -1.0,
+    "parent": "link_a",
+    "sign": 1,
+    "upper": 1.0,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-128937c6b3349ea7",
+   "joint": {
+    "axis": [
+     0.333333333333,
+     0.666666666667,
+     0.666666666667
+    ],
+    "child": "pin",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-128937c6b3349ea7",
+      "features": [
+       "link_a#cylinder:0",
+       "pin#cylinder:0"
+      ]
+     }
+    },
+    "id": "j",
+    "limit": {
+     "lower": -1.0,
+     "upper": 1.0
+    },
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "link_a",
+    "type": "revolute"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "link_a",
+    "joint_type": "continuous",
+    "parent": "pin",
+    "sign": -1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-128937c6b3349ea7",
+   "joint": {
+    "axis": [
+     -0.333333333333,
+     -0.666666666667,
+     -0.666666666667
+    ],
+    "child": "link_a",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-128937c6b3349ea7",
+      "features": [
+       "link_a#cylinder:0",
+       "pin#cylinder:0"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "pin",
+    "type": "continuous"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "pin",
+    "joint_type": "fixed",
+    "parent": "link_a",
+    "sign": 1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-128937c6b3349ea7",
+   "joint": {
+    "child": "pin",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-128937c6b3349ea7",
+      "features": [
+       "link_a#cylinder:0",
+       "pin#cylinder:0"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "link_a",
+    "type": "fixed"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "pin",
+    "joint_type": "revolute",
+    "parent": "link_a",
+    "sign": null,
+    "zero_at_reference": null
+   },
+   "candidate": "axc-128937c6b3349ea7",
+   "code": "AXIS_CONFIRMATION_INCOMPLETE",
+   "expected": [
+    "sign",
+    "zero_at_reference",
+    "lower",
+    "upper"
+   ],
+   "message": "a joint needs the engineer's answers: sign, zero_at_reference, lower, upper",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "other",
+    "joint_type": "revolute",
+    "lower": 0.0,
+    "parent": "link_a",
+    "sign": 2,
+    "upper": 1.0,
+    "zero_at_reference": false
+   },
+   "candidate": "axc-128937c6b3349ea7",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "parent and child must be the candidate's bodies ['link_a', 'pin']; sign is 1 or -1; only the imported pose can be the zero here; move the parts in CAD and import again for another",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "pin",
+    "joint_type": "revolute",
+    "lower": -1.0,
+    "parent": "link_b",
+    "sign": 1,
+    "upper": 1.0,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-d6ccae38c9c1fd40",
+   "joint": {
+    "axis": [
+     0.333333333333,
+     0.666666666667,
+     0.666666666667
+    ],
+    "child": "pin",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-d6ccae38c9c1fd40",
+      "features": [
+       "link_b#cylinder:0",
+       "pin#cylinder:0"
+      ]
+     }
+    },
+    "id": "j",
+    "limit": {
+     "lower": -1.0,
+     "upper": 1.0
+    },
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "link_b",
+    "type": "revolute"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "link_b",
+    "joint_type": "continuous",
+    "parent": "pin",
+    "sign": -1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-d6ccae38c9c1fd40",
+   "joint": {
+    "axis": [
+     -0.333333333333,
+     -0.666666666667,
+     -0.666666666667
+    ],
+    "child": "link_b",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-d6ccae38c9c1fd40",
+      "features": [
+       "link_b#cylinder:0",
+       "pin#cylinder:0"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "pin",
+    "type": "continuous"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "pin",
+    "joint_type": "fixed",
+    "parent": "link_b",
+    "sign": 1,
+    "zero_at_reference": true
+   },
+   "candidate": "axc-d6ccae38c9c1fd40",
+   "joint": {
+    "child": "pin",
+    "extensions": {
+     "rdsa.axis_evidence": {
+      "algorithm": "rdsa.geometry.axes 1",
+      "candidate": "axc-d6ccae38c9c1fd40",
+      "features": [
+       "link_b#cylinder:0",
+       "pin#cylinder:0"
+      ]
+     }
+    },
+    "id": "j",
+    "name": "",
+    "origin": {
+     "rpy_rad": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "translation_m": [
+      0.016666666667,
+      -0.066666666667,
+      0.073333333333
+     ]
+    },
+    "parent": "link_b",
+    "type": "fixed"
+   },
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "pin",
+    "joint_type": "revolute",
+    "parent": "link_b",
+    "sign": null,
+    "zero_at_reference": null
+   },
+   "candidate": "axc-d6ccae38c9c1fd40",
+   "code": "AXIS_CONFIRMATION_INCOMPLETE",
+   "expected": [
+    "sign",
+    "zero_at_reference",
+    "lower",
+    "upper"
+   ],
+   "message": "a joint needs the engineer's answers: sign, zero_at_reference, lower, upper",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  },
+  {
+   "answers": {
+    "child": "other",
+    "joint_type": "revolute",
+    "lower": 0.0,
+    "parent": "link_b",
+    "sign": 2,
+    "upper": 1.0,
+    "zero_at_reference": false
+   },
+   "candidate": "axc-d6ccae38c9c1fd40",
+   "code": "AXIS_CONFIRMATION_INVALID",
+   "expected": null,
+   "message": "parent and child must be the candidate's bodies ['link_b', 'pin']; sign is 1 or -1; only the imported pose can be the zero here; move the parts in CAD and import again for another",
+   "parent_origin": [
+    0.01,
+    0.0,
+    -0.02
+   ],
+   "set": "pinned"
+  }
+ ],
+ "previews": [
+  {
+   "angle": 0.0,
+   "candidate": "axc-4492ad26b0e81122",
+   "matrix": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "hinge",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-4492ad26b0e81122",
+   "matrix": [
+    [
+     0.790970833142,
+     -0.377221166444,
+     0.481735749873,
+     -0.045266539973
+    ],
+    [
+     0.481735749873,
+     0.869356770714,
+     -0.11022464565,
+     -0.015677187514
+    ],
+    [
+     -0.377221166444,
+     0.319253812508,
+     0.869356770714,
+     0.038310457501
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "hinge",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-4492ad26b0e81122",
+   "matrix": [
+    [
+     0.790970833142,
+     0.481735749873,
+     -0.377221166444,
+     0.057808289985
+    ],
+    [
+     -0.377221166444,
+     0.869356770714,
+     0.319253812508,
+     -0.015677187514
+    ],
+    [
+     0.481735749873,
+     -0.11022464565,
+     0.869356770714,
+     -0.013226957478
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "hinge",
+   "sign": -1
+  },
+  {
+   "angle": -2.0,
+   "candidate": "axc-4492ad26b0e81122",
+   "matrix": [
+    [
+     -0.258797188042,
+     0.920897581561,
+     -0.29149898754,
+     0.110507709787
+    ],
+    [
+     -0.29149898754,
+     0.213251757474,
+     0.932497736296,
+     -0.094409789103
+    ],
+    [
+     0.920897581561,
+     0.326299451746,
+     0.213251757474,
+     0.039155934209
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "hinge",
+   "sign": 1
+  },
+  {
+   "angle": 0.0,
+   "candidate": "axc-b302915d70247d60",
+   "code": "AXIS_NOT_MOVABLE",
+   "set": "bolted",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-b302915d70247d60",
+   "code": "AXIS_NOT_MOVABLE",
+   "set": "bolted",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-b302915d70247d60",
+   "code": "AXIS_NOT_MOVABLE",
+   "set": "bolted",
+   "sign": -1
+  },
+  {
+   "angle": -2.0,
+   "candidate": "axc-b302915d70247d60",
+   "code": "AXIS_NOT_MOVABLE",
+   "set": "bolted",
+   "sign": 1
+  },
+  {
+   "angle": 0.0,
+   "candidate": "axc-8c9196d39744ef71",
+   "code": "AXIS_NOT_MOVABLE",
+   "set": "bolted",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-8c9196d39744ef71",
+   "code": "AXIS_NOT_MOVABLE",
+   "set": "bolted",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-8c9196d39744ef71",
+   "code": "AXIS_NOT_MOVABLE",
+   "set": "bolted",
+   "sign": -1
+  },
+  {
+   "angle": -2.0,
+   "candidate": "axc-8c9196d39744ef71",
+   "code": "AXIS_NOT_MOVABLE",
+   "set": "bolted",
+   "sign": 1
+  },
+  {
+   "angle": 0.0,
+   "candidate": "axc-558b463386abc3fc",
+   "matrix": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-558b463386abc3fc",
+   "matrix": [
+    [
+     0.790970833142,
+     -0.377221166444,
+     0.481735749873,
+     -0.045266539973
+    ],
+    [
+     0.481735749873,
+     0.869356770714,
+     -0.11022464565,
+     -0.015677187514
+    ],
+    [
+     -0.377221166444,
+     0.319253812508,
+     0.869356770714,
+     0.038310457501
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-558b463386abc3fc",
+   "matrix": [
+    [
+     0.790970833142,
+     0.481735749873,
+     -0.377221166444,
+     0.057808289985
+    ],
+    [
+     -0.377221166444,
+     0.869356770714,
+     0.319253812508,
+     -0.015677187514
+    ],
+    [
+     0.481735749873,
+     -0.11022464565,
+     0.869356770714,
+     -0.013226957478
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": -1
+  },
+  {
+   "angle": -2.0,
+   "candidate": "axc-558b463386abc3fc",
+   "matrix": [
+    [
+     -0.258797188042,
+     0.920897581561,
+     -0.29149898754,
+     0.110507709787
+    ],
+    [
+     -0.29149898754,
+     0.213251757474,
+     0.932497736296,
+     -0.094409789103
+    ],
+    [
+     0.920897581561,
+     0.326299451746,
+     0.213251757474,
+     0.039155934209
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": 1
+  },
+  {
+   "angle": 0.0,
+   "candidate": "axc-128937c6b3349ea7",
+   "matrix": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-128937c6b3349ea7",
+   "matrix": [
+    [
+     0.790970833142,
+     -0.377221166444,
+     0.481735749873,
+     -0.045266539973
+    ],
+    [
+     0.481735749873,
+     0.869356770714,
+     -0.11022464565,
+     -0.015677187514
+    ],
+    [
+     -0.377221166444,
+     0.319253812508,
+     0.869356770714,
+     0.038310457501
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-128937c6b3349ea7",
+   "matrix": [
+    [
+     0.790970833142,
+     0.481735749873,
+     -0.377221166444,
+     0.057808289985
+    ],
+    [
+     -0.377221166444,
+     0.869356770714,
+     0.319253812508,
+     -0.015677187514
+    ],
+    [
+     0.481735749873,
+     -0.11022464565,
+     0.869356770714,
+     -0.013226957478
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": -1
+  },
+  {
+   "angle": -2.0,
+   "candidate": "axc-128937c6b3349ea7",
+   "matrix": [
+    [
+     -0.258797188042,
+     0.920897581561,
+     -0.29149898754,
+     0.110507709787
+    ],
+    [
+     -0.29149898754,
+     0.213251757474,
+     0.932497736296,
+     -0.094409789103
+    ],
+    [
+     0.920897581561,
+     0.326299451746,
+     0.213251757474,
+     0.039155934209
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": 1
+  },
+  {
+   "angle": 0.0,
+   "candidate": "axc-d6ccae38c9c1fd40",
+   "matrix": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-d6ccae38c9c1fd40",
+   "matrix": [
+    [
+     0.790970833142,
+     -0.377221166444,
+     0.481735749873,
+     -0.045266539973
+    ],
+    [
+     0.481735749873,
+     0.869356770714,
+     -0.11022464565,
+     -0.015677187514
+    ],
+    [
+     -0.377221166444,
+     0.319253812508,
+     0.869356770714,
+     0.038310457501
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": 1
+  },
+  {
+   "angle": 0.7,
+   "candidate": "axc-d6ccae38c9c1fd40",
+   "matrix": [
+    [
+     0.790970833142,
+     0.481735749873,
+     -0.377221166444,
+     0.057808289985
+    ],
+    [
+     -0.377221166444,
+     0.869356770714,
+     0.319253812508,
+     -0.015677187514
+    ],
+    [
+     0.481735749873,
+     -0.11022464565,
+     0.869356770714,
+     -0.013226957478
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": -1
+  },
+  {
+   "angle": -2.0,
+   "candidate": "axc-d6ccae38c9c1fd40",
+   "matrix": [
+    [
+     -0.258797188042,
+     0.920897581561,
+     -0.29149898754,
+     0.110507709787
+    ],
+    [
+     -0.29149898754,
+     0.213251757474,
+     0.932497736296,
+     -0.094409789103
+    ],
+    [
+     0.920897581561,
+     0.326299451746,
+     0.213251757474,
+     0.039155934209
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "set": "pinned",
+   "sign": 1
+  }
+ ],
+ "suggestions": {
+  "bolted": {
+   "abstentions": [
+    {
+     "category": "input",
+     "code": "AXIS_NO_EVIDENCE",
+     "entity": null,
+     "evidence": "2 bodies, 20 fitted features",
+     "expected": null,
+     "message": "no joint axis is suggested: no cylinders of two different bodies share an axis within the tolerances",
+     "next_action": "Check the tolerances and that the parts are at their assembled pose, or define the joint by hand in the Designer.",
+     "observed": 8,
+     "path": null,
+     "role": null,
+     "severity": "info",
+     "unit": null
+    }
+   ],
+   "algorithm": "rdsa.geometry.axes 1",
+   "bodies": {
+    "lower_plate": "eb22d7b3c2eb1dd6a1206af311a2e77ca243138e406767b8cdd0be041bc27ec5",
+    "upper_plate": "4a537aef906f1433c80865aac9d78f1fac197bd652549d7cc734d1b531384540"
+   },
+   "candidates": [
+    {
+     "alternatives": [],
+     "angle_error_rad": 0.0,
+     "bodies": [
+      "lower_plate",
+      "upper_plate"
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "features": [
+      "lower_plate#cylinder:0",
+      "lower_plate#cylinder:1",
+      "lower_plate#cylinder:2",
+      "lower_plate#cylinder:3",
+      "upper_plate#cylinder:0",
+      "upper_plate#cylinder:1",
+      "upper_plate#cylinder:2",
+      "upper_plate#cylinder:3"
+     ],
+     "id": "axc-b302915d70247d60",
+     "kind": "fixed",
+     "offset_error_m": 0.0,
+     "origin": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "parent_options": [
+      "lower_plate",
+      "upper_plate"
+     ],
+     "reason": "4 separate shared axes between lower_plate and upper_plate lock rotation, as a bolt pattern or dowels do: evidence of a fixed joint, not a hinge",
+     "status": "fixed_evidence",
+     "support_m": 0.08
+    },
+    {
+     "alternatives": [],
+     "angle_error_rad": 0.0,
+     "bodies": [
+      "lower_plate",
+      "upper_plate"
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "features": [
+      "lower_plate#plane:5",
+      "upper_plate#plane:4"
+     ],
+     "id": "axc-8c9196d39744ef71",
+     "kind": "mount",
+     "offset_error_m": 0.0,
+     "origin": [
+      0.0,
+      0.0,
+      0.01
+     ],
+     "parent_options": [
+      "lower_plate",
+      "upper_plate"
+     ],
+     "reason": "a face of lower_plate lies on a face of upper_plate: a mounting surface",
+     "status": "suggested",
+     "support_m": 0.0
+    }
+   ],
+   "features": [
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000187957717,
+     "body": "lower_plate",
+     "bore": true,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": [
+      0.0,
+      0.01
+     ],
+     "id": "lower_plate#cylinder:0",
+     "kind": "cylinder",
+     "origin": [
+      -0.021213203436,
+      -0.021213203436,
+      0.005
+     ],
+     "radius_m": 0.003,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000187957717,
+     "body": "lower_plate",
+     "bore": true,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": [
+      0.0,
+      0.01
+     ],
+     "id": "lower_plate#cylinder:1",
+     "kind": "cylinder",
+     "origin": [
+      -0.021213203436,
+      0.021213203436,
+      0.005
+     ],
+     "radius_m": 0.003,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000187957717,
+     "body": "lower_plate",
+     "bore": true,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": [
+      0.0,
+      0.01
+     ],
+     "id": "lower_plate#cylinder:2",
+     "kind": "cylinder",
+     "origin": [
+      0.021213203436,
+      -0.021213203436,
+      0.005
+     ],
+     "radius_m": 0.003,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000187957717,
+     "body": "lower_plate",
+     "bore": true,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": [
+      0.0,
+      0.01
+     ],
+     "id": "lower_plate#cylinder:3",
+     "kind": "cylinder",
+     "origin": [
+      0.021213203436,
+      0.021213203436,
+      0.005
+     ],
+     "radius_m": 0.003,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.01,
+     "body": "lower_plate",
+     "bore": null,
+     "direction": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "extent_m": null,
+     "id": "lower_plate#plane:4",
+     "kind": "plane",
+     "origin": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.01,
+     "body": "lower_plate",
+     "bore": null,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": null,
+     "id": "lower_plate#plane:5",
+     "kind": "plane",
+     "origin": [
+      0.0,
+      0.0,
+      0.01
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.001,
+     "body": "lower_plate",
+     "bore": null,
+     "direction": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "extent_m": null,
+     "id": "lower_plate#plane:6",
+     "kind": "plane",
+     "origin": [
+      -0.05,
+      0.0,
+      0.005
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.001,
+     "body": "lower_plate",
+     "bore": null,
+     "direction": [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     "extent_m": null,
+     "id": "lower_plate#plane:7",
+     "kind": "plane",
+     "origin": [
+      0.0,
+      -0.05,
+      0.005
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.001,
+     "body": "lower_plate",
+     "bore": null,
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "extent_m": null,
+     "id": "lower_plate#plane:8",
+     "kind": "plane",
+     "origin": [
+      0.0,
+      0.05,
+      0.005
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.001,
+     "body": "lower_plate",
+     "bore": null,
+     "direction": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "extent_m": null,
+     "id": "lower_plate#plane:9",
+     "kind": "plane",
+     "origin": [
+      0.05,
+      0.0,
+      0.005
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000187957717,
+     "body": "upper_plate",
+     "bore": true,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": [
+      0.01,
+      0.02
+     ],
+     "id": "upper_plate#cylinder:0",
+     "kind": "cylinder",
+     "origin": [
+      -0.021213203436,
+      -0.021213203436,
+      0.015
+     ],
+     "radius_m": 0.003,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000187957717,
+     "body": "upper_plate",
+     "bore": true,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": [
+      0.01,
+      0.02
+     ],
+     "id": "upper_plate#cylinder:1",
+     "kind": "cylinder",
+     "origin": [
+      -0.021213203436,
+      0.021213203436,
+      0.015
+     ],
+     "radius_m": 0.003,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000187957717,
+     "body": "upper_plate",
+     "bore": true,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": [
+      0.01,
+      0.02
+     ],
+     "id": "upper_plate#cylinder:2",
+     "kind": "cylinder",
+     "origin": [
+      0.021213203436,
+      -0.021213203436,
+      0.015
+     ],
+     "radius_m": 0.003,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000187957717,
+     "body": "upper_plate",
+     "bore": true,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": [
+      0.01,
+      0.02
+     ],
+     "id": "upper_plate#cylinder:3",
+     "kind": "cylinder",
+     "origin": [
+      0.021213203436,
+      0.021213203436,
+      0.015
+     ],
+     "radius_m": 0.003,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.01,
+     "body": "upper_plate",
+     "bore": null,
+     "direction": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "extent_m": null,
+     "id": "upper_plate#plane:4",
+     "kind": "plane",
+     "origin": [
+      0.0,
+      0.0,
+      0.01
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.01,
+     "body": "upper_plate",
+     "bore": null,
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "extent_m": null,
+     "id": "upper_plate#plane:5",
+     "kind": "plane",
+     "origin": [
+      0.0,
+      0.0,
+      0.02
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.001,
+     "body": "upper_plate",
+     "bore": null,
+     "direction": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "extent_m": null,
+     "id": "upper_plate#plane:6",
+     "kind": "plane",
+     "origin": [
+      -0.05,
+      0.0,
+      0.015
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.001,
+     "body": "upper_plate",
+     "bore": null,
+     "direction": [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     "extent_m": null,
+     "id": "upper_plate#plane:7",
+     "kind": "plane",
+     "origin": [
+      0.0,
+      -0.05,
+      0.015
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.001,
+     "body": "upper_plate",
+     "bore": null,
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "extent_m": null,
+     "id": "upper_plate#plane:8",
+     "kind": "plane",
+     "origin": [
+      0.0,
+      0.05,
+      0.015
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    },
+    {
+     "arc_rad": null,
+     "area_m2": 0.001,
+     "body": "upper_plate",
+     "bore": null,
+     "direction": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "extent_m": null,
+     "id": "upper_plate#plane:9",
+     "kind": "plane",
+     "origin": [
+      0.05,
+      0.0,
+      0.015
+     ],
+     "radius_m": null,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 2
+    }
+   ],
+   "schema": "rdsa.axis-suggestions",
+   "tolerances": {
+    "angle_rad": 0.01745329252,
+    "fit_residual_m": 0.0005,
+    "min_arc_rad": 1.570796326795,
+    "offset_m": 0.0005,
+    "region_angle_rad": 0.698131700798
+   },
+   "version": "1.0"
+  },
+  "hinge": {
+   "abstentions": [],
+   "algorithm": "rdsa.geometry.axes 1",
+   "bodies": {
+    "arm": "70106ae9720295393148e4d02049c0ecfa86c54b18483de18e2232f4f39d4c52",
+    "bracket": "05f165451ce67a502d576b2e7954800f319a2b6afcc6e3af96af5591e2430dac"
+   },
+   "candidates": [
+    {
+     "alternatives": [],
+     "angle_error_rad": 0.0,
+     "bodies": [
+      "arm",
+      "bracket"
+     ],
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "features": [
+      "arm#cylinder:0",
+      "bracket#cylinder:0",
+      "bracket#cylinder:1"
+     ],
+     "id": "axc-4492ad26b0e81122",
+     "kind": "revolute",
+     "offset_error_m": 0.0,
+     "origin": [
+      0.026666666667,
+      -0.066666666667,
+      0.053333333333
+     ],
+     "parent_options": [
+      "arm",
+      "bracket"
+     ],
+     "reason": "3 cylindrical surfaces of arm and bracket share one axis: a bearing, a pin or a bolt; confirm it before anything moves",
+     "status": "suggested",
+     "support_m": 0.11
+    }
+   ],
+   "features": [
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000626525723,
+     "body": "bracket",
+     "bore": true,
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "extent_m": [
+      0.04,
+      0.06
+     ],
+     "id": "bracket#cylinder:0",
+     "kind": "cylinder",
+     "origin": [
+      0.043333333333,
+      -0.033333333333,
+      0.086666666667
+     ],
+     "radius_m": 0.005,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000626525723,
+     "body": "bracket",
+     "bore": true,
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "extent_m": [
+      0.08,
+      0.1
+     ],
+     "id": "bracket#cylinder:1",
+     "kind": "cylinder",
+     "origin": [
+      0.056666666667,
+      -0.006666666667,
+      0.113333333333
+     ],
+     "radius_m": 0.005,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.002148983229,
+     "body": "arm",
+     "bore": false,
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "extent_m": [
+      0.035,
+      0.105
+     ],
+     "id": "arm#cylinder:0",
+     "kind": "cylinder",
+     "origin": [
+      0.05,
+      -0.02,
+      0.1
+     ],
+     "radius_m": 0.0049,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    }
+   ],
+   "schema": "rdsa.axis-suggestions",
+   "tolerances": {
+    "angle_rad": 0.01745329252,
+    "fit_residual_m": 0.0005,
+    "min_arc_rad": 1.570796326795,
+    "offset_m": 0.0005,
+    "region_angle_rad": 0.698131700798
+   },
+   "version": "1.0"
+  },
+  "pinned": {
+   "abstentions": [],
+   "algorithm": "rdsa.geometry.axes 1",
+   "bodies": {
+    "link_a": "1fdee657f245e41baabfbf42ff2a1d680e541a4bc7a2ade3517720634943f27f",
+    "link_b": "813df98c04e718a9d0c386442c86eaf43a0ac9e25808332a206ec995a52229d9",
+    "pin": "70106ae9720295393148e4d02049c0ecfa86c54b18483de18e2232f4f39d4c52"
+   },
+   "candidates": [
+    {
+     "alternatives": [
+      "axc-128937c6b3349ea7",
+      "axc-d6ccae38c9c1fd40"
+     ],
+     "angle_error_rad": 0.0,
+     "bodies": [
+      "link_a",
+      "link_b"
+     ],
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "features": [
+      "link_a#cylinder:0",
+      "link_b#cylinder:0"
+     ],
+     "id": "axc-558b463386abc3fc",
+     "kind": "revolute",
+     "offset_error_m": 0.0,
+     "origin": [
+      0.026666666667,
+      -0.066666666667,
+      0.053333333333
+     ],
+     "parent_options": [
+      "link_a",
+      "link_b"
+     ],
+     "reason": "2 cylindrical surfaces of link_a and link_b share one axis: a bearing, a pin or a bolt; confirm it before anything moves",
+     "status": "needs_selection",
+     "support_m": 0.12
+    },
+    {
+     "alternatives": [
+      "axc-558b463386abc3fc",
+      "axc-d6ccae38c9c1fd40"
+     ],
+     "angle_error_rad": 0.0,
+     "bodies": [
+      "link_a",
+      "pin"
+     ],
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "features": [
+      "link_a#cylinder:0",
+      "pin#cylinder:0"
+     ],
+     "id": "axc-128937c6b3349ea7",
+     "kind": "revolute",
+     "offset_error_m": 0.0,
+     "origin": [
+      0.026666666667,
+      -0.066666666667,
+      0.053333333333
+     ],
+     "parent_options": [
+      "link_a",
+      "pin"
+     ],
+     "reason": "2 cylindrical surfaces of link_a and pin share one axis: a bearing, a pin or a bolt; confirm it before anything moves",
+     "status": "needs_selection",
+     "support_m": 0.12
+    },
+    {
+     "alternatives": [
+      "axc-128937c6b3349ea7",
+      "axc-558b463386abc3fc"
+     ],
+     "angle_error_rad": 0.0,
+     "bodies": [
+      "link_b",
+      "pin"
+     ],
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "features": [
+      "link_b#cylinder:0",
+      "pin#cylinder:0"
+     ],
+     "id": "axc-d6ccae38c9c1fd40",
+     "kind": "revolute",
+     "offset_error_m": 0.0,
+     "origin": [
+      0.026666666667,
+      -0.066666666667,
+      0.053333333333
+     ],
+     "parent_options": [
+      "link_b",
+      "pin"
+     ],
+     "reason": "2 cylindrical surfaces of link_b and pin share one axis: a bearing, a pin or a bolt; confirm it before anything moves",
+     "status": "needs_selection",
+     "support_m": 0.12
+    }
+   ],
+   "features": [
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000783157153,
+     "body": "link_a",
+     "bore": true,
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "extent_m": [
+      0.04,
+      0.065
+     ],
+     "id": "link_a#cylinder:0",
+     "kind": "cylinder",
+     "origin": [
+      0.044166666667,
+      -0.031666666667,
+      0.088333333333
+     ],
+     "radius_m": 0.005,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.000783157153,
+     "body": "link_b",
+     "bore": true,
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "extent_m": [
+      0.075,
+      0.1
+     ],
+     "id": "link_b#cylinder:0",
+     "kind": "cylinder",
+     "origin": [
+      0.055833333333,
+      -0.008333333333,
+      0.111666666667
+     ],
+     "radius_m": 0.005,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    },
+    {
+     "arc_rad": 6.15228561328,
+     "area_m2": 0.002148983229,
+     "body": "pin",
+     "bore": false,
+     "direction": [
+      0.333333333333,
+      0.666666666667,
+      0.666666666667
+     ],
+     "extent_m": [
+      0.035,
+      0.105
+     ],
+     "id": "pin#cylinder:0",
+     "kind": "cylinder",
+     "origin": [
+      0.05,
+      -0.02,
+      0.1
+     ],
+     "radius_m": 0.0049,
+     "residual_m": 0.0,
+     "source": "mesh_fit",
+     "triangles": 48
+    }
+   ],
+   "schema": "rdsa.axis-suggestions",
+   "tolerances": {
+    "angle_rad": 0.01745329252,
+    "fit_residual_m": 0.0005,
+    "min_arc_rad": 1.570796326795,
+    "offset_m": 0.0005,
+    "region_angle_rad": 0.698131700798
+   },
+   "version": "1.0"
+  },
+  "spheres": {
+   "abstentions": [
+    {
+     "category": "input",
+     "code": "AXIS_NO_EVIDENCE",
+     "entity": null,
+     "evidence": "2 bodies, 0 fitted features",
+     "expected": null,
+     "message": "no joint axis is suggested: no cylindrical surface was found that could be a bearing, a pin or a bore",
+     "next_action": "Define the joint by hand in the Designer: two points, or a surface normal.",
+     "observed": 0,
+     "path": null,
+     "role": null,
+     "severity": "info",
+     "unit": null
+    }
+   ],
+   "algorithm": "rdsa.geometry.axes 1",
+   "bodies": {
+    "ball_a": "185c105e5af65e3c2bd998276c311eafe3ca9f5a81cc551c69cafb3d4dfc1586",
+    "ball_b": "9a0f681a5a2a1e05bbbeaad7335af40ddf814ab43378906d9f3c25c851dcbe8f"
+   },
+   "candidates": [],
+   "features": [],
+   "schema": "rdsa.axis-suggestions",
+   "tolerances": {
+    "angle_rad": 0.01745329252,
+    "fit_residual_m": 0.0005,
+    "min_arc_rad": 1.570796326795,
+    "offset_m": 0.0005,
+    "region_angle_rad": 0.698131700798
+   },
+   "version": "1.0"
+  }
+ }
+}

@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 from rdsa.contracts.diagnostics import Check, Diagnostic
 from rdsa.contracts.model import ResolvedModel
 from rdsa.contracts.spec import AssemblySpec
+from rdsa.contracts.spec import input_schema as spec_schema
 from rdsa.rules.payload import Meaning, TaskCheck
 
 MAX_ITEMS = 50  # of each list in a summary; the rest is counted, not sent
@@ -27,8 +28,11 @@ class Out(BaseModel):
 
 
 class ResolveInput(Out):
-    spec: dict[str, Any] = Field(description="An AssemblySpec 1.x (schemas/"
-                                 "assembly-spec-1.schema.json)")
+    # Validated by rdsa.contracts.spec.validate, which answers with diagnostics; the schema an
+    # agent reads is the spec's own, written out (#497).
+    spec: Annotated[dict[str, Any], WithJsonSchema(spec_schema())] = Field(
+        description="An AssemblySpec 1.x: instances, each with id, source, transform and, "
+                    "for all but the first, parent")
     payload_kg: float | None = Field(
         default=None, ge=0, description="A load the user named, such as '10 kg', when it is not "
         "yet in spec.task; say what it means in payload_meaning")

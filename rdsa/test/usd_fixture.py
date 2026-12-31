@@ -130,7 +130,12 @@ def export_usd(job: ExportJob) -> ExportOutput:
 
 
 def install(monkeypatch) -> None:
-    """Make this module rdsa.targets.simulators for the test."""
+    """Use the real usd_stage exporter of #255 where its runtime is here; else this stand-in."""
+    try:
+        import rdsa.targets.simulators  # noqa: F401
+        return
+    except ImportError:
+        pass
     module = types.ModuleType("rdsa.targets.simulators")
     module.UsdOptions = UsdOptions  # type: ignore[attr-defined]
     module.export_usd = export_usd  # type: ignore[attr-defined]

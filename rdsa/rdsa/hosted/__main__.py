@@ -20,6 +20,8 @@ def main() -> None:
     parser.add_argument("--jobs", type=int, default=JOBS,
                         help=f"xacro programs at the same time (default {JOBS}: little memory)")
     parser.add_argument("--only", nargs="+", metavar="ID", help="only these models, for a test")
+    parser.add_argument("--compatibility", type=Path, help="compatibility records for badges")
+    parser.add_argument("--evidence", type=Path, help="folder of the evidence files they name")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="[%(name)s] %(message)s")
     catalog = Catalog.installed()
@@ -30,7 +32,10 @@ def main() -> None:
         used = {part.brand for part in parts}
         catalog = Catalog([brand for brand in catalog.brands if brand.id in used], parts)
     try:
-        count = write_site(catalog, args.out, args.page, args.meshes, args.jobs)
+        from rdsa.components.compat import catalog_compatibility
+
+        count = write_site(catalog, args.out, args.page, args.meshes, args.jobs,
+                           catalog_compatibility(catalog, args.compatibility, args.evidence))
     except (AssemblyError, ValueError) as error:
         sys.exit(f"ERROR: {error}")
     logging.info("%d models in %s", count, args.out)

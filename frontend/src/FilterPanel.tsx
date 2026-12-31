@@ -1,3 +1,4 @@
+import { DISCLAIMER, PROFILES } from "./compat";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import type { CategoryInfo, PartType } from "./api";
@@ -12,6 +13,8 @@ import {
   type FilterForm,
 } from "./robotFilter";
 import { REPOSITORY } from "./site";
+import { TaskPanel } from "./TaskPanel";
+import type { TaskForm } from "./taskForm";
 
 interface FilterPanelProps {
   categories: CategoryInfo[];
@@ -19,6 +22,10 @@ interface FilterPanelProps {
   type: PartType | ""; // the tab above the list
   form: FilterForm;
   onChange: (form: FilterForm) => void;
+  // A pick-and-place task to screen the arms with (#326); only where arms are listed.
+  task?: TaskForm;
+  onTaskChange?: (task: TaskForm) => void;
+  profiles?: string[]; // that some part has a result for (#324)
 }
 
 interface ChoiceProps {
@@ -81,6 +88,9 @@ export function FilterPanel({
   type,
   form,
   onChange,
+  task,
+  onTaskChange,
+  profiles = [],
 }: FilterPanelProps) {
   // Only matters on narrow screens, where the filters are folded away.
   const [open, setOpen] = useState(false);
@@ -192,6 +202,26 @@ export function FilterPanel({
             Collaborative only
           </label>
         )}
+        {profiles.length > 0 && (
+          <label className="sort">
+            <span>Verified on</span>
+            <select
+              value={form.verifiedOn}
+              onChange={(e) => update({ verifiedOn: e.target.value })}
+              aria-describedby="verified-note"
+            >
+              <option value="">Any, tested or not</option>
+              {PROFILES.filter((p) => profiles.includes(p.id)).map((p) => (
+                <option key={p.id} value={p.id}>
+                  Passed on {p.label}
+                </option>
+              ))}
+            </select>
+            <span id="verified-note" className="pose-note">
+              {DISCLAIMER}
+            </span>
+          </label>
+        )}
         {sortsFor(type).length > 1 && (
           <label className="sort">
             <span>Sort by</span>
@@ -217,6 +247,9 @@ export function FilterPanel({
         >
           Clear filters
         </button>
+        {task && onTaskChange && (type === "" || type === "arm") && (
+          <TaskPanel form={task} onChange={onTaskChange} />
+        )}
         <a
           className="request-robot"
           href={`${REPOSITORY}/issues/new?template=robot.yml`}

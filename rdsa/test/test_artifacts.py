@@ -228,8 +228,13 @@ def test_verification_outcomes(context):
     jsonschema.validate(sent, listing.output_schema)
     assert sent["result"]["schema"] == "rdsa.verification-report"
     assert len(failed.result.checks[0].diagnostics[0].message) <= 1000  # bounded
+    # building needs the operator's --allow-build (#322), fetching also allow_network
+    build = call(context, "verify_artifact", artifact=written.artifact, level="build")
+    assert build.diagnostics[0].code == "OPERATION_NOT_ALLOWED"
+    context.privacy.execution = True
     network = call(context, "verify_artifact", artifact=written.artifact, level="build")
     assert network.diagnostics[0].code == "NETWORK_NOT_ALLOWED"
+    context.privacy.execution = False
     unknown_level = call(context, "verify_artifact", artifact=written.artifact, level="sim")
     assert unknown_level.diagnostics[0].code == "ARGUMENT_INVALID"
     Hooks.fail_files = False
@@ -282,3 +287,158 @@ def test_listing_names_the_side_effects():
     assert json.dumps(listing["verify_artifact"].output_schema)
     with pytest.raises(DiagnosticError):
         registry().get("nope")
+
+
+def _artifacts(context: Context) -> list[str]:
+    return sorted(p.name for p in context.outputs.iterdir() if p.name != ".rdsa-staging")
+
+
+def test_a_wrong_expected_revision_is_refused_after_an_export_too(context):
+    """#447: the precondition runs before the reuse of an earlier export."""
+    handle = model(context)
+    revision_seen = call(context, "resolve_assembly", spec=REQUEST).result.model_revision
+    cold = call(context, "export_model", model=handle, target="files", output_name="bundle",
+                expected_revision="bogus")
+    assert (cold.status, cold.diagnostics[0].code) == ("blocked", "REVISION_CONFLICT")
+    assert _artifacts(context) == []
+    written = call(context, "export_model", model=handle, target="files", output_name="bundle",
+                   expected_revision=revision_seen)
+    assert written.status == "ok" and not written.result.reused
+    warm = call(context, "export_model", model=handle, target="files", output_name="bundle",
+                expected_revision="bogus")
+    assert (warm.status, warm.diagnostics[0].code) == ("blocked", "REVISION_CONFLICT")
+    assert warm.result is None
+    seen = [(d.code, d.expected, d.observed, d.path) for d in (cold.diagnostics[0],
+                                                              warm.diagnostics[0])]
+    assert seen[0] == seen[1] == ("REVISION_CONFLICT", "bogus", revision_seen,
+                                  "expected_revision")
+    retry = call(context, "export_model", model=handle, target="files", output_name="bundle",
+                 expected_revision=revision_seen)
+    assert retry.result.reused
+    assert (retry.result.artifact, retry.result.digest) == (written.result.artifact,
+                                                            written.result.digest)
+    omitted = call(context, "export_model", model=handle, target="files", output_name="bundle")
+    assert omitted.result.reused  # no expected revision: the handle's revision is taken
+    assert _artifacts(context) == ["bundle"]
+
+
+def test_assertions_beside_a_handle_must_match_its_artifact(context):
+    """#448: a handle with another target, digest, path or options is refused, before any
+    verifier runs; the handle alone, and matching assertions, still verify."""
+    written = call(context, "export_model", model=model(context), target="files").result
+    ran = []
+    original = context.service().targets.get("files").verifier.verify
+
+    def counting(*args):
+        ran.append(args)
+        return original(*args)
+    import dataclasses
+
+    target = context.service().targets.get("files")
+    context.service().targets._targets["files"] = dataclasses.replace(
+        target, verifier=dataclasses.replace(target.verifier, verify=counting))
+    alone = call(context, "verify_artifact", artifact=written.artifact, level="generated")
+    assert alone.result.status == "pass" and len(ran) == 1
+    zero = "sha256:" + "0" * 64
+    for extra, field in (({"target": "mjcf"}, "target"), ({"expected_digest": zero},
+                                                           "expected_digest"),
+                         ({"path": "elsewhere"}, "path"), ({"options": {"x": 1}}, "options")):
+        refused = call(context, "verify_artifact", artifact=written.artifact,
+                       level="generated", **extra)
+        assert refused.status == "blocked" and refused.result is None, extra
+        assert [(d.code, d.path) for d in refused.diagnostics] == [("ARGUMENT_CONFLICT", field)]
+    together = call(context, "verify_artifact", artifact=written.artifact, level="generated",
+                    target="mjcf", expected_digest=zero)
+    assert sorted(d.path for d in together.diagnostics) == ["expected_digest", "target"]
+    assert len(ran) == 1  # no refused request reached the verifier
+    matching = call(context, "verify_artifact", artifact=written.artifact, level="generated",
+                    target="files", expected_digest=written.digest, path=written.path,
+                    options={})
+    assert matching.result.status == "pass" and len(ran) == 2
+    partial = call(context, "verify_artifact", path=written.path, level="generated")
+    assert sorted(d.path for d in partial.diagnostics) == ["expected_digest", "target"]
+    assert all(d.code == "ARGUMENT_INVALID" for d in partial.diagnostics)
+    assert len(ran) == 2
+
+
+def test_a_job_with_a_conflicting_target_is_refused_before_it_starts(context):
+    """#448: start_verification_job takes the same input and the same rule."""
+    import rdsa.mcp.jobs  # noqa: F401  (registers the job tools)
+
+    written = call(context, "export_model", model=model(context), target="files").result
+    refused = call(context, "start_verification_job", artifact=written.artifact,
+                   level="generated", target="mjcf")
+    assert [(d.code, d.path) for d in refused.diagnostics] == [("ARGUMENT_CONFLICT", "target")]
+    assert context.jobs is None
+
+
+def test_staged_meshes_that_share_a_relative_path(tmp_path):
+    """#453: arm/meshes/base.stl and wrist/meshes/base.stl are two meshes, not one."""
+    from local_fixtures import stl
+    from rdsa.contracts.evidence import sha256_file
+    from rdsa.service.artifacts import staged_meshes
+
+    arm = tmp_path / "meshes" / "arm" / "meshes" / "base.stl"
+    wrist = tmp_path / "meshes" / "wrist" / "meshes" / "base.stl"
+    for file, size in ((arm, (100, 10, 10)), (wrist, (30, 10, 10))):
+        file.parent.mkdir(parents=True)
+        file.write_bytes(stl(*size))
+    snapshot = {"package://arm/meshes/base.stl": sha256_file(arm),
+                "package://wrist/meshes/base.stl": sha256_file(wrist)}
+    assert staged_meshes(tmp_path, snapshot) == []
+    staged = {"package://arm/meshes/base.stl": "meshes/arm/meshes/base.stl",
+              "package://wrist/meshes/base.stl": "meshes/wrist/meshes/base.stl"}
+    assert staged_meshes(tmp_path, snapshot, staged) == []
+    wrist.write_bytes(stl(31, 10, 10))
+    for found in (staged_meshes(tmp_path, snapshot), staged_meshes(tmp_path, snapshot, staged)):
+        assert [(d.code, d.entity) for d in found] == [
+            ("REVISION_CONFLICT", "package://wrist/meshes/base.stl")]
+    wrist.unlink()
+    missing = staged_meshes(tmp_path, snapshot, staged)
+    assert [(d.code, d.entity) for d in missing] == [
+        ("EXPORT_INCOMPLETE", "package://wrist/meshes/base.stl")]
+    assert missing[0].next_action
+
+
+def test_a_bundle_of_two_packages_with_the_same_relative_mesh(tmp_path):
+    """#453, exporter and check together: the urdf_bundle target declares where it copied each
+    mesh, so the check compares each copy with its own source."""
+    from types import SimpleNamespace
+
+    from local_fixtures import stl
+    from rdsa.contracts.evidence import sha256_file
+    from rdsa.export.portable import License
+    from rdsa.service.artifacts import staged_meshes
+    from rdsa.targets import ExportJob
+    from rdsa.targets.portable import BundleOptions, export_bundle
+
+    sources = {}
+    for package, size in (("arm", (100, 10, 10)), ("wrist", (30, 10, 10))):
+        file = tmp_path / "src" / package / "meshes" / "base.stl"
+        file.parent.mkdir(parents=True)
+        file.write_bytes(stl(*size))
+        sources[package] = file
+    urdf = ('<robot name="cell">' + "".join(
+        f'<link name="{p}"><visual><geometry><mesh filename="package://{p}/meshes/base.stl"/>'
+        f'</geometry></visual></link>' for p in sources) + "</robot>")
+    snapshot = {f"package://{p}/meshes/base.stl": sha256_file(f) for p, f in sources.items()}
+    source = SimpleNamespace(
+        urdf=urdf, assembly=None, revision=None,
+        resolve=lambda package, relative: tmp_path / "src" / package / relative,
+        licenses=lambda _package, _file: License(True, "test"))
+    model = SimpleNamespace(name="cell", links=())
+
+    def run(folder):
+        folder.mkdir()
+        output = export_bundle(ExportJob(model=model, options=BundleOptions(),  # type: ignore
+                                         destination=folder, source=source))
+        return output, staged_meshes(folder, snapshot, output.staged)
+
+    output, found = run(tmp_path / "out")
+    assert found == []
+    assert output.staged == {f"package://{p}/meshes/base.stl": f"cell/meshes/{p}/meshes/base.stl"
+                             for p in sources}
+    copy = tmp_path / "out" / "cell" / "meshes" / "wrist" / "meshes" / "base.stl"
+    copy.write_bytes(stl(31, 10, 10))
+    assert [d.entity for d in staged_meshes(tmp_path / "out", snapshot, output.staged)] == [
+        "package://wrist/meshes/base.stl"]

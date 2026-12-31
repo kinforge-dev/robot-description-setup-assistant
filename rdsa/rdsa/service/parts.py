@@ -326,26 +326,34 @@ def _specifications(part: Part) -> dict[str, Quantity]:
     return out
 
 
+# What each named frame of a part means. describe_part and the guidance index (#325) both read it.
+FRAME_CONVENTIONS: dict[str, str] = {
+    "mount": "The part's origin, where it sits on its parent's flange.",
+    "flange": "Where the next part goes; z out of the flange after rpy_rad.",
+    "tcp": "Nominal tool point from the catalog, such as between closed fingertips; not "
+           "calibrated. Measure it before precise work.",
+}
+
+
 def _frames(part: Part) -> list[NamedFrame]:
     catalog = Trace(provenance="sourced", confidence="nominal",
                     source=f"catalog.yaml of {part.package}")
     frames = [NamedFrame(name="mount", link=part.root or None, xyz_m=(0.0, 0.0, 0.0),
                          rpy_rad=(0.0, 0.0, 0.0), relative_to="mount",
-                         convention="The part's origin, where it sits on its parent's flange.",
+                         convention=FRAME_CONVENTIONS["mount"],
                          trace=catalog)]
     if part.flange:
         rpy = tuple(float(v) for v in part.flange_rpy.split())
         frames.append(NamedFrame(
             name="flange", link=part.flange, rpy_rad=rpy, relative_to=part.flange,  # type: ignore[arg-type]
-            convention="Where the next part goes; z out of the flange after rpy_rad.",
+            convention=FRAME_CONVENTIONS["flange"],
             trace=catalog))
     if part.tcp:
         xyz = tuple(float(v) for v in part.tcp.split())
         frames.append(NamedFrame(
             name="tcp", link=f"{part.id}_tcp", xyz_m=xyz, rpy_rad=(0.0, 0.0, 0.0),  # type: ignore[arg-type]
             relative_to="mount",
-            convention="Nominal tool point from the catalog, such as between closed fingertips; "
-                       "not calibrated. Measure it before precise work.",
+            convention=FRAME_CONVENTIONS["tcp"],
             trace=catalog))
     return frames
 

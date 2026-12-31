@@ -55,7 +55,8 @@ CI runs all of them on Jazzy, and once a week on Humble. A [dev container](../.d
 
 ### Acceptance checks of exported packages
 
-[`tests/acceptance/`](../tests/acceptance) has the checks of #246, #247 and #266, which CI runs on Jazzy in the job
+[docs/acceptance.md](acceptance.md) lists the whole release gate of #266. [`tests/acceptance/`](../tests/acceptance) has the
+checks of #246, #247 and #266 on exported packages, which CI runs on Jazzy in the job
 `clean-workspace`. With the description packages sourced and `rdsa/` on the Python path:
 
 ```bash
@@ -64,6 +65,13 @@ python3 tests/acceptance/ros_acceptance.py /tmp/exports /tmp/reports   # in a RO
 python3 tests/acceptance/check_bundle.py /tmp/exports/bundle/ur10e_robotiq_2f85_pedestal_large \
   --expect tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json  # anywhere, without ROS
 ```
+
+`export_packages.py` gets the arm, the assembly and the bundle from `rdsa-mcp`, through a real MCP client over stdio
+(`resolve_assembly`, `export_model`, `verify_artifact`), so every later check runs on what an agent receives. It also
+needs the `mcp` package of `rdsa/requirements-mcp.txt`. It stops if a ROS 2 package from `export_model` differs in any
+byte from the one the app downloads. `exports.json` keeps every call and answer. The bundle copies licenses only where
+it finds them beside the installed meshes. A workspace built with `--symlink-install`, as `bootstrap.sh` builds it, has
+them. A plain `colcon build` does not install them, so the bundle reports `ASSET_NOT_REDISTRIBUTABLE`.
 
 The expected poses of `ur10e_robotiq_2f85_pedestal_large.json` come from `expectations.py`, which works them out from
 the Denavit-Hartenberg table of Universal Robots and never reads a URDF. `ros_acceptance.py` checks that a package
@@ -74,12 +82,31 @@ The runner itself is [`rdsa/rdsa/verify/clean_workspace.py`](../rdsa/rdsa/verify
 `check_package.py` beside it; both need only the Python of ROS. The target `ros2_description` uses them as its
 verifier at the levels `generated` (files only, no ROS), `build` and `runtime`; without ROS 2, vcstool, colcon or rosdep
 the checks of the last two are `not_run`, never `pass`. The targets `urdf`, `urdf_bundle` and `xacro` write the URDF
-with its references, the URDF with its meshes beside it, and the editable xacro.
+with its references, the URDF with its meshes beside it, and the editable xacro. `urdf_bundle` is verified at the
+levels `static` and `pybullet`, which loads the same bundle in PyBullet (docs/simulators.md).
 
 A change of only text and pictures, such as `docs/`, `README.md` or the issue forms, skips the build: the list of such
 paths is in [`tools/ci_changes.py`](../tools/ci_changes.py). On `master` it skips only when CI passed on the commit
 before. License files always build, because the mesh bundle carries them. Lint and the check of the pull request
 description always run.
+
+`ci.yml` also runs for GitHub's merge queue (the `merge_group` event), and there it always builds. The queue merges a
+group of pull requests only once the checks that `master` requires passed on all of them together, so any check that
+is made required must also run on `merge_group`: a check that never reports keeps the queue waiting. Mesh bundles and
+releases still come only from a push to `master`.
+
+The organization gets 20 runners at a time, so jobs wait for each other. In the queue only `lint`, `changes` and
+`build-and-test` run: the other jobs (`docker`, `mcp-install`, `clean-workspace`, `simulator-models`, `gazebo-models`) gate nothing
+there, and they run on the pull request and again on the push to `master`. A job that becomes required must run on
+`merge_group` again, because GitHub counts a skipped job as passed. `lint` and `mcp-install` do not depend on the ROS
+version, so the Humble run (`humble.yml`, and the Humble half of `weekly.yml` and `release.yml`) leaves them to Jazzy.
+
+The queue makes `master` the very commit it tested. So on a push to `master`, `build-and-test` (Jazzy) does not run
+again when a `merge_group` run of that same commit passed it and still has its packages: `changes` finds that run,
+and `clean-workspace`, `simulator-models`, `gazebo-models` and `publish-meshes` take its packages and new meshes from there. A push
+that did not come through the queue, a queue run that failed, or one whose artifacts expired builds as before. Every
+other job, Humble included, runs on `master` as it did, so Release and the website still start only from a CI run
+that passed completely.
 
 ## Tools
 
@@ -92,6 +119,7 @@ description always run.
 | [`tools/render_images.py`](../tools/render_images.py) | Draws the catalog pictures with the 3D viewer of a running app |
 | [`frontend/start-animation/`](../frontend/start-animation) | Draws the start screen animation: robots, poses and timing are in `timeline.ts`, how to run it is in `render.py`. `readme_gif.py` makes the README pictures from it |
 | [`tools/check-submodules.sh`](../tools/check-submodules.sh) | Checks that every submodule commit is on a branch or tag |
+| [`tools/set-repo-owner.sh`](../tools/set-repo-owner.sh) | Points every link to this repository and its website at a new GitHub owner, such as after a rename of the organization: `tools/set-repo-owner.sh <owner>`. `tests/test_repo_owner.py` fails while a link names another owner |
 | [`tools/robot_check/`](../tools/robot_check) | The check of the robot packages |
 | [`docker/image.sh`](../docker/image.sh) | Builds and tests the Docker image |
 

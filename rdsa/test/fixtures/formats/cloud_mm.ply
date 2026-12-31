@@ -1,0 +1,19 @@
+ply
+format ascii 1.0
+comment rdsa make_formats.py: a scan, points only
+element vertex 8
+property float x
+property float y
+property float z
+property uchar red
+property uchar green
+property uchar blue
+end_header
+0 0 0 200 200 200
+100 0 0 200 200 200
+0 200 0 200 200 200
+100 200 0 200 200 200
+0 0 300 200 200 200
+100 0 300 200 200 200
+0 200 300 200 200 200
+100 200 300 200 200 200

@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Run the paired-runtime gate (#316) on an authored fixture, with or without a planted fault.
+
+    python3 tests/runtime_gate/run_gate.py OUT --fixture demo_cell|analytic_arm
+        [--fault NAME] [--without tf|mujoco] [--history DIR] [--label TEXT]
+
+OUT must not exist. The steps:
+
+1. Write the fixture's raw inputs (tools/demo_robot.py, or the closed-form arm below): a DH
+   table, jaw parameters, box meshes and their mass properties. No robot XML.
+2. Author it in process through the same MCP tools as #300 (rdsa.api.Client): draft,
+   generate, bind meshes and masses, finalize, resolve. A *source* fault is an edit of the
+   draft here, so both exporters read the same mistake.
+3. Export ros2_description and mjcf. An *adapter* fault changes one export only afterwards.
+4. Jazzy: rdsa/rdsa/verify/tf_capture.py builds the package in a fresh workspace with
+   colcon --parallel-workers 1 and reads TF at every vector of the oracle (needs a sourced
+   ROS 2). MuJoCo: rdsa.verify.mujoco_observe loads the MJCF from a fresh folder.
+5. Compare both with the frozen oracle (tests/runtime_gate/oracles/<fixture>.json) and write
+   OUT/gate.json; with --history, also add it to the history there.
+
+Exits 0 when the gate passes, 1 when it fails, 2 when a required runtime did not run. --without
+withholds one runtime on purpose, to show that the gate is then not_run.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(ROOT / "rdsa"), str(ROOT / "tools")]
+
+import demo_robot  # noqa: E402
+
+ZERO = {"translation_m": [0.0, 0.0, 0.0], "rpy_rad": [0.0, 0.0, 0.0]}
+
+# Faults: (where, what). "source" edits the draft before export; "mjcf" or "tf" changes that
+# one export after it was written.
+FAULTS: dict[str, tuple[str, list[dict[str, Any]] | str]] = {
+    "wrong_yaw": ("source", [{"op": "set", "path": "demo_jaws/joints/adapter_joint/origin",
+                              "value": {"translation_m": [0.0, 0.0, 0.02],
+                                        "rpy_rad": [0.0, 0.0, math.pi / 2]}}]),
+    "missing_mimic": ("source", [{"op": "set", "value": None,
+                                  "path": "demo_jaws/joints/finger_right_joint/coupling"}]),
+    "adapter_shift_15mm": ("source", [{
+        "op": "set", "path": "demo_jaws/joints/adapter_joint/origin",
+        "value": {"translation_m": [0.0, 0.0, 0.035], "rpy_rad": [0.0, 0.0, 0.0]}}]),
+    "mjcf_axis_reversed": ("mjcf", "demo_arm_j2"),
+    "analytic_mjcf_axis_reversed": ("mjcf", "analytic_arm_j2"),
+}
+
+ANALYTIC_PIECES = [  # (link, file, box size m, centre in the link frame)
+    ("base_link", "arm/meshes/base.stl", (0.16, 0.16, 0.08), (0, 0, 0.04)),
+    ("link_1", "arm/meshes/link_1.stl", (0.1, 0.25, 0.1), (0, -0.125, 0)),
+    ("link_2", "arm/meshes/link_2.stl", (0.3, 0.08, 0.08), (-0.15, 0, 0)),
+    ("link_3", "arm/meshes/link_3.stl", (0.2, 0.06, 0.06), (-0.1, 0, 0)),
+]
+
+
+def write_analytic(folder: Path) -> None:
+    """The closed-form arm of oracles.py as raw inputs: its DH table and four boxes (CC0-1.0)."""
+    sys.path.insert(0, str(HERE))
+    from oracles import ANALYTIC_DH
+
+    (folder / "arm" / "meshes").mkdir(parents=True)
+    (folder / "arm" / "dh.csv").write_text(ANALYTIC_DH)
+    masses = {}
+    for link, path, size, centre in ANALYTIC_PIECES:
+        (folder / path).write_bytes(demo_robot.stl(demo_robot.corners(size, centre), 1000.0))
+        masses[f"analytic_arm/{link}"] = demo_robot.box_inertial(size, centre)
+    (folder / "masses.json").write_text(json.dumps(masses, indent=1) + "\n")
+    (folder / "LICENSE").write_text("CC0-1.0\n")
+
+
+def pieces(fixture: str, source: Path) -> list[tuple[str, str, str, str, dict[str, Any]]]:
+    """(component, link, path in its folder, unit, inertial) of every piece."""
+    if fixture == "analytic_arm":
+        masses = json.loads((source / "masses.json").read_text())
+        return [("analytic_arm", link, path.removeprefix("arm/"), "mm",
+                 masses[f"analytic_arm/{link}"]) for link, path, _s, _c in ANALYTIC_PIECES]
+    import yaml
+
+    masses = yaml.safe_load((source / "masses.yaml").read_text())
+    return [(component, link, path.split("/", 1)[1], unit, masses[f"{component}/{link}"])
+            for component, link, path, unit, _size, _centre in demo_robot.PIECES]
+
+
+def must(answer: dict[str, Any], status: str = "ok") -> dict[str, Any]:
+    if answer.get("status") != status:
+        raise SystemExit(f"expected {status}: {json.dumps(answer)[:2000]}")
+    return answer
+
+
+def author(fixture: str, source: Path, work: Path, edits: list[dict[str, Any]]
+           ) -> dict[str, Any]:
+    """Steps 2 and 3: the exported ros2_description and mjcf folders and the model revision."""
+    from rdsa.api import Client
+
+    client = Client([ROOT / "rdsa_parts" / "catalog.yaml"], source, work)
+
+    def call(name: str, arguments: dict[str, Any], status: str = "ok") -> dict[str, Any]:
+        return must(client.call(name, arguments).model_dump(mode="json"), status)
+
+    arm = "analytic_arm" if fixture == "analytic_arm" else "demo_arm"
+    call("create_draft", {"project": "gate", "id": fixture, "title": fixture})
+    revision = call("draft_generate", {
+        "project": "gate", "expected_revision": 1, "id": arm, "generator": "dh_table",
+        "file": "arm/dh.csv", "base": ZERO})["result"]["revision"]
+    components = [(arm, "arm")]
+    if fixture == "demo_cell":
+        revision = call("draft_generate", {
+            "project": "gate", "expected_revision": revision, "id": "demo_jaws",
+            "generator": "parallel_jaws", "file": "gripper/jaws.yaml"})["result"]["revision"]
+        components.append(("demo_jaws", "gripper"))
+    bind = []
+    for component, link, path, unit, inertial in pieces(fixture, source):
+        bind.append({"op": "set", "path": f"{component}/links/{link}/geometry", "value": [{
+            "id": "body", "role": "both", "shape": "mesh", "mesh": {"path": path, "unit": unit},
+            "origin": ZERO}]})
+        bind.append({"op": "set", "path": f"{component}/links/{link}/inertial",
+                     "value": inertial})
+    revision = call("edit_draft", {"project": "gate", "expected_revision": revision,
+                                   "edits": bind})["result"]["revision"]
+    if edits:
+        revision = call("edit_draft", {"project": "gate", "expected_revision": revision,
+                                       "edits": edits})["result"]["revision"]
+    handles = {component: call("finalize_draft", {
+        "project": "gate", "component": component, "folder": folder})["result"]["handle"]
+        for component, folder in components}
+    instances = [{"id": "arm", "source": {"kind": "local", "handle": handles[arm]},
+                  "transform": ZERO}]
+    if fixture == "demo_cell":
+        instances.append({"id": "gripper",
+                          "source": {"kind": "local", "handle": handles["demo_jaws"]},
+                          "parent": {"instance": "arm", "frame": "flange"},
+                          "transform": ZERO})
+    resolved = call("resolve_assembly", {"spec": {"id": fixture, "instances": instances}})
+    model = resolved["result"]
+    out: dict[str, Any] = {"model_revision": model.get("revision"), "draft_revision": revision}
+    for target in ("ros2_description", "mjcf"):
+        exported = call("export_model", {
+            "model": model["handle"], "target": target,
+            "allow_approximations": ["geometry.mesh.collision"]})["result"]
+        out[target] = work / exported["path"]
+        out[f"{target}_digest"] = exported["digest"]
+    return out
+
+
+def reverse_mjcf_axis(folder: Path, joint: str) -> None:
+    """An adapter regression in the MuJoCo export only: one hinge turns the other way."""
+    import xml.etree.ElementTree as ET
+
+    model = next(folder.rglob("mujoco.json")).parent
+    manifest = json.loads((model / "mujoco.json").read_text())
+    path = model / manifest["model"]
+    tree = ET.parse(path)
+    found = [j for j in tree.iter("joint") if j.get("name") == joint]
+    if len(found) != 1:
+        raise SystemExit(f"no single joint {joint} in {path.name}")
+    axis = [-float(v) + 0.0 for v in found[0].get("axis", "0 0 1").split()]
+    found[0].set("axis", " ".join(repr(v) for v in axis))
+    tree.write(path, encoding="unicode")
+
+
+def capture_tf(package: Path, workspace: Path, oracle: Path, out: Path) -> dict[str, Any]:
+    if not os.environ.get("ROS_DISTRO") or shutil.which("ros2") is None:
+        return {"status": "not_run", "reason": "no sourced ROS 2 here: TF was not captured",
+                "runtimes": [{"name": "ros2", "version": None,
+                              "detail": "source /opt/ros/jazzy/setup.bash"}]}
+    python = shutil.which("python3") or sys.executable  # the Python of ROS
+    done = subprocess.run([python, str(ROOT / "rdsa" / "rdsa" / "verify" / "tf_capture.py"),
+                           str(package), str(workspace), str(oracle), str(out)],
+                          capture_output=True, text=True, check=False)
+    if not out.is_file():
+        return {"status": "failed", "reason": "tf_capture.py wrote nothing",
+                "log": (done.stdout + done.stderr)[-4000:], "runtimes": []}
+    return json.loads(out.read_text())
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--fixture", choices=("demo_cell", "analytic_arm"), default="demo_cell")
+    parser.add_argument("--fault", choices=sorted(FAULTS))
+    parser.add_argument("--without", choices=("tf", "mujoco"), action="append", default=[])
+    parser.add_argument("--history", type=Path)
+    parser.add_argument("--label")
+    options = parser.parse_args(argv)
+    from rdsa.contracts.evidence import identify
+    from rdsa.verify import mujoco_observe
+    from rdsa.verify import runtime_gate as gate
+
+    out = options.out.resolve()
+    if out.exists():
+        raise SystemExit(f"{out} exists")
+    source, work = out / "source", out / "work"
+    if options.fixture == "demo_cell":
+        demo_robot.write(source)
+    else:
+        write_analytic(source)
+    work.mkdir(parents=True)
+    oracle_file = HERE / "oracles" / f"{options.fixture}.json"
+    oracle = gate.load_oracle(oracle_file)  # frozen before any adapter runs
+    where, what = FAULTS[options.fault] if options.fault else ("none", [])
+    inputs = {p.relative_to(source).as_posix(): identify(p).digest
+              for p in sorted(source.rglob("*")) if p.is_file()}
+    made = author(options.fixture, source, work, what if where == "source" else [])  # type: ignore[arg-type]
+    if where == "mjcf":
+        reverse_mjcf_axis(made["mjcf"], str(what))
+    package = next(p for p in made["ros2_description"].iterdir() if p.is_dir())
+    observations = []
+    if "tf" in options.without:
+        observations.append(gate.not_run("tf", "TF was withheld on purpose (--without tf)"))
+    else:
+        capture = capture_tf(package, out / "ws", oracle_file, out / "tf.json")
+        observations.append(gate.tf_observation(capture, identify(package)))
+    if "mujoco" in options.without:
+        observations.append(gate.not_run("mujoco",
+                                         "MuJoCo was withheld on purpose (--without mujoco)"))
+    else:
+        observations.append(mujoco_observe.observe(made["mjcf"], oracle))
+    report = gate.evaluate(oracle, observations, subject={
+        "fixture": options.fixture, "inputs": inputs, "model_revision": made["model_revision"],
+        "fault": {"name": options.fault, "where": where} if options.fault else None,
+        "artifacts": {t: made[f"{t}_digest"] for t in ("ros2_description", "mjcf")}})
+    (out / "gate.json").write_text(gate.as_json(report))
+    if options.history:
+        gate.History(options.history).record(report, options.label or options.fault or "input")
+    worst = report["worst_failing"]
+    print(json.dumps({"status": report["status"], "failing": {
+        k: sorted(v) for k, v in gate.named_failures(report).items()},
+        "worst": worst and {k: worst[k] for k in ("runtime", "case", "frame", "position_m",
+                                                  "angle_rad")}}))
+    return {"pass": 0, "fail": 1}.get(report["status"], 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

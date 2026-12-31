@@ -171,3 +171,45 @@ def test_the_program_writes_a_report_per_package(ros, tmp_path, monkeypatch, cap
                                      str(archive)])
     with pytest.raises(SystemExit, match="not empty"):
         main()
+
+
+def authored(tmp_path: Path) -> Path:
+    """The package of authored components that export_model writes for the #300 robot."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests" / "acceptance"))
+    import authored_robot
+
+    out = tmp_path / "demo"
+    authored_robot.main(out)
+    report = json.loads((out / "report.json").read_text())
+    export = out / "work" / report["delivery"]["ros2_description"]["path"]
+    return next(p for p in export.iterdir() if (p / "package.xml").is_file())
+
+
+def test_an_authored_package_has_nothing_to_pin_or_fetch(ros, tmp_path):
+    """#501: no assembly.json and no dependencies.repos, only provenance.json."""
+    pytest.importorskip("mcp")
+    folder = authored(tmp_path)
+    assert (folder / "provenance.json").is_file() and not (folder / "assembly.json").exists()
+    generated = go(tmp_path, folder, "generated")
+    assert statuses(generated) == {"unpack": "pass", "pins": "pass", "readme": "pass"}
+    assert generated["status"] == "pass"
+    report = go(tmp_path, folder)
+    assert list(statuses(report).items()) == [
+        ("unpack", "pass"), ("base", "pass"), ("pins", "pass"), ("readme", "pass"),
+        ("acquire", "pass"), ("rosdep", "pass"), ("build", "pass"), ("resolved", "pass"),
+        ("check", "pass"), ("rviz", "not_run"), ("again", "pass")]
+
+
+def test_a_package_that_rdsa_did_not_write_fails_without_a_crash(ros, tmp_path):
+    folder = tmp_path / "foreign"
+    folder.mkdir()
+    (folder / "package.xml").write_text("<package><name>foreign</name></package>")
+    report = go(tmp_path, folder, "generated")
+    assert statuses(report) == {"unpack": "pass", "pins": "fail"}
+    assert report["checks"][-1]["diagnostics"][0]["code"] == "PACKAGE_RECIPE_MISSING"
+    (folder / "provenance.json").write_text("{}")
+    broken = go(tmp_path, folder, "generated")
+    assert next(c for c in broken["checks"] if c["id"] == "pins")["diagnostics"][0]["code"] \
+        == "PROVENANCE_INVALID"
