@@ -818,7 +818,8 @@ jobs:
 
       - name: Get PyBullet in the image's Python 3.11
         run: |
-          python311=$(ls -d /opt/hostedtoolcache/Python/3.11.*/x64/bin/python3 | sort -V | tail -1)
+          python311=$(printf '%s\n' /opt/hostedtoolcache/Python/3.11.*/x64/bin/python3 \
+            | sort -V | tail -1)
           "$python311" -m venv /tmp/pb
           /tmp/pb/bin/pip install pybullet==3.2.7 "numpy<2.4"
 
