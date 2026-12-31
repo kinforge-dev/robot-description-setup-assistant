@@ -166,7 +166,8 @@ def skip_reason(trial: dict[str, Any], case: Case, digest: str, output: Path) ->
     if trial.get("case_set", {}).get("digest") != digest:
         return "case_set_mismatch"
     runtimes = trial.get("conditions", {}).get("runtimes", {})
-    mismatch = any(runtimes.get(r) for r in case.absent) or not all(
+    mismatch = any(runtimes.get(r) for r in case.absent) or bool(
+        case.absent and runtimes.get("containers")) or not all(
         runtimes.get(r) for r in case.data.get("runtimes", {}).get("needed", []))
     if mismatch and "runtime_mismatch" in case.data["skip"]:
         return "runtime_mismatch"

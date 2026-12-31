@@ -35,6 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--catalog-file", type=Path, action="append", default=[])
     p.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
                    help="an environment variable for the agent; {model} is replaced")
+    p.add_argument("--no-containers", action="store_true",
+                   help="hide Docker, Podman and nerdctl from the agent (#491)")
     p.add_argument("--claude-code-one-model", action="store_true",
                    help="pin Claude Code's advisor, subagents and model aliases to --model")
     p.add_argument("--capabilities", type=Path, help="a get_capabilities reply to judge "
@@ -83,6 +85,8 @@ def main(argv: list[str] | None = None) -> int:
     if options.action == "run":
         chosen = options.case or list(found)
         env = dict(trial.CLAUDE_CODE_ONE_MODEL) if options.claude_code_one_model else {}
+        if options.no_containers:
+            env.update(trial.NO_CONTAINERS)
         for item in options.env:
             name, _, value = item.partition("=")
             env[name] = value

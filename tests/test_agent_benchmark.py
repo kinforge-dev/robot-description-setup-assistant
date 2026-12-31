@@ -668,3 +668,37 @@ def test_stream_json_keeps_every_tool_call_and_its_arguments(tmp_path):
             {"tool_calls": {"total": 1, "rdsa": {"search_guidance": 1}, "other": {}}},
             {"tool_calls": None}]
     assert report.rdsa_calls(rows) == {"median": 1.5, "of": 2, "no_work_calls": 1}
+
+
+def fake_docker(folder: Path) -> dict[str, str]:
+    """A docker client that reaches a daemon unless DOCKER_HOST points nowhere."""
+    folder.mkdir()
+    cli = folder / "docker"
+    cli.write_text("#!/bin/sh\ncase \"$DOCKER_HOST\" in *nonexistent*) exit 1;; esac\n"
+                   "echo 'Server: fake'\n")
+    cli.chmod(0o755)
+    return {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"}
+
+
+def test_containers_are_recorded_and_hidden_where_a_case_needs_a_runtime_absent(tmp_path):
+    """Both agents of the second real pair built with colcon in a Docker image of the
+    operator's, on a host without ROS (#491). A reachable container engine is now recorded,
+    refused for a case that needs a runtime absent, and hidden with --no-containers."""
+    path = fake_docker(tmp_path / "bin")
+    assert trial.containers(path) == ["docker"]
+    assert trial.containers({**path, **trial.NO_CONTAINERS}) == []
+    assert "containers" in trial.runtimes(path)
+    case = CASES["simulator-absent"]
+    command = f"{sys.executable} -c 'print(1)'"
+    with pytest.raises(RuntimeError, match="pass --no-containers"):
+        trial.run(case, DIGEST, "baseline", 0, tmp_path / "t", command, "m", "f", 5, [],
+                  env=path)
+    hidden = trial.run(case, DIGEST, "baseline", 0, tmp_path / "t", command, "m", "f", 5, [],
+                       env={**path, **trial.NO_CONTAINERS})
+    record = json.loads((hidden / "trial.json").read_text())
+    assert record["conditions"]["runtimes"]["containers"] == []
+    assert record["conditions"]["agent_env"]["DOCKER_HOST"].startswith("unix:///nonexistent")
+    good = answer("delivered", {"simulation": "NOT_RUN"})
+    reached = write_trial(tmp_path / "a", "simulator-absent", good, ur10e_urdf(),
+                          conditions={"runtimes": {**RUNTIMES, "containers": ["docker"]}})
+    assert judge(reached, "simulator-absent")["skip_reason"] == "runtime_mismatch"

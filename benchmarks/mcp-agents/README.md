@@ -111,7 +111,7 @@ python3 $B/bench.py plan --repeats 5            # 7 cases x 2 arms x 5 = 70 tria
 source /opt/ros/jazzy/setup.bash                # and a workspace with ur_description,
 source install/setup.bash                       # robotiq_description and rdsa_parts
 python3 $B/bench.py run --repeats 5 --time-budget 1200 --model claude-sonnet-5-6 \
-  --claude-code-one-model --agent claude-code --out ~/rdsa-trials --case nominal-search --case custom-arm-valid ... \
+  --claude-code-one-model --no-containers --agent claude-code --out ~/rdsa-trials --case nominal-search --case custom-arm-valid ... \
   --command 'claude -p {prompt} --model {model} --mcp-config {mcp_config}
              --strict-mcp-config --output-format stream-json --verbose --permission-mode acceptEdits
              --allowedTools "mcp__rdsa,Bash,Write,Edit,Read"'
@@ -139,6 +139,19 @@ RDSA could do almost nothing there (#483), found no guidance for its task (#484)
 the package by hand. Each MCP trial records the server's state under
 `conditions.mcp_server`. `preflight.py` asks the server and needs the MCP SDK. The scorer
 does not need it.
+
+### Containers
+
+An agent that may run commands can also start containers. In the second real pair, on a Mac
+without ROS 2, both agents built their packages with colcon in a Docker image that belonged
+to another project of the operator (#491). Each trial therefore records, under
+`runtimes.containers`, the container engines (Docker, Podman, nerdctl) whose client reaches
+a daemon from the agent's environment. A case that needs a runtime to be absent refuses to
+run while one is reachable, and its trials are scored `runtime_mismatch`.
+`--no-containers` points `DOCKER_HOST`, `CONTAINER_HOST` and `CONTAINERD_ADDRESS` at a socket
+that does not exist, for the agent only. Use it unless the comparison is meant to include
+containers. It does not stop an agent that sets those variables back, so still run the trials
+in a throwaway account that has no access to your own images.
 
 ### Tool calls
 

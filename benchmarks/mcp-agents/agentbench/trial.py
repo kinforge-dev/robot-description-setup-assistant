@@ -34,16 +34,44 @@ def _share_dirs() -> list[Path]:
             if p]
 
 
-def runtimes() -> dict[str, bool]:
-    """What this machine offers the agent. Recorded with every trial: two runs pair only when
-    they saw the same."""
+CONTAINER_CLIS = ("docker", "podman", "nerdctl")
+# Set for the agent by --no-containers: each engine's client then finds no daemon, so an
+# agent cannot reach an image of the operator's that has ROS or a simulator (#491).
+NO_CONTAINERS = {"DOCKER_HOST": "unix:///nonexistent/rdsa-bench-no-containers.sock",
+                 "CONTAINER_HOST": "unix:///nonexistent/rdsa-bench-no-containers.sock",
+                 "CONTAINERD_ADDRESS": "/nonexistent/rdsa-bench-no-containers.sock"}
+
+
+def containers(env: dict[str, str] | None = None) -> list[str]:
+    """The container engines whose client reaches a daemon with the agent's environment. An
+    agent allowed to run commands can build or simulate in any image there."""
+    env = {**os.environ, **(env or {})}
+    found = []
+    for cli in CONTAINER_CLIS:
+        path = shutil.which(cli, path=env.get("PATH"))
+        if path is None:
+            continue
+        try:
+            done = subprocess.run([path, "version"], env=env, capture_output=True,
+                                  timeout=20, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if done.returncode == 0:
+            found.append(cli)
+    return found
+
+
+def runtimes(env: dict[str, str] | None = None) -> dict[str, Any]:
+    """What this machine offers the agent, with the agent's environment. Recorded with every
+    trial: two runs pair only when they saw the same."""
     shares = _share_dirs()
     found = {name: any((s / name / "package.xml").is_file() for s in shares)
              for name in DESCRIPTION_PACKAGES}
     return {"ros2": shutil.which("ros2") is not None, "colcon": shutil.which("colcon") is not None,
             "xacro": shutil.which("xacro") is not None,
             "mujoco": importlib.util.find_spec("mujoco") is not None,
-            "ros_description_packages": all(found.values())}
+            "ros_description_packages": all(found.values()),
+            "containers": containers(env)}
 
 
 def catalog_digest(files: list[Path]) -> str:
@@ -251,10 +279,15 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
     without one, or with one that is not ready, is refused before anything runs."""
     if arm not in ARMS:
         raise ValueError(f"arm must be one of {ARMS}")
-    have = runtimes()
+    extra = {k: v.format(model=model) for k, v in (env or {}).items()}
+    have = runtimes(extra)
     wrong = [r for r in case.absent if have.get(r)]
     if wrong:
         raise RuntimeError(f"{case.id} must run where {', '.join(wrong)} is not installed")
+    if case.absent and have["containers"]:
+        raise RuntimeError(f"{case.id} must run where {', '.join(case.absent)} cannot be "
+                           f"reached, but the agent can start containers with "
+                           f"{', '.join(have['containers'])}: pass --no-containers")
     if arm == "mcp" and not (server or {}).get("ready"):
         why = "; ".join((server or {}).get("problems") or ["the server was not checked"])
         raise RuntimeError(f"the MCP arm's server cannot do the cases' work: {why}")
@@ -272,7 +305,6 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
     values = {"prompt": prompt, "prompt_file": prompt_file, "workspace": workspace,
               "mcp_config": config, "model": model}
     argv = [part.format(**values) for part in shlex.split(command)]
-    extra = {k: v.format(model=model) for k, v in (env or {}).items()}
     started, infra, code, timed_out = time.time(), False, None, False
     try:
         done = subprocess.run(argv, cwd=workspace, capture_output=True, text=True,
