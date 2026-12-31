@@ -331,6 +331,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         anyio.run(serve, context, record)
     except KeyboardInterrupt:
         pass
+    finally:
+        context.close()  # the session's scratch folders and part copies (#457)
     # The wire is closed; whatever a tool still prints goes to stderr.
     sys.stdout = sys.stderr
     os.dup2(2, 1)

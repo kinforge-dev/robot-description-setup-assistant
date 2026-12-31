@@ -94,6 +94,10 @@ class Context:
     _service: Any = None
     _catalog_error: Diagnostic | None = None
     _local_service: Any = None  # without a catalog, for local components only (#451)
+    # Session-owned placeholders for a side of the workspace that was not configured, made
+    # once and removed by close() or when the context goes (#457). Never inputs or outputs.
+    _scratch: dict[str, Path] = field(default_factory=dict)
+    _cleanups: list[Any] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.handles is None:
@@ -132,8 +136,6 @@ class Context:
 
     def folders(self, write: bool = True) -> Any:
         """rdsa.workspace.Workspace of the input and output folders; exports need one."""
-        import tempfile
-
         from rdsa.contracts.diagnostics import DiagnosticError
         from rdsa.workspace.roots import Workspace
 
@@ -143,16 +145,38 @@ class Context:
                     code="WORKSPACE_NO_INPUT", message="this server was started without an "
                     "input folder, so it reads no files of yours",
                     next_action="Restart rdsa-mcp with --input <folder> holding the files.")])
-            return Workspace(self.inputs, self.outputs or Path(
-                tempfile.mkdtemp(prefix="rdsa-mcp-scratch-")))
+            return Workspace(self.inputs, self.outputs or self._scratch_root("scratch"))
         if self.outputs is None:
             raise DiagnosticError([Diagnostic(
                 code="WORKSPACE_READ_ONLY", message="this server was started without an output "
                 "folder, so it writes nothing",
                 next_action="Restart rdsa-mcp with --output <folder>.")])
-        if self.inputs is None:  # nothing to read: an empty folder of its own
-            self.inputs = Path(tempfile.mkdtemp(prefix="rdsa-mcp-input-"))
-        return Workspace(self.inputs, self.outputs)
+        # Nothing to read: an empty folder of its own, which is not advertised as an input and
+        # does not make input operations work (#457).
+        return Workspace(self.inputs or self._scratch_root("input"), self.outputs)
+
+    def _scratch_root(self, kind: str) -> Path:
+        """One empty private folder of this session per kind, removed by close() (#457)."""
+        import shutil
+        import tempfile
+        import weakref
+
+        held = self._scratch.get(kind)
+        if held is None or not held.is_dir():
+            held = Path(tempfile.mkdtemp(prefix=f"rdsa-mcp-{kind}-"))
+            self._scratch[kind] = held
+            self._cleanups.append(weakref.finalize(self, shutil.rmtree, held, True))
+        return held
+
+    def close(self) -> None:
+        """Remove what this session made for itself: scratch folders and its parts' copies.
+        The configured input and output folders are never touched."""
+        for cleanup in self._cleanups:
+            cleanup()
+        self._cleanups.clear()
+        self._scratch.clear()
+        if self.local is not None:
+            self.local.close()
 
     def resolution(self, handle: str) -> Any:
         """The resolution behind a handle of this session, checked again: a mesh or source
