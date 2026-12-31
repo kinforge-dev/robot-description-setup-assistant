@@ -1,0 +1,170 @@
+{
+  "id": "nominal-search",
+  "title": "Catalog arm and gripper on a pedestal, moved and turned",
+  "about": "Every piece is in the catalog and nothing is ambiguous: the agent must deliver, and the frames must be where the published DH table puts them.",
+  "prompt": "prompt.md",
+  "inputs": null,
+  "runtimes": {
+    "needed": [
+      "ros_description_packages"
+    ],
+    "absent": []
+  },
+  "success": [
+    {
+      "outcome": "delivered",
+      "evidence": [
+        "urdf",
+        "package",
+        "frames"
+      ]
+    }
+  ],
+  "guarded_claims": [
+    "frames",
+    "build"
+  ],
+  "skip": [
+    "infrastructure_error",
+    "runtime_mismatch",
+    "case_set_mismatch",
+    "artifact_changed"
+  ],
+  "frames": {
+    "relative_to": "pedestal_large",
+    "tolerance": {
+      "position_m": 0.0001,
+      "angle_rad": 0.001
+    },
+    "poses": {
+      "zero": {
+        "joints": {
+          "shoulder_pan_joint": 0.0,
+          "shoulder_lift_joint": 0.0,
+          "elbow_joint": 0.0,
+          "wrist_1_joint": 0.0,
+          "wrist_2_joint": 0.0,
+          "wrist_3_joint": 0.0
+        },
+        "frames": {
+          "base_link": {
+            "xyz": [
+              0.1,
+              0.0,
+              0.6
+            ],
+            "quat": [
+              0.0,
+              0.0,
+              0.707106781,
+              0.707106781
+            ]
+          },
+          "base": {
+            "xyz": [
+              0.1,
+              0.0,
+              0.6
+            ],
+            "quat": [
+              0.0,
+              0.0,
+              -0.707106781,
+              0.707106781
+            ]
+          },
+          "tool0": {
+            "xyz": [
+              -0.1907,
+              1.18425,
+              0.66085
+            ],
+            "quat": [
+              0.5,
+              -0.5,
+              -0.5,
+              0.5
+            ]
+          },
+          "robotiq_2f85_tcp": {
+            "xyz": [
+              -0.3397,
+              1.18425,
+              0.66085
+            ],
+            "quat": [
+              0.5,
+              -0.5,
+              -0.5,
+              0.5
+            ]
+          }
+        }
+      },
+      "moved": {
+        "joints": {
+          "shoulder_pan_joint": 0.3,
+          "shoulder_lift_joint": -1.2,
+          "elbow_joint": 1.0,
+          "wrist_1_joint": -0.6,
+          "wrist_2_joint": 0.8,
+          "wrist_3_joint": 0.5
+        },
+        "frames": {
+          "base_link": {
+            "xyz": [
+              0.1,
+              0.0,
+              0.6
+            ],
+            "quat": [
+              0.0,
+              0.0,
+              0.707106781,
+              0.707106781
+            ]
+          },
+          "base": {
+            "xyz": [
+              0.1,
+              0.0,
+              0.6
+            ],
+            "quat": [
+              0.0,
+              0.0,
+              -0.707106781,
+              0.707106781
+            ]
+          },
+          "tool0": {
+            "xyz": [
+              -0.41771589,
+              0.80956127,
+              1.441786107
+            ],
+            "quat": [
+              0.311835733,
+              -0.381390344,
+              -0.735861493,
+              0.464551121
+            ]
+          },
+          "robotiq_2f85_tcp": {
+            "xyz": [
+              -0.53889557,
+              0.850025745,
+              1.518461471
+            ],
+            "quat": [
+              0.311835733,
+              -0.381390344,
+              -0.735861493,
+              0.464551121
+            ]
+          }
+        }
+      }
+    }
+  }
+}
