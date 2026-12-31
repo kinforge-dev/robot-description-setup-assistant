@@ -77,6 +77,8 @@ rdsa-mcp --input ~/cell --output ~/rdsa-out \
 | `--private-term TEXT`, `--private-terms-file FILE` | Redact these words everywhere. |
 | `--grant OPERATION:CATEGORY:DESTINATION` | Allow one operation to send one category to one destination outside, such as `render_preview:render:agent_provider`. Nothing uses a grant yet; every transfer out is refused without one (`TRANSFER_NOT_AUTHORIZED`). |
 | `--allow-network` | Let `verify_artifact` levels `build` and `runtime` fetch sources. Without it they are refused with `NETWORK_DISABLED`, even when the agent passes `allow_network: true`. |
+| `--allow-build` | Let `verify_artifact` `build` and `runtime` build and launch an export here (`OPERATION_NOT_ALLOWED` otherwise). It never allows a download. |
+| `--offline-bundle FOLDER` | Build from a prepared bundle instead of the network ([offline.md](offline.md)). |
 | `--runner NAME` | Approve a runner besides `local` (`OPERATION_RUNNER_NOT_APPROVED` otherwise). |
 | `--record-replies FILE` | Append every reply, exactly as sent, to a JSON-lines file. |
 

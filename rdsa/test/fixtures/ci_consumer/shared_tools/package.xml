@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>shared_tools</name>
+  <version>0.1.0</version>
+  <description>Synthetic tool shared by the arms of the rdsa-ci sample consumer (#315).</description>
+  <maintainer email="noreply@example.com">RDSA</maintainer>
+  <license>BSD-3-Clause</license>
+</package>

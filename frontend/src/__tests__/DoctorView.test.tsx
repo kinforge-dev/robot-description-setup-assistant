@@ -1,10 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DoctorView } from "../DoctorView";
-import { diagnoseFile, shownFindings, uploadName, type DoctorReport } from "../doctor";
+import {
+  diagnoseFile,
+  fetchGuidance,
+  shownFindings,
+  uploadName,
+  type DoctorReport,
+} from "../doctor";
 import report from "./doctorReport.json";
 import matrices from "./readinessMatrix.json";
 import type { ReadinessMatrix } from "../readiness";
+import guidance from "./guidanceEntry.json";
 
 // The report of rdsa/test/fixtures/doctor/doctor_broken_arm, written by rdsa/test/test_doctor.py.
 const BROKEN = report as unknown as DoctorReport;
@@ -51,6 +58,18 @@ describe("doctor", () => {
   });
 });
 
+describe("guidance", () => {
+  // The entry diagnostic:MESH_MISSING of rdsa/rdsa/guidance, written by rdsa/test/test_guidance.py.
+  it("asks for the diagnostic's entry and takes 404 as no guidance", async () => {
+    const fetchImpl = vi.fn(async () => answer(guidance));
+    const got = await fetchGuidance("MESH_MISSING", fetchImpl as unknown as typeof fetch);
+    expect(got?.id).toBe("diagnostic:MESH_MISSING");
+    expect(fetchImpl.mock.calls[0]).toEqual(["/api/guidance/diagnostic%3AMESH_MISSING"]);
+    const none = vi.fn(async () => answer({ detail: { code: "GUIDANCE_NOT_FOUND" } }, 404));
+    expect(await fetchGuidance("NEW_CODE", none as unknown as typeof fetch)).toBeNull();
+  });
+});
+
 describe("DoctorView", () => {
   beforeEach(() => {
     URL.createObjectURL = vi.fn(() => "blob:report");
@@ -87,6 +106,33 @@ describe("DoctorView", () => {
       "href",
       "blob:report",
     );
+  });
+
+  it("shows the reviewed guidance of a finding, and says when there is none", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.startsWith("/api/doctor")
+        ? answer(BROKEN)
+        : url.endsWith("MESH_MISSING")
+          ? answer(guidance)
+          : answer({ detail: { code: "GUIDANCE_NOT_FOUND" } }, 404),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<DoctorView />);
+    fireEvent.change(screen.getByLabelText("Robot description"), {
+      target: { files: [new File(["zip"], "doctor_broken_arm.zip")] },
+    });
+    const report = await screen.findByRole("region", { name: "Doctor report" });
+    const [mesh, axis] = within(report).getAllByTestId("finding");
+    fireEvent.click(within(mesh).getByRole("button", { name: /What this means/ }));
+    const shown = await within(mesh).findByTestId("guidance");
+    expect(shown).toHaveTextContent("A mesh file does not exist");
+    expect(shown).toHaveTextContent("rdsa-doctor <path>");
+    expect(within(mesh).getByRole("button", { name: /Hide guidance/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    fireEvent.click(within(axis).getByRole("button", { name: /What this means/ }));
+    expect(await within(axis).findByText(/No reviewed guidance for/)).toBeInTheDocument();
   });
 
   it("asks which description when there are several", async () => {

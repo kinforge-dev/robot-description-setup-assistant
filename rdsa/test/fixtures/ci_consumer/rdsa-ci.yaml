@@ -1,0 +1,20 @@
+# rdsa-ci policy of the sample consumer repository (#315). See docs/ci.md.
+version: 1
+baseline: .rdsa/baseline
+models:
+  - name: arm_a
+    path: .
+    entry: arm_a/urdf/arm.urdf
+    frames: [tool0]
+    poses:
+      home: {joint_1: 0.5, joint_2: 1.0}
+  - name: arm_b
+    path: .
+    entry: arm_b/urdf/arm.urdf
+    frames: [tool0]
+tolerances:
+  position_m: 1.0e-6
+  angle_rad: 1.0e-6
+fail_on:
+  changes: true
+  warnings: false
