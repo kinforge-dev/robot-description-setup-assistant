@@ -1,0 +1,7 @@
+[run]
+# The Gazebo export (#254), which the job gazebo-models measures with Gazebo Harmonic installed.
+# gazebo_runner.py runs in Gazebo's own Python, in a process of its own: its effects are what
+# the tests check, but no coverage is taken there.
+include =
+    */rdsa/export/sdf.py
+    */rdsa/verify/gazebo_model.py

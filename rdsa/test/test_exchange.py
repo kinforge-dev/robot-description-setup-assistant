@@ -216,3 +216,102 @@ def test_a_change_file_holds_no_bytes_and_no_absolute_path():
     data = json.loads(text)
     assert set(data) <= exchange.FIELDS
     assert "/home/" not in text and "base64" not in text and "file://" not in text
+
+
+def _edit_once_after_first_open(monkeypatch, inputs, outputs, hook: str = "open"):
+    """Save a newer revision once, right after the first ProjectStore.open, or after the
+    first ProjectStore.revision read while members are collected (#450)."""
+    from rdsa.authoring import drafts
+
+    real = getattr(ProjectStore, hook)
+    seen = {"done": False}
+
+    def read_then_edit(self, name, *more):
+        got = real(self, name, *more)
+        if not seen["done"]:
+            seen["done"] = True
+            other = ProjectStore(Workspace(inputs, outputs))
+            drafts.edit(other, name, other.open(name).revision, [drafts.Edit(
+                op="set", path="two_link_arm/name", value="Edited meanwhile")])
+        return got
+    monkeypatch.setattr(ProjectStore, hook, read_then_edit)
+    return seen
+
+
+def _zip_revisions(path: Path) -> tuple[set[str], dict]:
+    with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
+        folders = {n.split("/")[1] for n in names if n.startswith("revisions/")}
+        manifest = json.loads(archive.read("project.json"))
+    return folders, manifest
+
+
+@pytest.mark.parametrize("output", [None, "handoff.zip"])
+@pytest.mark.parametrize("hook", ["open", "revision"])
+def test_export_draft_keeps_name_answer_and_zip_on_one_revision(folders, monkeypatch, output,
+                                                                hook):
+    """An edit between reading the revision and building the ZIP must not mix revisions."""
+    inputs, outputs = folders
+    c = Client([CATALOG], inputs, outputs)
+    revision = drafted(c)
+    seen = _edit_once_after_first_open(monkeypatch, inputs, outputs, hook)
+    answer = c.call("export_draft", {"project": "cell", **({"output": output} if output else {})})
+    assert seen["done"]
+    assert answer.status == "ok", answer.diagnostics
+    assert answer.result.revision == revision
+    name = output or f"cell-r{revision}.zip"
+    assert answer.result.file == name
+    folders_in_zip, _ = _zip_revisions(outputs / name)
+    assert folders_in_zip == {f"r{revision:06d}"}
+    data = (outputs / name).read_bytes()
+    assert answer.result.sha256 == hashlib.sha256(data).hexdigest()
+    # The archive opens again as the revision it names.
+    shutil.copy(outputs / name, inputs / "back.zip")
+    from rdsa.project.archive import import_archive
+    store = ProjectStore(Workspace(inputs, outputs))
+    monkeypatch.undo()
+    back = import_archive(store, "back.zip", "back")
+    assert back.revision == revision
+    assert back.head.components["two_link_arm"].name != "Edited meanwhile"
+
+
+def test_an_unchanged_draft_exports_the_same_bytes_twice(folders):
+    inputs, outputs = folders
+    c = Client([CATALOG], inputs, outputs)
+    revision = drafted(c)
+    first = c.call("export_draft", {"project": "cell"})
+    second = c.call("export_draft", {"project": "cell", "output": "again.zip"})
+    assert first.result.revision == second.result.revision == revision
+    assert first.result.sha256 == second.result.sha256
+    assert (outputs / first.result.file).read_bytes() == (outputs / "again.zip").read_bytes()
+
+
+def test_history_export_holds_every_kept_revision_of_one_snapshot(folders, monkeypatch):
+    inputs, outputs = folders
+    c = Client([CATALOG], inputs, outputs)
+    revision = drafted(c)
+    store = ProjectStore(Workspace(inputs, outputs))
+    _edit_once_after_first_open(monkeypatch, inputs, outputs)
+    published = export_archive(store, "cell", "history.zip", history=True)
+    assert published.revision == revision
+    folders_in_zip, _ = _zip_revisions(outputs / "history.zip")
+    assert folders_in_zip == {f"r{n:06d}" for n in range(1, revision + 1)}
+
+
+def test_a_revision_that_goes_away_meanwhile_publishes_no_zip(folders, monkeypatch):
+    """Pruning removes a revision after it was named: an explicit conflict, no partial ZIP."""
+    inputs, outputs = folders
+    c = Client([CATALOG], inputs, outputs)
+    revision = drafted(c)
+    real = ProjectStore.revision
+
+    def read_then_prune(self, name, number):
+        got = real(self, name, number)
+        shutil.rmtree(outputs / name / "revisions" / f"r{number:06d}")
+        return got
+    monkeypatch.setattr(ProjectStore, "revision", read_then_prune)
+    answer = c.call("export_draft", {"project": "cell"})
+    assert answer.status != "ok"
+    assert answer.diagnostics[0].code == "PROJECT_REVISION_CONFLICT"
+    assert not (outputs / f"cell-r{revision}.zip").exists()
+    assert not [p for p in outputs.iterdir() if p.suffix == ".zip"]

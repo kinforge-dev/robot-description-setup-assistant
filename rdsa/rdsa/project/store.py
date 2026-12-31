@@ -715,6 +715,42 @@ class ProjectStore:
                             head.assembly, assets, [logical],
                             {digest: real} if mode == "embedded" else None)
 
+    def add_derived(self, name: str, base: int, path: str, source: Path, *,
+                    components: Iterable[rd.RobotDefinition], message: str,
+                    extra: Mapping[str, Any] | None = None) -> Saved:
+        """Add a file RDSA derived (such as a collision proxy, #268) as an embedded asset, with
+        the components that use it, in one revision. ``source`` is a file in this project's
+        outputs/ folder: nothing from outside the project enters this way."""
+        logical = _relative(path, "asset path")
+        folder = self.folder(name)
+        real = Path(source)
+        if real.is_symlink() or not real.is_file() or not real.resolve().is_relative_to(
+                (folder / OUTPUTS).resolve()):
+            raise ProjectError("PROJECT_ASSET_NOT_FILE", "a derived asset is a file in the "
+                               "project's outputs", entity=logical)
+        digest = _sha256_file(real)
+        head = self.open(name).head
+        if logical in head.assets:
+            raise ProjectError("PROJECT_ASSET_EXISTS", "the project already has an asset at "
+                               "this path", entity=logical)
+        assets = dict(head.assets)
+        assets[logical] = Asset(logical, digest, real.stat().st_size, "embedded")
+        current = dict(head.components)
+        touched = [logical]
+        for component in components:
+            current[component.id] = component
+            touched.append(component.id)
+        return self._commit(name, base, "edit", message, current, head.assembly, assets,
+                            touched, {digest: real}, extra)
+
+    def blob(self, name: str, path: str) -> Path | None:
+        """The stored bytes of the embedded asset ``path`` of the newest revision, if any."""
+        asset = self.open(name).head.assets.get(_relative(path, "asset path"))
+        if asset is None or asset.mode != "embedded":
+            return None
+        file = self.folder(name) / BLOBS / asset.sha256
+        return file if file.is_file() and _sha256_file(file) == asset.sha256 else None
+
     def relink(self, name: str, base: int, path: str, source: str, *,
                refresh: bool = False) -> Saved:
         """Point a reference asset at a file at another place.

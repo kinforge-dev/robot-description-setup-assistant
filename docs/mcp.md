@@ -76,7 +76,10 @@ stdout carries only MCP messages. Everything else, including what the ROS setup 
 the image, goes to stderr.
 
 Without a sourced ROS workspace or `--catalog-file`, the server still starts: `get_capabilities`
-reports `RUNTIME_CATALOG_UNAVAILABLE`, and the tools that need no catalog keep working.
+reports `RUNTIME_CATALOG_UNAVAILABLE`, and the tools that need no catalog keep working. That
+includes the whole authoring route: drafts, `finalize_draft`, and `resolve_assembly`,
+`export_model` and `verify_artifact` of an assembly whose instances are all `source.kind: local`.
+A spec with a catalog part still gets `RUNTIME_CATALOG_UNAVAILABLE`.
 
 ## Connect a client
 
@@ -221,6 +224,9 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `decide_datasheet_values` | #420 | **Writes** a person's decisions as evidence records and at most one new revision with the approved values. Checks the review sequence and the draft revision. |
 | `apply_datasheet_decisions` | #420 | The same, from the `rdsa.datasheet-decision` file the Robot Designer writes. |
 | `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
+| `propose_collision_proxy` | #268 | Reads one mesh of a draft and **writes** a proposal under the project's outputs; the draft is not changed. See [collision-proxies.md](collision-proxies.md). |
+| `apply_collision_proxy` | #268 | **Writes** one revision of the draft with the reviewed proxy as derived collision geometry. |
+| `discard_collision_proxy` | #268 | Removes a proposal; the draft is not changed. |
 
 ## Privacy
 

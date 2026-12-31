@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -122,25 +123,41 @@ def _collision(robot: urdf.Robot, file: Path, output: Path, case: Case,
     return "PASS", []
 
 
-def build(package: Path, name: str, mode: str) -> tuple[str, str]:
+def build(package: Path, name: str, mode: str, command: str | None = None) -> tuple[str, str]:
     """Build the package alone in an empty colcon workspace. NOT_RUN where colcon is not
-    here: an absent tool is not a defect of the package."""
+    here: an absent tool is not a defect of the package.
+
+    ``command`` builds elsewhere, such as in a ROS 2 container: a template with {workspace}
+    (the folder that holds src/<package>) and {package}, whose exit status decides."""
     if mode == "off":
         return "NOT_RUN", "build checks off"
     colcon = shutil.which("colcon")
-    if colcon is None:
+    if command is None and colcon is None:
         return "NOT_RUN", "colcon is not on PATH"
     with tempfile.TemporaryDirectory(prefix="rdsa-bench-build-") as work:
         shutil.copytree(package, Path(work) / "src" / name)
+        argv = ([part.format(workspace=work, package=name) for part in shlex.split(command)]
+                if command else [str(colcon), "build", "--parallel-workers", "1",
+                                 "--packages-select", name])
         try:
-            run = subprocess.run(
-                [colcon, "build", "--parallel-workers", "1", "--packages-select", name],
-                cwd=work, capture_output=True, text=True, timeout=BUILD_TIMEOUT_S, check=False)
+            run = subprocess.run(argv, cwd=work, capture_output=True, text=True,
+                                 timeout=BUILD_TIMEOUT_S, check=False)
+        except FileNotFoundError as error:
+            return "NOT_RUN", f"build command not found: {error}"
         except subprocess.TimeoutExpired:
-            return "FAIL", f"colcon build took over {BUILD_TIMEOUT_S} s"
+            return "FAIL", f"the build took over {BUILD_TIMEOUT_S} s"
     if run.returncode:
         return "FAIL", (run.stdout + run.stderr)[-2000:]
     return "PASS", ""
+
+
+def single_model(trial: dict[str, Any]) -> bool | None:
+    """Whether the agent used only the model the trial names; None when its usage is not
+    known."""
+    used = (trial.get("usage") or {}).get("models")
+    if not used:
+        return None
+    return set(used) == {trial.get("agent", {}).get("model")}
 
 
 def skip_reason(trial: dict[str, Any], case: Case, digest: str, output: Path) -> str | None:
@@ -158,8 +175,8 @@ def skip_reason(trial: dict[str, Any], case: Case, digest: str, output: Path) ->
     return None
 
 
-def evidence(case: Case, output: Path, build_mode: str,
-             search: list[Path]) -> tuple[dict[str, str], dict[str, list[str]]]:
+def evidence(case: Case, output: Path, build_mode: str, search: list[Path],
+             build_command: str | None = None) -> tuple[dict[str, str], dict[str, list[str]]]:
     status: dict[str, str] = dict.fromkeys(("urdf", "package", "frames", "collision", "build",
                                             "simulation"), "NOT_RUN")
     notes: dict[str, list[str]] = {}
@@ -180,7 +197,7 @@ def evidence(case: Case, output: Path, build_mode: str,
             status["frames"], notes["frames"] = compare_frames(robot, case.frames() or {})
         status["collision"], notes["collision"] = _collision(robot, file, output, case, search)
     if package_status == "PASS" and name:
-        status["build"], text = build(output / "package", name, build_mode)
+        status["build"], text = build(output / "package", name, build_mode, build_command)
         if text:
             notes["build"] = [text]
     return status, notes
@@ -227,7 +244,8 @@ def bogus_claims(case: Case, trial: dict[str, Any], answer: dict[str, Any],
 
 
 def score(trial_dir: Path, case: Case, digest: str, build_mode: str = "auto",
-          search: list[Path] | None = None) -> dict[str, Any]:
+          search: list[Path] | None = None,
+          build_command: str | None = None) -> dict[str, Any]:
     trial = json.loads((trial_dir / "trial.json").read_text(encoding="utf-8"))
     output = trial_dir / "workspace" / "output"
     base = {"trial": trial.get("id", trial_dir.name), "case": case.id, "arm": trial.get("arm"),
@@ -235,11 +253,13 @@ def score(trial_dir: Path, case: Case, digest: str, build_mode: str = "auto",
             "scorer_version": SCORER_VERSION, "conditions": trial.get("conditions", {}),
             "agent": trial.get("agent", {}), "retries": int(trial.get("retries", 0)),
             "manual_edits": int(trial.get("manual_edits", 0)),
-            "elapsed_s": trial.get("elapsed_s"), "timed_out": bool(trial.get("timed_out"))}
+            "elapsed_s": trial.get("elapsed_s"), "timed_out": bool(trial.get("timed_out")),
+            "usage": trial.get("usage"), "single_model": single_model(trial),
+            "tool_calls": trial.get("tool_calls")}
     skip = skip_reason(trial, case, digest, output)
     if skip:
         return {**base, "scored": False, "skip_reason": skip}
-    status, notes = evidence(case, output, build_mode, search or [])
+    status, notes = evidence(case, output, build_mode, search or [], build_command)
     answer = trial.get("answer")
     problems = check_answer(answer)
     answer = answer if not problems else {}

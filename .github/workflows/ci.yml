@@ -225,7 +225,9 @@ jobs:
           if python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
             apt-get install -y --no-install-recommends libgl1 libx11-6  # OpenCascade links them
             rdsa/.venv/bin/pip install -r rdsa/requirements-step.txt
-            (cd rdsa && .venv/bin/python -m pytest test/test_step.py test/test_formats.py test/test_axes.py)
+            # RDSA_REQUIRE_STEP: here a missing reader fails #288's acceptance instead of skipping.
+            (cd rdsa && RDSA_REQUIRE_STEP=1 .venv/bin/python -m pytest test/test_step.py \
+              test/test_formats.py test/test_axes.py test/test_epic_288.py)
           fi
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
@@ -746,7 +748,7 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           cd app/rdsa
           /tmp/sim/bin/python -m pytest test/test_simulators.py test/test_simulator_frames.py \
-            test/test_runtime_gate.py \
+            test/test_runtime_gate.py test/test_gltf_scene.py \
             --cov --cov-config=.coveragerc-sim --cov-report=term-missing --cov-fail-under=90
 
       - name: Export and check the acceptance assembly in MuJoCo and USD
@@ -764,6 +766,78 @@ jobs:
         if: always()
         with:
           name: reports-simulators
+          path: reports
+          if-no-files-found: ignore
+
+  # Gazebo Harmonic (#254): the SDF model directory of the acceptance assembly, spawned in a
+  # fresh headless world from a moved copy, with every negative control of check_gazebo.py.
+  # Gazebo comes from packages.osrfoundation.org for Ubuntu 24.04; its Python bindings are for
+  # the system Python, which runs gazebo_runner.py; rdsa runs in a venv beside it.
+  gazebo-models:
+    needs: [changes, build-and-test]
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run == ''
+        with:
+          name: packages-app-jazzy
+          path: packages
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run != ''
+        with:
+          name: packages-app-jazzy
+          path: packages
+          run-id: ${{ needs.changes.outputs.queue_run }}
+          github-token: ${{ github.token }}
+
+      - name: Get Gazebo Harmonic and the mesh readers
+        run: |
+          sudo curl -fsSL https://packages.osrfoundation.org/gazebo.gpg \
+            -o /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] \
+            https://packages.osrfoundation.org/gazebo/ubuntu-stable noble main" \
+            | sudo tee /etc/apt/sources.list.d/gazebo-stable.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gz-sim8-cli python3-gz-sim8 \
+            python3-sdformat14 libgz-physics7-dartsim libgz-sim8-plugins
+          python3 -m venv /tmp/gz
+          /tmp/gz/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt \
+            -r app/rdsa/requirements-sim.txt
+
+      - name: Test the Gazebo export
+        run: |
+          cd app/rdsa
+          RDSA_GAZEBO_PYTHON=/usr/bin/python3 /tmp/gz/bin/python -m pytest test/test_gazebo.py \
+            --cov --cov-config=.coveragerc-gazebo --cov-report=term-missing --cov-fail-under=90
+
+      - name: Export and spawn the acceptance assembly in Gazebo
+        run: |
+          mkdir -p "/tmp/moved here" reports
+          cp -r packages/acceptance/bundle/* "/tmp/moved here/"
+          (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
+            RDSA_GAZEBO_PYTHON=/usr/bin/python3 /tmp/gz/bin/python \
+            "$GITHUB_WORKSPACE/app/tests/acceptance/check_gazebo.py" \
+            "/tmp/moved here/ur10e_robotiq_2f85_pedestal_large" \
+            --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
+            --out /tmp/gazebo --report "$GITHUB_WORKSPACE/reports/gazebo.json")
+          cp /tmp/gazebo/*/gazebo.json reports/gazebo-model.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-gazebo
           path: reports
           if-no-files-found: ignore
 

@@ -1,13 +1,19 @@
-# MuJoCo and OpenUSD exports (#253, #255)
+# MuJoCo, OpenUSD and Gazebo exports (#253, #255, #254)
 
-RDSA writes the model of an assembly for MuJoCo (`mjcf`) and as an OpenUSD stage
-(`usd_stage`), and checks each from its own files, on a CPU. Both start from the URDF bundle
-(`urdf_bundle`, docs/targets.md): only files whose license allows it are copied, and the
-licenses go with the export. Isaac Sim itself is the verifier of #256 and needs an NVIDIA GPU.
+RDSA writes the model of an assembly for MuJoCo (`mjcf`), as an OpenUSD stage (`usd_stage`)
+and as a Gazebo model directory (`sdf`), and checks each from its own files, on a CPU. All
+start from the URDF bundle (`urdf_bundle`, docs/targets.md): only files whose license allows it
+are copied, and the licenses go with the export. Isaac Sim itself is the verifier of #256 and
+needs an NVIDIA GPU.
 
 ```bash
 pip install -r rdsa/requirements.txt -r rdsa/requirements-sim.txt  # Python 3.11 or newer
+pip install './rdsa[sim]'                                          # the same pins, as an extra
 ```
+
+Every export carries `physical.json` (`rdsa.physical-record`, #251): per link, the inertial of
+the source and the one written, each with its provenance, because none of these formats can say
+whether a mass was sourced, estimated or unknown. The export's manifest names it.
 
 Without these packages the two targets are listed as unavailable in `get_capabilities` and
 their checks are `not_run`. The pins (MuJoCo 4.2.0, usd-core 26.11, trimesh 5.2.6, pycollada
@@ -79,13 +85,69 @@ Options: `profile` `articulated` (default) or `visual`; `root` `fixed` or `float
 | `stage` | `usd_dependencies` (every layer and asset resolves from a moved copy, none outside it), `usd_stage` (units, up axis, default prim, every prim of names.json, bounds), `usd_poses_zero` (where the link prims are, against the URDF) |
 | `articulation` | and `usd_physics` (articulation root, a rigid body with positive mass per body, every joint), `usd_poses` (forward kinematics of the UsdPhysics joints alone, against the URDF). `not_run` for a visual stage |
 
+## Gazebo: `sdf`
+
+Options: `root` `fixed` (default) or `floating`. The writer needs nothing beyond rdsa; the
+verifier needs Gazebo Harmonic (gz-sim 8, SDFormat 14, gz-physics 7 with DART), installed from
+packages.osrfoundation.org with its Python bindings:
+
+```bash
+sudo apt-get install gz-sim8-cli python3-gz-sim8 python3-sdformat14 libgz-physics7-dartsim \
+  libgz-sim8-plugins
+```
+
+```
+<name>/model.config         name, SDFormat 1.11, model.sdf, the model revision
+<name>/model.sdf            every mesh URI relative to this file
+<name>/meshes/...           the meshes of the bundle, byte for byte (Gazebo reads STL, DAE, OBJ)
+<name>/gazebo.json          rdsa.gazebo/1: what each link and joint became, losses, assumptions
+<name>/physical.json
+<name>/reference/<name>.urdf
+<name>/licenses/...
+```
+
+- The SDF is written from the model, not by Gazebo's URDF parser, which merges fixed links and
+  forgets their names. A link with an inertial, or below a moving joint, is an SDF `<link>`
+  (`retained` in gazebo.json). A link without an inertial on a fixed joint is an SDF `<frame>`
+  attached to its body (`reduced`): its geometry goes on the body with poses relative to the
+  frame, so both the geometry and the frame name survive. The UR10e with its 2F-85 keeps 17
+  links and 8 frames (`base_link`, `flange`, `tool0`, the TCP and the others).
+- The mount is a fixed joint from `world` (a URDF `world` link, or `<root>_world` for a fixed
+  root). A floating root has none. Moving joints keep their names, axes in the child frame and
+  limits.
+- A moving link without an inertial is refused (`INERTIAL_MISSING`): Gazebo would give it 1 kg
+  that nobody chose. A link welded to the world without one gets Gazebo's default, which a
+  welded link never uses; an assumption says so.
+- A mimic joint is the `<mimic>` of SDFormat 1.11. Gazebo Harmonic's DART engine says it does
+  not hold it, so the coupled joints move apart in simulation: the support is `approximated`
+  and MCP needs `allow_approximations: ["joint.mimic"]`.
+- Passive: no plugins, sensors, controllers, damping or friction.
+
+The verifier copies the directory into a scratch folder that holds nothing else and runs
+`rdsa/rdsa/verify/gazebo_runner.py` in the Python that has Gazebo's bindings (`/usr/bin/python3`
+or `RDSA_GAZEBO_PYTHON`), in a clean environment (no ROS, no resource path but the scratch
+folder), as a process of its own with a time limit (180 s); on a timeout its process group is
+killed and the folder removed. Gazebo finds the model only as `model://<name>`.
+
+| Level | Checks |
+| --- | --- |
+| `files` | `sdf_files`: every URI of model.sdf is a file inside the directory; model.config names model.sdf. A missing mesh fails here, before Gazebo runs |
+| `load` | and `gz_load` (libsdformat and Gazebo load it in a fresh world with no error; a mesh Gazebo could not use is an error; Gazebo's own warning that it does not hold a mimic joint is kept), `gz_inventory` (every link, reduced frame, TCP frame, joint type, axis, limit, mimic, the mount and every mass against gazebo.json and the URDF: `LINK_MISSING`, `FRAME_MISSING`, `INERTIAL_MISSING`, `INERTIAL_MISMATCH`, `MOUNT_MISSING`, ...), `gz_scale` (each body's collision bounding box in Gazebo, in the body's frame, against one worked out here from the URDF and the mesh files: `GEOMETRY_SCALE_MISMATCH`, 1 mm) |
+| `kinematics` | and `gz_poses`: every joint reset in Gazebo with gravity off, mimic joints from the loaded `<mimic>`, one step, and every link and frame against the URDF over the vectors of #252. A joint Gazebo does not keep at its value, such as a mimic joint pushed past its limit, is named (`JOINT_VALUE_OUTSIDE_LIMITS`) |
+| `simulation` | and `gz_simulation`: with gravity, the first independent joint driven at 0.5 per second for 500 steps of 1 ms; the mount stays (`MOUNT_MOVED`), the joint moves, the state stays finite. A numerical check only |
+
+Gazebo's world bounding box of a link turns only two corners of the local one, so the scale is
+compared in each body's own frame. A collision placed at an angle that is not a multiple of 90
+degrees in its link is still compared through Gazebo's local box, which has the same flaw.
+
 ## Poses
 
-`rdsa.verify.poses` compares a runtime's poses with the reference URDF
-(`rdsa.export.kinematics.link_pose`) at: every joint at zero, each independent joint alone at a
-fixed value inside its limits, and all of them moved. Tolerances 0.1 mm and 0.1 mrad. A frame
-that is missing fails; a runtime that did not run is `not_run`, never a pass. The shared
-verifier of #252 will take its place.
+Every simulator verifier compares its runtime with the reference URDF through the shared
+comparison of #252 (`rdsa.verify.parity.compare_runtime`): neutral, each independent joint
+alone, and all of them moved, inside the limits. A wrong fixed transform is named by the first
+joint below which frames go wrong, a reversed axis as `JOINT_DIRECTION_REVERSED`. Tolerances
+0.1 mm and 0.1 mrad. A frame that is missing fails; a runtime that did not run is `not_run`,
+never a pass. `rdsa.verify.poses` is kept for callers of its joint vectors.
 
 ## CI: the job `simulator-models`
 
@@ -113,4 +175,33 @@ Locally, with the bundle of a CI run (`packages-app-jazzy/acceptance/bundle`):
 PYTHONPATH=rdsa python3 tests/acceptance/check_simulators.py \
   bundle/ur10e_robotiq_2f85_pedestal_large \
   --expect tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json --out /tmp/sim
+```
+
+## CI: the job `gazebo-models`
+
+On ubuntu-24.04 with Gazebo Harmonic from packages.osrfoundation.org, on every pull request
+that builds:
+
+1. `rdsa/test/test_gazebo.py` on the analytic fixture of the simulator tests (its mimic limits
+   widened to hold every value the coupling gives), coverage at least 90 % of `export/sdf.py`
+   and `verify/gazebo_model.py`. The writer tests also run in build-and-test, without Gazebo;
+2. `tests/acceptance/check_gazebo.py` on the moved URDF bundle of build-and-test: the export from
+   a moved copy at the level `simulation`, and the tool poses against
+   `tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json` (1e-5 m, 1e-4 rad);
+3. negative controls that must fail: the turn of the arm reversed (named at `ur10e_turn_joint`),
+   a mesh taken out (`MESH_MISSING`), the inertial of `forearm_link` taken out
+   (`INERTIAL_MISSING`), the `tool0` frame taken out (`FRAME_MISSING`), the collision scale of
+   `upper_arm_link` changed (`GEOMETRY_SCALE_MISMATCH`).
+
+The artifact `reports-gazebo` has `gazebo.json` (Gazebo, SDFormat, physics and Python versions,
+the artifact digest, the model inventory as written and as loaded, the pose errors per vector,
+the bounding boxes, the simulation trace, the headless log, every check) and
+`gazebo-model.json`.
+
+Locally, with the bundle of a CI run:
+
+```bash
+PYTHONPATH=rdsa python3 tests/acceptance/check_gazebo.py \
+  bundle/ur10e_robotiq_2f85_pedestal_large \
+  --expect tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json --out /tmp/gazebo
 ```

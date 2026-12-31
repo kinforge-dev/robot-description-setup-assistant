@@ -4,7 +4,10 @@
 # tf_capture.py likewise runs in the job runtime-gate (tests/runtime_gate/ci_matrix.py).
 # moveit_check.py, control_check.py and execute_check.py, programs for the Python of ROS too,
 # run in the job moveit-config (tests/planning/run_*.py).
-# The simulator exports need rdsa/requirements-sim.txt: the job simulator-models measures them.
+# The simulator exports need rdsa/requirements-sim.txt: the job simulator-models measures them,
+# and the trimesh reload of a glTF scene (#261).
+# The Gazebo verifier needs Gazebo Harmonic: the job gazebo-models measures it; its runner runs in
+# Gazebo's own Python, in a process of its own, where no coverage is taken.
 omit =
     */rdsa/verify/check_package.py
     */rdsa/verify/tf_capture.py
@@ -17,3 +20,6 @@ omit =
     */rdsa/verify/mujoco_model.py
     */rdsa/verify/usd_stage.py
     */rdsa/verify/mujoco_observe.py
+    */rdsa/verify/gazebo_model.py
+    */rdsa/verify/gazebo_runner.py
+    */rdsa/verify/gltf_reload.py

@@ -206,6 +206,11 @@ class Client:
         steps: list[Step] = []
         spec = parsed.spec
         if parsed.draft:
+            # The draft steps write a project before the spec is resolved: refuse what the dry
+            # run refuses first, so a bad recipe leaves the output folder as it was (#454).
+            checked = self._check(parsed)
+            if checked.outcome != "ok":
+                return _finish(name, False, [checked], recipe=parsed)
             handles = self._draft(parsed.draft, steps)
             if handles is None:
                 return _finish(name, False, steps, recipe=parsed)
@@ -262,19 +267,35 @@ class Client:
         return handles
 
     def _check(self, recipe: Recipe) -> Step:
-        """The dry run: everything that can be refused without xacro or writing a file. With
-        draft steps, their arguments and the folders; the spec needs the components they
-        finalize, so it is checked by the replay."""
+        """The dry run, and the replay's first step when the recipe has draft steps (#454):
+        everything that can be refused without xacro or writing a file. With draft steps, their
+        arguments, the folders and the input files they name, and the spec's structure with
+        each draft component standing in for the handle its finalize_draft step will give.
+        What needs the finalized components (their frames, masses and meshes) is deferred to
+        the replay and listed in the result."""
         from rdsa.mcp.tools import Needs, with_payload
         from rdsa.service.resolved import ResolveInput
 
         arguments = {"spec": recipe.spec, "payload_kg": recipe.payload_kg,
                      "payload_meaning": recipe.payload_meaning}
+        deferred: list[str] = []
         try:
             service = self.context.service()
             if recipe.draft:
-                self.context.folders()  # WORKSPACE_READ_ONLY: the steps write a project
                 draft_arguments(recipe.draft)
+                draft_inputs(self.context, recipe.draft)
+                self.context.folders()  # WORKSPACE_READ_ONLY: the steps write a project
+                stand_in = with_handles(recipe.spec, {c: f"draft:{c}"
+                                                      for c in finalized(recipe.draft)})
+                spec = with_payload(ResolveInput.model_validate({**arguments,
+                                                                 "spec": stand_in}))
+                if isinstance(spec, Needs):
+                    return Step(tool="validate", arguments=arguments, status="needs_input",
+                                outcome="needs_input", summary=short(spec.question),
+                                result={"needs": spec.model_dump(mode="json")})
+                service.spec(spec)  # ids, parents, frames of catalog parts, loops
+                deferred = ["frames of the draft components", "payload rules of the draft "
+                            "components", "meshes and files of the draft components"]
             else:
                 spec = with_payload(ResolveInput.model_validate(arguments))
                 if isinstance(spec, Needs):
@@ -314,7 +335,8 @@ class Client:
                  *(["verify_artifact"] if recipe.verify else [])]
         return Step(tool="validate", arguments=arguments, status="ok", outcome="ok",
                     summary=short(f"valid; a replay would run {', '.join(steps)}; nothing was "
-                                  "written"), result={"would_run": steps})
+                                  "written"),
+                    result={"would_run": steps, **({"deferred": deferred} if deferred else {})})
 
 
 def draft_gaps(recipe: Recipe) -> list[Diagnostic]:
@@ -341,6 +363,31 @@ def draft_arguments(steps: list[DraftStep]) -> None:
                 path=".".join(map(str, (f"draft[{k}].arguments", *item["loc"]))),
                 message=item["msg"], next_action=f"Correct the arguments; rdsa schema "
                 f"{step.tool} has the tool's schema.") for item in error.errors()]
+    if found:
+        raise DiagnosticError(found)
+
+
+def draft_inputs(context: Any, steps: list[DraftStep]) -> None:
+    """DiagnosticError when a step reads a file or folder of the input root and there is no
+    input root, or the file is not there: WORKSPACE_NO_INPUT, WORKSPACE_PATH_MISSING."""
+    named = [(k, key, step.arguments[key]) for k, step in enumerate(steps)
+             for key in ("file", "folder") if isinstance(step.arguments.get(key), str)]
+    if not named:
+        return
+    if context.inputs is None:
+        k, key, _ = named[0]
+        raise DiagnosticError([Diagnostic(
+            code="WORKSPACE_NO_INPUT", path=f"draft[{k}].arguments.{key}",
+            message="the recipe's draft steps read files, and no input folder is given",
+            next_action="Give --input <folder> holding the files the steps name.")])
+    workspace = context.folders(write=False)
+    found: list[Diagnostic] = []
+    for k, key, value in named:
+        try:
+            workspace.input_path(value)
+        except DiagnosticError as error:
+            found += [d.model_copy(update={"path": f"draft[{k}].arguments.{key}"})
+                      for d in error.diagnostics]
     if found:
         raise DiagnosticError(found)
 

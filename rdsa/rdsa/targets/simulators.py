@@ -1,9 +1,12 @@
-"""Simulator targets: MuJoCo MJCF (#253) and OpenUSD stages (#255).
+"""Simulator targets: MuJoCo MJCF (#253), OpenUSD stages (#255) and Gazebo SDF model
+directories (#254).
 
 Both start from the URDF bundle of the model (rdsa.export.portable), so that only files whose
 license allows it are copied, and convert from there: the licenses of the bundle go with the
-export. MuJoCo, usd-core and the mesh readers are optional (rdsa/requirements-sim.txt); without
-them a target is listed as unavailable and its verifier answers not_run.
+export. Each export carries physical.json, #251's record of where every inertial came from,
+because none of these formats can say it. MuJoCo, usd-core and the mesh readers are optional
+(rdsa/requirements-sim.txt); without them a target is listed as unavailable and its verifier
+answers not_run. The SDF writer needs nothing beyond rdsa; its verifier needs Gazebo Harmonic.
 """
 from __future__ import annotations
 
@@ -37,6 +40,26 @@ USD_SUPPORT: dict[str, Support] = {
     "extension.material": "mapped", "extension.*": "unsupported",
     "kinematic.closed_loop": "unsupported",
 }
+SDF_SUPPORT: dict[str, Support] = {
+    "joint.revolute": "preserved", "joint.continuous": "preserved",
+    "joint.prismatic": "preserved", "joint.fixed": "mapped",
+    "joint.mimic": "approximated", "joint.floating": "unsupported",
+    "joint.planar": "unsupported", "inertial": "preserved",
+    "geometry.mesh.*": "preserved", "geometry.*": "preserved", "material": "mapped",
+    "frame.tcp": "mapped", "extension.material": "mapped", "extension.*": "unsupported",
+    "kinematic.closed_loop": "unsupported",
+}
+SDF_NOTES = {
+    "joint.fixed": "a link without an inertial becomes an SDF frame on its body, its geometry "
+                   "posed from the frame; a link with one keeps its fixed joint",
+    "joint.mimic": "written as SDFormat 1.11 <mimic>; Gazebo Harmonic's DART engine does not "
+                   "hold it",
+    "geometry.mesh.*": "the mesh files are copied as they are; Gazebo reads STL, DAE and OBJ",
+    "material": "the colour of a named material, as ambient and diffuse",
+    "frame.tcp": "an SDF frame on the body of its link",
+    "extension.*": "Gazebo, transmission and other URDF extensions are not carried",
+    "kinematic.closed_loop": "written as a tree",
+}
 NOTES = {
     "geometry.mesh.collision": "MuJoCo and PhysX collide with the convex hull of each mesh",
     "extension.material": "the colour of a named material is used",
@@ -53,6 +76,10 @@ NOTES = {
 
 
 class MjcfOptions(Options):
+    root: Literal["fixed", "floating"] = "fixed"
+
+
+class SdfOptions(Options):
     root: Literal["fixed", "floating"] = "fixed"
 
 
@@ -81,6 +108,26 @@ def _relocated(model: ResolvedModel, paths: dict[str, str]) -> ResolvedModel:
     return model.model_copy(update={"links": tuple(links)})
 
 
+def _physical(out: Path, model: ResolvedModel, manifest: str, files: list[str]) -> None:
+    """physical.json beside the export (#251), named in the export's manifest."""
+    import json
+
+    from rdsa.rules.physical import record
+
+    (out / "physical.json").write_text(json.dumps(record(model), indent=2) + "\n",
+                                       encoding="utf-8")
+    if "physical.json" not in files:
+        files.append("physical.json")
+    path = out / manifest
+    if path.is_file():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["physical"] = "physical.json"
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+MANIFESTS = {".xml": "mujoco.json", ".usda": "names.json", ".sdf": "gazebo.json"}
+
+
 def _bundled(job: ExportJob, what: str, convert) -> ExportOutput:
     """Make the URDF bundle in a scratch folder, convert it into the destination."""
     from rdsa.export.portable import portable_bundle
@@ -101,7 +148,11 @@ def _bundled(job: ExportJob, what: str, convert) -> ExportOutput:
         urdf = (folder / f"{name}.urdf").read_text(encoding="utf-8")
         paths = {asset.address: asset.path for asset in bundle.assets if asset.path}
         out = job.destination / name
-        result = convert(_relocated(job.model, paths), folder, out, name, urdf)
+        relocated = _relocated(job.model, paths)
+        result = convert(relocated, folder, out, name, urdf)
+        entry = next(path for path in result.files
+                     if "/" not in path and path.endswith(tuple(MANIFESTS)))
+        _physical(out, relocated, MANIFESTS[Path(entry).suffix], result.files)
         if (folder / "licenses").is_dir():
             shutil.copytree(folder / "licenses", out / "licenses")
     files = [f"{name}/{path}" for path in result.files]
@@ -111,8 +162,6 @@ def _bundled(job: ExportJob, what: str, convert) -> ExportOutput:
     losses = tuple(Loss(kind=loss["kind"], feature=loss["feature"],
                         source_entities=(loss["source_entity"],), count=1,
                         detail=loss.get("detail")) for loss in result.losses)
-    entry = next(path for path in result.files
-                 if "/" not in path and path.endswith((".usda", ".xml")))
     return ExportOutput(files=tuple(sorted(files)), losses=losses,
                         assumptions=tuple(result.assumptions), entry=f"{name}/{entry}")
 
@@ -137,6 +186,16 @@ def export_usd(job: ExportJob) -> ExportOutput:
                          reference=urdf)
 
     return _bundled(job, "a USD stage", convert)
+
+
+def export_sdf(job: ExportJob) -> ExportOutput:
+    from rdsa.export import sdf
+
+    def convert(model, folder, out, name, urdf):
+        return sdf.write(model, folder, out, name, colors=colors_of(urdf),
+                         root=job.options.root, reference=urdf)  # type: ignore[attr-defined]
+
+    return _bundled(job, "a Gazebo model", convert)
 
 
 def _probe(modules: tuple[str, ...]) -> Probe:
@@ -184,3 +243,22 @@ def usd_stage() -> Target:
                           runtime=check.runtime))
 
 
+
+
+def gazebo_sdf() -> Target:
+    from rdsa.verify import gazebo_model
+
+    def verify(path: Path, level: str, options: Options) -> list[Check]:
+        return gazebo_model.verify(path, level)
+
+    def probe(_level: str) -> Probe:
+        absent = gazebo_model.missing()
+        return Probe(available=not absent, runtimes=gazebo_model.runtime(),
+                     missing=tuple(absent))
+
+    return Target(
+        id="sdf", format="SDFormat 1.11", title="Gazebo model directory (SDF)",
+        version="rdsa.gazebo/1", target_version="gazebo harmonic", options=SdfOptions,
+        support=SDF_SUPPORT, notes=SDF_NOTES, export=export_sdf,
+        verifier=Verifier(levels=gazebo_model.LEVELS, verify=verify, probe=probe,
+                          runtime=gazebo_model.runtime))

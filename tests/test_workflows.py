@@ -133,7 +133,7 @@ def test_master_takes_build_and_test_only_from_the_queue_run_of_the_same_commit(
     # A failed "changes" leaves the output empty, so build-and-test still runs.
     assert "needs.changes.outputs.queue_run == ''" in jobs["build-and-test"]["if"]
     assert "needs.changes.result" not in jobs["build-and-test"]["if"]
-    for name in ["clean-workspace", "simulator-models", "publish-meshes"]:
+    for name in ["clean-workspace", "simulator-models", "gazebo-models", "publish-meshes"]:
         steps = [s for s in jobs[name]["steps"] if "download-artifact" in s.get("uses", "")]
         assert any(s["with"].get("run-id") == "${{ needs.changes.outputs.queue_run }}"
                    for s in steps), name

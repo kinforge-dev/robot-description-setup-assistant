@@ -319,14 +319,21 @@ def link_poses(model: ResolvedModel) -> dict[str, tuple[float, ...]]:
 # The catalog path -------------------------------------------------------------------------
 
 
-def fresh_digests(urdf: str) -> dict[str, str | None]:
+def fresh_digests(urdf: str, own: Callable[[str], bool] | None = None
+                  ) -> dict[str, str | None]:
     """sha256 of each mesh, read now: not from the cache of rdsa.assembly.meshes, which keeps a
-    digest while size and time stay the same."""
+    digest while size and time stay the same. Addresses for which own is true are left None
+    without looking for their package: the caller reads them (#452)."""
     from rdsa.assembly.meshes import _local_file
 
     found: dict[str, str | None] = {}
     for mesh in ET.fromstring(urdf).iter("mesh"):
         uri = mesh.get("filename") or ""
+        if uri in found:
+            continue
+        if own is not None and own(uri):
+            found[uri] = None
+            continue
         if uri not in found:
             file = _local_file(uri)
             found[uri] = sha256(Path(file).read_bytes()) if file else None

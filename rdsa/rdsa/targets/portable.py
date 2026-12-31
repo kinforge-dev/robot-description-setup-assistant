@@ -99,6 +99,8 @@ def export_bundle(job: ExportJob) -> ExportOutput:
                    for loss in bundle.losses)
     return ExportOutput(
         files=tuple(sorted(bundle.files)), entry=f"{name}/{name}.urdf", losses=losses,
+        staged={a.address: f"{name}/{a.path}" for a in bundle.assets
+                if a.status == "bundled" and a.path},
         assumptions=(
             "Mesh paths are relative to the URDF; a tool that resolves them from the folder "
             "of the URDF opens it without ROS.",
@@ -189,7 +191,43 @@ def ros_verify(path: Path, level: str, options: Options, offline: Any = None) ->
     from rdsa.verify import ros2_package
 
     distro: Literal["jazzy", "humble"] = getattr(options, "ros_distro", "jazzy")
-    return ros2_package(_package(path), level, distro, stop=_stop(), offline=offline)
+    checks = ros2_package(_package(path), level, distro, stop=_stop(), offline=offline)
+    derived = derived_check(_package(path))
+    return [*checks, derived] if derived is not None else checks
+
+
+def derived_check(package: Path) -> Check | None:
+    """The derived geometry of a package of authored components (#268), with its provenance,
+    and whether each file is the one that was measured. Not required: it reports, and fails
+    only when a derived file is missing or has other bytes."""
+    import hashlib
+
+    file = package / "provenance.json"
+    if not file.is_file():
+        return None
+    try:
+        components = json.loads(file.read_text(encoding="utf-8")).get("components", {})
+    except ValueError:
+        return None
+    items = [(cid, item) for cid, value in sorted(components.items())
+             for item in value.get("derived", ())]
+    if not items:
+        return None
+    problems, lines = [], []
+    for cid, item in items:
+        mesh = package / item["path"]
+        observed = hashlib.sha256(mesh.read_bytes()).hexdigest() if mesh.is_file() else None
+        lines.append(f"{cid}/{item['link']}/{item['geometry']} {item['role']} derived from "
+                     f"{item['source']} by {item['formula']}")
+        if observed != item.get("sha256"):
+            problems.append(Diagnostic(
+                code="DERIVED_GEOMETRY_CHANGED" if observed else "DERIVED_GEOMETRY_MISSING",
+                entity=item["path"], role=item["role"], category="artifact",
+                expected=item.get("sha256"), observed=observed,
+                message=f"{item['path']} is not the derived file that was measured",
+                next_action="Write the package again from the approved definition."))
+    return Check(id="derived_geometry", status="fail" if problems else "pass", required=False,
+                 summary="; ".join(lines)[:1000], diagnostics=tuple(problems))
 
 
 def ros_probe(level: str, distro: str = "jazzy", offline: Any = None) -> Probe:

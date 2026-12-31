@@ -14,7 +14,7 @@ import type { Diagnostic } from "./assemblySpec";
 import type { AssetRecord } from "./projectArchive";
 import { sha256 } from "./projectArchive";
 import type { RobotDefinition } from "./robotDefinition";
-import { readiness } from "./robotDefinition";
+import { checkDefinition, readiness } from "./robotDefinition";
 
 export const CHANGE_SCHEMA = "rdsa.draft-change";
 export const CHANGE_VERSION = "1.0";
@@ -280,6 +280,11 @@ export interface Conflict {
   key: string;
   mine: DraftEdit[];
   theirs: DraftEdit[];
+  /**
+   * Set when the newer revision deleted the item my edits are on (#455): the item as I have it,
+   * which "mine" puts back whole. All my edits on that item are one conflict, keyed by the item.
+   */
+  restore?: { collection: string; item: Record<string, unknown> };
 }
 
 export interface Rebase {
@@ -298,26 +303,47 @@ export interface Rebase {
 export function rebase(component: string, base: RobotDefinition, mine: RobotDefinition, theirs: RobotDefinition): Rebase {
   const my = diffEdits(component, base, mine);
   const their = diffEdits(component, base, theirs);
+  // Items the newer revision deleted (a remove with no add of the same id after it).
+  const added = new Set(their.filter((t) => t.op === "add").map(editKey));
+  const deleted = their.filter((t) => t.op === "remove" && !added.has(t.path)).map((t) => t.path);
   const kept: DraftEdit[] = [];
   const conflicts = new Map<string, Conflict>();
   for (const edit of my) {
-    const key = editKey(edit);
-    const hit = their.filter((t) => overlaps(editKey(t), key));
+    let key = editKey(edit);
+    const gone = edit.op === "remove" ? undefined : deleted.find((path) => key === path || key.startsWith(`${path}/`));
+    const hit = their.filter((t) => overlaps(editKey(t), gone ?? key));
     // The same value on both sides is no conflict.
     if (!hit.length || (hit.length === 1 && canonical(hit[0]) === canonical(edit))) {
       if (!hit.length) kept.push(edit);
       continue;
     }
-    const found = conflicts.get(key) ?? { key, mine: [], theirs: hit };
+    let restore: Conflict["restore"];
+    if (gone) {
+      // Edit versus delete: "mine" has to bring the whole item back, as I have it.
+      key = gone;
+      const [, collection, id] = gone.split("/");
+      const items = ((mine as unknown as Record<string, unknown>)[collection] as Record<string, unknown>[] | undefined) ?? [];
+      const item = items.find((i) => String(i.id) === id);
+      if (item) restore = { collection, item: clone(item) };
+    }
+    const found = conflicts.get(key) ?? { key, mine: [], theirs: hit, ...(restore ? { restore } : {}) };
     found.mine.push(edit);
     conflicts.set(key, found);
   }
   return { merged: applyEdits(component, theirs, kept), kept, conflicts: [...conflicts.values()] };
 }
 
-/** The rebase with each conflict decided: "mine" applies my edits for it on top. */
+/**
+ * The rebase with each conflict decided: "mine" applies my edits for it on top, and puts back an
+ * item the newer revision deleted. Throws ExchangeError, and changes nothing, when a choice
+ * would leave the definition with a problem the newer revision did not have, such as a frame put
+ * back on a link the newer revision deleted (DESIGNER_MERGE_BROKEN).
+ */
 export function resolve(component: string, result: Rebase, choices: Record<string, "mine" | "theirs">): RobotDefinition {
-  const mine = result.conflicts.filter((c) => choices[c.key] === "mine").flatMap((c) => c.mine);
+  const chosen = result.conflicts.filter((c) => choices[c.key] === "mine");
+  const mine: DraftEdit[] = chosen.flatMap((c) =>
+    c.restore ? [{ op: "add", path: `${component}/${c.restore.collection}`, value: c.restore.item }] : c.mine,
+  );
   // Taking mine over theirs: the item is written as mine has it.
   let out = result.merged;
   for (const edit of mine) {
@@ -327,6 +353,17 @@ export function resolve(component: string, result: Rebase, choices: Record<strin
       if (!(e instanceof ExchangeError) || edit.op !== "add" || e.diagnostic.code !== "DRAFT_EXISTS") throw e;
       out = applyEdits(component, out, [{ op: "set", path: editKey(edit), value: edit.value }]);
     }
+  }
+  if (chosen.length) {
+    const before = new Set(checkDefinition(result.merged).filter((f) => f.severity === "error").map((f) => `${f.code} ${f.message}`));
+    const broken = checkDefinition(out).filter((f) => f.severity === "error" && !before.has(`${f.code} ${f.message}`));
+    if (broken.length)
+      refuse(
+        "DESIGNER_MERGE_BROKEN",
+        `keeping your side would leave the definition broken: ${broken[0].message}`,
+        "Choose the newer revision for this conflict, or open it without your changes and make them again.",
+        broken[0].path ?? undefined,
+      );
   }
   return out;
 }
