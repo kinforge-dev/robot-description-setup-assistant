@@ -2,7 +2,7 @@
 """Deterministic projects for the performance harness of #333: the #300 demo robot with its
 box meshes subdivided to a chosen size, plus repeated, unique, textured and interrupted files.
 
-    python3 tools/perf/fixtures.py LEVEL OUT
+    python3 tools/perf/perf_fixtures.py LEVEL OUT
 
 LEVEL is small, medium or stress (LEVELS below). OUT must not exist. The same LEVEL always
 writes the same bytes, and OUT/manifest.json lists every file with its SHA-256 and the

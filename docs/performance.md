@@ -6,7 +6,7 @@ measurements from the reference low-memory machine.
 
 ## Fixtures
 
-`python3 tools/perf/fixtures.py LEVEL OUT` writes a project. The same level always gives the
+`python3 tools/perf/perf_fixtures.py LEVEL OUT` writes a project. The same level always gives the
 same bytes, and `OUT/manifest.json` lists each file's SHA-256 and triangle count. Nothing is
 committed.
 

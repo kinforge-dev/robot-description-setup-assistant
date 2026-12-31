@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The measurement harness of #333: time and memory of the RDSA service on the projects of
-tools/perf/fixtures.py, and a leak detector for repeated open/edit cycles.
+tools/perf/perf_fixtures.py, and a leak detector for repeated open/edit cycles.
 
     python3 tools/perf/measure.py [--level small|medium|stress] [--samples N] [--cycles K]
                                   [--budget FILE] [--inject-leak] [--out DIR]
@@ -205,7 +205,7 @@ def run(level: str, samples: int, cycles: int, inject_leak: bool, out: Path,
         leak_tolerance: float = LEAK_TOLERANCE, budget: dict[str, Any] | None = None,
         scenarios: tuple[str, ...] = SCENARIOS) -> dict[str, Any]:
     sys.path.insert(0, str(HERE))
-    import fixtures
+    import perf_fixtures as fixtures
 
     out.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"schema_version": "rdsa.perf-report/1", "level": level,

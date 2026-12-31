@@ -10,8 +10,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools" / "perf"), str(ROOT / "tools")]
-import fixtures  # noqa: E402
 import measure  # noqa: E402
+import perf_fixtures as fixtures  # noqa: E402
 
 
 def test_a_level_always_writes_the_same_bytes(tmp_path):
