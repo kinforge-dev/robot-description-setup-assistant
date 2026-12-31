@@ -73,7 +73,8 @@ changes the meaning of a key only with a new version number.
 before any model exists. The MCP server, the HTTP API, the CLI and CI read the same one.
 [`schemas/assembly-spec-1.schema.json`](../schemas/assembly-spec-1.schema.json) is its JSON Schema,
 written from `rdsa/rdsa/contracts/spec.py`; `frontend/src/assemblySpec.ts` checks the same in the
-browser.
+browser. A component you author yourself is a [RobotDefinition](robot-definition.md): the spec places
+components, the definition says what one of them is.
 
 ```json
 {
