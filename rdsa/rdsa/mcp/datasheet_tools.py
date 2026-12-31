@@ -15,8 +15,8 @@ from typing import Any, Literal
 from pydantic import Field
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
-from rdsa.mcp.authoring_tools import _store
 from rdsa.mcp.tools import Context, Envelope, Model, Tool, register, short
+from rdsa.operations.authoring import _store
 
 DECISION_SCHEMA = "rdsa.datasheet-decision"
 DECISION_MAJOR = 1

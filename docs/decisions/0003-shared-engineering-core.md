@@ -124,8 +124,11 @@ importable, and passes the three tests above without writing their fixtures agai
    with the same configuration and none of this one's handles, exports, parts, repairs, jobs or
    scratch folders, and a disclosure policy no wider than this one's; `with Session(...)` closes
    it. `rdsa.api` and `rdsa.cli` build their session from `rdsa.operations.session`.
-3. **An approval**: move `draft_questions` and `finalize_draft`, together with the session parts
-   they use (project handles, the store). Coordinate with #466, which changes approval itself.
+3. **An approval** (done): the draft operations, `inspect_geometry`, `create_draft`,
+   `open_draft`, `edit_draft`, `draft_questions`, `finalize_draft` (which writes the approval
+   record of #466), `list_approvals` and `draft_generate`, live in `rdsa.operations.authoring`.
+   `rdsa.mcp.authoring_tools` is that same module object under its old name, so attributes and
+   test patches agree under both names.
 4. **An export**: move `export_model` and the export request cache in `Context.exported`.
 5. **A verification**: move `verify_artifact` and the job tools; `rdsa.jobs.worker` then reads
    the version from `rdsa.operations` and its exception goes.

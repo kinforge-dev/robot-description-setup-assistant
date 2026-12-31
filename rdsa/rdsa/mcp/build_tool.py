@@ -16,8 +16,8 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from rdsa.mcp.authoring_tools import EditIn, FrameOut, Placement
 from rdsa.mcp.tools import TOOLS, Context, Envelope, Model, Tool, call, register, short
+from rdsa.operations.authoring import EditIn, FrameOut, Placement
 
 # The cheapest verification level a target offers, in this order; build and runtime start
 # programs and stay with verify_artifact.

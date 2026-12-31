@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from rdsa.mcp.authoring_tools import DraftOut, _store
 from rdsa.mcp.tools import Context, Envelope, Model, Tool, register, short
+from rdsa.operations.authoring import DraftOut, _store
 
 
 class ChangeInput(Model):

@@ -10,8 +10,8 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from rdsa.mcp.authoring_tools import _store
 from rdsa.mcp.tools import Context, Envelope, Model, Tool, register, short
+from rdsa.operations.authoring import _store
 
 
 class ProposeInput(Model):

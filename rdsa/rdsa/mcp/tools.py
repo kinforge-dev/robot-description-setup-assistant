@@ -1507,7 +1507,8 @@ register(Tool(
 # outside this process (#269: list_runners and the job tools), the authoring tools (#298), the
 # axis suggestions (#309), the Robot Designer change files (#304) and check_export (#470).
 
-from . import authoring_tools as _authoring_tools  # noqa: E402,F401
+from rdsa.operations import authoring as _authoring  # noqa: E402,F401
+
 from . import axis_tools as _axis_tools  # noqa: E402,F401
 from . import build_tool as _build_tool  # noqa: E402,F401
 from . import datasheet_tools as _datasheet_tools  # noqa: E402,F401
