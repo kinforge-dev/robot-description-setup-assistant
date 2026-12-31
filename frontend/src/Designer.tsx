@@ -33,6 +33,7 @@ import {
   Download,
   Home,
   Activity,
+  BookOpen,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Dialog } from "./DesignerDialog";
@@ -94,6 +95,8 @@ import { axisBetween, axisFrom, PlacementError, placedField, pointInParent, pose
 import type { Vector3 } from "./robotDefinition";
 import type * as THREE from "three";
 import { ArchiveError, openArchive } from "./projectArchive";
+import { readReview, type Review as DatasheetReview } from "./datasheetReview";
+import { DesignerDatasheet } from "./DesignerDatasheet";
 import { Compare } from "./Compare";
 import { PROFILES, SCHEMA, type RobotDefinition } from "./robotDefinition";
 
@@ -189,7 +192,7 @@ function afterDelete(d: RobotDefinition, id: string): string {
   return (d.joints ?? []).find((j) => j.child === id)?.parent ?? COMPONENT;
 }
 
-type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string; origin?: ProjectOrigin };
+type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string; origin?: ProjectOrigin; review?: DatasheetReview };
 
 async function readFile(file: File, profile: string): Promise<Opened[]> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -197,9 +200,10 @@ async function readFile(file: File, profile: string): Promise<Opened[]> {
     const archive = await openArchive(bytes);
     const meshes = new Map(Object.entries(archive.embedded));
     const note = archive.diagnostics.map((d) => d.message).join(" ");
+    const review = readReview(archive.evidence);
     return Object.values(archive.components)
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map((definition) => ({ definition, revision: archive.head.number, meshes, note, origin: originOf(archive, definition.id, profile) }));
+      .map((definition) => ({ definition, revision: archive.head.number, meshes, note, origin: originOf(archive, definition.id, profile), review }));
   }
   let data: unknown;
   try {
@@ -253,6 +257,8 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
   const [handles, setHandles] = useState(false);
   // The playground (#305): its pose and trail, drawn by the viewport while it is open.
   const [playground, setPlayground] = useState(false);
+  const [datasheet, setDatasheet] = useState<DatasheetReview | null>(null);
+  const [showDatasheet, setShowDatasheet] = useState(false);
   const [played, setPlayed] = useState<{ values: Record<string, number>; note: string | null } | null>(null);
   const [trail, setTrail] = useState<Trail | null>(null);
   const onPlayPose = useCallback((values: Record<string, number> | null, note: string | null) => setPlayed(values ? { values, note } : null), []);
@@ -325,6 +331,8 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
     setBaseline(json);
     setRevision(o.revision);
     setOrigin(o.origin ?? null);
+    setDatasheet(o.review && o.review.sequence ? o.review : null);
+    setShowDatasheet(false);
     setRelinked({});
     setMeshes(o.meshes);
     setHidden(new Set());
@@ -789,7 +797,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
   );
 
   return (
-    <div className={`designer${playground ? " with-playground" : ""}`}>
+    <div className={`designer${playground ? " with-playground" : ""}${showDatasheet && datasheet && origin ? " with-datasheet" : ""}`}>
       <div className="designer-bar">
         <div className="designer-title">
           <h2>{d.name || d.id}</h2>
@@ -851,7 +859,24 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
               <FileUp aria-hidden /> Export change
             </button>
           )}
-          <button type="button" className="button small" aria-pressed={playground} onClick={() => setPlayground((on) => !on)} title="Play a trajectory: limits, conditioning and a TCP trail against time">
+          {origin && datasheet && (
+            <button
+              type="button"
+              className="button small"
+              aria-pressed={showDatasheet}
+              onClick={() => {
+                setShowDatasheet((on) => !on);
+                setPlayground(false);
+              }}
+              title="Review the cited datasheet and table values of this project"
+            >
+              <BookOpen aria-hidden /> Datasheet
+            </button>
+          )}
+          <button type="button" className="button small" aria-pressed={playground} onClick={() => {
+            setPlayground((on) => !on);
+            setShowDatasheet(false);
+          }} title="Play a trajectory: limits, conditioning and a TCP trail against time">
             <Activity aria-hidden /> Playground
           </button>
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
@@ -955,6 +980,19 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
           onTrail={setTrail}
           onClose={() => setPlayground(false)}
           sampleMotion={sampleMotion(d.id)}
+        />
+      )}
+      {showDatasheet && datasheet && origin && (
+        <DesignerDatasheet
+          review={datasheet}
+          projectId={origin.projectId}
+          component={origin.component}
+          revision={origin.revision}
+          onWrite={(name, text, count) => {
+            download(name, text);
+            setNotice(`Saved ${name}: ${count} ${count === 1 ? "decision" : "decisions"} on revision ${origin.revision}. Put it in the agent's input folder and ask it to run apply_datasheet_decisions; it checks each one again. Nothing was sent anywhere.`);
+          }}
+          onClose={() => setShowDatasheet(false)}
         />
       )}
       <section className="designer-diagnostics" aria-label="Diagnostics">

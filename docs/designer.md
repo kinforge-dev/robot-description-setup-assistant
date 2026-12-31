@@ -241,6 +241,19 @@ Measured on 2026-12-31 in headless Chromium with software WebGL, on 4 Xeon vCPUs
 The 201-sample sample motion plays at 14 frames per second. A GPU is faster: here, drawing is
 software rendering.
 
+## Datasheet review (#420)
+
+A project ZIP whose review holds datasheet or table values for the open component shows **Datasheet** in the toolbar.
+The panel groups the values by property. Each shows its SI value and the text the document printed, its qualifier and
+conditions, the document with page or cell, the quote and whether the quote was found on that page. Values that
+disagree sit side by side with a "sources disagree" flag. **Approve** names the values it sets aside, **Reject** records
+a rejection, and a value whose quote is not on its page cannot be approved. The right column lists what still needs a
+decision or a measurement, including approved values that come from a document and were never measured.
+
+**Write decisions** needs a name under "Decided by" and saves `<project>-r<revision>-datasheet.json`
+(`rdsa.datasheet-decision` 1.0). The agent applies it with `apply_datasheet_decisions`, which checks each decision
+again against the revision and review step the file names. See [datasheet-review.md](datasheet-review.md).
+
 ## Keyboard
 
 | Key | Where | Does |

@@ -689,3 +689,51 @@ def test_example_proposal_matches_the_published_schema():
     jsonschema.validate(payload, schema)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(payload | {"document_text": "the whole datasheet"}, schema)
+
+
+def test_browser_cases_of_the_review():
+    """The review the Robot Designer replays (frontend/src/__tests__/datasheetReview.test.ts):
+    its events, and the statuses, conflicts and open claims the page must find."""
+    review, added, _ = datasheet_review()
+    review, table, _ = table_review(review)
+    review, bench, _ = measured(review, "specs.payload", 4.6, "kg",
+                                conditions={"tcp_offset": {"value": 150, "unit": "mm"}},
+                                quote="payload test 4.6 kg")
+    far = by(added, "specs.payload", conditions={"tcp_offset": rv.Condition(
+        value=0.15, unit="m", original="150 mm")})
+    near = next(p for p in added if p.property == "specs.payload" and p.id != far.id)
+    review = rv.decide(review, far.id, "approve", by="Shah", supersedes=[near.id], at=AT)
+    review = rv.decide(review, bench.id, "approve", by="Shah", at=AT)
+    effort = by(table, "joints.j1.limit.effort")
+    review = rv.decide(review, effort.id, "approve", by="Shah", at=AT)
+    reach = by(added, "specs.reach")
+    review = rv.decide(review, reach.id, "approve", by="Shah", at=AT)
+    review, _ = rv.register(review, im.document(
+        b"a table with other contents\n", "rx2_table", "table", "RX2 joint table (invented)",
+        media_type="text/csv"))
+    cases = {"events": [{"kind": "rdsa.datasheet-review", "sequence": i + 1} | e.dump()
+                        for i, e in enumerate(review.events)],
+             "entries": [{"id": e.proposal.id, "status": e.status,
+                          "conflicts": sorted(e.conflicts)} for e in rv.entries(review)],
+             "claims": rv.open_claims(review, "rx2"),
+             "must_supersede": {e.proposal.id: sorted(
+                 pid for pid, p in review.proposals().items() if pid != e.proposal.id
+                 and _blocks(review, e.proposal, pid)) for e in rv.entries(review)}}
+    path = REPO / "frontend/src/__tests__/datasheetCases.json"
+    text = json.dumps(cases, indent=1, ensure_ascii=False) + "\n"
+    if os.environ.get("RDSA_WRITE_CASES"):
+        path.write_text(text, encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == text, "datasheetCases.json is stale"
+    statuses = {e["status"] for e in cases["entries"]}
+    assert {"approved", "superseded", "needs_reconfirmation", "pending"} <= statuses
+
+
+def _blocks(review: rv.Review, proposal: rv.Proposal, other: str) -> bool:
+    """Would approving proposal be refused until supersedes names other?"""
+    try:
+        rv.decide(review, proposal.id, "approve", by="x", supersedes=[])
+    except rv.DatasheetError as error:
+        if error.code == "DATASHEET_REVIEW_CONFLICT":
+            return other in error.diagnostics[0].expected["supersedes"]
+        return False
+    return False

@@ -57,6 +57,20 @@ describe("project archive (#294)", () => {
     expect(await code(await bytes(zipFiles(only)))).toBe("PROJECT_NO_VALID_REVISION");
   });
 
+  it("reads evidence records by sequence and reports damaged ones (#420)", async () => {
+    const files = await unzipFiles(archive());
+    files["evidence/00000002.json"] = encode({ sequence: 2, kind: "rdsa.datasheet-review", type: "document" });
+    files["evidence/00000001.json"] = encode({ sequence: 1, kind: "rdsa.other" });
+    files["evidence/00000003.json"] = encode({ sequence: 7 });
+    files["evidence/00000004.json"] = new TextEncoder().encode("{not json");
+    const opened = await openArchive(await bytes(zipFiles(files)));
+    expect(opened.evidence.map((r) => r.sequence)).toEqual([1, 2]);
+    expect(opened.diagnostics.filter((d) => d.code === "PROJECT_EVIDENCE_DAMAGED").map((d) => d.entity)).toEqual([
+      "evidence/00000003.json",
+      "evidence/00000004.json",
+    ]);
+  });
+
   it("refuses a damaged embedded asset", async () => {
     const files = await unzipFiles(archive());
     const blob = Object.keys(files).find((path) => path.startsWith("blobs/"))!;
