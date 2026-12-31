@@ -1,0 +1,14 @@
+EXAMPLE RX2 - INVENTED DATASHEET FOR RDSA TESTS
+Page 1 of 2
+
+General data
+Rated payload: 5 kg at 100 mm TCP offset (typical)
+Reach: 800 mm
+Repeatability: +/- 0.05 mm
+Page 2 of 2
+
+Axis data
+J1 max speed: 150 deg/s
+J2 max speed: 180 deg/s
+J1 rated torque: 40 N m
+Load diagram: rated payload 5 kg at 150 mm TCP offset

@@ -1,0 +1,4 @@
+# Optional STEP reader (#308): OpenCascade's Python bindings without VTK. About 78 MB to download
+# and 410 MB installed, Python 3.11 to 3.14, Linux, macOS and Windows. RDSA runs without it;
+# docs/geometry-ingestion.md says what it adds. Apache-2.0 bindings of LGPL-2.1 OpenCascade.
+cadquery-ocp-novtk==8.0.1.2.0

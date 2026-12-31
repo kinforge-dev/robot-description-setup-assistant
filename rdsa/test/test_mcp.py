@@ -293,3 +293,54 @@ def test_in_memory_client_runs_the_handlers(tmp_path):
     names, slow = run(main)
     assert "get_capabilities" in names
     assert slow.structured_content["summary"] == "slept"
+
+
+def test_capabilities_without_ros_say_what_works(tmp_path):
+    """#483: optional runtimes are warnings on their targets, given once; the reply names the
+    authoring route, and the missing catalog is not an error of it."""
+    from rdsa.api import Client
+    from rdsa.mcp.tools import Context
+    from rdsa.targets.builtin import default_registry
+
+    def no_ros():  # as without ament_index_python, also where CI has ROS sourced
+        raise ModuleNotFoundError("No module named 'ament_index_python'")
+
+    def client(outputs):
+        return Client(context=Context(load_catalog=no_ros, registry=default_registry(),
+                                      outputs=outputs))
+    answer = client(tmp_path).get_capabilities()
+    assert answer.status == "ok"
+    assert not [d for d in answer.diagnostics if d.severity == "error"]
+    seen = [(d.code, d.entity) for d in answer.diagnostics]
+    assert len(seen) == len(set(seen))  # each missing runtime once
+    catalog = next(d for d in answer.diagnostics if d.code == "RUNTIME_CATALOG_UNAVAILABLE")
+    assert "local" in catalog.next_action and "drafts" in catalog.next_action
+    for d in answer.diagnostics:
+        if d.code == "RUNTIME_MISSING":
+            assert "cannot be exported here" in d.message
+    assert "authoring from raw geometry and DH tables" in answer.summary
+    assert any("draft_generate" in line for line in answer.result.works)
+    assert any(line.startswith("exports to ") and "urdf_bundle" in line
+               for line in answer.result.works)
+    read_only = client(None).get_capabilities()
+    assert "authoring" not in read_only.summary
+
+
+def test_capabilities_are_short_unless_detail_is_asked(tmp_path):
+    """#499: 31 KB of option schemas went into every later turn of an agent that only needed
+    the target ids. detail true still has the whole of each target."""
+    import json
+
+    short_answer = mcp_server.call(context(tmp_path), TOOLS["get_capabilities"], {})
+    full = mcp_server.call(context(tmp_path), TOOLS["get_capabilities"], {"detail": True})
+    size = len(json.dumps(short_answer.model_dump(mode="json")))
+    assert size * 2 < len(json.dumps(full.model_dump(mode="json")))
+    brief = {t["id"]: t for t in short_answer.result.targets}
+    whole = {t["id"]: t for t in full.result.targets}
+    assert brief.keys() == whole.keys()
+    for target_id, target in brief.items():
+        assert target["export"] == whole[target_id]["export"]  # what is missing stays
+        assert target["options"] == sorted(whole[target_id]["options"].get("properties", {}))
+        assert set(target["verify"]) == set(whole[target_id]["verify"] or {})
+    assert all("operations" not in reader for reader in short_answer.result.geometry)
+    assert all("operations" in reader for reader in full.result.geometry)

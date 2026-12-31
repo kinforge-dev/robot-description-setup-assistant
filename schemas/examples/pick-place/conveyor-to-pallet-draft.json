@@ -1,0 +1,87 @@
+{
+  "schema": "rdsa.pick-place-task",
+  "version": "1.0",
+  "id": "conveyor_to_pallet_draft",
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "workpiece": {
+    "mass_kg": 15,
+    "size": [
+      400,
+      300,
+      300
+    ]
+  },
+  "tool": {
+    "gripper": "vacuum_6kg"
+  },
+  "adapters": [
+    {
+      "id": "adapter_plate"
+    }
+  ],
+  "bases": [
+    {
+      "id": "floor",
+      "pose": {
+        "xyz": [
+          0,
+          0,
+          0
+        ],
+        "rpy": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "conveyor",
+      "top_z": 850,
+      "note": "belt top"
+    },
+    {
+      "id": "pallet",
+      "top_z": 150,
+      "note": "stack up to 2100 mm"
+    }
+  ],
+  "waypoints": [
+    {
+      "id": "pick",
+      "kind": "pick",
+      "frame": "workpiece",
+      "surface": "conveyor",
+      "pose": {
+        "xyz": [
+          1500,
+          -600,
+          850
+        ]
+      }
+    },
+    {
+      "id": "place_top",
+      "kind": "place",
+      "frame": "workpiece",
+      "surface": "pallet",
+      "stack_level": 5,
+      "pose": {
+        "xyz": [
+          200,
+          1400,
+          1775
+        ]
+      }
+    }
+  ],
+  "arm": {
+    "axes": 6
+  },
+  "notes": "Synthetic example of #326; no real cell."
+}

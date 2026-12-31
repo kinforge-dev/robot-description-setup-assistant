@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+  merge_group: # the merge queue merges only what passed here (#378)
   push:
     branches: [master]
   workflow_dispatch:
@@ -24,8 +25,17 @@ env:
   # run.sh and bootstrap.sh expect the repo at <workspace>/src/<repo>.
   REPO: src/robot-description-setup-assistant
 
+# Runners are few (20 jobs at a time for the whole organization), so every job here waits behind
+# all the others (#382):
+# - Jobs that do not depend on the ROS version (lint, mcp-install) run only in the Jazzy run;
+#   the Humble run (humble.yml, weekly.yml, release.yml) would run the very same steps again.
+# - The merge queue (merge_group) waits only for the checks that master requires: lint and
+#   build-and-test. The other jobs run on the pull request and again on the push to master, so
+#   in the queue they would only take runners from the required ones. A check that becomes
+#   required must run on merge_group again: GitHub counts a skipped job as passed.
 jobs:
   lint:
+    if: (inputs.ros || 'jazzy') == 'jazzy'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -46,15 +56,51 @@ jobs:
               except ET.ParseError as error:
                   sys.exit(f"{name}: {error}")'
           pipx run --spec actionlint-py==1.7.12.25 actionlint
+          # The consumer example of #315 is a workflow too, outside .github/workflows.
+          pipx run --spec actionlint-py==1.7.12.25 actionlint docs/ci-examples/github-consumer.yml
 
   # Text and pictures cannot break the app, so a change of nothing else skips the build.
-  # tools/ci_changes.py has the list of such paths. Manual runs, tags and weekly runs build.
+  # tools/ci_changes.py has the list of such paths. Manual runs, tags, weekly runs and the
+  # merge queue build.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.files.outputs.docs_only }}
+      queue_run: ${{ steps.queue.outputs.run }}
+      queue_meshes: ${{ steps.queue.outputs.meshes }}
     steps:
+      # The merge queue makes master the very commit that it tested, so a push to master
+      # takes the result of build-and-test from there instead of running it again (#384).
+      # Only a Jazzy build-and-test that passed in a merge_group run of this same commit
+      # counts. Everything else, and every other job, still runs here.
+      - id: queue
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/master'
+          && (inputs.ros || 'jazzy') == 'jazzy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs="$(gh api "$api/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_sha == env.GITHUB_SHA) | .id' || true)"
+          for run in $runs; do
+            passed="$(gh api "$api/runs/$run/jobs?filter=latest&per_page=100" \
+              --jq '[.jobs[] | select(.name == "build-and-test" and .conclusion == "success")] | length' \
+              || true)"
+            packages="$(gh api "$api/runs/$run/artifacts?name=packages-app-jazzy" \
+              --jq '[.artifacts[] | select(.expired | not)] | length' || true)"
+            if [ "${passed:-0}" = 1 ] && [ "${packages:-0}" -ge 1 ] 2> /dev/null; then
+              meshes="$(gh api "$api/runs/$run/artifacts?per_page=100" \
+                --jq '[.artifacts[] | select((.name | startswith("meshes-")) and (.expired | not))
+                  | .name | ltrimstr("meshes-")] | first // ""')"
+              echo "build-and-test passed on $GITHUB_SHA in the merge queue: run $run."
+              { echo "run=$run"; echo "meshes=$meshes"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No merge-queue run passed build-and-test on $GITHUB_SHA: build here."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: >-
           github.event_name == 'pull_request'
@@ -96,7 +142,9 @@ jobs:
   build-and-test:
     needs: changes
     # GitHub counts a skipped check as passed, so never skip because "changes" failed.
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && needs.changes.outputs.queue_run == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75 # about 5 minutes, 30 when all meshes are converted again
     container: ros:${{ inputs.ros || 'jazzy' }}
@@ -169,12 +217,32 @@ jobs:
           python3 -m venv --system-site-packages rdsa/.venv
           rdsa/.venv/bin/pip install -r rdsa/requirements.txt -r rdsa/requirements-dev.txt
           # A floor a little below what the tests reach (#204).
-          (cd rdsa && .venv/bin/python -m pytest --cov=rdsa --cov-report=term --cov-fail-under=90)
+          (cd rdsa && RDSA_ACCEPTANCE_REPORT="$RUNNER_TEMP/mcp-acceptance.json" \
+            .venv/bin/python -m pytest --cov=rdsa --cov-report=term --cov-fail-under=90)
           rdsa/.venv/bin/python -m mypy --config-file pyproject.toml rdsa/rdsa  # the types (#206)
+          # The suite above ran without the optional STEP reader; now with it (#308). Its wheels
+          # need Python 3.11 or newer, so Humble (3.10) keeps STEP unavailable.
+          if python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+            apt-get install -y --no-install-recommends libgl1 libx11-6  # OpenCascade links them
+            rdsa/.venv/bin/pip install -r rdsa/requirements-step.txt
+            # RDSA_REQUIRE_STEP: here a missing reader fails #288's acceptance instead of skipping.
+            (cd rdsa && RDSA_REQUIRE_STEP=1 .venv/bin/python -m pytest test/test_step.py \
+              test/test_formats.py test/test_axes.py test/test_epic_288.py)
+          fi
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
           "$RUNNER_TEMP/meshes/bin/pip" install -r tools/mesh-tools.txt pytest
           "$RUNNER_TEMP/meshes/bin/python" -m pytest -p no:launch_testing -p no:launch_ros tests
+
+      # Every call and answer of the acceptance request through a real MCP client (#266).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mcp-acceptance-${{ inputs.ros || 'jazzy' }}
+          path: ${{ runner.temp }}/mcp-acceptance.json
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
 
       # The robot packages run it themselves. This shows that a change of the check works.
       - name: Try the check of the robot packages
@@ -267,6 +335,13 @@ jobs:
           source "$GITHUB_WORKSPACE/install/setup.bash"
           PYTHONPATH="$GITHUB_WORKSPACE/$REPO/rdsa:$PYTHONPATH" "$GITHUB_WORKSPACE/$REPO/rdsa/.venv/bin/python" \
             "$GITHUB_WORKSPACE/$REPO/tests/acceptance/export_packages.py" acceptance
+          # The #300 milestone: a robot authored from meshes and a DH table over a real MCP
+          # client, its package built in a fresh workspace, TF against the reference poses.
+          demo="$RUNNER_TEMP/authored-robot"
+          PYTHONPATH="$GITHUB_WORKSPACE/$REPO/rdsa:$PYTHONPATH" "$GITHUB_WORKSPACE/$REPO/rdsa/.venv/bin/python" \
+            "$GITHUB_WORKSPACE/$REPO/tests/acceptance/authored_robot.py" "$demo"
+          (cd "$GITHUB_WORKSPACE/$REPO/tests/acceptance" && python3 authored_robot_ros.py "$demo" \
+            "$RUNNER_TEMP/authored-robot-ws")
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -292,7 +367,7 @@ jobs:
     needs: changes
     if: >-
       ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
-      && (inputs.ros || 'jazzy') == 'jazzy' }}
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75 # mostly 5 minutes, but it waits for new meshes
     steps:
@@ -388,7 +463,9 @@ jobs:
   # pip, started from outside the checkout, through a real MCP stdio client.
   mcp-install:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -421,9 +498,81 @@ jobs:
             echo "::error::this environment has ROS"; exit 1
           fi
           /opt/rdsa/bin/rdsa-mcp --help > /dev/null
+          # Robot Doctor (#311): the clean fixture passes (0), the broken one fails (1).
+          fixtures="$GITHUB_WORKSPACE/rdsa/test/fixtures/doctor"
+          /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_clean_arm"
+          status=0; /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" || status=$?
+          if [ "$status" != 1 ]; then echo "::error::rdsa-doctor exited $status, not 1"; exit 1; fi
+          # rdsa-ci (#315): the sample consumer passes (0); with a missing collision mesh it
+          # fails (1), the negative control.
+          cp -r "$GITHUB_WORKSPACE/rdsa/test/fixtures/ci_consumer" /tmp/consumer
+          /opt/rdsa/bin/rdsa-ci --repo /tmp/consumer check
+          rm /tmp/consumer/arm_b/meshes/collision/link_1.stl
+          status=0; /opt/rdsa/bin/rdsa-ci --repo /tmp/consumer check || status=$?
+          if [ "$status" != 1 ]; then echo "::error::rdsa-ci exited $status, not 1"; exit 1; fi
+          # Readiness (#331): the broken arm's report fails geometry and claims no runtime.
+          /opt/rdsa/bin/rdsa-doctor "$fixtures/doctor_broken_arm" --json > "$RUNNER_TEMP/doctor.json" || true
+          /opt/rdsa/bin/rdsa-readiness --target ros2_description "$RUNNER_TEMP/doctor.json" \
+            --format json > "$RUNNER_TEMP/readiness.json"
+          /opt/rdsa/bin/python - "$RUNNER_TEMP/readiness.json" <<'PY'
+          import json, sys
+          rows = {r["capability"]: r["status"] for r in json.load(open(sys.argv[1]))["rows"]}
+          assert rows["geometry"] == "fail" and rows["runtime"] == "not_run", rows
+          PY
+          # Guidance (#325): the shipped examples still fit the installed tools, and run.
+          /opt/rdsa/bin/rdsa-guide check --run --repo "$GITHUB_WORKSPACE"
+          /opt/rdsa/bin/rdsa-guide show MESH_MISSING > /dev/null
           /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/mcp_smoke.py" --ros-free \
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
+
+      - name: Run the two first-time demos through the installed server (#332)
+        working-directory: /tmp
+        run: |
+          # 1. The #300 robot authored from meshes and a DH table, with one clarification.
+          /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/acceptance/authored_robot.py" \
+            "$RUNNER_TEMP/demo-authored" --server /opt/rdsa/bin/rdsa-mcp
+          # 2. A missing collision mesh repaired in a copy; the originals keep their bytes.
+          /opt/rdsa/bin/python "$GITHUB_WORKSPACE/tests/acceptance/repair_demo.py" \
+            "$RUNNER_TEMP/demo-repair" --server /opt/rdsa/bin/rdsa-mcp
+          /opt/rdsa/bin/python - "$RUNNER_TEMP" <<'PY'
+          import json, sys
+          from pathlib import Path
+          authored = json.loads((Path(sys.argv[1]) / "demo-authored/report.json").read_text())
+          asked = [c for c in authored["calls"] if c["tool"] == "draft_questions"]
+          assert any(c["status"] == "needs_input" for c in asked), asked  # the clarification
+          assert authored["moved_bundle"] == "pass", authored["moved_bundle"]
+          assert authored["delivery"]["urdf_bundle"]["status"] == "pass"
+          # The level generated reads the package's files only, so it passes without ROS (#501).
+          # No build runs here, and none is claimed.
+          assert authored["delivery"]["ros2_description"]["status"] == "pass"
+          assert authored["delivery"]["ros2_description"]["level"] == "generated"
+          repair = json.loads((Path(sys.argv[1]) / "demo-repair/report.json").read_text())
+          assert repair["repair"]["status"] == "repaired" and repair["originals"]["unchanged"]
+          PY
+
+      - name: Use the rdsa command line from outside the checkout (#264)
+        working-directory: /tmp
+        run: |
+          catalog="$GITHUB_WORKSPACE/rdsa_parts/catalog.yaml"
+          recipe="$GITHUB_WORKSPACE/schemas/examples/recipe/ur10e-2f85-pedestal.yaml"
+          mkdir -p /tmp/rdsa-out
+          /opt/rdsa/bin/rdsa --catalog-file "$catalog" search --set type=arm \
+            --set min_rated_payload_kg=10 > search.json
+          /opt/rdsa/bin/rdsa --catalog-file "$catalog" --output /tmp/rdsa-out \
+            validate "$recipe" > validate.json
+          code=0
+          /opt/rdsa/bin/rdsa --catalog-file "$catalog" describe --set id=no_such_part \
+            > describe.json || code=$?
+          test "$code" = 2 # bad input
+          test -z "$(ls -A /tmp/rdsa-out)" # the dry run wrote nothing
+          /opt/rdsa/bin/python - <<'PY'
+          import json
+          assert json.load(open("search.json"))["outcome"] == "ok"
+          assert json.load(open("validate.json"))["outcome"] == "ok"
+          found = json.load(open("describe.json"))
+          assert found["diagnostics"][0]["code"] == "PART_NOT_FOUND", found
+          PY
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -433,12 +582,27 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # The reusable robot-check workflow of #315, on its sample consumer repository, as a
+  # consumer runs it: static, then the trusted runtime job (the sample has no profiles).
+  robot-checks:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    uses: ./.github/workflows/rdsa-check.yml
+    with:
+      working-directory: rdsa/test/fixtures/ci_consumer
+      rdsa-from-checkout: true
+      use-pr-base: false # the fixture is RDSA's own test data, not a trust boundary
+      trusted: true
+      retention-days: 7
+
   # As a user who has ROS 2 and nothing of this repository. Follows the README in each package.
   clean-workspace:
     needs: [changes, build-and-test, docker]
     if: >-
       ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
-      && (inputs.ros || 'jazzy') == 'jazzy' }}
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     container: ros:jazzy
@@ -450,10 +614,27 @@ jobs:
         with:
           path: app
 
+      # Each by name into its own folder: a pattern that matches one artifact alone unpacks it
+      # straight into the path, without the folder (#394).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: packages-*
-          path: packages
+          name: packages-website
+          path: packages/packages-website
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run == ''
+        with:
+          name: packages-app-jazzy
+          path: packages/packages-app-jazzy
+
+      # build-and-test ran in the merge queue for this commit, so its packages are there.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run != ''
+        with:
+          name: packages-app-jazzy
+          path: packages/packages-app-jazzy
+          run-id: ${{ needs.changes.outputs.queue_run }}
+          github-token: ${{ github.token }}
 
       - name: Get what the test itself needs
         run: |
@@ -521,26 +702,353 @@ jobs:
           path: reports
           if-no-files-found: ignore
 
-  # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
-  publish-meshes:
-    needs: build-and-test
+  # The acceptance assembly as MuJoCo and USD models, made from its moved URDF bundle and
+  # checked on a CPU: poses against the URDF and against tests/acceptance, a bounded passive
+  # simulation, and two models that must fail (#253, #255). Isaac Sim needs a GPU (#256).
+  simulator-models:
+    needs: [changes, build-and-test]
     if: >-
-      github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-      && needs.build-and-test.outputs.new_meshes == 'true' && (inputs.ros || 'jazzy') == 'jazzy'
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run == ''
+        with:
+          name: packages-app-jazzy
+          path: packages
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run != ''
+        with:
+          name: packages-app-jazzy
+          path: packages
+          run-id: ${{ needs.changes.outputs.queue_run }}
+          github-token: ${{ github.token }}
+
+      - name: Get MuJoCo, usd-core and the mesh readers
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv
+          # The system site packages give ament_index_python to the tests of the targets.
+          python3 -m venv --system-site-packages /tmp/sim
+          /tmp/sim/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt \
+            -r app/rdsa/requirements-sim.txt
+
+      # build-and-test cannot measure these: its venv has no simulator runtimes.
+      - name: Test the simulator exports
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          cd app/rdsa
+          /tmp/sim/bin/python -m pytest test/test_simulators.py test/test_simulator_frames.py \
+            test/test_runtime_gate.py test/test_gltf_scene.py \
+            --cov --cov-config=.coveragerc-sim --cov-report=term-missing --cov-fail-under=90
+
+      - name: Export and check the acceptance assembly in MuJoCo and USD
+        run: |
+          mkdir -p "/tmp/moved here" reports
+          cp -r packages/acceptance/bundle/* "/tmp/moved here/"
+          (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
+            /tmp/sim/bin/python "$GITHUB_WORKSPACE/app/tests/acceptance/check_simulators.py" \
+            "/tmp/moved here/ur10e_robotiq_2f85_pedestal_large" \
+            --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
+            --out /tmp/simulators --report "$GITHUB_WORKSPACE/reports/simulators.json")
+          cp /tmp/simulators/mujoco/mujoco.json /tmp/simulators/usd/names.json reports/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-simulators
+          path: reports
+          if-no-files-found: ignore
+
+  # Gazebo Harmonic (#254): the SDF model directory of the acceptance assembly, spawned in a
+  # fresh headless world from a moved copy, with every negative control of check_gazebo.py.
+  # PyBullet (#260) loads the moved URDF bundle itself, in the runner's Python 3.11 (pybullet
+  # 3.2.7 has no wheel for 3.12), with the negative controls of check_pybullet.py.
+  # Webots R2025a (#262, experimental) opens the PROTO of the acceptance assembly headless
+  # under xvfb, with the negative controls of check_webots.py.
+  # Gazebo comes from packages.osrfoundation.org for Ubuntu 24.04; its Python bindings are for
+  # the system Python, which runs gazebo_runner.py; rdsa runs in a venv beside it.
+  gazebo-models:
+    needs: [changes, build-and-test]
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run == ''
+        with:
+          name: packages-app-jazzy
+          path: packages
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.queue_run != ''
+        with:
+          name: packages-app-jazzy
+          path: packages
+          run-id: ${{ needs.changes.outputs.queue_run }}
+          github-token: ${{ github.token }}
+
+      - name: Get Gazebo Harmonic and the mesh readers
+        run: |
+          sudo curl -fsSL https://packages.osrfoundation.org/gazebo.gpg \
+            -o /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] \
+            https://packages.osrfoundation.org/gazebo/ubuntu-stable noble main" \
+            | sudo tee /etc/apt/sources.list.d/gazebo-stable.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gz-sim8-cli python3-gz-sim8 \
+            python3-sdformat14 libgz-physics7-dartsim libgz-sim8-plugins
+          python3 -m venv /tmp/gz
+          /tmp/gz/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt \
+            -r app/rdsa/requirements-sim.txt
+
+      - name: Get PyBullet in the image's Python 3.11
+        run: |
+          python311=$(printf '%s\n' /opt/hostedtoolcache/Python/3.11.*/x64/bin/python3 \
+            | sort -V | tail -1)
+          "$python311" -m venv /tmp/pb
+          /tmp/pb/bin/pip install pybullet==3.2.7 "numpy<2.4"
+
+      # Webots (#262, experimental): the release .deb, pinned by its sha256, run under xvfb.
+      - name: Get Webots R2025a and xvfb
+        run: |
+          curl -fsSL -o /tmp/webots.deb \
+            https://github.com/cyberbotics/webots/releases/download/R2025a/webots_2025a_amd64.deb
+          echo "6253d58c9b625a83ed7b62cd85a640fd0542d441c48d633a60932208b40b0657  /tmp/webots.deb" \
+            | sha256sum -c -
+          sudo apt-get install -y --no-install-recommends /tmp/webots.deb xvfb
+
+      - name: Test the Gazebo export, the PyBullet profile and the Webots export
+        run: |
+          cd app/rdsa
+          RDSA_GAZEBO_PYTHON=/usr/bin/python3 RDSA_PYBULLET_PYTHON=/tmp/pb/bin/python \
+            /tmp/gz/bin/python -m pytest test/test_gazebo.py test/test_pybullet.py \
+            test/test_webots.py \
+            --cov --cov-config=.coveragerc-gazebo --cov-report=term-missing --cov-fail-under=90
+
+      - name: Export and spawn the acceptance assembly in Gazebo
+        run: |
+          mkdir -p "/tmp/moved here" reports
+          cp -r packages/acceptance/bundle/* "/tmp/moved here/"
+          (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
+            RDSA_GAZEBO_PYTHON=/usr/bin/python3 /tmp/gz/bin/python \
+            "$GITHUB_WORKSPACE/app/tests/acceptance/check_gazebo.py" \
+            "/tmp/moved here/ur10e_robotiq_2f85_pedestal_large" \
+            --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
+            --out /tmp/gazebo --report "$GITHUB_WORKSPACE/reports/gazebo.json")
+          cp /tmp/gazebo/*/gazebo.json reports/gazebo-model.json
+
+      - name: Load the acceptance bundle in PyBullet
+        run: |
+          (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
+            RDSA_PYBULLET_PYTHON=/tmp/pb/bin/python /tmp/gz/bin/python \
+            "$GITHUB_WORKSPACE/app/tests/acceptance/check_pybullet.py" \
+            "/tmp/moved here/ur10e_robotiq_2f85_pedestal_large" \
+            --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
+            --report "$GITHUB_WORKSPACE/reports/pybullet.json")
+
+      - name: Export the acceptance assembly to Webots and open it headless
+        run: |
+          (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \
+            /tmp/gz/bin/python \
+            "$GITHUB_WORKSPACE/app/tests/acceptance/check_webots.py" \
+            "/tmp/moved here/ur10e_robotiq_2f85_pedestal_large" \
+            --expect "$GITHUB_WORKSPACE/app/tests/acceptance/ur10e_robotiq_2f85_pedestal_large.json" \
+            --out /tmp/webots --report "$GITHUB_WORKSPACE/reports/webots.json")
+          cp /tmp/webots/*/webots.json reports/webots-model.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-gazebo
+          path: reports
+          if-no-files-found: ignore
+
+  # The paired-runtime gate (#316): the authored #300 robot and a closed-form arm, built as a
+  # Jazzy package in a fresh workspace (TF) and loaded as MJCF in MuJoCo, each against poses
+  # worked out without either exporter (tests/runtime_gate/oracles). Every failure mode of the
+  # matrix must fail its named checks; a withheld runtime must leave the gate not_run. A
+  # milestone of its own: it never blocks the ROS-only release of #266.
+  runtime-gate:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - name: Get xacro, robot_state_publisher, MuJoCo and the mesh readers
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv ros-jazzy-xacro \
+            ros-jazzy-robot-state-publisher ros-jazzy-tf2-ros-py
+          python3 -m venv --system-site-packages /tmp/sim
+          /tmp/sim/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt \
+            -r app/rdsa/requirements-sim.txt
+
+      - name: Run the failure-mode matrix in Jazzy and MuJoCo
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          python3 app/tests/runtime_gate/oracles.py --check
+          /tmp/sim/bin/python app/tests/runtime_gate/ci_matrix.py /tmp/gate
+          mkdir -p reports
+          cp /tmp/gate/matrix.json reports/
+          for case in /tmp/gate/[0-9]*; do
+            cp "$case/gate.json" "reports/$(basename "$case").json"
+          done
+          cp -r /tmp/gate/history-* reports/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-runtime-gate
+          path: reports
+          if-no-files-found: ignore
+
+  # The MoveIt 2 configuration of #257 on the authored robot of #300: built with one worker,
+  # move_group with and without a prefix, poses against the hand-derived oracle of #316, a plan,
+  # an unreachable goal, a goal in a box, and a missing kinematics plugin. Planning only.
+  # Then ros2_control of #258 on mock hardware: controllers, claimed interfaces, trajectories,
+  # the mimic finger, one /joint_states publisher and a refused duplicate claim.
+  moveit-config:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # git first, so that checkout clones and the two vendor submodules can be fetched.
+      - name: Get git
+        run: apt-get update && apt-get install -y --no-install-recommends git
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+
+      - name: Get MoveIt, ros2_control, xacro and the Python of RDSA
+        run: |
+          apt-get install -y --no-install-recommends python3-venv ros-jazzy-xacro \
+            ros-jazzy-moveit-ros-move-group ros-jazzy-moveit-kinematics \
+            ros-jazzy-moveit-planners-ompl ros-jazzy-moveit-configs-utils \
+            ros-jazzy-moveit-simple-controller-manager ros-jazzy-robot-state-publisher \
+            ros-jazzy-ros2-control ros-jazzy-joint-trajectory-controller \
+            ros-jazzy-joint-state-broadcaster
+          python3 -m venv --system-site-packages /tmp/rdsa
+          /tmp/rdsa/bin/pip install -r app/rdsa/requirements.txt -r app/rdsa/requirements-dev.txt
+
+      - name: Plan with the MoveIt configuration in Jazzy
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          /tmp/rdsa/bin/python app/tests/planning/run_moveit.py /tmp/moveit
+
+      - name: Move the mock controllers in Jazzy
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          /tmp/rdsa/bin/python app/tests/planning/run_control.py /tmp/control
+
+      - name: Plan and execute on the mock controllers in Jazzy
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          /tmp/rdsa/bin/python app/tests/planning/run_execute.py /tmp/execute
+
+      # The catalog's UR10e and Robotiq 2F-85, from the vendored descriptions (#461).
+      - name: Plan and execute with a catalog arm and gripper in Jazzy
+        run: |
+          git config --global --add safe.directory '*'
+          git -C app submodule update --init --depth 1 vendor/ur_robot_descriptions \
+            vendor/ros2_robotiq_gripper
+          mkdir -p /tmp/vendor/src
+          cp -r app/vendor/ur_robot_descriptions \
+            app/vendor/ros2_robotiq_gripper/robotiq_description /tmp/vendor/src/
+          source /opt/ros/jazzy/setup.bash
+          (cd /tmp/vendor && colcon build --parallel-workers 1 \
+            --packages-select ur_description robotiq_description)
+          source /tmp/vendor/install/setup.bash
+          /tmp/rdsa/bin/python app/tests/planning/run_catalog.py /tmp/catalog
+
+      - name: Keep the reports
+        if: always()
+        run: |
+          mkdir -p reports
+          cp /tmp/moveit/*.json reports/ || true
+          for run in control execute catalog; do
+            mkdir -p "reports/$run"
+            cp /tmp/$run/*.json "reports/$run/" || true
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-moveit-config
+          path: reports
+          if-no-files-found: ignore
+
+  # run.sh downloads this bundle. It is a pre-release, so it never shows as the latest version.
+  # New meshes come from build-and-test of this run, or of the merge-queue run whose result
+  # this run took.
+  publish-meshes:
+    needs: [changes, build-and-test]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      && (inputs.ros || 'jazzy') == 'jazzy'
+      && ((needs.build-and-test.result == 'success' && needs.build-and-test.outputs.new_meshes == 'true')
+        || (needs.build-and-test.result == 'skipped' && needs.changes.result == 'success'
+          && needs.changes.outputs.queue_meshes != '')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.build-and-test.result == 'success'
         with:
           name: meshes-${{ needs.build-and-test.outputs.mesh_bundle }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.build-and-test.result == 'skipped'
+        with:
+          name: meshes-${{ needs.changes.outputs.queue_meshes }}
+          run-id: ${{ needs.changes.outputs.queue_run }}
+          github-token: ${{ github.token }}
 
       - name: Publish the mesh bundle
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: meshes-${{ needs.build-and-test.outputs.mesh_bundle }}
+          TAG: meshes-${{ needs.build-and-test.outputs.mesh_bundle || needs.changes.outputs.queue_meshes }}
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then exit; fi
           gh release create "$TAG" meshes-opt.tar.gz --target "$GITHUB_SHA" \

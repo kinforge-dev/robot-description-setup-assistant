@@ -1,0 +1,36 @@
+{
+  "models": {
+    "arm_a": {
+      "accepted": {},
+      "input_digest": "sha256:d7df7a4c443da88c38d84a12afe2e88cd42b1cb25e7f6668a7fa7ddb8b2d5048",
+      "meshes": {
+        "package://arm_a/meshes/collision/base_link.stl": "5d3778c400b5fcb2fbf075ba9f8e886e5f7783335a5c17d69a607adbd1d1f716",
+        "package://arm_a/meshes/collision/link_1.stl": "086b57e47e03bf40cbdc852d2abf262ce3d83a06aa09364788f1f3bb6912e887",
+        "package://arm_a/meshes/visual/base_link.stl": "5d3778c400b5fcb2fbf075ba9f8e886e5f7783335a5c17d69a607adbd1d1f716",
+        "package://arm_a/meshes/visual/link_1.stl": "086b57e47e03bf40cbdc852d2abf262ce3d83a06aa09364788f1f3bb6912e887",
+        "package://shared_tools/meshes/collision/tool0.stl": "3c3e487b74fdd1fa3256fefc06e573acbce64ffa09e82104cf199192b4e82abe",
+        "package://shared_tools/meshes/visual/tool0.stl": "3c3e487b74fdd1fa3256fefc06e573acbce64ffa09e82104cf199192b4e82abe"
+      },
+      "profiles": {},
+      "urdf": "arm_a.urdf",
+      "urdf_sha256": "57f421530c8142266bdfaa8563ebada402311c2757982f8a146e0413c9035d2e"
+    },
+    "arm_b": {
+      "accepted": {},
+      "input_digest": "sha256:0d1b321523d2d7d607c6e1587936f9b2b756d6a9501927e09127c6ee60e8569d",
+      "meshes": {
+        "package://arm_b/meshes/collision/base_link.stl": "5d3778c400b5fcb2fbf075ba9f8e886e5f7783335a5c17d69a607adbd1d1f716",
+        "package://arm_b/meshes/collision/link_1.stl": "086b57e47e03bf40cbdc852d2abf262ce3d83a06aa09364788f1f3bb6912e887",
+        "package://arm_b/meshes/visual/base_link.stl": "5d3778c400b5fcb2fbf075ba9f8e886e5f7783335a5c17d69a607adbd1d1f716",
+        "package://arm_b/meshes/visual/link_1.stl": "086b57e47e03bf40cbdc852d2abf262ce3d83a06aa09364788f1f3bb6912e887",
+        "package://shared_tools/meshes/collision/tool0.stl": "3c3e487b74fdd1fa3256fefc06e573acbce64ffa09e82104cf199192b4e82abe",
+        "package://shared_tools/meshes/visual/tool0.stl": "3c3e487b74fdd1fa3256fefc06e573acbce64ffa09e82104cf199192b4e82abe"
+      },
+      "profiles": {},
+      "urdf": "arm_b.urdf",
+      "urdf_sha256": "b5b8ba1ea8f71b09d30a60a68acabb8d8c5be6cf27585686c9651095b6e187bd"
+    }
+  },
+  "policy_sha256": "cdf3fe63dbcea553e7196384b9573ae2b4c51a93f72bc6799696a90535e3eace",
+  "version": 1
+}

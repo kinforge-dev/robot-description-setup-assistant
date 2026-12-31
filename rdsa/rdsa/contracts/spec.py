@@ -42,6 +42,11 @@ ROTATION_TOLERANCE_RAD = 1e-12
 ID_PATTERN = r"^[a-z][a-z0-9_]*$"
 # The frames every catalog part has, by kind. A part names more in "frames".
 MOUNT, FLANGE, TCP = "mount", "flange", "tcp"
+# What a placement looks like, for diagnostics about one that is missing or has no rotation.
+TRANSFORM_SHAPE = {"translation_m": "[x, y, z] in metres",
+                   "rpy_rad": "[roll, pitch, yaw] in radians, or quaternion_xyzw [x, y, z, w]"}
+TRANSFORM_ACTION = ("Write the transform out, even when it is zero: translation_m in metres and "
+                    "the rotation as rpy_rad or quaternion_xyzw.")
 
 
 class Spec(BaseModel):
@@ -152,6 +157,11 @@ def rpy(q: Iterable[float]) -> tuple[float, float, float]:
     """Fixed-axis roll, pitch, yaw of a unit quaternion x, y, z, w."""
     x, y, z, w = q
     sp = max(-1.0, min(1.0, 2 * (w * y - z * x)))
+    if abs(sp) >= 1 - 1e-12:
+        # Pitch of +-pi/2: roll and yaw turn about one axis, and the formula below would give
+        # atan2(0, 0) for both and lose that turn. Put all of it in yaw.
+        return (0.0, math.copysign(math.pi / 2, sp),
+                math.atan2(-2 * (x * y - w * z), 1 - 2 * (x * x + z * z)))
     return (math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)), math.asin(sp),
             math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
 
@@ -193,17 +203,23 @@ def _from_pydantic(error: ValidationError) -> list[Diagnostic]:
                 for other in items):
             continue  # an item was left out because it was wrong: that error says enough
         kind = item["type"]
+        expected = None
         if kind == "finite_number":
             code, action = "SPEC_NOT_FINITE", "Give a finite number."
         elif kind == "extra_forbidden":
             code, action = "SPEC_UNKNOWN_FIELD", "Remove the field or check its spelling."
+        elif kind == "missing" and path.endswith("transform"):
+            code, action, expected = "SPEC_MISSING_FIELD", TRANSFORM_ACTION, TRANSFORM_SHAPE
         elif kind == "missing":
             code, action = "SPEC_MISSING_FIELD", "Write the value out: nothing is assumed."
         elif "rpy_rad and quaternion_xyzw differ" in str(item.get("msg")):
             code, action = "SPEC_CONFLICTING_ROTATION", "Give one rotation, or two that agree."
+        elif "give the rotation as" in str(item.get("msg")):
+            code, action, expected = "SPEC_INVALID_FIELD", TRANSFORM_ACTION, TRANSFORM_SHAPE
         else:
             code, action = "SPEC_INVALID_FIELD", "Correct the value."
         found.append(Diagnostic(code=code, message=item["msg"], path=path or None,
+                                expected=expected,
                                 observed=_jsonable(item.get("input")), next_action=action))
     return found
 
@@ -214,6 +230,43 @@ def _jsonable(value: Any) -> Any:
     if isinstance(value, (str, int, float, bool)) or value is None:
         return value
     return None  # a whole object would repeat the input
+
+
+# What an agent reads about each part of a spec in a tool's input schema, where it cannot open
+# schemas/assembly-spec-1.schema.json (#497).
+INPUT_HINTS = {
+    "Instance": "One part. transform is required, even when it is zero.",
+    "Transform": "translation_m in metres and the rotation as rpy_rad (roll, pitch, yaw in "
+                 "radians, as URDF origin rpy) or quaternion_xyzw. The pose of the part's "
+                 "mount frame in its parent's frame, or in world without a parent.",
+    "Attachment": "The parent instance and its named frame, such as flange.",
+    "LocalSource": "A part of the user's own: handle from finalize_draft or import_part.",
+    "CatalogSource": "A catalog part by id, from search_parts.",
+}
+
+
+def input_schema() -> dict[str, Any]:
+    """The JSON schema of an AssemblySpec with every $ref written out, for a tool's input."""
+    schema = AssemblySpec.model_json_schema()
+    defs = schema.pop("$defs", {})
+
+    def inline(node: Any) -> Any:
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith("#/$defs/"):
+                name = ref.rsplit("/", 1)[1]
+                found = inline(defs[name])
+                if name in INPUT_HINTS:
+                    found["description"] = INPUT_HINTS[name]
+                return found
+            # pydantic's titles repeat the names; its discriminator mapping points at $defs
+            return {k: inline(v) for k, v in node.items()
+                    if not (k == "title" and isinstance(v, str)) and k != "discriminator"}
+        if isinstance(node, list):
+            return [inline(v) for v in node]
+        return node
+
+    return inline(schema)
 
 
 def known_frames(instance: Instance, part: Any | None = None) -> set[str]:

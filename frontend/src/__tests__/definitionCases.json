@@ -1,0 +1,4480 @@
+{
+  "profiles": {
+    "kinematic": [
+      "kinematic"
+    ],
+    "geometry": [
+      "geometry"
+    ],
+    "urdf": [
+      "kinematic",
+      "geometry",
+      "drive"
+    ],
+    "planning": [
+      "kinematic",
+      "geometry",
+      "drive",
+      "collision"
+    ],
+    "dynamic": [
+      "kinematic",
+      "geometry",
+      "drive",
+      "inertial"
+    ]
+  },
+  "target_profiles": {
+    "ros2_description": "urdf",
+    "urdf": "urdf",
+    "urdf_bundle": "urdf",
+    "xacro": "urdf",
+    "moveit_config": "planning",
+    "mjcf": "dynamic",
+    "sdf": "dynamic",
+    "usd_stage": "dynamic",
+    "isaac_sim_usd": "dynamic"
+  },
+  "drafts": [
+    {
+      "name": "example",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "readiness": {
+        "kinematic": [],
+        "geometry": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "urdf": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "planning": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "dynamic": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ],
+          [
+            "DEFINITION_MISSING_MASS",
+            "links[1].inertial.mass_kg"
+          ],
+          [
+            "DEFINITION_MISSING_CENTER_OF_MASS",
+            "links[1].inertial.center_of_mass"
+          ],
+          [
+            "DEFINITION_MISSING_INERTIA",
+            "links[1].inertial.inertia"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "no axis",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "readiness": {
+        "kinematic": [
+          [
+            "DEFINITION_MISSING_AXIS",
+            "joints[0].axis"
+          ]
+        ],
+        "geometry": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "urdf": [
+          [
+            "DEFINITION_MISSING_AXIS",
+            "joints[0].axis"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "planning": [
+          [
+            "DEFINITION_MISSING_AXIS",
+            "joints[0].axis"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "dynamic": [
+          [
+            "DEFINITION_MISSING_AXIS",
+            "joints[0].axis"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ],
+          [
+            "DEFINITION_MISSING_MASS",
+            "links[1].inertial.mass_kg"
+          ],
+          [
+            "DEFINITION_MISSING_CENTER_OF_MASS",
+            "links[1].inertial.center_of_mass"
+          ],
+          [
+            "DEFINITION_MISSING_INERTIA",
+            "links[1].inertial.inertia"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "no root",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "readiness": {
+        "kinematic": [
+          [
+            "DEFINITION_MISSING_ROOT",
+            "root"
+          ]
+        ],
+        "geometry": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "urdf": [
+          [
+            "DEFINITION_MISSING_ROOT",
+            "root"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "planning": [
+          [
+            "DEFINITION_MISSING_ROOT",
+            "root"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "dynamic": [
+          [
+            "DEFINITION_MISSING_ROOT",
+            "root"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ],
+          [
+            "DEFINITION_MISSING_MASS",
+            "links[1].inertial.mass_kg"
+          ],
+          [
+            "DEFINITION_MISSING_CENTER_OF_MASS",
+            "links[1].inertial.center_of_mass"
+          ],
+          [
+            "DEFINITION_MISSING_INERTIA",
+            "links[1].inertial.inertia"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "spare link",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          },
+          {
+            "id": "spare"
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "readiness": {
+        "kinematic": [
+          [
+            "DEFINITION_DISCONNECTED",
+            "links[2]"
+          ]
+        ],
+        "geometry": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "urdf": [
+          [
+            "DEFINITION_DISCONNECTED",
+            "links[2]"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "planning": [
+          [
+            "DEFINITION_DISCONNECTED",
+            "links[2]"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "dynamic": [
+          [
+            "DEFINITION_DISCONNECTED",
+            "links[2]"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ],
+          [
+            "DEFINITION_MISSING_MASS",
+            "links[1].inertial.mass_kg"
+          ],
+          [
+            "DEFINITION_MISSING_CENTER_OF_MASS",
+            "links[1].inertial.center_of_mass"
+          ],
+          [
+            "DEFINITION_MISSING_INERTIA",
+            "links[1].inertial.inertia"
+          ],
+          [
+            "DEFINITION_MISSING_MASS",
+            "links[2].inertial.mass_kg"
+          ],
+          [
+            "DEFINITION_MISSING_CENTER_OF_MASS",
+            "links[2].inertial.center_of_mass"
+          ],
+          [
+            "DEFINITION_MISSING_INERTIA",
+            "links[2].inertial.inertia"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "closed chain kept",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {
+          "rdsa.closed_chain": [
+            {
+              "id": "j9",
+              "type": "revolute",
+              "parent": "base_link",
+              "child": "link1"
+            }
+          ]
+        },
+        "notes": ""
+      },
+      "readiness": {
+        "kinematic": [
+          [
+            "DEFINITION_CLOSED_CHAIN",
+            "extensions.rdsa.closed_chain"
+          ]
+        ],
+        "geometry": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "urdf": [
+          [
+            "DEFINITION_CLOSED_CHAIN",
+            "extensions.rdsa.closed_chain"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "planning": [
+          [
+            "DEFINITION_CLOSED_CHAIN",
+            "extensions.rdsa.closed_chain"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "dynamic": [
+          [
+            "DEFINITION_CLOSED_CHAIN",
+            "extensions.rdsa.closed_chain"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ],
+          [
+            "DEFINITION_MISSING_MASS",
+            "links[1].inertial.mass_kg"
+          ],
+          [
+            "DEFINITION_MISSING_CENTER_OF_MASS",
+            "links[1].inertial.center_of_mass"
+          ],
+          [
+            "DEFINITION_MISSING_INERTIA",
+            "links[1].inertial.inertia"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "no tcp",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "end_effector",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "readiness": {
+        "kinematic": [
+          [
+            "DEFINITION_MISSING_FRAME",
+            "frames"
+          ]
+        ],
+        "geometry": [
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "urdf": [
+          [
+            "DEFINITION_MISSING_FRAME",
+            "frames"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "planning": [
+          [
+            "DEFINITION_MISSING_FRAME",
+            "frames"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ]
+        ],
+        "dynamic": [
+          [
+            "DEFINITION_MISSING_FRAME",
+            "frames"
+          ],
+          [
+            "DEFINITION_MISSING_UNIT",
+            "links[1].geometry[0].mesh.unit"
+          ],
+          [
+            "DEFINITION_MISSING_MASS",
+            "links[1].inertial.mass_kg"
+          ],
+          [
+            "DEFINITION_MISSING_CENTER_OF_MASS",
+            "links[1].inertial.center_of_mass"
+          ],
+          [
+            "DEFINITION_MISSING_INERTIA",
+            "links[1].inertial.inertia"
+          ]
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "unknown child",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link9",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_UNKNOWN_LINK",
+          "joints[0].child"
+        ]
+      ]
+    },
+    {
+      "name": "self joint",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "base_link",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_CYCLE",
+          "joints[0].child"
+        ],
+        [
+          "DEFINITION_ROOT_HAS_PARENT",
+          "joints[0].child"
+        ]
+      ]
+    },
+    {
+      "name": "unknown root",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "link9",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_UNKNOWN_LINK",
+          "root"
+        ]
+      ]
+    },
+    {
+      "name": "frame on unknown link",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link9",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_UNKNOWN_LINK",
+          "frames[1].link"
+        ]
+      ]
+    },
+    {
+      "name": "frame id of a link",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "link1",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_DUPLICATE_ID",
+          "frames[0].id"
+        ]
+      ]
+    },
+    {
+      "name": "second parent",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          },
+          {
+            "id": "j2",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_MULTIPLE_PARENTS",
+          "joints[1].child"
+        ]
+      ]
+    },
+    {
+      "name": "axis not unit",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0,
+              0,
+              2
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_AXIS_NOT_UNIT",
+          "joints[0].axis"
+        ]
+      ]
+    },
+    {
+      "name": "limits swapped",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 1,
+              "upper": -1
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_LIMIT_ORDER",
+          "joints[0].limit.lower"
+        ]
+      ]
+    },
+    {
+      "name": "coupled to nothing",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {},
+            "coupling": {
+              "joint": "j9",
+              "multiplier": 1
+            }
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_UNKNOWN_JOINT",
+          "joints[0].coupling.joint"
+        ]
+      ]
+    },
+    {
+      "name": "coupled to itself",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {},
+            "coupling": {
+              "joint": "j1",
+              "multiplier": 1
+            }
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_COUPLING_CYCLE",
+          "joints[0].coupling.joint"
+        ]
+      ]
+    },
+    {
+      "name": "unknown mesh unit",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "furlong"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_UNKNOWN_UNIT",
+          "links[0].geometry[0].mesh.unit"
+        ]
+      ]
+    },
+    {
+      "name": "box with a mesh",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "box",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_GEOMETRY_SHAPE",
+          "links[0].geometry[0].mesh"
+        ]
+      ]
+    },
+    {
+      "name": "provenance of nothing",
+      "definition": {
+        "schema": "rdsa.robot-definition",
+        "version": "1.0",
+        "id": "two_link_arm",
+        "name": "Two-link test arm",
+        "kind": "arm",
+        "root": "base_link",
+        "links": [
+          {
+            "id": "base_link",
+            "name": "Base",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "inertial": {
+              "mass_kg": 2.0,
+              "center_of_mass": {
+                "translation_m": [
+                  0.0,
+                  0.0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.01,
+                "ixy": 0.0,
+                "ixz": 0.0,
+                "iyy": 0.01,
+                "iyz": 0.0,
+                "izz": 0.005
+              }
+            },
+            "extensions": {}
+          },
+          {
+            "id": "link1",
+            "name": "Upper arm",
+            "geometry": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "extensions": {}
+          }
+        ],
+        "joints": [
+          {
+            "id": "j1",
+            "name": "Shoulder",
+            "type": "revolute",
+            "parent": "base_link",
+            "child": "link1",
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "limit": {
+              "lower": 0.0,
+              "upper": 3.141592653589793,
+              "effort": 10.0,
+              "velocity": 1.5
+            },
+            "extensions": {}
+          }
+        ],
+        "frames": [
+          {
+            "id": "mount",
+            "name": "",
+            "role": "mount",
+            "link": "base_link",
+            "transform": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "flange",
+            "name": "",
+            "role": "flange",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          },
+          {
+            "id": "tool",
+            "name": "Off-axis tool",
+            "role": "tcp",
+            "link": "link1",
+            "transform": {
+              "translation_m": [
+                0.2,
+                0.03,
+                0.05
+              ],
+              "rpy_rad": [
+                0.0,
+                1.5707963267948966,
+                0.0
+              ]
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "joint_table",
+            "kind": "drawing",
+            "ref": "synthetic joint table of"
+          }
+        ],
+        "provenance": {
+          "joints.j1.limit.upper": {
+            "provenance": "user",
+            "source": "source:joint_table",
+            "formula": "180 deg as rad"
+          },
+          "joints.j1.origin.translation_m": {
+            "provenance": "user",
+            "formula": "[0, 0, 100] mm as m"
+          },
+          "joints.j9.axis": {
+            "provenance": "user"
+          }
+        },
+        "extensions": {},
+        "notes": ""
+      },
+      "codes": [
+        [
+          "DEFINITION_UNKNOWN_PROVENANCE_PATH",
+          "provenance.joints.j9.axis"
+        ]
+      ]
+    }
+  ],
+  "unsupported": {
+    "schema": "rdsa.robot-definition",
+    "version": "2.0",
+    "id": "two_link_arm",
+    "name": "Two-link test arm",
+    "kind": "arm",
+    "root": "base_link",
+    "links": [
+      {
+        "id": "base_link",
+        "name": "Base",
+        "geometry": [
+          {
+            "id": "body",
+            "role": "both",
+            "shape": "mesh",
+            "mesh": {
+              "path": "meshes/base.stl",
+              "unit": "mm"
+            },
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "inertial": {
+          "mass_kg": 2.0,
+          "center_of_mass": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.05
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "inertia": {
+            "ixx": 0.01,
+            "ixy": 0.0,
+            "ixz": 0.0,
+            "iyy": 0.01,
+            "iyz": 0.0,
+            "izz": 0.005
+          }
+        },
+        "extensions": {}
+      },
+      {
+        "id": "link1",
+        "name": "Upper arm",
+        "geometry": [
+          {
+            "id": "body",
+            "role": "both",
+            "shape": "mesh",
+            "mesh": {
+              "path": "meshes/link1.stl"
+            },
+            "origin": {
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rpy_rad": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "extensions": {}
+      }
+    ],
+    "joints": [
+      {
+        "id": "j1",
+        "name": "Shoulder",
+        "type": "revolute",
+        "parent": "base_link",
+        "child": "link1",
+        "origin": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.1
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "limit": {
+          "lower": 0.0,
+          "upper": 3.141592653589793,
+          "effort": 10.0,
+          "velocity": 1.5
+        },
+        "extensions": {}
+      }
+    ],
+    "frames": [
+      {
+        "id": "mount",
+        "name": "",
+        "role": "mount",
+        "link": "base_link",
+        "transform": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "id": "flange",
+        "name": "",
+        "role": "flange",
+        "link": "link1",
+        "transform": {
+          "translation_m": [
+            0.2,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            1.5707963267948966,
+            0.0
+          ]
+        }
+      },
+      {
+        "id": "tool",
+        "name": "Off-axis tool",
+        "role": "tcp",
+        "link": "link1",
+        "transform": {
+          "translation_m": [
+            0.2,
+            0.03,
+            0.05
+          ],
+          "rpy_rad": [
+            0.0,
+            1.5707963267948966,
+            0.0
+          ]
+        }
+      }
+    ],
+    "sources": [
+      {
+        "id": "joint_table",
+        "kind": "drawing",
+        "ref": "synthetic joint table of"
+      }
+    ],
+    "provenance": {
+      "joints.j1.limit.upper": {
+        "provenance": "user",
+        "source": "source:joint_table",
+        "formula": "180 deg as rad"
+      },
+      "joints.j1.origin.translation_m": {
+        "provenance": "user",
+        "formula": "[0, 0, 100] mm as m"
+      }
+    },
+    "extensions": {},
+    "notes": ""
+  }
+}

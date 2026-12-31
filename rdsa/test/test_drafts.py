@@ -1,0 +1,512 @@
+"""Drafts an agent edits in checked batches (#298): Python, MCP in process, and a real stdio
+client give the same normalized definition and diagnostics."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from local_fixtures import stl
+from rdsa.api import Client
+from rdsa.authoring import drafts
+from rdsa.contracts import definition as D
+from rdsa.project.store import ProjectStore
+from rdsa.workspace.roots import Workspace
+
+ROOT = Path(__file__).resolve().parents[2]
+CATALOG = ROOT / "rdsa_parts" / "catalog.yaml"
+ARM = yaml.safe_load((ROOT / "schemas/examples/robot-definition/two_link_arm.yaml").read_text())
+ZERO = {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}
+UNIT = "two_link_arm/links/link1/geometry/body/mesh/unit"
+
+
+@pytest.fixture
+def folders(tmp_path):
+    inputs, outputs = tmp_path / "in", tmp_path / "out"
+    (inputs / "arm" / "meshes").mkdir(parents=True)
+    (inputs / "arm" / "meshes" / "base.stl").write_bytes(stl(100, 100, 100))
+    (inputs / "arm" / "meshes" / "link1.stl").write_bytes(stl(200, 40, 40))
+    outputs.mkdir()
+    return inputs, outputs
+
+
+def client(folders, write=True) -> Client:
+    return Client([CATALOG], folders[0], folders[1] if write else None)
+
+
+def created(c: Client) -> int:
+    assert c.call("create_draft", {"project": "cell", "id": "cell"}).status == "ok"
+    answer = c.call("edit_draft", {"project": "cell", "expected_revision": 1, "edits": [
+        {"op": "create", "path": "two_link_arm", "value": ARM}]})
+    assert answer.status == "ok", answer.diagnostics
+    return answer.result.revision
+
+
+def test_a_draft_asks_for_the_missing_unit_and_resolves_after_the_answer(folders):
+    c = client(folders)
+    geometry = c.call("inspect_geometry", {"folder": "arm"})
+    assert {a.path for a in geometry.result.assets} == {"arm/meshes/base.stl",
+                                                         "arm/meshes/link1.stl"}
+    revision = created(c)
+    asked = c.call("draft_questions", {"project": "cell", "component": "two_link_arm"})
+    assert asked.status == "needs_input"
+    assert asked.needs.field == UNIT and asked.result.open == 1
+    answered = c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                     "edits": [{"op": "set", "path": UNIT, "value": "mm"}]})
+    assert answered.status == "ok" and answered.result.changed == [UNIT]
+    assert c.call("draft_questions", {"project": "cell", "component": "two_link_arm"}
+                  ).status == "ok"
+    final = c.call("finalize_draft", {"project": "cell", "component": "two_link_arm",
+                                      "folder": "arm"})
+    assert final.status == "ok", final.diagnostics
+    resolved = c.call("resolve_assembly", {"spec": {"id": "cell", "instances": [
+        {"id": "arm", "source": {"kind": "local", "handle": final.result.handle},
+         "transform": ZERO}]}})
+    assert resolved.status == "ok", resolved.diagnostics
+    flange = next(f for f in resolved.result.frames if f.name == "arm.flange")
+    assert flange.xyz_m == pytest.approx((0.2, 0.0, 0.1))
+
+
+def test_finalize_refuses_an_incomplete_draft(folders):
+    c = client(folders)
+    created(c)
+    refused = c.call("finalize_draft", {"project": "cell", "component": "two_link_arm",
+                                        "folder": "arm"})
+    assert refused.status == "blocked"
+    assert refused.diagnostics[0].path == UNIT
+
+
+def test_a_batch_with_one_invalid_edit_applies_nothing(folders):
+    c = client(folders)
+    revision = created(c)
+    refused = c.call("edit_draft", {"project": "cell", "expected_revision": revision, "edits": [
+        {"op": "add", "path": "two_link_arm/links", "value": {"id": "link2"}},
+        {"op": "add", "path": "two_link_arm/joints", "value": {
+            "id": "j2", "type": "revolute", "parent": "nowhere", "child": "link2",
+            "origin": ZERO, "axis": [0, 0, 1]}}]})
+    assert refused.status == "blocked"
+    assert {d.code for d in refused.diagnostics} == {"DEFINITION_UNKNOWN_LINK"}
+    assert refused.diagnostics[0].path.startswith("two_link_arm/joints/j2/")
+    opened = c.call("open_draft", {"project": "cell"})
+    assert opened.result.revision == revision
+    store = ProjectStore(Workspace(*folders))
+    assert [link.id for link in store.open("cell").head.components["two_link_arm"].links] == [
+        "base_link", "link1"]
+
+
+def test_a_retry_is_not_duplicated_and_a_reused_key_is_refused(folders):
+    c = client(folders)
+    revision = created(c)
+    request = {"project": "cell", "expected_revision": revision, "idempotency_key": "k-0001-abc",
+               "edits": [{"op": "add", "path": "two_link_arm/frames", "value": {
+                   "id": "camera", "role": "attachment", "link": "link1", "transform": ZERO}}]}
+    first = c.call("edit_draft", request)
+    again = c.call("edit_draft", request)
+    assert first.status == again.status == "ok"
+    assert again.result.reused and again.result.revision == first.result.revision
+    frames = ProjectStore(Workspace(*folders)).open("cell").head.components[
+        "two_link_arm"].frames
+    assert [f.id for f in frames].count("camera") == 1
+    changed = {**request, "edits": [{**request["edits"][0], "value": {
+        **request["edits"][0]["value"], "link": "base_link"}}]}
+    refused = c.call("edit_draft", changed)
+    assert refused.status == "blocked" and refused.diagnostics[0].code == "DRAFT_KEY_REUSED"
+
+
+def test_an_edit_from_an_old_revision_is_a_conflict(folders):
+    c = client(folders)
+    revision = created(c)
+    c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                          "edits": [{"op": "set", "path": UNIT, "value": "mm"}]})
+    stale = c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                  "edits": [{"op": "set", "path": UNIT, "value": "cm"}]})
+    assert stale.status == "blocked"
+    assert stale.diagnostics[0].code == "PROJECT_REVISION_CONFLICT"
+
+
+def test_units_on_numbers_are_converted_once(folders):
+    c = client(folders)
+    revision = created(c)
+    c.call("edit_draft", {"project": "cell", "expected_revision": revision, "edits": [
+        {"op": "set", "path": "two_link_arm/joints/j1/origin/translation_m",
+         "value": [0, 0, 250], "unit": "mm"}]})
+    j1 = ProjectStore(Workspace(*folders)).open("cell").head.components["two_link_arm"].joints[0]
+    assert j1.origin.translation_m == (0.0, 0.0, 0.25)
+
+
+def test_a_read_only_client_inspects_but_keeps_nothing(folders):
+    c = client(folders, write=False)
+    assert c.call("inspect_geometry", {"folder": "arm"}).status == "ok"
+    refused = c.call("create_draft", {"project": "cell", "id": "cell"})
+    assert refused.status == "blocked" and refused.diagnostics[0].code == "WORKSPACE_READ_ONLY"
+
+
+def test_a_new_session_reopens_only_the_draft_it_names(folders):
+    first = client(folders)
+    revision = created(first)
+    first.call("create_draft", {"project": "other", "id": "other"})
+    fresh = client(folders)  # a new session: no handle and no part of the old one
+    assert fresh.context.session != first.context.session
+    assert fresh.call("list_local_parts").result.parts == []
+    opened = fresh.call("open_draft", {"project": "cell"})
+    assert (opened.result.revision, opened.result.components) == (revision, ["two_link_arm"])
+    assert fresh.context.local.items() == []
+
+
+def test_python_and_mcp_make_the_same_definition(folders, tmp_path):
+    c = client(folders)
+    revision = created(c)
+    c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                          "edits": [{"op": "set", "path": UNIT, "value": "mm"}]})
+    store = ProjectStore(Workspace(*folders))
+    store.create("direct", "direct")
+    applied = drafts.edit(store, "direct", 1, [drafts.Edit("create", "two_link_arm", ARM)])
+    drafts.edit(store, "direct", applied.revision, [drafts.Edit("set", UNIT, "mm")])
+    via_mcp = store.open("cell").head.components["two_link_arm"]
+    direct = store.open("direct").head.components["two_link_arm"]
+    assert D.to_json(via_mcp) == D.to_json(direct)
+    bad = [drafts.Edit("set", "two_link_arm/joints/j1/parent", "nowhere")]
+    with pytest.raises(drafts.DiagnosticError) as raised:
+        drafts.edit(store, "direct", store.open("direct").revision, bad)
+    mcp = c.call("edit_draft", {"project": "cell", "expected_revision": revision + 1, "edits": [
+        {"op": "set", "path": "two_link_arm/joints/j1/parent", "value": "nowhere"}]})
+    assert [d.model_dump() for d in mcp.diagnostics] == [
+        d.model_dump() for d in raised.value.diagnostics]
+
+
+def test_paths_name_ids_not_positions():
+    document = {"links": [{"id": "a", "geometry": [{"id": "g"}]}, {"id": "b"}]}
+    assert drafts.entity_path("c", document, "links[0].geometry[0].mesh.unit") == \
+        "c/links/a/geometry/g/mesh/unit"
+    _out, _changed, found = drafts.apply({"c": document}, [drafts.Edit("set", "c/links/zz/x", 1),
+                                                           drafts.Edit("set", "c/../x", 1)])
+    assert [d.code for d in found] == ["DRAFT_UNKNOWN_ENTITY", "DRAFT_INVALID_PATH"]
+
+
+def test_a_real_stdio_client_drafts_answers_and_resolves(folders):
+    pytest.importorskip("mcp")
+    import anyio
+    from conftest import with_path
+    from mcp import Client as McpClient
+    from mcp.client.stdio import StdioServerParameters
+
+    root = Path(__file__).resolve().parents[1]
+    inputs, outputs = folders
+
+    async def main():
+        params = StdioServerParameters(
+            command=sys.executable, args=["-m", "rdsa.mcp", "--catalog-file", str(CATALOG),
+                                          "--input", str(inputs), "--output", str(outputs)],
+            cwd=str(root), env=with_path(root))
+        async with McpClient(params) as session:
+            async def call(name, arguments):
+                return (await session.call_tool(name, arguments)).structured_content
+            await call("create_draft", {"project": "cell", "id": "cell"})
+            await call("edit_draft", {"project": "cell", "expected_revision": 1, "edits": [
+                {"op": "create", "path": "two_link_arm", "value": ARM}]})
+            asked = await call("draft_questions", {"project": "cell",
+                                                   "component": "two_link_arm"})
+            await call("edit_draft", {"project": "cell", "expected_revision": 2, "edits": [
+                {"op": "set", "path": asked["needs"]["field"], "value": "mm"}]})
+            final = await call("finalize_draft", {"project": "cell", "component":
+                                                  "two_link_arm", "folder": "arm"})
+            resolved = await call("resolve_assembly", {"spec": {"id": "cell", "instances": [
+                {"id": "arm", "source": {"kind": "local", "handle": final["result"]["handle"]},
+                 "transform": ZERO}]}})
+            return asked, final, resolved
+
+    asked, final, resolved = anyio.run(main)
+    assert asked["status"] == "needs_input" and asked["needs"]["field"] == UNIT
+    assert final["status"] == "ok", final
+    assert resolved["status"] == "ok", resolved
+
+
+FLANGE = "two_link_arm/frames/flange/transform/translation_m"
+
+
+def answered(c: Client) -> int:
+    revision = created(c)
+    answer = c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                   "edits": [{"op": "set", "path": UNIT, "value": "mm"}]})
+    assert answer.status == "ok", answer.diagnostics
+    return answer.result.revision
+
+
+def edit_after_first_open(monkeypatch, c: Client, revision: int):
+    """Once: right after the first ProjectStore.open returns, another editor saves the flange
+    at x = 0.4 m. Nested calls see the real open."""
+    original = ProjectStore.open
+    state = {"armed": True}
+
+    def open_then_edit(self, name, *args, **kwargs):
+        found = original(self, name, *args, **kwargs)
+        if state["armed"]:
+            state["armed"] = False
+            moved = c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                          "edits": [{"op": "set", "path": FLANGE,
+                                                     "value": [0.4, 0, 0]}]})
+            assert moved.status == "ok", moved.diagnostics
+        return found
+    monkeypatch.setattr(ProjectStore, "open", open_then_edit)
+
+
+def flange_of(c: Client, handle: str):
+    resolved = c.call("resolve_assembly", {"spec": {"id": "cell", "instances": [
+        {"id": "arm", "source": {"kind": "local", "handle": handle}, "transform": ZERO}]}})
+    assert resolved.status == "ok", resolved.diagnostics
+    return next(f for f in resolved.result.frames if f.name == "arm.flange").xyz_m
+
+
+def test_finalize_approves_the_revision_it_reports(folders, monkeypatch):
+    """#449: an edit saved while finalize_draft runs cannot pair revision 3's number with
+    revision 4's flange."""
+    c = client(folders)
+    revision = answered(c)
+    edit_after_first_open(monkeypatch, c, revision)
+    final = c.call("finalize_draft", {"project": "cell", "component": "two_link_arm",
+                                      "folder": "arm"})
+    assert final.status == "ok", final.diagnostics
+    monkeypatch.undo()
+    expected = {3: (0.2, 0.0, 0.1), 4: (0.4, 0.0, 0.1)}[final.result.revision]
+    assert flange_of(c, final.result.handle) == pytest.approx(expected)
+    assert f"at revision {final.result.revision}" in final.summary
+
+
+def test_a_stale_expected_revision_approves_nothing(folders):
+    c = client(folders)
+    revision = answered(c)
+    c.call("edit_draft", {"project": "cell", "expected_revision": revision, "edits": [
+        {"op": "set", "path": FLANGE, "value": [0.4, 0, 0]}]})
+    before = sorted(p.relative_to(folders[1]) for p in folders[1].rglob("*"))
+    handles = len(c.context.handles._held) if hasattr(c.context.handles, "_held") \
+        else None
+    refused = c.call("finalize_draft", {"project": "cell", "component": "two_link_arm",
+                                        "folder": "arm", "expected_revision": revision})
+    assert refused.status == "blocked" and refused.result is None
+    assert [(d.code, d.expected, d.observed) for d in refused.diagnostics] == [
+        ("PROJECT_REVISION_CONFLICT", revision, revision + 1)]
+    assert sorted(p.relative_to(folders[1]) for p in folders[1].rglob("*")) == before
+    if handles is not None:
+        assert len(c.context.handles._held) == handles
+    pinned = c.call("finalize_draft", {"project": "cell", "component": "two_link_arm",
+                                       "folder": "arm", "expected_revision": revision + 1})
+    assert pinned.status == "ok" and pinned.result.revision == revision + 1
+    assert flange_of(c, pinned.result.handle) == pytest.approx((0.4, 0.0, 0.1))
+
+
+def test_questions_report_the_revision_they_read(folders, monkeypatch):
+    """#449: draft_questions read its answers and its revision from one snapshot."""
+    c = client(folders)
+    revision = created(c)  # the unit is still open at this revision
+    original = ProjectStore.open
+    state = {"armed": True}
+
+    def open_then_answer(self, name, *args, **kwargs):
+        found = original(self, name, *args, **kwargs)
+        if state["armed"]:
+            state["armed"] = False
+            c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                  "edits": [{"op": "set", "path": UNIT, "value": "mm"}]})
+        return found
+    monkeypatch.setattr(ProjectStore, "open", open_then_answer)
+    asked = c.call("draft_questions", {"project": "cell", "component": "two_link_arm"})
+    monkeypatch.undo()
+    # Either the old revision with its open question, or the new one with none: never mixed.
+    assert (asked.result.revision, asked.result.open) in ((revision, 1), (revision + 1, 0))
+    stale = c.call("draft_questions", {"project": "cell", "component": "two_link_arm",
+                                       "expected_revision": revision})
+    assert stale.diagnostics[0].code == "PROJECT_REVISION_CONFLICT"
+
+
+@pytest.mark.parametrize("path,value", [
+    ("two_link_arm/joints/j1/name/value", "test"),  # below text
+    ("two_link_arm/joints/j1/limit/effort/value", 1.0),  # below a number
+])
+def test_a_path_below_a_value_is_a_correctable_diagnostic(folders, path, value):
+    """#456: not INTERNAL_TOOL_ERROR; the batch keeps its revision, and the fixed edit at the
+    same expected revision is accepted."""
+    c = client(folders)
+    revision = answered(c)
+    refused = c.call("edit_draft", {"project": "cell", "expected_revision": revision, "edits": [
+        {"op": "set", "path": FLANGE, "value": [0.3, 0, 0]},
+        {"op": "set", "path": path, "value": value}]})
+    assert refused.status == "blocked", refused.diagnostics
+    assert [(d.code, d.path) for d in refused.diagnostics] == [("DRAFT_INVALID_PATH",
+                                                                 "edits[1]")]
+    assert refused.diagnostics[0].next_action.startswith("Set ")
+    assert c.call("open_draft", {"project": "cell"}).result.revision == revision
+    frame = ProjectStore(Workspace(*folders)).open("cell").head.components[
+        "two_link_arm"].frames
+    assert next(f for f in frame if f.id == "flange").transform.translation_m[0] != 0.3
+    fixed = c.call("edit_draft", {"project": "cell", "expected_revision": revision, "edits": [
+        {"op": "set", "path": FLANGE, "value": [0.3, 0, 0]}]})
+    assert fixed.status == "ok", fixed.diagnostics
+
+
+@pytest.mark.parametrize("leaf", ["text", 3, 2.5, True])
+def test_every_kind_of_value_refuses_a_path_below_it(leaf):
+    """#456 at the batch boundary, for text, whole numbers, numbers and booleans."""
+    document = {"links": [{"id": "a", "flag": leaf}]}
+    out, changed, found = drafts.apply({"c": document}, [
+        drafts.Edit("set", "c/links/a/name", "ok"),
+        drafts.Edit("set", "c/links/a/flag/value", 1)])
+    assert [(d.code, d.path, d.observed) for d in found] == [
+        ("DRAFT_INVALID_PATH", "edits[1]", "c/links/a/flag/value")]
+    assert document == {"links": [{"id": "a", "flag": leaf}]}  # the input is untouched
+
+
+def test_finalizing_the_same_component_again_gives_the_same_handle(folders):
+    """#499: an agent that approved a gripper twice got LOCAL_PART_NAME_CONFLICT for its own
+    part and one more call to make. A changed component of that id is still a conflict."""
+    c = client(folders)
+    revision = answered(c)
+    args = {"project": "cell", "component": "two_link_arm", "folder": "arm"}
+    first = c.call("finalize_draft", args)
+    again = c.call("finalize_draft", args)
+    assert first.status == again.status == "ok", again.diagnostics
+    assert again.result.handle == first.result.handle
+    assert "already" in again.summary
+    changed = c.call("edit_draft", {"project": "cell", "expected_revision": revision,
+                                    "edits": [{"op": "set", "path": UNIT, "value": "cm"}]})
+    assert changed.status == "ok", changed.diagnostics
+    other = c.call("finalize_draft", args)
+    assert [d.code for d in other.diagnostics] == ["LOCAL_PART_NAME_CONFLICT"]
+
+
+def test_build_robot_runs_the_authoring_route_and_continues_after_a_question(tmp_path):
+    """#500: the route of example:author-robot-from-dh-table in one call, stopping at the
+    question an edit_draft batch leaves open, and finishing when called again with its answer."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    sys.path.insert(0, str(ROOT / "tests" / "acceptance"))
+    import authored_robot
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    zero = authored_robot.ZERO
+    edits = authored_robot.binding_edits(source)  # link_1's unit is left out on purpose
+    args = {"project": "demo", "id": "demo", "targets": ["ros2_description", "urdf_bundle"],
+            "edits": edits, "components": [
+                {"id": "demo_arm", "generator": "dh_table", "file": "arm/dh.csv",
+                 "folder": "arm", "base": zero, "transform": zero},
+                {"id": "demo_jaws", "generator": "parallel_jaws", "file": "gripper/jaws.yaml",
+                 "folder": "gripper", "parent": {"component": "demo_arm"}, "transform": zero}]}
+    asked = server.call(context, TOOLS["build_robot"], args)
+    assert asked.status == "needs_input"
+    assert asked.result.stopped_at == "draft_questions"
+    assert asked.needs.field == authored_robot.WITHHELD
+    assert {f.id for f in asked.result.frames["demo_jaws"]} >= {"finger_left", "pad_right"}
+    assert not asked.result.handles and not (work / "demo-urdf_bundle").exists()
+    args["edits"] = [*edits, {"op": "set", "path": asked.needs.field, "value": "mm"}]
+    built = server.call(context, TOOLS["build_robot"], args)
+    assert built.status == "ok", built.diagnostics
+    assert [s.tool for s in built.result.steps][:2] == ["open_draft", "edit_draft"]
+    assert "draft_generate" not in [s.tool for s in built.result.steps]
+    assert set(built.result.handles) == {"demo_arm", "demo_jaws"}
+    assert built.result.tcp_xyz_m == pytest.approx((0.62, 0.0, 0.75))
+    verified = {e.target: e.verified for e in built.result.exports}
+    assert verified["urdf_bundle"] == "static: pass"
+    assert all((work / e.path).is_dir() for e in built.result.exports)
+
+
+def test_build_robot_refuses_a_parent_outside_the_call(tmp_path):
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    context = server.context_of(server.arguments(["--output", str(tmp_path)]))
+    zero = {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}
+    answer = server.call(context, TOOLS["build_robot"], {
+        "project": "p", "id": "p", "components": [
+            {"id": "jaws", "generator": "parallel_jaws", "file": "j.yaml", "folder": ".",
+             "parent": {"component": "arm"}, "transform": zero}]})
+    assert answer.status == "blocked"
+    assert [d.code for d in answer.diagnostics] == ["SPEC_UNKNOWN_PARENT"]
+    assert not any(tmp_path.iterdir())  # nothing was written
+
+
+
+@pytest.mark.parametrize("generator,file,component", [
+    ("dh_table", "arm/dh.csv", "demo_arm"), ("parallel_jaws", "gripper/jaws.yaml", "demo_jaws")])
+def test_draft_generate_says_where_the_frames_of_its_links_are(tmp_path, generator, file,
+                                                               component):
+    """#502: an agent places meshes and centres of mass in these frames, so it must not have to
+    read the generator's source to know them."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.authoring import frames as F
+    from rdsa.mcp import server
+    from rdsa.mcp.authoring_tools import _store
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    server.call(context, TOOLS["create_draft"], {"project": "p", "id": "p"})
+    made = server.call(context, TOOLS["draft_generate"], {
+        "project": "p", "expected_revision": 1, "id": component, "generator": generator,
+        "file": file, **({"base": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}}
+                         if generator == "dh_table" else {})})
+    assert made.status == "ok", made.diagnostics
+    definition = _store(context, write=False).open("p").head.components[component]
+    poses = F.link_poses(definition)
+    links = {f.id: f for f in made.result.frames if f.kind == "link"}
+    assert set(links) == {link.id for link in definition.links}
+    assert f"{len(links)} link frames" in made.summary
+    named = {f.id: f for f in made.result.frames if f.kind == "frame"}
+    assert set(named) == {f.id for f in definition.frames if f.transform is not None}
+    for found in made.result.frames:
+        want = F.to_transform(F.frame_pose(definition, found.id, poses=poses))
+        assert found.translation_m == pytest.approx(want.translation_m, abs=1e-12)
+        assert found.rpy_rad == pytest.approx(want.rpy_rad, abs=1e-12)
+    if generator == "parallel_jaws":  # the pads face each other on the palm's z axis
+        assert links["finger_left"].translation_m[1] == pytest.approx(
+            -links["finger_right"].translation_m[1])
+        assert named["pad_right"].rpy_rad[2] == pytest.approx(3.141592653589793)
+
+
+def test_inspect_geometry_gives_what_it_measured_of_each_mesh(tmp_path):
+    """#503: bounds, triangles and watertight, so an agent does not parse meshes itself."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source = tmp_path / "source"
+    demo_robot.write(source)
+    context = server.context_of(server.arguments(["--input", str(source)]))
+    found = server.call(context, TOOLS["inspect_geometry"], {"folder": "."})
+    assets = {a.path: a for a in found.result.assets}
+    assert assets["masses.yaml"].mesh is None
+    for _component, _link, path, unit, size, centre in demo_robot.PIECES:
+        mesh = assets[path].mesh
+        scale = 1000.0 if unit == "mm" else 1.0
+        assert mesh.watertight == "pass" and mesh.bodies == 1 and mesh.triangles == 12
+        for i in range(3):
+            assert mesh.bounds_min[i] == pytest.approx((centre[i] - size[i] / 2) * scale)
+            assert mesh.bounds_max[i] == pytest.approx((centre[i] + size[i] / 2) * scale)
+
+
+def test_edit_draft_shows_the_shapes_of_a_geometry_and_an_inertial():
+    """#503: the schema says what a geometry list and an inertial look like, and a value
+    written that way is accepted (authored_robot.binding_edits writes them so)."""
+    from rdsa.mcp.authoring_tools import VALUE_SHAPES, EditInput
+
+    schema = EditInput.model_json_schema()
+    text = str(schema)
+    for word in ("links/<link>/geometry", "links/<link>/inertial", "mass_kg", "center_of_mass",
+                 "ixx", "translation_m", "rpy_rad", "role"):
+        assert word in VALUE_SHAPES and word in text

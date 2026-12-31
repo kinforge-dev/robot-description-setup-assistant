@@ -45,6 +45,11 @@ export interface Stage {
   fit: (box: THREE.Box3, keepAngle?: boolean) => void;
   showGrid: (on: boolean) => void;
   dispose: () => void;
+  /** For picking what is under the pointer (#301). */
+  camera?: THREE.Camera;
+  canvas?: HTMLCanvasElement;
+  /** The camera's orbit, switched off while a 3D handle is dragged (#302). */
+  orbit?: { enabled: boolean };
 }
 
 /** Camera, light and floor for one 3D view. The background is that of the page. */
@@ -176,5 +181,5 @@ export function createStage(mount: HTMLElement): Stage {
     renderer.domElement.remove();
   };
 
-  return { scene, redraw, fit, showGrid, dispose };
+  return { scene, redraw, fit, showGrid, dispose, camera, canvas: renderer.domElement, orbit: controls };
 }

@@ -8,7 +8,14 @@ import type { SavedPose } from "./pose";
 import { ID_ORDER, isMoved, offsetFits, type Offset, type Offsets } from "./parts";
 import { EMPTY_FORM, type FilterForm } from "./robotFilter";
 
-export type View = "start" | "catalog" | "builder";
+export type View =
+  | "start"
+  | "catalog"
+  | "builder"
+  | "designer"
+  | "doctor"
+  | "track"
+  | "workcell";
 export type { AssemblyParts } from "./parts";
 import type { AssemblyParts } from "./parts";
 
@@ -20,11 +27,21 @@ export interface Session {
   turns: Record<string, number>;
   offsets?: Offsets; // by part id (#218)
   pose: SavedPose | null;
+  /** The Designer shows its comparison of two revisions (#313). */
+  compare?: boolean;
 }
 
 const KEY = "rdsa-session";
 const VERSION = 1;
-const VIEWS: readonly View[] = ["start", "catalog", "builder"];
+const VIEWS: readonly View[] = [
+  "start",
+  "catalog",
+  "builder",
+  "designer",
+  "doctor",
+  "track",
+  "workcell",
+];
 const TYPES = ID_ORDER;
 
 export const EMPTY_SESSION: Session = {
@@ -111,6 +128,7 @@ export function parseSession(text: string | null): Session {
     turns,
     ...(Object.keys(offsets).length && { offsets }),
     pose,
+    ...(raw.compare === true && { compare: true }),
   };
 }
 

@@ -1,13 +1,16 @@
 """The targets RDSA has itself. Each imports what it needs only when it runs."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 
 from . import ExportJob, ExportOutput, Options, Registry, Support, Target
+from .planning import moveit_config, ros2_control_mock
 from .isaac import isaac_sim_usd
 from .portable import ros_verifier, urdf, urdf_bundle, xacro
+from .simulators import gazebo_sdf, mjcf, usd_stage, webots_proto
+from .visual import gltf_scene
 
 # URDF holds all of these as they are: a ROS 2 package writes the model's own URDF and xacro.
 URDF_SUPPORT: dict[str, Support] = {
@@ -30,6 +33,8 @@ def export_ros2(job: ExportJob) -> ExportOutput:
     from rdsa.export import package_files, package_name
 
     source = job.source
+    if getattr(source, "parts", None):
+        return _export_authored(job)
     if source is None or not hasattr(source, "assembly"):
         raise DiagnosticError([Diagnostic(
             code="TARGET_SOURCE_MISSING", category="internal",
@@ -50,19 +55,50 @@ def export_ros2(job: ExportJob) -> ExportOutput:
         " only when a build check says so."))
 
 
-def ros2_description() -> Target:
+def _export_authored(job: ExportJob) -> ExportOutput:
+    """A package of xacro source: one macro per authored component (#299)."""
+    from rdsa.authoring.package import files
+
+    source = job.source
+    name = f"{source.spec.id}_description"  # type: ignore[union-attr]
+    written = []
+    for path, content in files(source.spec, source.parts, name=name).items():  # type: ignore
+        file = job.destination / name / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            file.write_bytes(content)
+        else:
+            file.write_text(content, encoding="utf-8")
+        written.append(f"{name}/{path}")
+    return ExportOutput(files=tuple(sorted(written)), entry=name, assumptions=(
+        "Each component is one xacro macro written from its approved definition; numbers are "
+        "written at full precision.",
+        "urdf/<assembly>.urdf is RDSA's own expansion; xacro's is compared with it by tests.",
+        f"Built for ROS 2 {job.options.ros_distro}"  # type: ignore[attr-defined]
+        " only when a build check says so."))
+
+
+def ros2_description(offline: Any = None) -> Target:
     return Target(
         id="ros2_description", format="ROS 2 package", title="ROS 2 description package",
         version="rdsa.export/1", target_version="jazzy", options=Ros2Options,
-        support=URDF_SUPPORT, export=export_ros2, verifier=ros_verifier(),
+        support=URDF_SUPPORT, export=export_ros2, verifier=ros_verifier(offline),
         notes={"kinematic.closed_loop": "URDF is a tree"})
 
 
-def default_registry() -> Registry:
+def default_registry(offline: Any = None) -> Registry:
+    """offline: rdsa.verify.Offline, when build and runtime use a bundle (#322)."""
     registry = Registry()
-    registry.register(ros2_description())
+    registry.register(ros2_description(offline))
     registry.register(urdf())
     registry.register(urdf_bundle())
     registry.register(xacro())
+    registry.register(mjcf())
+    registry.register(usd_stage())
+    registry.register(gazebo_sdf())
+    registry.register(webots_proto())
+    registry.register(gltf_scene())
+    registry.register(moveit_config())
+    registry.register(ros2_control_mock())
     registry.register(isaac_sim_usd())
     return registry

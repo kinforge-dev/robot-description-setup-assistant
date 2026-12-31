@@ -541,3 +541,49 @@ def test_where_a_package_comes_from(client):
     assert set(answer) == {"package", "license", "repository", "commit"}
     assert answer["package"] == "acme_descriptions"
     assert client.get("/api/sources/nothing_here").status_code == 404
+
+
+def test_track_compares_a_posted_recording():
+    """#330: the recording is read for the request; a document type is refused. Needs no ROS."""
+    from test_tracking import MODEL, csv_text, mapping_data, record
+    client = TestClient(create_app(Catalog([], [])))
+    jrows, orows = record(tool=(0.0, 0.0, 0.015))
+    body = {"urdf": MODEL, "mapping": mapping_data(), "joints_csv": csv_text(jrows),
+            "observations_csv": csv_text(orows)}
+    answer = client.post("/api/track", json=body)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["schema"] == "rdsa.tcp-track"
+    assert answer.json()["conclusion"]["position"] == "supported"
+    bomb = '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa">]><robot name="&a;"/>'
+    assert client.post("/api/track", json=body | {"urdf": bomb}).status_code == 422
+    asked = dict(body, mapping=mapping_data() | {"origin": None})
+    assert client.post("/api/track", json=asked).status_code == 422
+    assert client.post("/api/track", json={"urdf": MODEL}).status_code == 400
+    assert client.post("/api/track", json=body,
+                       headers={"origin": "http://elsewhere.example"}).status_code == 403
+
+
+def test_compare_gives_the_mechanical_difference_of_two_urdfs():
+    """Needs no ROS: two texts in, a ModelDiff out."""
+    client = TestClient(create_app(Catalog([], [])))
+    base = ('<robot name="r"><link name="world"/><link name="a"/><link name="b"/>'
+            '<joint name="j" type="revolute"><parent link="world"/><child link="a"/>'
+            '<axis xyz="0 0 1"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>'
+            '<joint name="t" type="fixed"><parent link="a"/><child link="b"/>'
+            '<origin xyz="0 0 {z}"/></joint></robot>')
+    answer = client.post("/api/compare", json={
+        "before": base.format(z=0.1), "after": base.format(z=0.115),
+        "configurations": {"zero": {}, "turned": {"j": 0.5}}, "frames": ["b"]})
+    assert answer.status_code == 200
+    diff = answer.json()
+    assert diff["schema"] == "rdsa.model-diff" and diff["status"] == "changed"
+    assert [c["code"] for c in diff["changes"]] == ["JOINT_ORIGIN_MOVED"]
+    assert diff["poses"][1]["distance_m"] == pytest.approx(0.015)
+    bad = client.post("/api/compare", json={"before": "<robot", "after": base.format(z=0)})
+    assert bad.status_code == 422
+    assert client.post("/api/compare", json={"before": "", "after": "", "x": 1}).status_code \
+        == 422
+    bomb = ('<?xml version="1.0"?><!DOCTYPE robot [<!ENTITY a "aaaaaaaaaa">'
+            '<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><robot name="&b;"/>')
+    refused = client.post("/api/compare", json={"before": bomb, "after": base.format(z=0)})
+    assert refused.status_code == 422 and "document type" in refused.json()["detail"]

@@ -1,0 +1,216 @@
+{
+  "$defs": {
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "t": {
+          "description": "Time stamp; strictly increasing, never re-sorted",
+          "title": "T",
+          "type": "number"
+        },
+        "positions": {
+          "description": "One value per joint_names entry",
+          "items": {
+            "type": "number"
+          },
+          "title": "Positions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "t",
+        "positions"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "RecordedTcp": {
+      "additionalProperties": false,
+      "properties": {
+        "frame": {
+          "description": "Frame or link id of the definition that was recorded",
+          "title": "Frame",
+          "type": "string"
+        },
+        "origin": {
+          "description": "Where the positions come from",
+          "enum": [
+            "independent_measurement",
+            "controller_derived",
+            "model_derived"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "positions": {
+          "description": "One x, y, z per point, in units.length, in the trajectory frame",
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Positions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "origin",
+        "positions"
+      ],
+      "title": "RecordedTcp",
+      "type": "object"
+    },
+    "Units": {
+      "additionalProperties": false,
+      "properties": {
+        "time": {
+          "description": "Unit of t",
+          "enum": [
+            "s",
+            "ms"
+          ],
+          "title": "Time",
+          "type": "string"
+        },
+        "angle": {
+          "description": "Unit of revolute and continuous joints",
+          "enum": [
+            "rad",
+            "deg"
+          ],
+          "title": "Angle",
+          "type": "string"
+        },
+        "length": {
+          "description": "Unit of prismatic joints and tcp.positions",
+          "enum": [
+            "m",
+            "mm"
+          ],
+          "title": "Length",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time",
+        "angle",
+        "length"
+      ],
+      "title": "Units",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A timestamped joint trajectory, for playback and checks only: never a robot command.",
+  "properties": {
+    "schema": {
+      "const": "rdsa.trajectory",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "const": "1.0",
+      "title": "Version",
+      "type": "string"
+    },
+    "name": {
+      "default": "trajectory",
+      "title": "Name",
+      "type": "string"
+    },
+    "robot": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Id of the definition it was made for",
+      "title": "Robot"
+    },
+    "frame": {
+      "description": "The definition's root link: the frame of the motion",
+      "title": "Frame",
+      "type": "string"
+    },
+    "joint_names": {
+      "description": "Joint ids, one per position",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Joint Names",
+      "type": "array"
+    },
+    "units": {
+      "$ref": "#/$defs/Units"
+    },
+    "interpolation": {
+      "description": "Between samples: straight in joint space, or held at the sample before",
+      "enum": [
+        "linear",
+        "hold"
+      ],
+      "title": "Interpolation",
+      "type": "string"
+    },
+    "points": {
+      "items": {
+        "$ref": "#/$defs/Point"
+      },
+      "maxItems": 200000,
+      "minItems": 2,
+      "title": "Points",
+      "type": "array"
+    },
+    "tcp": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RecordedTcp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "license": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "License"
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "frame",
+    "joint_names",
+    "units",
+    "interpolation",
+    "points"
+  ],
+  "title": "TrajectoryFile",
+  "type": "object"
+}

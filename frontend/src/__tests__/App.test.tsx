@@ -236,6 +236,30 @@ describe("App", () => {
     expect(screen.getByPlaceholderText("Search robots...")).toHaveValue("ur3");
   });
 
+  it("opens Robot Doctor from the header and keeps it in the address (#311)", async () => {
+    vi.mocked(filterRobotsPage).mockResolvedValue({ items: robots, total: robots.length });
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+
+    render(<App />);
+    enterCatalog();
+    fireEvent.click(screen.getByRole("button", { name: "Robot Doctor" }));
+    expect(screen.getByRole("heading", { name: "Robot Doctor" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Robot description")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.hash).toBe("#/doctor"));
+  });
+
+  it("opens Recorded path from the header and keeps it in the address (#330)", async () => {
+    vi.mocked(filterRobotsPage).mockResolvedValue({ items: robots, total: robots.length });
+    vi.mocked(fetchCategories).mockResolvedValue([]);
+
+    render(<App />);
+    enterCatalog();
+    fireEvent.click(screen.getByRole("button", { name: "Recorded Path" }));
+    expect(await screen.findByRole("heading", { name: "Recorded path" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Observations")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.hash).toBe("#/track"));
+  });
+
   it("toggles dark mode on the document", async () => {
     vi.mocked(filterRobotsPage).mockResolvedValue({ items: robots, total: robots.length });
     vi.mocked(fetchCategories).mockResolvedValue([]);

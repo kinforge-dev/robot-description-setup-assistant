@@ -37,6 +37,7 @@ from rdsa.contracts.model import (
 )
 from rdsa.contracts.model import Inertial as InertialOut
 from rdsa.contracts.spec import AssemblySpec
+from rdsa.workspace.limits import Limits
 
 RESOLVER = "rdsa.resolve/1"
 ROOT = "world"
@@ -155,10 +156,17 @@ def read_urdf(urdf: str, *, name: str | None = None,
               recipe: str | None = None, model_revision: str | None = None) -> ResolvedModel:
     """A URDF as a ResolvedModel without instances. Refuses what is not one tree from its root,
     and keeps, without converting, what it does not interpret."""
+    from rdsa.workspace.safe_xml import parse_xml
+
+    # No document type, so no entity can expand: the text may come from anyone (#313).
     try:
-        robot = ET.fromstring(urdf)
-    except ET.ParseError as error:
-        raise DiagnosticError([Diagnostic(code="URDF_MALFORMED", message=str(error))]) from error
+        robot = parse_xml(urdf.encode("utf-8"), Limits(max_xml_bytes=1 << 30))
+    except DiagnosticError as error:
+        if error.diagnostics[0].code != "XML_MALFORMED":
+            raise
+        found = error.diagnostics[0]
+        raise DiagnosticError([Diagnostic(code="URDF_MALFORMED", evidence=found.evidence,
+                                          message=found.message)]) from error
     if robot.tag != "robot":
         raise DiagnosticError([Diagnostic(code="URDF_MALFORMED", observed=robot.tag,
                                           expected="robot", message="the root is not <robot>")])
@@ -311,14 +319,21 @@ def link_poses(model: ResolvedModel) -> dict[str, tuple[float, ...]]:
 # The catalog path -------------------------------------------------------------------------
 
 
-def fresh_digests(urdf: str) -> dict[str, str | None]:
+def fresh_digests(urdf: str, own: Callable[[str], bool] | None = None
+                  ) -> dict[str, str | None]:
     """sha256 of each mesh, read now: not from the cache of rdsa.assembly.meshes, which keeps a
-    digest while size and time stay the same."""
+    digest while size and time stay the same. Addresses for which own is true are left None
+    without looking for their package: the caller reads them (#452)."""
     from rdsa.assembly.meshes import _local_file
 
     found: dict[str, str | None] = {}
     for mesh in ET.fromstring(urdf).iter("mesh"):
         uri = mesh.get("filename") or ""
+        if uri in found:
+            continue
+        if own is not None and own(uri):
+            found[uri] = None
+            continue
         if uri not in found:
             file = _local_file(uri)
             found[uri] = sha256(Path(file).read_bytes()) if file else None

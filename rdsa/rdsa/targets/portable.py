@@ -10,8 +10,9 @@
 from __future__ import annotations
 
 import json
+from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from rdsa.contracts.diagnostics import Check, Diagnostic, DiagnosticError
 
@@ -83,7 +84,10 @@ def export_bundle(job: ExportJob) -> ExportOutput:
 
     source = _source(job, "a URDF bundle")
     name = _name(job, source)
-    bundle = portable_bundle(source.urdf, name, revision=getattr(source, "revision", None))
+    where = {key: getattr(source, key) for key in ("resolve", "licenses")
+             if callable(getattr(source, key, None))}  # a model with parts of the user's own
+    bundle = portable_bundle(source.urdf, name, revision=getattr(source, "revision", None),
+                             **where)
     if not bundle.complete and not job.options.allow_incomplete:  # type: ignore[attr-defined]
         raise DiagnosticError([d.model_copy(update={"next_action": (
             d.next_action or "") + " Or allow an incomplete bundle with allow_incomplete."})
@@ -95,6 +99,8 @@ def export_bundle(job: ExportJob) -> ExportOutput:
                    for loss in bundle.losses)
     return ExportOutput(
         files=tuple(sorted(bundle.files)), entry=f"{name}/{name}.urdf", losses=losses,
+        staged={a.address: f"{name}/{a.path}" for a in bundle.assets
+                if a.status == "bundled" and a.path},
         assumptions=(
             "Mesh paths are relative to the URDF; a tool that resolves them from the folder "
             "of the URDF opens it without ROS.",
@@ -105,7 +111,7 @@ def export_bundle(job: ExportJob) -> ExportOutput:
 
 
 def bundle_verify(path: Path, level: str, options: Options) -> list[Check]:
-    from rdsa.verify import urdf_bundle
+    from rdsa.verify import pybullet_bundle, urdf_bundle
 
     folder = path
     if not (folder / "bundle.json").is_file():
@@ -117,7 +123,26 @@ def bundle_verify(path: Path, level: str, options: Options) -> list[Check]:
                 message="no single folder with bundle.json here",
                 next_action="Give the folder of the bundle."),))]
         folder = found[0]
+    if level == "pybullet":
+        return pybullet_bundle.verify(folder, level)
     return urdf_bundle(folder, level)
+
+
+def bundle_probe(level: str) -> Probe:
+    if level != "pybullet":
+        return Probe(available=True)
+    from rdsa.verify import pybullet_bundle
+
+    absent = pybullet_bundle.missing()
+    return Probe(available=not absent, runtimes=pybullet_bundle.runtime(),
+                 missing=tuple(absent))
+
+
+# The PyBullet profile (#260) loads the same bundle: no other generator. pybullet_dynamics is
+# reported but not required: kinematics stand without it.
+BUNDLE_LEVELS = {"static": ("portable_bundle",),
+                 "pybullet": ("portable_bundle", "pybullet_load", "pybullet_joints",
+                              "pybullet_poses", "pybullet_smoke")}
 
 
 def urdf_bundle() -> Target:
@@ -126,7 +151,7 @@ def urdf_bundle() -> Target:
         title="URDF with its meshes beside it", version="rdsa.portable/1",
         target_version="1.0", options=BundleOptions, support=URDF_SUPPORT,
         export=export_bundle,
-        verifier=Verifier(levels={"static": ("portable_bundle",)}, verify=bundle_verify),
+        verifier=Verifier(levels=BUNDLE_LEVELS, verify=bundle_verify, probe=bundle_probe),
         notes={"kinematic.closed_loop": "URDF is a tree"})
 
 
@@ -181,25 +206,67 @@ def _stop():
     return stop_requested()
 
 
-def ros_verify(path: Path, level: str, options: Options) -> list[Check]:
+def ros_verify(path: Path, level: str, options: Options, offline: Any = None) -> list[Check]:
     from rdsa.verify import ros2_package
 
     distro: Literal["jazzy", "humble"] = getattr(options, "ros_distro", "jazzy")
-    return ros2_package(_package(path), level, distro, stop=_stop())
+    checks = ros2_package(_package(path), level, distro, stop=_stop(), offline=offline)
+    derived = derived_check(_package(path))
+    return [*checks, derived] if derived is not None else checks
 
 
-def ros_probe(level: str, distro: str = "jazzy") -> Probe:
+def derived_check(package: Path) -> Check | None:
+    """The derived geometry of a package of authored components (#268), with its provenance,
+    and whether each file is the one that was measured. Not required: it reports, and fails
+    only when a derived file is missing or has other bytes."""
+    import hashlib
+
+    file = package / "provenance.json"
+    if not file.is_file():
+        return None
+    try:
+        components = json.loads(file.read_text(encoding="utf-8")).get("components", {})
+    except ValueError:
+        return None
+    items = [(cid, item) for cid, value in sorted(components.items())
+             for item in value.get("derived", ())]
+    if not items:
+        return None
+    problems, lines = [], []
+    for cid, item in items:
+        mesh = package / item["path"]
+        observed = hashlib.sha256(mesh.read_bytes()).hexdigest() if mesh.is_file() else None
+        lines.append(f"{cid}/{item['link']}/{item['geometry']} {item['role']} derived from "
+                     f"{item['source']} by {item['formula']}")
+        if observed != item.get("sha256"):
+            problems.append(Diagnostic(
+                code="DERIVED_GEOMETRY_CHANGED" if observed else "DERIVED_GEOMETRY_MISSING",
+                entity=item["path"], role=item["role"], category="artifact",
+                expected=item.get("sha256"), observed=observed,
+                message=f"{item['path']} is not the derived file that was measured",
+                next_action="Write the package again from the approved definition."))
+    return Check(id="derived_geometry", status="fail" if problems else "pass", required=False,
+                 summary="; ".join(lines)[:1000], diagnostics=tuple(problems))
+
+
+def ros_probe(level: str, distro: str = "jazzy", offline: Any = None) -> Probe:
     from rdsa.verify import ros_missing, ros_runtimes
 
     if level == "generated":
         return Probe(available=True)
-    missing = ros_missing(distro)
+    missing = ros_missing(distro, offline)
     return Probe(available=not missing, runtimes=ros_runtimes(distro), missing=tuple(missing))
 
 
-def ros_verifier() -> Verifier:
+def ros_verifier(offline: Any = None) -> Verifier:
+    """offline: rdsa.verify.Offline, to build from a bundle instead of the network (#322)."""
     from rdsa.verify import ROS_LEVELS
 
+    if offline is not None:
+        return Verifier(levels=ROS_LEVELS, verify=partial(ros_verify, offline=offline),
+                        probe=partial(ros_probe, offline=offline),
+                        runtime=lambda: __import__("rdsa.verify", fromlist=["ros_runtimes"])
+                        .ros_runtimes("jazzy"))
     return Verifier(levels=ROS_LEVELS, verify=ros_verify, probe=ros_probe,
                     runtime=lambda: __import__("rdsa.verify", fromlist=["ros_runtimes"])
                     .ros_runtimes("jazzy"))
