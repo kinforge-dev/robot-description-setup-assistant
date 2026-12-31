@@ -354,9 +354,11 @@ def test_the_web_app_serves_the_same_entries():
 
 def test_the_web_app_fixture_is_the_entry_of_today():
     """frontend/src/__tests__/guidanceEntry.json is diagnostic:MESH_MISSING as the server
-    sends it. RDSA_WRITE_CASES=1 writes it again."""
+    sends it, built as by an RDSA of version 0.0.0 so that a release does not change it (#392);
+    a change of the curated text still does, through its digest in source_revision.
+    RDSA_WRITE_CASES=1 writes it again."""
     fixture = REPO / "frontend" / "src" / "__tests__" / "guidanceEntry.json"
-    data = build(here()).get("MESH_MISSING").model_dump(mode="json")
+    data = build(here(rdsa_version="0.0.0")).get("MESH_MISSING").model_dump(mode="json")
     if os.environ.get("RDSA_WRITE_CASES"):
         fixture.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
     assert json.loads(fixture.read_text()) == data
