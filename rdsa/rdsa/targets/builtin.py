@@ -1,7 +1,7 @@
 """The targets RDSA has itself. Each imports what it needs only when it runs."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 
@@ -75,17 +75,18 @@ def _export_authored(job: ExportJob) -> ExportOutput:
         " only when a build check says so."))
 
 
-def ros2_description() -> Target:
+def ros2_description(offline: Any = None) -> Target:
     return Target(
         id="ros2_description", format="ROS 2 package", title="ROS 2 description package",
         version="rdsa.export/1", target_version="jazzy", options=Ros2Options,
-        support=URDF_SUPPORT, export=export_ros2, verifier=ros_verifier(),
+        support=URDF_SUPPORT, export=export_ros2, verifier=ros_verifier(offline),
         notes={"kinematic.closed_loop": "URDF is a tree"})
 
 
-def default_registry() -> Registry:
+def default_registry(offline: Any = None) -> Registry:
+    """offline: rdsa.verify.Offline, when build and runtime use a bundle (#322)."""
     registry = Registry()
-    registry.register(ros2_description())
+    registry.register(ros2_description(offline))
     registry.register(urdf())
     registry.register(urdf_bundle())
     registry.register(xacro())

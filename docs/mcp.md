@@ -123,12 +123,12 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 | --- | --- | --- |
 | `workspace.inputs` and `outputs` were absolute folders | `<input>` and `<output>`. Any other absolute path is `<local>` or `<home>` | `--release path=release` |
 | A diagnostic's `observed` held text read from your files | `<withheld:source_text>` (numbers stay) | `--release source_text=release` |
-| `verify_artifact` `build`/`runtime` ran when the call had `allow_network: true` | The server must also be started with `--allow-network` (`NETWORK_DISABLED`) | Add `--allow-network` to the server's command |
+| `verify_artifact` `build`/`runtime` ran when the call had `allow_network: true` | The server must also be started with `--allow-build` (`OPERATION_NOT_ALLOWED`) and `--allow-network` (`NETWORK_DISABLED`), or with `--allow-build --offline-bundle` for no network at all (#322) | Add `--allow-build --allow-network` to the server's command |
 | No connection checks in the process | Connections to other computers are refused unless `--allow-network` | Add `--allow-network` |
 | `render_preview` sent the PNG as image content, and `rdsa://preview/…` served it | The reply keeps the description and the image's digest, size and URI, without the picture. Reading the resource gives `OPERATION_RENDER_WITHHELD` | `--release render=release` |
-| `start_verification_job` `build`/`runtime` ran when the call had `allow_network: true` | As for `verify_artifact`, the server must also have `--allow-network` | Add `--allow-network` |
+| `start_verification_job` `build`/`runtime` ran when the call had `allow_network: true` | As for `verify_artifact`, the server must also have `--allow-build` and `--allow-network` | Add `--allow-build --allow-network` |
 
-New tools: `get_disclosure_policy` and `revoke_disclosure`. New optional fields in `get_capabilities`: `execution` and
+New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
 
 ## When it does not work
@@ -208,6 +208,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `screen_pick_place` | #326 | The catalog. Screens every arm against a pick-and-place task; writes nothing. See docs/pick-place.md. |
 | `study_pick_place` | #327 | Runs xacro on one catalog arm and solves the task's poses. Writes nothing. See docs/pose-study.md. |
 | `get_disclosure_policy` | #319 | Reads nothing. What replies may hold, grants, network and runners, data boundaries. |
+| `preflight_offline` | #322 | Reads the offline bundle and says what build and runtime would miss. Runs and fetches nothing. |
 | `revoke_disclosure` | #319 | Narrows one category or drops one grant for the rest of the session. Widening is refused. |
 
 ## Privacy
@@ -397,8 +398,10 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   `ARTIFACT_CHANGED`, and no earlier report applies to them. Each call makes a new
   VerificationReport (docs/evidence.md) bound to the digest, the producer and the runtimes.
 - `build` and `runtime` need `allow_network: true` (`NETWORK_NOT_ALLOWED` otherwise): ask the
-  user. The server must also have been started with `--allow-network` (`NETWORK_DISABLED`
-  otherwise): the agent's flag alone does not open the network (#319). A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
+  user. The server must also have been started with `--allow-build` (`OPERATION_NOT_ALLOWED`
+  otherwise) and `--allow-network` (`NETWORK_DISABLED` otherwise): the agent's flag alone opens
+  nothing (#319, #322). With `--offline-bundle`, they build from the bundle with no network and
+  no `allow_network` (docs/offline.md). A missing runtime makes its checks `not_run`; a failed check makes the report `fail`;
   only a report whose required checks all pass is `pass`. Messages are cut at 1,000 characters
   and secrets and the home folder are redacted.
 - A target without a verifier is `VERIFIER_MISSING`. A cancelled verification makes no report.
