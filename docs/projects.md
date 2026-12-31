@@ -18,7 +18,8 @@ A project is a folder in the output root of a [`Workspace`](workspace.md). Asset
     components/<id>.json   a RobotDefinition, as definition.to_json writes it
     assembly.json          an AssemblySpec, if one is chosen
   blobs/sha256/<hex>       bytes of embedded assets, named by their SHA-256, written once
-  evidence/00000001.json   records of checks and their results, append-only (#314)
+  evidence/00000001.json   records of checks and their results, append-only (#314), and the
+                           approvals of finalize_draft (kind approval, #466, authoring.md)
   local/                   bindings of this computer: never archived
   outputs/                 generated files: never archived
 ```

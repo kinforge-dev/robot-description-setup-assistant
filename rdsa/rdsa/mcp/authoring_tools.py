@@ -253,6 +253,11 @@ class FinalizeInput(Model):
         default=None, ge=1, description="The revision you reviewed. Another one is "
         "PROJECT_REVISION_CONFLICT and nothing is approved; omitted, the newest is approved "
         "and the answer names it")
+    approval: str | None = Field(
+        default=None, description="The id of an approval stored earlier (finalize_draft's or "
+        "list_approvals' answer): the part of exactly that approved revision again, for "
+        "example after a restart. Its revision and files are checked first; component and "
+        "profile must match it")
 
 
 class FinalizeOut(Model):
@@ -260,6 +265,11 @@ class FinalizeOut(Model):
     identity: str
     profile: str
     revision: int
+    approval: str | None = Field(default=None, description="The stored approval's id: the "
+                                 "snapshot of the revision, component, profile and asset bytes "
+                                 "approved. The same content gives the same id anywhere")
+    current: bool | None = Field(default=None, description="False when the approval named was "
+                                 "made at an older revision than the newest")
 
 
 def _approved_already(context: Context, component: Any, folder: str) -> str | None:
@@ -286,30 +296,104 @@ def _approved_already(context: Context, component: Any, folder: str) -> str | No
 def finalize_draft(context: Context, args: FinalizeInput) -> Envelope:
     from rdsa.authoring import drafts
     from rdsa.local.authored import add_component
+    from rdsa.project import approval as approvals
 
     store = _store(context, write=True)
     opened = drafts.snapshot(store, args.project, args.expected_revision)  # one revision (#449)
+    newest, head = opened.revision, opened.head
+    snap = None
+    if args.approval is not None:  # the approved revision again, as stored (#466)
+        snap = approvals.find(store, args.project, args.approval)
+        if (snap.component, snap.profile) != (args.component, args.profile):
+            from rdsa.contracts.diagnostics import DiagnosticError
+
+            raise DiagnosticError([Diagnostic(
+                code="APPROVAL_SNAPSHOT_MISMATCH", path="approval", entity=args.approval,
+                expected=f"{snap.component} for {snap.profile}",
+                observed=f"{args.component} for {args.profile}",
+                message="the approval is of another component or profile",
+                next_action="Give the component and profile the approval names.")])
+        opened = approvals.reopen(store, args.project, snap, opened)
     revision = opened.revision
     component = drafts.finalize(store, args.project, args.component, args.profile, opened)
+    # Still current: the newest revision holds the same component and asset bytes.
+    current = snap is None or approvals.state(snap, head)[0]
+
+    def stored(handle: str) -> str:  # after the part was added: a failed add approves nothing
+        part = context.local.get(handle)
+        inputs = {f.path: f.sha256 for f in part.files if f.role == "mesh"} if part else {}
+        if snap is not None:
+            changed = approvals.changed_inputs(snap, inputs)
+            if changed:
+                from rdsa.contracts.diagnostics import DiagnosticError
+
+                raise DiagnosticError(changed)
+            return snap.id
+        return approvals.record(store, args.project, opened, args.component,
+                                component.identity, args.profile, inputs)[0].id
+
     same = _approved_already(context, component, args.folder)
     if same is not None:  # asked again: the same part, not a name conflict (#499)
         return Envelope[FinalizeOut](status="ok", summary=short(
             f"{args.component} was approved already for {args.profile} at revision "
             f"{revision}; handle {same}"),
             result=FinalizeOut(handle=same, identity=component.identity, profile=args.profile,
-                               revision=revision))
+                               revision=revision, approval=stored(same), current=current))
     handle = context.handles.issue("local", component.identity, session=context.session,
                                    workspace=context.workspace)
     try:
         add_component(context.folders(write=True), component, args.folder, context.local,
                       handle, derived=lambda path: store.blob(args.project, path))
+        approved = stored(handle)
     except BaseException:
         context.handles.revoke(handle)
+        context.local.dispose(handle)
         raise
     return Envelope[FinalizeOut](status="ok", summary=short(
-        f"{args.component} approved for {args.profile} at revision {revision}; handle {handle}"),
+        f"{args.component} approved for {args.profile} at revision {revision}; handle {handle}"
+        + ("" if revision == newest else f" (the newest revision is {newest}"
+           + ("" if current else ", which changed it") + ")")),
         result=FinalizeOut(handle=handle, identity=component.identity, profile=args.profile,
-                           revision=revision))
+                           revision=revision, approval=approved, current=current))
+
+
+class ApprovalsInput(Model):
+    project: str
+    component: str | None = Field(default=None, description="Only this component's approvals")
+
+
+class ApprovalOut(Model):
+    id: str
+    component: str
+    profile: str
+    revision: int
+    current: bool = Field(description="The newest revision still holds this component and "
+                          "these asset bytes")
+    reason: Literal["component_changed", "component_removed", "asset_changed"] | None = None
+    approved_at: str
+
+
+class ApprovalsOut(Model):
+    project: str
+    revision: int = Field(description="The newest revision, which current is judged against")
+    approvals: list[ApprovalOut]
+
+
+def list_approvals(context: Context, args: ApprovalsInput) -> Envelope:
+    from rdsa.project import approval as approvals
+
+    store = _store(context, write=False)
+    opened = store.open(args.project)
+    found, problems = approvals.approvals(store, args.project, opened)
+    out = [ApprovalOut(id=a.id, component=a.snapshot.component, profile=a.snapshot.profile,
+                       revision=a.snapshot.revision, current=a.current, reason=a.reason,
+                       approved_at=a.approved_at)
+           for a in found if args.component in (None, a.snapshot.component)]
+    current = sum(a.current for a in out)
+    return Envelope[ApprovalsOut](status="ok", summary=short(
+        f"{len(out)} approvals of {args.project}, {current} current at revision "
+        f"{opened.revision}"), diagnostics=problems,
+        result=ApprovalsOut(project=args.project, revision=opened.revision, approvals=out))
 
 
 register(Tool(
@@ -333,8 +417,16 @@ register(Tool(
     name="finalize_draft", title="Approve a draft component", description="Approves a "
     "component that has every fact the profile needs, at one revision (give expected_revision "
     "to pin the one you reviewed), and adds it as a part of your own: the "
-    "handle goes in an AssemblySpec as {\"kind\": \"local\", \"handle\": ...}.",
+    "handle goes in an AssemblySpec as {\"kind\": \"local\", \"handle\": ...}. WRITES an "
+    "approval record to the project (list_approvals); approving the same content again "
+    "writes none.",
     input=FinalizeInput, output=FinalizeOut, run=finalize_draft, read_only=False, slow=True))
+register(Tool(
+    name="list_approvals", title="List a draft's approvals", description="READS ONLY: every "
+    "approval stored in the project, with the revision, component and profile it covers and "
+    "whether the newest revision still holds the same component and asset bytes (current). "
+    "Give an id to finalize_draft's approval to get the part of that approved revision again "
+    "after a restart.", input=ApprovalsInput, output=ApprovalsOut, run=list_approvals))
 
 
 # draft_generate (#300): a component from a DH table or gripper parameters -----------------------
