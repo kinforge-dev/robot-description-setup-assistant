@@ -137,10 +137,8 @@ def main(out: Path, command: list[str] | None = None) -> dict[str, Any]:
     calls: list[dict[str, Any]] = []
 
     def server() -> StdioServerParameters:
-        folders = ["--input", str(source), "--output", str(work),
-                   # The resolver loads a catalog; only the bases' catalog, and no part of it
-                   # is used.
-                   "--catalog-file", str(ROOT / "rdsa_parts" / "catalog.yaml")]
+        # No --catalog-file: an assembly of local components needs no catalog (#451).
+        folders = ["--input", str(source), "--output", str(work)]
         if command:  # an installed server, run from outside the checkout
             return StdioServerParameters(command=command[0], args=[*command[1:], *folders],
                                          cwd=str(out))

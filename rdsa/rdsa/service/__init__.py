@@ -369,9 +369,9 @@ class Service:
         return resolved, model
 
     def mesh_digests(self, urdf: str) -> dict[str, str | None]:
-        found = self._mesh_digests(urdf)
         from rdsa.local.parts import PREFIX
 
+        found = self._mesh_digests(urdf, own=lambda address: address.startswith(PREFIX))
         if any(address.startswith(PREFIX) for address in found):
             from rdsa.resolve import sha256
 
@@ -381,13 +381,16 @@ class Service:
                     found[address] = sha256(file.read_bytes()) if file else None
         return found
 
-    def _mesh_digests(self, urdf: str) -> dict[str, str | None]:
+    def _mesh_digests(self, urdf: str, own: Callable[[str], bool] | None = None
+                      ) -> dict[str, str | None]:
+        """Session-owned addresses (own) are not looked up in ament: mesh_digests reads them
+        from the session's copies (#452)."""
         if self.digests is not None:
             return self.digests(urdf)
         from rdsa.resolve import fresh_digests
 
         try:
-            return fresh_digests(urdf)
+            return fresh_digests(urdf, own)  # (own: #452)
         except ImportError:  # no ROS to find package:// files: each one unread
             import xml.etree.ElementTree as ET
 

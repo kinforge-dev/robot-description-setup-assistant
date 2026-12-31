@@ -77,7 +77,7 @@ def test_a_spec_resolves_through_the_service(parts_catalog):
 
     service = Service(parts_catalog, expand=fake_expand, revision=revision)
     original = resolver.fresh_digests
-    resolver.fresh_digests = lambda _urdf: dict(DIGESTS)
+    resolver.fresh_digests = lambda _urdf, _own=None: dict(DIGESTS)
     try:
         model, shown = service.resolve(REQUEST)
     finally:
