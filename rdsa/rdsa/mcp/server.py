@@ -46,7 +46,9 @@ INSTRUCTIONS = (
     "RDSA builds robot descriptions from a catalog of industrial arms, grippers and bases. Call "
     "get_capabilities first. Every tool answers with status ok, needs_input (give the named "
     "field), blocked (refused, see diagnostics) or error. Never guess a payload, frame or mass: "
-    "ask, or pass what the user said.")
+    "ask, or pass what the user said. To build a robot of your own from a DH table, gripper "
+    "parameters and meshes, build_robot runs the whole route (draft, edits, approval, "
+    "assembly, export and verification) in one call and stops at the first question.")
 
 
 class _Bounded(logging.Formatter):
