@@ -33,7 +33,7 @@ describe("StartScreen", () => {
     const link = screen.getByRole("link", { name: `Version ${version}` });
     expect(link).toHaveAttribute(
       "href",
-      `https://github.com/kinforge-dev/robot-description-setup-assistant/releases/tag/v${version}`,
+      `https://github.com/tinfoilmoon/robot-description-setup-assistant/releases/tag/v${version}`,
     );
   });
 

@@ -111,6 +111,7 @@ version, so the Humble run (`humble.yml`, and the Humble half of `weekly.yml` an
 | [`tools/render_images.py`](../tools/render_images.py) | Draws the catalog pictures with the 3D viewer of a running app |
 | [`frontend/start-animation/`](../frontend/start-animation) | Draws the start screen animation: robots, poses and timing are in `timeline.ts`, how to run it is in `render.py`. `readme_gif.py` makes the README pictures from it |
 | [`tools/check-submodules.sh`](../tools/check-submodules.sh) | Checks that every submodule commit is on a branch or tag |
+| [`tools/set-repo-owner.sh`](../tools/set-repo-owner.sh) | Points every link to this repository and its website at a new GitHub owner, such as after a rename of the organization: `tools/set-repo-owner.sh <owner>`. `tests/test_repo_owner.py` fails while a link names another owner |
 | [`tools/robot_check/`](../tools/robot_check) | The check of the robot packages |
 | [`docker/image.sh`](../docker/image.sh) | Builds and tests the Docker image |
 
