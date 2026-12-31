@@ -267,7 +267,8 @@ output folder. Each edit batch is one immutable revision. The same operations ar
 | `open_draft` | no | Opens the newest valid revision of the draft it names, and only that draft |
 | `edit_draft` | yes | Applies one batch of `create`, `set`, `add` and `remove` edits as one revision |
 | `draft_questions` | no | Answers `needs_input` with the first open question of a profile and the path to set |
-| `finalize_draft` | yes | Approves a component and adds it as a part of your own, which returns a `local` handle |
+| `finalize_draft` | yes | Approves a component, stores the approval in the project and adds it as a part of your own, which returns a `local` handle |
+| `list_approvals` | no | Every stored approval, and whether the newest revision still holds it (#466) |
 | `export_draft` | yes | Writes the draft as a new project ZIP for the Robot Designer (#304) |
 | `apply_draft_change` | yes | Applies a Robot Designer change file (#304, [designer.md](designer.md)) with its `expected_revision` |
 | `propose_collision_proxy`, `apply_collision_proxy`, `discard_collision_proxy` | proposal, then one revision | A collision proxy derived from a mesh, measured and reviewed before it is applied (#268, [collision-proxies.md](collision-proxies.md)) |
@@ -294,6 +295,24 @@ can carry a `unit` such as `mm` or `deg`, which the loader converts once.
   reports, so an edit saved meanwhile cannot mix two revisions. Give `expected_revision` to
   approve only the revision you reviewed: another one is `PROJECT_REVISION_CONFLICT`, and no
   handle is made (#449). `draft_questions` takes `expected_revision` too.
+- An approval is stored (#466). `finalize_draft` writes an evidence record of kind `approval`
+  that names an immutable snapshot: the project id, the revision and its digest, the component's
+  identity and profile, the digest of every project asset, and the digest of every mesh file it
+  read from the input folder. Its `approval` id is the digest of that snapshot, so the same
+  approved content has the same id on any computer; no path of this computer, handle or time
+  is part of it. Approving the same content again writes no second record.
+- `list_approvals` shows every approval. One is `current` while the newest revision holds the
+  same component identity and asset bytes; an edit of that component, its removal or a changed
+  asset makes it not current, with `reason` `component_changed`, `component_removed` or
+  `asset_changed`. Records are never removed.
+- After a restart, `finalize_draft` with `approval: <id>` gives the part of exactly that
+  approved revision again, even when newer revisions exist (`current: false` then). It checks
+  first that the revision is still kept and has the approved digest, that linked files are
+  where and what they were (`PROJECT_ASSET_MISSING` asks for a relink), and that every mesh
+  file has the approved bytes (`MESH_CHANGED`). A damaged record is
+  `APPROVAL_RECORD_UNREADABLE` and counts as no approval. Projects saved before #466 have no
+  records and open as before: nothing in them is approved. An approval records what was
+  reviewed; it claims nothing about simulation readiness.
 - A path that goes on below a value, such as `arm/joints/j1/name/value` where `name` is text,
   is `DRAFT_INVALID_PATH` for that edit (`edits[<n>]`), and the batch writes nothing (#456).
 

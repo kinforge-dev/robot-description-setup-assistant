@@ -850,6 +850,7 @@
    "finalize_draft": {
     "input": {
      "fields": [
+      "approval",
       "component",
       "expected_revision",
       "folder",
@@ -863,6 +864,8 @@
     },
     "output": {
      "fields": [
+      "approval",
+      "current",
       "handle",
       "identity",
       "profile",
@@ -1200,6 +1203,32 @@
     "read_only": true,
     "slow": false,
     "title": "Status of a verification job"
+   },
+   "list_approvals": {
+    "input": {
+     "fields": [
+      "component",
+      "project"
+     ],
+     "required": [
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "approvals",
+      "project",
+      "revision"
+     ],
+     "required": [
+      "approvals",
+      "project",
+      "revision"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "List a draft's approvals"
    },
    "list_local_parts": {
     "input": {
