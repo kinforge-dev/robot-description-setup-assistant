@@ -135,7 +135,8 @@ incomplete draft never gets one.
 `identity(definition)` is the SHA-256 of the canonical JSON: the normalized document with sorted keys and
 no unknown values. The same content has the same identity whether it was read from JSON or YAML, in any key
 order. Leaving a value out and writing `null` give the same identity. Writing `0` does not. A changed label
-changes the identity, because it changes the file.
+changes the identity, because it changes the file. A [project](projects.md) stores definitions with
+`to_json` and records each one's identity in every revision.
 
 ## Versions
 
@@ -144,6 +145,11 @@ A reader takes every 1.x version and refuses any other major version, without wr
 document into the current one, and `migrate_file(source, destination)` writes the result to a new file. It
 refuses to write over any file, so the source stays as it was. `assembly.json` v1 and AssemblySpec 1.x
 are unchanged by this contract.
+
+## Mesh files
+
+[geometry-ingestion.md](geometry-ingestion.md) reads the files that `geometry[].mesh.path` names: their units, sidecars,
+measurements and link frames.
 
 ## Not in this version
 

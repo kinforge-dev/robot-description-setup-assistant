@@ -21,11 +21,23 @@ import anyio
 import mcp_types as types
 from mcp.server.lowlevel import Server
 from mcp.shared.exceptions import MCPError
-from pydantic import ValidationError
 
-from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
+from rdsa.contracts.diagnostics import DiagnosticError
 
-from .tools import SERVER, TOOLS, VERSION, Context, Envelope, Tool, run_with_stop, short
+from .tools import (  # noqa: F401  (call and _failure: for the tests and older callers)
+    SERVER,
+    TOOLS,
+    VERSION,
+    Context,
+    Envelope,
+    Tool,
+    call,
+    load_catalog,
+    read_preview,
+    run_with_stop,
+    short,
+)
+from .tools import failure as _failure  # noqa: F401
 
 log = logging.getLogger("rdsa.mcp")
 LOG_LINE = 2000  # characters of one log line at most
@@ -61,40 +73,15 @@ def _listing(tool: Tool) -> types.Tool:
 
 def _result(envelope: Envelope) -> types.CallToolResult:
     data = envelope.model_dump(mode="json", by_alias=True)  # as _schema writes the fields
+    content: list[Any] = [types.TextContent(type="text", text=envelope.summary)]
+    if envelope._png is not None:  # render_preview: the picture itself, for the model to see
+        import base64
+
+        content.append(types.ImageContent(type="image", mime_type="image/png",
+                                          data=base64.b64encode(envelope._png).decode()))
     return types.CallToolResult(
-        content=[types.TextContent(type="text", text=envelope.summary)],
-        structured_content=data, is_error=envelope.status in ("blocked", "error"))
-
-
-def _failure(status: str, diagnostics: Sequence[Diagnostic]) -> Envelope:
-    first = diagnostics[0] if diagnostics else None
-    return Envelope(status=status,  # type: ignore[arg-type]
-                    summary=short(f"{first.code}: {first.message}" if first else status),
-                    diagnostics=list(diagnostics))
-
-
-def call(context: Context, tool: Tool, arguments: dict[str, Any] | None) -> Envelope:
-    """One call, without the SDK: what the server answers for these arguments."""
-    try:
-        args = tool.input.model_validate(arguments or {})
-    except ValidationError as error:
-        return _failure("error", [Diagnostic(
-            code="ARGUMENT_INVALID", path=".".join(map(str, item["loc"])) or None,
-            message=item["msg"], observed=item.get("input") if isinstance(
-                item.get("input"), (str, int, float, bool)) else None,
-            next_action="Correct the argument; tools/list has the schema.")
-            for item in error.errors()])
-    try:
-        return tool.run(context, args)
-    except DiagnosticError as error:
-        blocked = any(d.category in ("input", "policy") for d in error.diagnostics)
-        return _failure("blocked" if blocked else "error", error.diagnostics)
-    except Exception as error:
-        log.exception("the tool %s broke", tool.name)
-        return _failure("error", [Diagnostic(
-            code="INTERNAL_TOOL_ERROR", category="internal", entity=tool.name,
-            message=f"{type(error).__name__}: {str(error)[:300]}",
-            next_action="Report this; the server keeps running and other calls work.")])
+        content=content, structured_content=data,
+        is_error=envelope.status in ("blocked", "error"))
 
 
 _busy: set[threading.Event] = set()  # slow calls whose worker thread has not returned
@@ -135,8 +122,36 @@ def build(context: Context, running: set[threading.Event] | None = None) -> Serv
             envelope = call(context, tool, params.arguments)
         return _result(envelope)
 
+    async def list_resources(_ctx: Any, _params: Any) -> types.ListResourcesResult:
+        return types.ListResourcesResult(resources=[])  # previews are named by render_preview
+
+    async def list_templates(_ctx: Any, _params: Any) -> types.ListResourceTemplatesResult:
+        from rdsa.service.preview import URI
+
+        return types.ListResourceTemplatesResult(resource_templates=[types.ResourceTemplate(
+            name="preview", title="Preview of a resolved model", uri_template=URI + "{id}",
+            mime_type="image/png",
+            description="A PNG that render_preview made, while its model handle is good")])
+
+    async def read_resource(_ctx: Any, params: types.ReadResourceRequestParams
+                            ) -> types.ReadResourceResult:
+        import base64
+
+        uri = str(params.uri)
+        try:
+            png = read_preview(context, uri)
+        except DiagnosticError as error:
+            first = error.diagnostics[0]
+            raise MCPError(types.INVALID_PARAMS, f"{first.code}: {first.message}",
+                           {"diagnostics": [d.model_dump(mode="json")
+                                            for d in error.diagnostics]}) from error
+        return types.ReadResourceResult(ttl_ms=0, contents=[types.BlobResourceContents(
+            uri=uri, mime_type="image/png", blob=base64.b64encode(png).decode())])
+
     return Server(SERVER, version=VERSION, title="Robot Description Setup Assistant",
-                  instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool)
+                  instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool,
+                  on_list_resources=list_resources, on_list_resource_templates=list_templates,
+                  on_read_resource=read_resource)
 
 
 async def serve(context: Context) -> None:
@@ -153,23 +168,10 @@ async def serve(context: Context) -> None:
     finally:  # the client went away: stop what still runs
         for stop in list(running):
             stop.set()
+        if context.jobs is not None:
+            context.jobs.close()
         if context.local is not None:  # and the parts of this session go with it
             context.local.close()
-
-
-def load_catalog(files: Sequence[Path]) -> Any:
-    from rdsa.catalog import Catalog, read_file
-
-    if files:
-        brands, parts = [], []
-        for path in files:
-            new_brands, new_parts = read_file(path, package=path.parent.name)
-            brands += new_brands
-            parts += new_parts
-        catalog = Catalog(brands, parts)
-        catalog.source = ", ".join(map(str, files))  # type: ignore[attr-defined]
-        return catalog
-    return Catalog.installed()
 
 
 def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -181,6 +183,9 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--input", type=Path, help="folder the tools may read from")
     parser.add_argument("--output", type=Path,
                         help="folder exports may be published in; without it, read-only")
+    parser.add_argument("--runners", type=Path,
+                        help="YAML of verification runners besides the local one, and the "
+                             "artifacts approved for remote ones (docs/jobs.md)")
     parser.add_argument("--component-registry", action="append", default=[],
                         metavar="NAME=FOLDER", help="a directory registry of components; NAME "
                         "is what locks record (#320); may be given more than once")
@@ -191,11 +196,18 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def context_of(options: argparse.Namespace) -> Context:
     from rdsa.targets.builtin import default_registry
 
+    jobs = None
+    if getattr(options, "runners", None):
+        import yaml
+
+        from rdsa.jobs import manager_from
+
+        jobs = manager_from(yaml.safe_load(options.runners.read_text(encoding="utf-8")) or {})
     return Context(load_catalog=partial(load_catalog, options.catalog_file),
                    registry=default_registry(),
                    inputs=options.input.resolve() if options.input else None,
                    outputs=options.output.resolve() if options.output else None,
-                   components=_registries(options.component_registry))
+                   components=_registries(options.component_registry), jobs=jobs)
 
 
 def _registries(entries: Sequence[str]) -> dict[str, Path]:

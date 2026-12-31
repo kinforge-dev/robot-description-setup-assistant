@@ -21,6 +21,7 @@ from rdsa.local.parts import CUSTOM_PACKAGE, PREFIX, LocalPart
 # Targets that can carry the meshes of a local part. A URDF with package://rdsa_custom/ addresses
 # would point at files that exist only in this session.
 LOCAL_TARGETS = ("urdf_bundle",)
+AUTHORED_TARGETS = ("ros2_description",)
 
 
 def is_mixed(spec: AssemblySpec) -> bool:
@@ -231,6 +232,8 @@ class Source:
     urdf: str
     revision: str | None
     local_file: Any  # address -> Path | None
+    spec: Any = None  # the AssemblySpec, for a source package of authored components (#299)
+    parts: Any = None  # instance id -> LocalPart, when every instance is authored
 
     def resolve(self, package: str, relative: str) -> Path | None:
         if package == CUSTOM_PACKAGE:
@@ -251,13 +254,24 @@ class Source:
         return license_of(package, file)
 
 
+def authored_parts(service: Any, spec: AssemblySpec) -> dict[str, LocalPart] | None:
+    """Each instance's authored component, or None if one instance is not authored."""
+    if any(i.source.kind != "local" for i in spec.instances):
+        return None
+    found = local_parts(service, spec)
+    return found if all(p.authored is not None for p in found.values()) else None
+
+
 def export_source(service: Any, resolution: Any) -> Source:
     return Source(urdf=resolution.urdf, revision=resolution.model.identity.model_revision,
-                  local_file=service.local_file or (lambda _address: None))
+                  local_file=service.local_file or (lambda _address: None),
+                  spec=resolution.spec, parts=authored_parts(service, resolution.spec))
 
 
-def target_allowed(target: str) -> list[Diagnostic]:
-    if target in LOCAL_TARGETS:
+def target_allowed(target: str, authored: bool = False) -> list[Diagnostic]:
+    """Mixed models export only as urdf_bundle; one of authored components only (#299) also
+    as a ros2_description package of xacro source."""
+    if target in LOCAL_TARGETS or (authored and target in AUTHORED_TARGETS):
         return []
     return [Diagnostic(
         code="TARGET_LOCAL_PARTS", entity=target, expected=list(LOCAL_TARGETS),

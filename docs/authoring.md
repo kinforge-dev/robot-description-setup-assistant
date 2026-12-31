@@ -202,3 +202,53 @@ are relative to it.
 The tests are in `rdsa/test/test_authored.py`: a fully local arm and two-finger gripper, a local
 arm on a catalog pedestal, an unknown handle, a same-size mesh edit, an edited definition, a
 missing or escaping mesh, a foreign workspace and a missing frame.
+
+## A package of xacro source (#299)
+
+`export_model` with the target `ros2_description` writes a package of xacro source when every
+instance of the assembly is an authored component. `rdsa.authoring.package.files` writes it:
+
+- One macro per component, `urdf/<id>.xacro`, with the params `parent *origin prefix:=''`.
+- An entry, `urdf/<assembly>.urdf.xacro`, that uses each macro once per instance with an explicit
+  parent link and origin. The entry has the argument `prefix`, which goes before every link and
+  joint except `world`. The launch file passes it through, as `prefix:=left_`.
+- The definitions' meshes are under `meshes/<id>/`. They come from the copies the store took when
+  each component was added.
+- `urdf/<assembly>.urdf` is the robot as RDSA expands it, for reference.
+- `provenance.json` holds each component's identity, profile and source digests.
+- The package also has `package.xml`, `CMakeLists.txt`, `launch/view.launch.py`, the RViz
+  configuration and `config/pose.yaml`.
+
+Only ids, safe mesh paths and numbers go into the xacro. Names and titles go only into
+`package.xml` (escaped) and the README, so a label such as `${...}` is never evaluated.
+
+The package is refused before anything is written in these cases:
+
+- An assembly with a catalog or imported part gives `TARGET_SOURCE_UNSUPPORTED` when the
+  package is written directly, and `TARGET_LOCAL_PARTS` through `export_model`. `urdf_bundle`
+  carries such parts.
+- Frames added to an instance in the spec give `TARGET_SOURCE_UNSUPPORTED`.
+- A mesh missing from the store gives `MESH_MISSING`.
+- Two different components with one id give `DEFINITION_NAME_COLLISION`.
+
+`check_expansion(expected, actual)` compares two URDFs. It reports a link or joint that only one
+of them has, every link pose that differs by more than 1e-12 m at zero joint values, and axes,
+limits, mimics and inertials that are not written alike.
+
+### Checked in Jazzy (2026-12-30)
+
+The arm-and-jaws cell of `test_package.py` was built in a fresh `ros:jazzy` container with
+`colcon build --parallel-workers 1 --packages-select authored_cell_description`. Then
+`xacro ... prefix:=<p>` and `check_urdf` ran on it. `robot_state_publisher` ran with zero joint
+states, and TF from `world` was read for every named link and compared with
+`rdsa.resolve.link_poses` of the resolved model.
+
+| Prefix | Build | Links in TF | Missing | Worst position error |
+|---|---|---|---|---|
+| (none) | PASS | 12 | 0 | 6.9e-17 m |
+| `left_` | PASS | 12 | 0 | 6.9e-17 m |
+
+These cases have their own unit tests: a deliberately reversed fixed joint (`KINEMATIC_POSE_MISMATCH`), a removed mesh
+(`MESH_MISSING`), two uses of one macro under `left_` and `right_` (no collision, and a changed
+origin moves only its own links) and labels with quotes and `${...}`. RViz was not opened
+(no display), and Humble has not been checked.

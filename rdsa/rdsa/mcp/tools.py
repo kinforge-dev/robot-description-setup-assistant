@@ -16,25 +16,30 @@ answers; the envelope is for everything a well-formed call can lead to.
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import shutil
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
 
+from rdsa.applications.pick_place import Screen
+from rdsa.applications.pose_study import Box, PoseStudy, Settings
 from rdsa.cancel import run_with_stop, stop_requested  # noqa: F401  (re-exported)
-from rdsa.contracts.diagnostics import Diagnostic
+from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import VerificationReport
+from rdsa.doctor import DoctorInput, DoctorReport
 from rdsa.inspection.report import InspectionReport
 from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
 from rdsa.service.parts import DescribeQuery, Description, PartQuery, SearchResult
 from rdsa.service.resolved import ResolveInput, Summary
 from rdsa.service.resolved import summary as summarize
 
+log = logging.getLogger("rdsa.mcp")
 SERVER = "rdsa"
 VERSION = "0.1.0"  # of the tools: a tool whose answer changes meaning gets a new version
 SUMMARY = 300  # characters of a summary at most
@@ -59,6 +64,7 @@ class Envelope(Model, Generic[T]):
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     needs: Needs | None = None
     result: T | None = None
+    _png: bytes | None = PrivateAttr(default=None)  # sent as image content, not in result
 
 
 @dataclass
@@ -73,8 +79,12 @@ class Context:
     expand: Callable[[Any], str] | None = None
     handles: Any = None  # rdsa.workspace.handles.HandleRegistry of resolutions and artifacts
     exported: dict[str, str] = field(default_factory=dict)  # export request -> artifact handle
+    previews: Any = None  # rdsa.service.preview.Previews: pictures by everything they show
+    renderer: str | None = "auto"  # None: draw no pictures, answer in text (#244)
+    locate: Callable[[str], Any] | None = None  # mesh address to file; default ROS packages
     local: Any = None  # rdsa.local.LocalStore: parts of the user's own, for this session
     repairs: dict[str, int] = field(default_factory=dict)  # input path -> repairs applied
+    jobs: Any = None  # rdsa.jobs.JobManager; a local runner only, made when first needed
     components: dict[str, Path] = field(default_factory=dict)  # registry name -> folder (#320)
     _service: Any = None
     _catalog_error: Diagnostic | None = None
@@ -84,6 +94,10 @@ class Context:
             from rdsa.workspace.handles import HandleRegistry
 
             self.handles = HandleRegistry(ttl_s=HANDLE_TTL_S)
+        if self.previews is None:
+            from rdsa.service.preview import Previews
+
+            self.previews = Previews()
         if self.local is None:
             from rdsa.local import LocalStore
 
@@ -348,31 +362,116 @@ register(Tool(
     input=DescribeQuery, output=Description, run=describe_part, slow=True))
 
 
+# screen_pick_place (#326) ----------------------------------------------------------------------
+
+
+class ScreenInput(Model):
+    task: dict[str, Any] = Field(description="An rdsa.pick-place-task 1.x: frames, masses, "
+                                 "tool, adapters, base poses and waypoints; see "
+                                 "schemas/pick-place-task-1.schema.json")
+    catalog_revision: str | None = Field(
+        default=None, description="The revision you saw; a changed catalog is refused")
+
+
+def screen_pick_place(context: Context, args: ScreenInput) -> Envelope:
+    result: Screen = context.service().screen_pick_place(args.task, args.catalog_revision)
+    counts = {s: sum(c.status == s for c in result.candidates) for s in ("candidate",
+                                                                         "incomplete")}
+    summary = (f"at least {result.carried_lower_bound_kg:g} kg carried; "
+               f"{counts['candidate']} candidates, {counts['incomplete']} incomplete, "
+               f"{len(result.excluded)} excluded; advisory, no pose study")
+    if result.question is None:
+        return Envelope[Screen](status="ok", summary=short(summary),
+                                diagnostics=list(result.diagnostics), result=result)
+    q = result.question
+    return Envelope[Screen](
+        status="needs_input", summary=short(f"{summary}. Next: {q.field}"),
+        diagnostics=list(result.diagnostics),
+        needs=Needs(field=f"task.{q.field}", question=q.question), result=result)
+
+
+register(Tool(
+    name="screen_pick_place", title="Screen arms for a pick-and-place task",
+    description="Screen every catalog arm against a pick-and-place task: the masses the arm "
+    "carries (workpiece, tool, adapters) by the payload rules, the gripper on its own, arm "
+    "constraints and a nominal reach screen from each candidate base pose. Each arm is a "
+    "candidate, incomplete or excluded, with a trace to the catalog revision and rule. Unknowns "
+    "stay unknown; the one most useful missing field comes back as needs. Advisory: no "
+    "inverse kinematics, wrist load or collision check.",
+    input=ScreenInput, output=Screen, run=screen_pick_place))
+
+
+# study_pick_place (#327) -----------------------------------------------------------------------
+
+
+class StudyInput(Model):
+    task: dict[str, Any] = Field(description="An rdsa.pick-place-task 1.x with base poses, "
+                                 "waypoints and the complete tool transform")
+    arm: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=100,
+                     description="Catalog id, such as a candidate of screen_pick_place")
+    settings: Settings = Field(default_factory=Settings,
+                               description="Solver, seeds, budget and tolerances; recorded")
+    obstacles: list[Box] = Field(default_factory=list,
+                                 description="Boxes in world, m. None: collisions unknown")
+    link_radius_m: float | None = Field(default=None, gt=0, description="Capsule radius that "
+                                        "stands in for the arm's links; needed with obstacles")
+
+
+def study_pick_place(context: Context, args: StudyInput) -> Envelope:
+    result: PoseStudy = context.service().study_pick_place(
+        args.task, args.arm, args.settings.model_dump(),
+        [b.model_dump() for b in args.obstacles], args.link_radius_m)
+    parts = [f"{c.base}: {c.feasible}/{c.total} feasible, cycle {c.cycle}"
+             for c in result.coverage]
+    return Envelope[PoseStudy](status="ok", summary=short(f"{args.arm}: " + "; ".join(parts)
+                                                          + ". Sampled, not a motion plan"),
+                               result=result)
+
+
+register(Tool(
+    name="study_pick_place", title="Study the poses of a pick-and-place task",
+    description="For one arm, solve every base pose and waypoint of a task by bounded inverse "
+    "kinematics from recorded seeds, check each witness with independent forward kinematics, "
+    "and report joint margins, manipulability, sampled collisions with box obstacles and "
+    "coverage per base. Timeouts are unresolved, never impossible; without obstacles collisions "
+    "are unknown. Needs ROS and xacro for catalog arms. Advisory: not a motion plan.",
+    input=StudyInput, output=PoseStudy, run=study_pick_place, slow=True))
+
+
 # resolve_assembly (#243) -----------------------------------------------------------------------
 
 
 
-def resolve_assembly(context: Context, args: ResolveInput) -> Envelope:
-    from rdsa.contracts.diagnostics import Check, DiagnosticError
+def with_payload(args: ResolveInput) -> dict[str, Any] | Needs:
+    """The spec with the load the user named in its task, or the question to ask first.
+    TASK_CONFLICT where the spec's task already says otherwise."""
+    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.rules.payload import Question, meaning_of
 
     spec = dict(args.spec)
-    if args.payload_kg is not None:
-        meant = meaning_of(args.payload_kg, args.payload_meaning)
-        if isinstance(meant, Question):
-            return Envelope[Summary](
-                status="needs_input", summary=short(meant.question),
-                needs=Needs(field=meant.field, question=meant.question,
-                            options=list(meant.options)))
-        task = dict(spec.get("task") or {})
-        for key, value in meant.items():
-            if task.get(key) not in (None, value):
-                raise DiagnosticError([Diagnostic(
-                    code="TASK_CONFLICT", path=f"task.{key}", observed=value,
-                    expected=task[key], message=f"payload_kg says {key} {value:g}, the spec's "
-                    f"task says {task[key]}", next_action="Keep one of them.")])
-            task[key] = value
-        spec["task"] = task
+    if args.payload_kg is None:
+        return spec
+    meant = meaning_of(args.payload_kg, args.payload_meaning)
+    if isinstance(meant, Question):
+        return Needs(field=meant.field, question=meant.question, options=list(meant.options))
+    task = dict(spec.get("task") or {})
+    for key, value in meant.items():
+        if task.get(key) not in (None, value):
+            raise DiagnosticError([Diagnostic(
+                code="TASK_CONFLICT", path=f"task.{key}", observed=value,
+                expected=task[key], message=f"payload_kg says {key} {value:g}, the spec's "
+                f"task says {task[key]}", next_action="Keep one of them.")])
+        task[key] = value
+    spec["task"] = task
+    return spec
+
+
+def resolve_assembly(context: Context, args: ResolveInput) -> Envelope:
+    from rdsa.contracts.diagnostics import Check
+
+    spec = with_payload(args)
+    if isinstance(spec, Needs):
+        return Envelope[Summary](status="needs_input", summary=short(spec.question), needs=spec)
     service = context.service()
     resolution = service.resolution(spec)
     blocking = resolution.task.blocking
@@ -460,8 +559,22 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
 
 
 def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
-    from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.service.artifacts import verify
+
+    artifact = artifact_of(context, args)
+    found = verify(context.service().targets, artifact, args.level, args.allow_network,
+                   stop_requested())
+    blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
+    summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
+    return Envelope[VerificationReport](
+        status="ok", summary=short(summary), result=found,
+        diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+
+
+def artifact_of(context: Context, args: VerifyInput) -> Any:
+    """The artifact a verification names: by its handle, or by path and digest after a
+    restart."""
+    from rdsa.contracts.diagnostics import DiagnosticError
 
     if args.artifact:
         artifact = context.handles.resolve(args.artifact, "artifact", session=context.session,
@@ -474,13 +587,7 @@ def verify_artifact(context: Context, args: VerifyInput) -> Envelope:
             message="give an artifact handle, or path, expected_digest and target",
             next_action="Use the handle export_model gave; after a restart, the path and digest "
                         "it reported.")])
-    found = verify(context.service().targets, artifact, args.level, args.allow_network,
-                   stop_requested())
-    blocking = f"; {found.blocking.code}: {found.blocking.message}" if found.blocking else ""
-    summary = f"{args.level}: {found.status} ({len(found.checks)} checks){blocking}"
-    return Envelope[VerificationReport](
-        status="ok", summary=short(summary), result=found,
-        diagnostics=[found.blocking] if found.blocking and found.status == "fail" else [])
+    return artifact
 
 
 def _retained(context: Context, args: VerifyInput) -> Any:
@@ -571,6 +678,163 @@ register(Tool(
     "metadata. Returns an InspectionReport with each check, every file read with its digest, "
     "and what was not tested.",
     input=InspectInput, output=InspectionReport, run=inspect_description, slow=True))
+
+
+# diagnose_description: Robot Doctor (#311) -----------------------------------------------------
+
+def diagnose_description(context: Context, args: DoctorInput) -> Envelope:
+    from rdsa.doctor import diagnose
+
+    found = diagnose(context.folders(write=False), args)
+    if found.needs_choice:
+        question = (f"{args.path} holds {len(found.entry_points)} descriptions; which one should "
+                    "Doctor diagnose?")
+        return Envelope[DoctorReport](
+            status="needs_input", summary=short(question), result=found,
+            needs=Needs(field="entry", question=question, options=list(found.entry_points)))
+    primary = {f.id for f in found.findings if f.id in found.primary}
+    shown = [f for f in found.findings if f.id in primary]
+    return Envelope[DoctorReport](
+        status="ok", summary=short(found.summary),
+        diagnostics=[Diagnostic(code=f.code, severity=f.severity, message=f.message,
+                                path=f.path, entity=f.entity, role=f.role,
+                                category=f.category, observed=f.observed, unit=f.unit,
+                                evidence=f.evidence, next_action=f.next_action)
+                     for f in shown[:20]],
+        result=found)
+
+
+register(Tool(
+    name="diagnose_description", title="Robot Doctor: diagnose a robot description",
+    description="Diagnoses a URDF, a ROS 2 package folder or ZIP under the input folder in one "
+    "report: inspect_description's static checks grouped into structure, resources, "
+    "kinematics, physical and target; probable primary faults and the findings they cause; "
+    "stable finding ids (dx_...) that the CLI and web app share; and the plan_repair kind and "
+    "inputs that can address a finding. Runs nothing of the package. profiles, such as "
+    "mujoco, start a reviewed runtime on a staged copy only when named, and a missing runtime "
+    "is not_run. compare_with lists what a staged repair resolved, kept and introduced.",
+    input=DoctorInput, output=DoctorReport, run=diagnose_description, slow=True))
+# render_preview (#244) -------------------------------------------------------------------------
+
+def render_preview(context: Context, args: Any) -> Envelope:
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.service.preview import PreviewOut, preview
+
+    if (args.model is None) == (args.spec is None):
+        raise DiagnosticError([Diagnostic(
+            code="ARGUMENT_INVALID", path="model", message="give either model (a handle) or "
+            "spec", next_action="Pass the handle resolve_assembly gave.")])
+    notes: list[Diagnostic] = []
+    if args.model is not None:
+        resolution = context.resolution(args.model)  # HANDLE_STALE if a mesh changed since
+    else:
+        resolution = context.service().resolution(args.spec)
+        notes += list(resolution.task.blocking) + _incomplete(resolution)
+    held, found = preview(
+        resolution, args, handle=args.model, workspace=context.workspace,
+        session=context.session, cache=context.previews, renderer=context.renderer,
+        locate=context.locate, stop=stop_requested().is_set,
+        issue=lambda value: context.handles.issue("preview", value, session=context.session,
+                                                  workspace=context.workspace))
+    out = held.out
+    envelope = Envelope[PreviewOut](status="ok", summary=short(out.description),
+                                    diagnostics=[*notes, *found], result=out)
+    envelope._png = held.png
+    return envelope
+
+
+def read_preview(context: Context, uri: str) -> bytes:
+    """The PNG of a preview URI of this session and workspace, if the model it shows is still
+    the one resolved: HANDLE_STALE, HANDLE_EXPIRED or REVISION_CONFLICT otherwise."""
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.service.preview import URI
+
+    if not uri.startswith(URI):
+        raise DiagnosticError([Diagnostic(code="HANDLE_UNKNOWN", entity=uri[:80],
+                                          message="not a preview of this server")])
+    held = context.handles.resolve(uri[len(URI):], "preview", session=context.session,
+                                   workspace=context.workspace)
+    if held.out.model_handle:
+        now = context.resolution(held.out.model_handle)
+        if now.model.identity != held.resolution.model.identity:
+            raise DiagnosticError([Diagnostic(
+                code="REVISION_CONFLICT", entity=uri, expected=held.out.model_revision,
+                observed=now.model.identity.model_revision,
+                message="this picture shows another revision than the handle has now",
+                next_action="Render the preview again.")])
+    else:
+        changed = context.service().recheck(held.resolution)
+        if changed:
+            context.handles.revoke(uri[len(URI):])
+            raise DiagnosticError(changed)
+    return held.png
+
+
+def _preview_tool() -> Tool:
+    from rdsa.service.preview import PreviewInput, PreviewOut
+
+    return Tool(
+        name="render_preview", title="Render a preview of a resolved model",
+        description="Draw a PNG of the exact model behind a resolve_assembly handle (or of a spec "
+        "as it resolves now) at neutral or given joint positions, with visual and collision "
+        "layers, mount, flange and TCP frames (x red, y green, z blue) and a floor grid. "
+        "Returns the image, the model revision it shows, camera, pose, layers, the TCP and "
+        "frame poses at that pose, and a text description. Missing meshes are drawn as magenta "
+        "boxes in a magenta border and make it partial. Without a renderer it answers in text "
+        "and the handle stays good. Fetches nothing.",
+        input=PreviewInput, output=PreviewOut, run=render_preview, slow=True)
+
+
+register(_preview_tool())
+
+
+# Calling a tool, for every adapter (the MCP server, rdsa.api, the CLI) ----------------------------
+
+def failure(status: str, diagnostics: Sequence[Diagnostic]) -> Envelope:
+    first = diagnostics[0] if diagnostics else None
+    return Envelope(status=status,  # type: ignore[arg-type]
+                    summary=short(f"{first.code}: {first.message}" if first else status),
+                    diagnostics=list(diagnostics))
+
+
+def call(context: Context, tool: Tool, arguments: dict[str, Any] | None) -> Envelope:
+    """One call, without any transport: what every adapter answers for these arguments."""
+    try:
+        args = tool.input.model_validate(arguments or {})
+    except ValidationError as error:
+        return failure("error", [Diagnostic(
+            code="ARGUMENT_INVALID", path=".".join(map(str, item["loc"])) or None,
+            message=item["msg"], observed=item.get("input") if isinstance(
+                item.get("input"), (str, int, float, bool)) else None,
+            next_action="Correct the argument; tools/list has the schema.")
+            for item in error.errors()])
+    try:
+        return tool.run(context, args)
+    except DiagnosticError as error:
+        blocked = any(d.category in ("input", "policy") for d in error.diagnostics)
+        return failure("blocked" if blocked else "error", error.diagnostics)
+    except Exception as error:
+        log.exception("the tool %s broke", tool.name)
+        return failure("error", [Diagnostic(
+            code="INTERNAL_TOOL_ERROR", category="internal", entity=tool.name,
+            message=f"{type(error).__name__}: {str(error)[:300]}",
+            next_action="Report this; the server keeps running and other calls work.")])
+
+
+def load_catalog(files: Sequence[Path]) -> Any:
+    """The catalog of these catalog.yaml files, or of the sourced ROS packages."""
+    from rdsa.catalog import Catalog, read_file
+
+    if files:
+        brands, parts = [], []
+        for path in files:
+            new_brands, new_parts = read_file(path, package=path.parent.name)
+            brands += new_brands
+            parts += new_parts
+        catalog = Catalog(brands, parts)
+        catalog.source = ", ".join(map(str, files))  # type: ignore[attr-defined]
+        return catalog
+    return Catalog.installed()
 
 
 # import_part, list_local_parts and dispose_local_part (#249) ----------------------------------
@@ -1003,3 +1267,8 @@ register(Tool(
     "identity change (same release, other content, or other type, frames or interfaces) "
     "also needs accept_review after the user reviewed it.",
     input=UpdateInput, output=LockOut, run=update_component, read_only=False))
+
+
+# Verification jobs outside this process (#269) ----------------------------------------------------
+
+from . import jobs as _jobs  # noqa: E402,F401  (registers list_runners and the job tools)
