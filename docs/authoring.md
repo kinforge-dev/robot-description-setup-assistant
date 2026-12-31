@@ -125,3 +125,130 @@ other is the job of `verify.parity` (#252).
 - the flange orientation, couplings, closed chains, and every refusal.
 
 The CSV fixtures are in [`schemas/examples/dh/`](../schemas/examples/dh).
+
+## Grippers and tools (#296)
+
+[`rdsa/rdsa/authoring/gripper.py`](../rdsa/rdsa/authoring/gripper.py) writes tools as RobotDefinitions
+with an `end_effector` block. Three templates cover common tools. Any other joint tree, such as a
+three-finger hand, is a definition with `end_effector.type: custom`.
+
+| Template | Joints | Command |
+|---|---|---|
+| `rigid_tool` (suction cup, torch) | none that move | none |
+| `parallel_jaws` | two prismatic fingers; the right follows the left | aperture: the gap between the pads, m |
+| `angular_jaws` | two revolute fingers on pivots | the angle of one finger from z, rad |
+
+**Frames.** In the palm frame, z points away from the mount along the approach, and the jaws close along y.
+`mount` is the root link frame. `tcp` is on the palm. `pad_left` and `pad_right` are `contact` frames on
+the fingers. An `adapter` transform (a spacer) adds a root link `adapter` and a fixed joint to the palm, so
+the TCP moves by the spacer once.
+
+**Command and finger travel.** A finger's joint value is its travel from closed, never the aperture. The
+leader takes `per_finger × (command − closed)`: 0.5 for two jaws that share one aperture, so an 85 mm opening
+from a zero gap moves each jaw 42.5 mm. `command_values` refuses a command outside closed and open
+(`GRIPPER_COMMAND_OUT_OF_RANGE`, with the joint id). `pad_gap` measures the distance between the pads.
+
+**Axis conventions.** `mirrored`: each finger's axis points away from the other, and the follower's multiplier
+is +1. `shared`: both axes point the same way, and the follower's multiplier is −1, with limits mirrored.
+Both give the same motion. A finger whose axis is reversed by mistake makes the pads move together, and
+the tests catch it.
+
+**Checks.** `definition.validate` refuses coupling cycles, a command on a coupled or fixed joint, states that
+set a follower, and unknown contact frames or states. `gripper.check` reports leader limits that differ
+from the command's travel (`GRIPPER_INCONSISTENT_TRAVEL`), followers driven outside their limits
+(`GRIPPER_COUPLING_LIMITS`) and states outside the limits. `constraints` lists each coupling
+(`joint.mimic`) and each retained closed chain (`kinematic.closed_loop`). `unsupported(definition,
+support, target)` turns a target's support table into errors (unsupported) and warnings (approximated),
+so a closed linkage blocks strict URDF conversion and stays in the source.
+
+**What a tool can do** is in `end_effector.specifications`: `payload_kg` (workpiece capacity),
+`grasp_force_n`, `stroke_m` and `actuator`. Each one is unknown until a source gives it. The jaw templates
+set the kinematic stroke and nothing else. A coupling of joints says nothing about contact force or
+whether a grasp holds. The mass of each link is in its inertial, apart from the capacity.
+
+The browser maps commands the same way (`frontend/src/gripper.ts`, cases in `gripperCases.json`). The
+Robot Designer (#301, #302) will show and drag the fingers. Nothing is visible in the app yet.
+
+## Authored components in assemblies (#297)
+
+An approved component joins an assembly the way an imported part of your own does
+([local-parts.md](local-parts.md)): one provider, one `local` handle, one store and one join.
+Catalog, imported and authored parts can be mixed in one assembly spec.
+
+`rdsa.local.authored.add_component(workspace, component, folder, store, handle)` takes a
+component approved for `urdf`, `planning` or `dynamic` (otherwise `TARGET_PROFILE_NOT_MET`).
+`folder` is the component's folder in the input workspace, and the mesh paths of the definition
+are relative to it.
+
+- Every mesh is read through the workspace. A missing file gives `WORKSPACE_PATH_MISSING` and a
+  link out of the workspace gives `WORKSPACE_LINK_ESCAPES`. Nothing is added to the store then.
+- The meshes are copied into the store. The part's URDF comes from `rdsa.authoring.emit` with
+  the prefix `<id>_`, so two components that both call a link `base_link` do not collide. Mesh
+  addresses are `package://rdsa_custom/<id>/<path>`, as for imported parts.
+- The `mount` frame of the definition is where the part hangs from its parent. Its `flange` (and
+  `tcp`, `contact` and other frames) are frames a child can name in the spec. A frame the
+  definition lacks gives `SPEC_MISSING_FRAME` when the assembly is resolved.
+- Each use of the handle reads the sources again and compares their SHA-256 with the digests
+  taken when the part was added. A mesh changed with the same size and modification time, or an
+  edited definition file (`definition_file=`), gives `HANDLE_STALE` and names the file. A handle
+  used from another workspace gives `HANDLE_FOREIGN`.
+- In the resolved model, each instance record carries `component` (the identity of the approved
+  component) and `entities`, which maps every link and joint name back to its authoring id, such
+  as `two_link_arm_j1` to `joint:j1`. Joint and inertial traces come from the definition's
+  provenance, with `RobotDefinition <id> <identity>` as the source.
+- Authored parts are not reported as `LOCAL_PART_EXPANDED_ONLY`: their source is the definition,
+  and a xacro macro of them is written by `emit.xacro_macro`.
+
+The tests are in `rdsa/test/test_authored.py`: a fully local arm and two-finger gripper, a local
+arm on a catalog pedestal, an unknown handle, a same-size mesh edit, an edited definition, a
+missing or escaping mesh, a foreign workspace and a missing frame.
+
+## A package of xacro source (#299)
+
+`export_model` with the target `ros2_description` writes a package of xacro source when every
+instance of the assembly is an authored component. `rdsa.authoring.package.files` writes it:
+
+- One macro per component, `urdf/<id>.xacro`, with the params `parent *origin prefix:=''`.
+- An entry, `urdf/<assembly>.urdf.xacro`, that uses each macro once per instance with an explicit
+  parent link and origin. The entry has the argument `prefix`, which goes before every link and
+  joint except `world`. The launch file passes it through, as `prefix:=left_`.
+- The definitions' meshes are under `meshes/<id>/`. They come from the copies the store took when
+  each component was added.
+- `urdf/<assembly>.urdf` is the robot as RDSA expands it, for reference.
+- `provenance.json` holds each component's identity, profile and source digests.
+- The package also has `package.xml`, `CMakeLists.txt`, `launch/view.launch.py`, the RViz
+  configuration and `config/pose.yaml`.
+
+Only ids, safe mesh paths and numbers go into the xacro. Names and titles go only into
+`package.xml` (escaped) and the README, so a label such as `${...}` is never evaluated.
+
+The package is refused before anything is written in these cases:
+
+- An assembly with a catalog or imported part gives `TARGET_SOURCE_UNSUPPORTED` when the
+  package is written directly, and `TARGET_LOCAL_PARTS` through `export_model`. `urdf_bundle`
+  carries such parts.
+- Frames added to an instance in the spec give `TARGET_SOURCE_UNSUPPORTED`.
+- A mesh missing from the store gives `MESH_MISSING`.
+- Two different components with one id give `DEFINITION_NAME_COLLISION`.
+
+`check_expansion(expected, actual)` compares two URDFs. It reports a link or joint that only one
+of them has, every link pose that differs by more than 1e-12 m at zero joint values, and axes,
+limits, mimics and inertials that are not written alike.
+
+### Checked in Jazzy (2026-12-30)
+
+The arm-and-jaws cell of `test_package.py` was built in a fresh `ros:jazzy` container with
+`colcon build --parallel-workers 1 --packages-select authored_cell_description`. Then
+`xacro ... prefix:=<p>` and `check_urdf` ran on it. `robot_state_publisher` ran with zero joint
+states, and TF from `world` was read for every named link and compared with
+`rdsa.resolve.link_poses` of the resolved model.
+
+| Prefix | Build | Links in TF | Missing | Worst position error |
+|---|---|---|---|---|
+| (none) | PASS | 12 | 0 | 6.9e-17 m |
+| `left_` | PASS | 12 | 0 | 6.9e-17 m |
+
+These cases have their own unit tests: a deliberately reversed fixed joint (`KINEMATIC_POSE_MISMATCH`), a removed mesh
+(`MESH_MISSING`), two uses of one macro under `left_` and `right_` (no collision, and a changed
+origin moves only its own links) and labels with quotes and `${...}`. RViz was not opened
+(no display), and Humble has not been checked.
