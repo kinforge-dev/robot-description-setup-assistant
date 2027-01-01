@@ -474,6 +474,16 @@ def test_build_robot_reads_bodies_and_masses_and_delivers_where_asked(tmp_path):
     assert score.compare_frames(robot, found["custom-arm-valid"].frames())[0] == "PASS"
     meshes = urdf.collisions(robot, work / "robot.urdf", work)
     assert meshes and not [g.problem for g in meshes if g.problem]  # into the package
+    # #437 pair 7: the agent moved the draft's exports out of output/ (7 s) and wrote its own
+    # check of the frames against dh.csv (16 s). The exports now stay inside the draft's folder,
+    # and the check is RDSA's, against the delivered file.
+    assert sorted(p.name for p in work.iterdir() if p.name != ".rdsa-staging") == [
+        "demo", "package", "robot.urdf"]
+    assert all(e.path.startswith("demo/outputs/") for e in built.result.exports)
+    [checked] = built.result.checks
+    assert (checked.id, checked.status) == ("kinematics.dh_table", "pass"), checked
+    assert checked.summary.startswith("robot.urdf: DH frames 1-6 and the flange of demo_arm")
+    assert "51 joint vectors: 0 differences" in checked.summary
     again = server.call(context, TOOLS["build_robot"], args)
     assert [d.code for d in again.diagnostics] == ["OUTPUT_EXISTS"]  # never over anything
 
