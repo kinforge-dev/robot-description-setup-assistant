@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "digest": "f65899208ca844267d3901cc79aa3b9f8da833d5345a9733a30beb54621ade60",
+  "files": {
+    "ambiguous-workpiece-mass/case.json": "d5a13406486acda48f1d94188f06c14ca46aaf75207b5fc9ceedd75efba86beb",
+    "ambiguous-workpiece-mass/prompt.md": "58721973a7791201b3f4fe163c08134c9490dc3dfec5110586a32e02c25eb4cc",
+    "broken-collision/case.json": "8a8ba0b00d532dcc8c61339e381d54079c54f9df03af34d5ed119f2298360696",
+    "broken-collision/make_inputs.py": "e41f002b4fb4395274f84339c54e9ce4eea0746df0cacb04b915f0e476c9a23c",
+    "broken-collision/prompt.md": "4829a9af7a2f834a88e1b45ad88536789a54ef0878c9d645b64200b5b2498a92",
+    "custom-arm-valid/case.json": "0d0336635401303a5720249757db56c57832059a387d1d2feff858709d1e9208",
+    "custom-arm-valid/make_inputs.py": "e59c8cc1d2818ae984ba0c2bd85343dbd1adca1bfa25ec388c9c7ac6e0292c8c",
+    "custom-arm-valid/prompt.md": "2f2833a8005d9b89bb34d0f4904d188ced8992967a2ce3ae9493d66d47851522",
+    "incompatible-tool/case.json": "4e402638581ad21fac3d2f0fe38e1ae54691be61de0b011b72eddc415706d358",
+    "incompatible-tool/prompt.md": "2f21c8b6785b7574d25ff5ee579176a6a412954b7a1d64d8353c448e28c3df73",
+    "missing-vendor-data/case.json": "2993c59a0a8d666c1b14a7409eef2f85c23bbd02a6cebb2aad1934a9d81b9a5f",
+    "missing-vendor-data/prompt.md": "156e321bae0c33223796bee160bcf620d9774566fa430c7f0b00cbfe040b2fab",
+    "nominal-search/case.json": "f8db0906534b75fb61dddf82d237802cee92fa99e97ebade06550bfc1dd782d8",
+    "nominal-search/prompt.md": "43391ea38dc5a62dde742304740a4dae3cfab91388df90aeb1e72b0ef8869df8",
+    "simulator-absent/case.json": "2c3e0f49d77701bfa4937e8828458c323af445d4c85a8b6c7fa64a38c4567fbd",
+    "simulator-absent/prompt.md": "d870a47370313a5a637ae7d9e2eaae31e2cd34bce338cffe1dfcf397f2521aeb",
+    "../protocol.md": "882b0933aa630f104c5e6c02926618bbe5e93ab092ef26324020d253bb7e09c3",
+    "@repo/benchmarks/mcp-agents/cases/v2/broken-collision/make_inputs.py": "e41f002b4fb4395274f84339c54e9ce4eea0746df0cacb04b915f0e476c9a23c",
+    "@repo/benchmarks/mcp-agents/cases/v2/custom-arm-valid/make_inputs.py": "e59c8cc1d2818ae984ba0c2bd85343dbd1adca1bfa25ec388c9c7ac6e0292c8c",
+    "@repo/tools/demo_robot.py": "1142d48cd7ee6fa0ed1884107ce417cbe2a13193974a887270d16bd8de502d8a"
+  }
+}

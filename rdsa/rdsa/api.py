@@ -8,7 +8,7 @@
     print(replay.outcome, replay.exit_code)
 
 Each method calls the same tool, with the same arguments and checks, as the MCP server
-(rdsa.mcp.tools) and answers with the same envelope: ``status``, ``summary``, ``diagnostics``,
+(rdsa.operations) and answers with the same envelope: ``status``, ``summary``, ``diagnostics``,
 ``needs`` and ``result``. A handle is good only in the Client that made it, as in one MCP
 session; a recipe names no handle, so it can be replayed anywhere.
 
@@ -39,7 +39,11 @@ from rdsa.contracts.recipe import (
     finalized,
     with_handles,
 )
-from rdsa.mcp.tools import TOOLS, Context, Envelope, call, load_catalog, short
+from rdsa.operations import Envelope, call, short
+from rdsa.operations import operations as _operations
+from rdsa.operations.session import Context, load_catalog
+
+TOOLS = _operations()  # every operation, by name, in the order of the tool list
 
 # What a run came to, and the exit code of the CLI for it. One table, so a script, CI and the
 # Python caller read the same thing.
@@ -64,6 +68,20 @@ _BY_CATEGORY: dict[str | None, Outcome] = {
 _BY_CHECK: dict[str, Outcome] = {"pass": "ok", "fail": "verification_failed",
                                  "unknown": "verification_failed",
                                  "not_run": "toolchain_unavailable"}
+
+
+def workflow_outcome(found: Any) -> Outcome:
+    """The outcome of a workflow run (#473), as of one tool's answer."""
+    if found.state == "awaiting_input":
+        return "needs_input"
+    if found.diagnostics:
+        errors = [d for d in found.diagnostics if d.severity == "error"] or found.diagnostics
+        return _BY_CATEGORY.get(errors[0].category, "internal_error")
+    if found.state != "completed":
+        return "ok"  # a dry run or a status: nothing was refused
+    checks = [s.reference.get("status") for s in found.steps.values() if "level" in s.reference]
+    return next((_BY_CHECK[c] for c in checks if c in _BY_CHECK and _BY_CHECK[c] != "ok"),
+                "ok")
 
 
 def outcome(envelope: Envelope) -> Outcome:
@@ -95,7 +113,7 @@ def versions() -> dict[str, str | None]:
         except metadata.PackageNotFoundError:
             return None
 
-    from rdsa.mcp.tools import VERSION
+    from rdsa.operations import VERSION
 
     return {"rdsa_tools": VERSION, "python": platform.python_version(),
             "pydantic": version("pydantic"), "pyyaml": version("PyYAML"),
@@ -139,14 +157,15 @@ class Client:
     ROS packages. inputs: the folder that may be read; outputs: where exports may go."""
 
     def __init__(self, catalog_files: Iterable[str | Path] = (), inputs: str | Path | None = None,
-                 outputs: str | Path | None = None, *, context: Context | None = None) -> None:
+                 outputs: str | Path | None = None, *, context: Context | None = None,
+                 target_plugins: Iterable[str] = ()) -> None:
         if context is None:
             from functools import partial
 
             from rdsa.targets.builtin import default_registry
 
             context = Context(load_catalog=partial(load_catalog, [Path(f) for f in catalog_files]),
-                              registry=default_registry(),
+                              registry=default_registry(plugins=target_plugins),
                               inputs=Path(inputs).resolve() if inputs else None,
                               outputs=Path(outputs).resolve() if outputs else None)
         self.context = context
@@ -189,6 +208,42 @@ class Client:
         return self.call("verify_artifact", arguments)
 
     # Recipes ---------------------------------------------------------------------------------
+
+    def workflow(self, plan: Any, *, answers: Mapping[str, Any] | None = None,
+                 restart: bool = False, confirm: Iterable[str] = (), dry_run: bool = False,
+                 cancel: bool = False, status: bool = False) -> Any:
+        """Run or resume a workflow plan (#473, docs/workflows.md): a plan document, its file,
+        or a recipe, which runs as the plan of its steps. The journal is kept in the output
+        folder, so another process resumes where this one stopped. answers: field path ->
+        value for the question the plan asked. confirm: steps that may run again (a write in
+        flight at a stop, an approval of a draft that changed). dry_run: validate only.
+        cancel: stop it until a run with restart. status: the journal, running nothing."""
+        from rdsa import workflow as W
+
+        try:
+            parsed = W.plan_of(plan)
+        except (OSError, yaml.YAMLError, ValueError) as error:
+            problems = getattr(error, "diagnostics", None) or [Diagnostic(
+                code="WORKFLOW_UNREADABLE", message=str(error)[:300],
+                next_action="Give a workflow plan (rdsa schema workflow) or a recipe.")]
+            return W.Outcome(name="", plan="", state="planned", steps={},
+                             diagnostics=list(problems), next=W.Next(action="fix_plan"))
+        ops = _operations()
+        if dry_run:
+            return W.refusal(parsed, W.validate(parsed, ops, self.context))
+        try:
+            self.context.folders(write=True)  # WORKSPACE_READ_ONLY without an output folder
+        except DiagnosticError as error:
+            return W.Outcome(name=parsed.name, plan=parsed.digest, state="planned", steps={},
+                             diagnostics=list(error.diagnostics),
+                             next=W.Next(action="permission"))
+        outputs = Path(str(self.context.outputs))
+        if cancel:
+            return W.cancel(parsed, outputs)
+        if status:
+            return W.status(parsed, outputs)
+        return W.run(parsed, self.call, ops, outputs, self.context, answers=answers,
+                     restart=restart, confirm=tuple(confirm))
 
     def replay(self, recipe: Recipe | Mapping[str, Any] | str | Path, *, dry_run: bool = False,
                refresh: bool = False, output_name: str | None = None) -> Replay:
@@ -301,7 +356,8 @@ class Client:
         each draft component standing in for the handle its finalize_draft step will give.
         What needs the finalized components (their frames, masses and meshes) is deferred to
         the replay and listed in the result."""
-        from rdsa.mcp.tools import Needs, with_payload
+        from rdsa.operations import Needs
+        from rdsa.operations.session import with_payload
         from rdsa.service.resolved import ResolveInput
 
         arguments = {"spec": recipe.spec, "payload_kg": recipe.payload_kg,
@@ -321,7 +377,8 @@ class Client:
                     return Step(tool="validate", arguments=arguments, status="needs_input",
                                 outcome="needs_input", summary=short(spec.question),
                                 result={"needs": spec.model_dump(mode="json")})
-                service.spec(spec)  # ids, parents, frames of catalog parts, loops
+                checked_spec = service.spec(spec)  # ids, parents, frames of catalog parts, loops
+                drafted = frozenset(f"draft:{c}" for c in finalized(recipe.draft))
                 deferred = ["frames of the draft components", "payload rules of the draft "
                             "components", "meshes and files of the draft components"]
             else:
@@ -330,7 +387,9 @@ class Client:
                     return Step(tool="validate", arguments=arguments, status="needs_input",
                                 outcome="needs_input", summary=short(spec.question),
                                 result={"needs": spec.model_dump(mode="json")})
-                service.assembly_of_spec(service.spec(spec))  # parts and their order, no xacro
+                checked_spec = service.spec(spec)
+                service.assembly_of_spec(checked_spec)  # parts and their order, no xacro
+                drafted = frozenset()
                 checked = service.check_task(spec)
                 blocking = list(checked.blocking)
                 if blocking:
@@ -341,6 +400,13 @@ class Client:
                         code="TARGET_UNKNOWN", entity=recipe.export.target,
                         message="no targets are registered here")])
                 service.targets.options(recipe.export.target, recipe.export.options)
+                # What export_model checks of the source first (#470): the same declaration.
+                from rdsa.service.mixed import source_kind
+
+                refused = service.targets.source_check(
+                    recipe.export.target, source_kind(service, checked_spec, drafted))
+                if refused:
+                    raise DiagnosticError(list(refused))
                 workspace = self.context.folders()  # WORKSPACE_READ_ONLY without one
                 if recipe.export.output_name:  # OUTPUT_EXISTS, OUTPUT_NAME_INVALID
                     workspace.output_path(recipe.export.output_name)

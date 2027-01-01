@@ -39,7 +39,16 @@ from pydantic import Field
 from rdsa.contracts.diagnostics import Check, CheckStatus, Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import Runtime
 
-from . import ExportJob, ExportOutput, Options, Probe, Support, Target, Verifier
+from . import (
+    CATALOG_OR_AUTHORED,
+    ExportJob,
+    ExportOutput,
+    Options,
+    Probe,
+    Support,
+    Target,
+    Verifier,
+)
 
 SUPPORT: dict[str, Support] = {
     "joint.*": "preserved", "inertial": "preserved", "geometry.*": "preserved",
@@ -430,7 +439,8 @@ def moveit_config() -> Target:
         title="MoveIt 2 planning configuration with its description package",
         target_version="jazzy", options=MoveItOptions, support=SUPPORT, notes=NOTES,
         export=export_moveit,
-        verifier=Verifier(levels=LEVELS, verify=verify, probe=probe, runtime=runtime))
+        verifier=Verifier(levels=LEVELS, verify=verify, probe=probe, runtime=runtime),
+        sources=CATALOG_OR_AUTHORED)
 
 
 # ros2_control with mock hardware (#258) --------------------------------------------------------
@@ -605,4 +615,5 @@ def ros2_control_mock() -> Target:
         title="ros2_control with mock hardware, beside its description package",
         target_version="jazzy", options=ControlOptions, support=SUPPORT, notes=NOTES,
         export=export_control,
-        verifier=Verifier(levels=CONTROL_LEVELS, verify=control_verify, probe=control_probe))
+        verifier=Verifier(levels=CONTROL_LEVELS, verify=control_verify, probe=control_probe),
+        sources=CATALOG_OR_AUTHORED)

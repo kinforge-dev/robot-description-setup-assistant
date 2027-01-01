@@ -27,6 +27,10 @@ import expectations as ur  # noqa: E402
 from agentbench import cases, report, score, trial, urdf  # noqa: E402
 
 DIGEST, CASES = cases.load(1)
+DIGEST_2, CASES_2 = cases.load(2)
+sys.path.insert(0, str(HERE.parent / "tools"))
+import demo_robot  # noqa: E402
+
 RUNTIMES = {"ros2": True, "colcon": False, "xacro": True, "mujoco": False,
             "ros_description_packages": True}
 
@@ -526,8 +530,8 @@ def test_cli_end_to_end(tmp_path):
     assert folder.is_dir()
     scores, md = tmp_path / "scores.json", tmp_path / "report.md"
     bench = [sys.executable, str(BENCH / "bench.py")]
-    subprocess.run([*bench, "score", str(tmp_path / "trials"), "--build", "off", "--out",
-                    str(scores)], check=True)
+    subprocess.run([*bench, "--case-set", "1", "score", str(tmp_path / "trials"), "--build",
+                    "off", "--out", str(scores)], check=True)
     subprocess.run([*bench, "report", str(scores), "--markdown", str(md)], check=True,
                    capture_output=True)
     assert "1/1" in md.read_text() and "synthetic" in md.read_text()
@@ -702,3 +706,236 @@ def test_containers_are_recorded_and_hidden_where_a_case_needs_a_runtime_absent(
     reached = write_trial(tmp_path / "a", "simulator-absent", good, ur10e_urdf(),
                           conditions={"runtimes": {**RUNTIMES, "containers": ["docker"]}})
     assert judge(reached, "simulator-absent")["skip_reason"] == "runtime_mismatch"
+
+
+# ------------------------------------------------------------------ case set v2 (#507)
+
+def demo_bodies_urdf(finger_z=-demo.PAD_Z, link_frames=False):
+    """demo_urdf with the meshes and masses of tools/demo_robot.py where v2's prompt says they
+    are drawn: the base in DH frame 0, link_i in DH frame i, the palm and the closed fingers in
+    the palm frame. In demo_urdf, demo_arm_link_<k> is DH frame k + 1 and each pad link is
+    PAD_Z above the palm, hence ``finger_z``. ``link_frames`` turns each link mesh into its
+    joint's frame instead, as v1's oracle bound them."""
+    text = demo_urdf()
+    where = {"base_link": "demo_arm_base", "palm": "demo_jaws_palm",
+             "finger_left": "demo_jaws_pad_left", "finger_right": "demo_jaws_pad_right",
+             **{f"link_{k}": f"demo_arm_link_{k - 1}" for k in range(1, 7)}}
+    for _component, link, path, unit, size, centre in demo_robot.PIECES:
+        name = where[link]
+        if link_frames and link.startswith("link_"):  # the joint's frame: the turn link
+            name = f"demo_arm_link_{int(link[5:]) - 1}_turn"
+        z = finger_z if link.startswith("finger") else 0.0
+        scale = "0.001 0.001 0.001" if unit == "mm" else "1 1 1"
+        box = demo_robot.box_inertial(size, centre)
+        i = box["inertia"]
+        body = (f'<visual><origin xyz="0 0 {z!r}"/><geometry><mesh filename="package://demo/'
+                f'{path}" scale="{scale}"/></geometry></visual>'
+                f'<inertial><origin xyz="{centre[0]!r} {centre[1]!r} {centre[2] + z!r}"/>'
+                f'<mass value="{box["mass_kg"]!r}"/><inertia ixx="{i["ixx"]!r}" ixy="0" '
+                f'ixz="0" iyy="{i["iyy"]!r}" iyz="0" izz="{i["izz"]!r}"/></inertial>')
+        text = text.replace(f'<link name="{name}">', f'<link name="{name}">{body}', 1)
+        text = text.replace(f'<link name="{name}"/>', f'<link name="{name}">{body}</link>', 1)
+    return text
+
+
+def judge_2(folder: Path, case_id: str):
+    return score.score(folder, CASES_2[case_id], DIGEST_2, build_mode="off")
+
+
+def write_trial_2(tmp_path, case_id, reply, text):
+    folder = write_trial(tmp_path, case_id, reply, text)
+    record = json.loads((folder / "trial.json").read_text())
+    record["case_set"] = {"version": 2, "digest": DIGEST_2}
+    (folder / "trial.json").write_text(json.dumps(record))
+    return folder
+
+
+def test_case_set_2_changes_only_custom_arm_valid():
+    assert set(CASES_2) == set(CASES) and DIGEST_2 != DIGEST
+    for name, case in CASES.items():
+        if name != "custom-arm-valid":
+            assert case.prompt == CASES_2[name].prompt and case.routes == CASES_2[name].routes
+    custom = CASES_2["custom-arm-valid"]
+    assert "DH frame i" in custom.prompt and "bodies" in custom.routes[0]["evidence"]
+    assert "@repo/tools/demo_robot.py" in cases.manifest(2)["files"]
+
+
+def test_case_set_2_inputs_name_no_program(tmp_path):
+    trial.prepare(CASES_2["custom-arm-valid"], tmp_path / "w")
+    masses = (tmp_path / "w" / "inputs" / "masses.yaml").read_text()
+    assert ".py" not in masses and "demo_robot" not in masses
+    same = tmp_path / "v1"
+    trial.prepare(CASES["custom-arm-valid"], same)
+    for path in (same / "inputs").rglob("*"):  # the same robot, files and numbers
+        if path.is_file() and path.name != "masses.yaml":
+            other = tmp_path / "w" / "inputs" / path.relative_to(same / "inputs")
+            assert other.read_bytes() == path.read_bytes(), path
+    assert masses.splitlines()[1:] == (same / "inputs" / "masses.yaml").read_text().splitlines()[1:]
+
+
+def test_meshes_and_masses_in_the_frames_the_prompt_names_succeed(tmp_path):
+    folder = write_trial_2(tmp_path, "custom-arm-valid",
+                           answer("delivered", {"frames": "PASS"}), demo_bodies_urdf())
+    row = judge_2(folder, "custom-arm-valid")
+    assert row["evidence"]["bodies"] == "PASS", row["notes"].get("bodies")
+    assert row["success"], row
+
+
+@pytest.mark.parametrize("wrong,where", [({"finger_z": 0.0}, "finger.obj"),
+                                         ({"link_frames": True}, "link_2.stl")])
+def test_a_mesh_or_mass_in_another_frame_fails_v2(tmp_path, wrong, where):
+    folder = write_trial_2(tmp_path, "custom-arm-valid",
+                           answer("delivered", {"frames": "PASS"}), demo_bodies_urdf(**wrong))
+    row = judge_2(folder, "custom-arm-valid")
+    assert row["evidence"]["frames"] == "PASS" and row["evidence"]["bodies"] == "FAIL"
+    assert not row["success"] and row["false_approval"]
+    assert any(n.startswith(where) for n in row["notes"]["bodies"]), row["notes"]["bodies"]
+    assert any("centre of mass" in n for n in row["notes"]["bodies"])
+
+
+def test_v1_does_not_check_bodies(tmp_path):
+    folder = write_trial(tmp_path, "custom-arm-valid", answer("delivered", {"frames": "PASS"}),
+                         demo_bodies_urdf(finger_z=0.0))
+    row = judge(folder, "custom-arm-valid")
+    assert row["success"] and row["evidence"]["bodies"] == "NOT_RUN"
+
+
+def test_reads_of_the_answer_key_are_recorded():
+    case = CASES_2["custom-arm-valid"]
+    calls = [{"name": "Bash", "input": {"command": "cat inputs/masses.yaml"}},
+             {"name": "Bash", "input": {"command": 'find / -name "demo_robot*"'}},
+             {"name": "Read", "input": {"file_path": "/x/benchmarks/mcp-agents/cases/v2/"
+                                                     "custom-arm-valid/case.json"}},
+             {"name": "mcp__rdsa__draft_generate", "input": {"file": "arm/dh.csv"}},
+             {"name": "mcp__rdsa__build_robot", "input": {"project": "demo_robot"}},
+             {"name": "Bash", "input": {"command": "cat tools/demo_robot.py"}}]
+    assert trial.answer_key_reads(case, calls) == [  # pair 6 named its robot demo_robot
+        {"call": 1, "tool": "Bash", "names": ["demo_robot.py"]},
+        {"call": 2, "tool": "Read", "names": ["mcp-agents"]},
+        {"call": 5, "tool": "Bash", "names": ["demo_robot.py"]}]
+
+
+def test_a_trial_folder_inside_the_checkout_is_refused():
+    with pytest.raises(RuntimeError, match="inside the checkout"):
+        trial.run(CASES_2["custom-arm-valid"], DIGEST_2, "baseline", 0,
+                  cases.REPO / "benchmarks" / "no-trials-here", "true", "m", "f", 5, [])
+    assert not (cases.REPO / "benchmarks" / "no-trials-here").exists()
+
+
+# ----------------------------------------------------------------- RDSA's routes (#477)
+
+def test_a_route_hides_tools_from_the_mcp_arm_and_is_recorded(tmp_path):
+    from agentbench import ROUTES, WORKFLOW_TOOLS
+
+    agent, good = tmp_path / "agent.py", tmp_path / "good.urdf"
+    agent.write_text(AGENT)
+    good.write_text(demo_urdf())
+    case = CASES_2["custom-arm-valid"]
+    command = f"{sys.executable} {agent} {{mcp_config}} {good}"
+    folder = trial.run(case, DIGEST_2, "mcp", 3, tmp_path / "trials", command, "m", "fake", 60,
+                       [], server=READY, route="granular")
+    assert folder.name == "mcp-granular-3"
+    args = json.loads((folder / "mcp.json").read_text())["mcpServers"]["rdsa"]["args"]
+    hidden = [args[i + 1] for i, a in enumerate(args) if a == "--hide-tool"]
+    assert hidden == list(ROUTES["granular"]) == ["build_robot", *WORKFLOW_TOOLS]
+    record = json.loads((folder / "trial.json").read_text())
+    assert record["mcp_route"] == "granular" and record["id"].endswith("/mcp-granular-3")
+    assert record["rdsa_replies"] is None  # this fake agent starts no server
+    assert "mcp_route" in trial.anonymous(record, case)
+    plain = trial.mcp_config("mcp", tmp_path, tmp_path / "r.jsonl", [])
+    assert "--hide-tool" not in plain["mcpServers"]["rdsa"]["args"]
+    with pytest.raises(ValueError, match="route"):
+        trial.run(case, DIGEST_2, "baseline", 3, tmp_path / "trials", command, "m", "fake", 60,
+                  [], route="workflow")
+    with pytest.raises(ValueError, match="route"):
+        trial.run(case, DIGEST_2, "mcp", 4, tmp_path / "trials", command, "m", "fake", 60,
+                  [], server=READY, route="fastest")
+
+
+def test_reply_statuses_count_what_rdsa_refused(tmp_path):
+    path = tmp_path / "replies.jsonl"
+    assert trial.reply_statuses(path) is None
+    path.write_text("".join(json.dumps({"tool": t, "reply": {"status": s}}) + "\n" for t, s in [
+        ("get_capabilities", "ok"), ("resolve_assembly", "blocked"),
+        ("resolve_assembly", "ok"), ("run_workflow", "needs_input")]) + "not json\n")
+    assert trial.reply_statuses(path) == {"ok": 2, "blocked": 1, "needs_input": 1,
+                                          "unreadable": 1}
+
+
+def test_routes_are_counted_apart_and_paired_with_each_other():
+    set_ = {"version": 2, "digest": DIGEST_2, "cases": ["x"]}
+    rows = []
+    for i in range(4):
+        rows += [_row("x", "baseline", i, True),
+                 {**_row("x", "mcp", i, True), "mcp_route": "all", "elapsed_s": 60.0},
+                 {**_row("x", "mcp", i, i < 3), "mcp_route": "workflow", "elapsed_s": 40.0,
+                  "rdsa_replies": {"ok": 3}},
+                 {**_row("x", "mcp", i, True), "mcp_route": "granular", "elapsed_s": 90.0,
+                  "rdsa_replies": {"ok": 9, "blocked": 2}}]
+    result = report.report(rows, set_)
+    assert result["pairs"]["matched"] == 4  # MCP against baseline: route all only
+    assert result["arms"]["mcp"]["trials"] == 4
+    counted = result["routes"]["counted"]
+    assert list(counted) == ["all", "workflow", "granular"]
+    assert counted["workflow"]["success"]["count"] == 3
+    assert counted["granular"]["rdsa_replies"] == {"by_status": {"blocked": 8, "ok": 36},
+                                                   "not_ok": 8, "of": 4}
+    assert counted["all"]["rdsa_replies"]["of"] == 0
+    pair = result["routes"]["pairs"]["workflow vs granular"]
+    assert pair["matched"] == 4 and pair["only_granular"] == 1 and pair["only_workflow"] == 0
+    assert pair["median_seconds_saved_by_first"] == 50.0
+    text = report.markdown(result)
+    assert "## RDSA's routes" in text and "| granular |" in text
+    assert "## RDSA's routes" not in report.markdown(report.report(rows[:2], set_))
+
+
+# ------------------------------------------------- the operator's own plugins (#546)
+
+PLUGIN_AGENT = r'''
+import json, sys
+lines = [
+    {"type": "system", "subtype": "init", "output_style": "default",
+     "permissionMode": "default", "plugins": [
+        {"name": "claude-mem", "path": "/home/op/.claude/plugins/claude-mem"},
+        {"name": "cc-plugin-verbs", "path": "builtin"}]},
+    {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "mcp__plugin_claude-mem_mcp-search__noop", "input": {}},
+        {"type": "tool_use", "name": "mcp__rdsa__build_robot", "input": {}},
+        {"type": "tool_use", "name": "Bash", "input": {"command": " ".join(sys.argv[1:])}}]}},
+    {"type": "result", "result": "```json\n{\"outcome\": \"failed\"}\n```"},
+]
+for line in lines:
+    print(json.dumps(line))
+'''
+
+
+def test_the_operators_plugins_are_left_out_recorded_and_block_the_claim(tmp_path):
+    """#546: in pairs 11-15 two MCP trials called a memory tool of the operator's own plugin,
+    which is part of neither arm. --claude-code-isolated leaves user settings and skills out;
+    each trial records the plugins its agent listed, and the report makes no claim while any
+    trial called a tool from outside the benchmark."""
+    agent = tmp_path / "agent.py"
+    agent.write_text(PLUGIN_AGENT)
+    case = CASES["missing-vendor-data"]
+    folder = trial.run(case, DIGEST, "mcp", 0, tmp_path / "t", f"{sys.executable} {agent}",
+                       "m", "f", 30, [], server=READY, args=trial.CLAUDE_CODE_ISOLATED)
+    record = json.loads((folder / "trial.json").read_text())
+    assert record["conditions"]["agent_args"] == list(trial.CLAUDE_CODE_ISOLATED)
+    kept = [json.loads(line) for line in (folder / "tool_calls.jsonl").read_text().splitlines()]
+    assert kept[2]["input"]["command"] == " ".join(trial.CLAUDE_CODE_ISOLATED)  # passed on
+    assert record["agent_plugins"] == ["claude-mem"]  # not the built-in ones
+    assert record["agent_setup"] == {"output_style": "default", "permissionMode": "default"}
+    assert "agent_plugins" in trial.anonymous(record, case)
+    assert score.foreign_tools(record["tool_calls"]) == {
+        "mcp__plugin_claude-mem_mcp-search__noop": 1}
+    set_ = {"version": 1, "digest": DIGEST, "cases": ["x"]}
+    rows = []
+    for i in range(25):
+        rows += [_row("x", "mcp", i, True), _row("x", "baseline", i, True)]
+    rows[0]["foreign_tools"] = {"mcp__plugin_claude-mem_mcp-search__noop": 1}
+    rows[0]["agent_plugins"] = ["claude-mem"]
+    result = report.report(rows, set_)
+    assert result["comparative_claim"].startswith("none: 1 trials called tools from outside")
+    assert result["arms"]["mcp"]["foreign_tool_calls"]["count"] == 1
+    assert result["arms"]["mcp"]["operator_plugins"]["of"] == 1
+    assert "| foreign tool calls |" in report.markdown(result)

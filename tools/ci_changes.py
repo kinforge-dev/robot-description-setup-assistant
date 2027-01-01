@@ -17,8 +17,10 @@ import sys
 
 SKIP = re.compile(
     r"""
-    docs/(?!getting-started\.md$).*          # text and pictures; .dockerignore drops it. A test
-                                             # runs the commands of getting-started.md (#332)
+    docs/(?!(getting-started|conformance)\.md$).*  # text and pictures; .dockerignore drops
+                                             # it. A test runs the commands of
+                                             # getting-started.md (#332); test_conformance.py
+                                             # checks the matrix of conformance.md (#476)
     | (README|CHANGELOG|CLAUDE)\.md          # of this folder only: release.yml reads the changelog
     | \.github/ISSUE_TEMPLATE/.*
     | \.github/pull_request_template\.md     # enforce-pr-template.yml checks with it on its own

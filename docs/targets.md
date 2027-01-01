@@ -2,7 +2,9 @@
 
 A target writes a model for one consumer, such as a ROS 2 package, and may check what it wrote.
 `rdsa.targets.Registry` holds them; MCP, HTTP and the CLI only look them up, so a new target needs
-no change there. `rdsa.targets.builtin.default_registry()` has the targets of RDSA itself.
+no change there. `rdsa.targets.builtin.default_registry()` has the targets of RDSA itself. A target can also come
+from another installed package that the operator enables with `--target-plugin`: see
+[target-adapters.md](target-adapters.md) (#478).
 
 ## A target
 
@@ -17,6 +19,7 @@ no change there. `rdsa.targets.builtin.default_registry()` has the targets of RD
 | `probe` | Whether it can export here. Never starts a simulator. A probe that fails makes only its own target unavailable |
 | `export` | `ExportJob` (model, options, an empty folder, the source) to `ExportOutput` (files, entry, assumptions, losses) |
 | `verifier` | Optional: the checks each level needs, a probe per level, and the checks themselves |
+| `sources` | What it can be written from: a set of `catalog`, `imported`, `authored` and `mixed`, or a predicate of one (#470). Left out, catalog parts only |
 
 Heavy libraries (a simulator, a GPU runtime, the USD library) are imported inside `probe`,
 `export` and `verify`, never when the registry is built.
@@ -51,6 +54,45 @@ with the entities that have it, and what the target does with it:
   (`TARGET_FEATURE_UNSUPPORTED`). Not strict, it is dropped and stays in the loss report.
 - An `approximated` feature always needs the caller to allow it by name
   (`TARGET_APPROXIMATION_NEEDS_CONSENT`); the allowed names are kept in the result.
+
+## What a target is written from
+
+A model is made of catalog parts only (`catalog`), of parts of your own only with at least one
+imported (`imported`), of authored components only (`authored`, #299), or of both catalog parts
+and parts of your own (`mixed`). An imported part's meshes exist only in the session, so a
+target that writes `package://` addresses cannot take it. Each target says what it takes in
+`sources`; no list of target names is kept anywhere else (#470), and a new target that says
+nothing is written from catalog parts only.
+
+| Sources | Targets |
+| --- | --- |
+| all four | `urdf_bundle`, `mjcf`, `usd_stage`, `sdf`, `webots_proto`, `gltf_scene`: they copy every mesh |
+| `catalog`, `authored` | `ros2_description`, `moveit_config`, `ros2_control_mock`: a package of catalog xacro, or of the authored components' xacro |
+| `catalog` | `urdf`, `xacro` |
+
+Another source gives `TARGET_LOCAL_PARTS`, with the targets that take it in `expected`.
+`registry.source_check(target_id, kind)` is the check; `rdsa.service.mixed.source_kind` says
+what a spec is made of.
+
+## Compatibility: one check before anything is written
+
+`registry.compatibility(model, target_id, source=..., options=..., strict=..., allow=...,
+probe=False, authorize=None)` gives what an export would do, kept apart:
+
+| Field | Meaning |
+| --- | --- |
+| `source_refused` | `TARGET_LOCAL_PARTS` when the target is not written from this source |
+| `options_invalid` | `TARGET_OPTIONS_INVALID` for each option that is not the target's |
+| `unsupported`, `approximations` | The preflight's blockers: features it cannot hold in strict mode, and approximations not allowed by name |
+| `losses` | Every feature and what happens to it; `unchecked` where the target says nothing |
+| `exportable` | None of the above stops `export_model` |
+| `export` | With `probe`: whether the target's runtime is here. A missing runtime does not make the request invalid |
+| `verify` | With `probe`: for each level, `available` (its runtime is here) and `permitted` (`authorize(level)`, the operator's policy, did not refuse it), with what is `missing` and why it was `refused`. Without a policy, no level is permitted |
+
+`export_model`, a recipe's dry run (`rdsa validate`, `replay --dry-run`) and the MCP tool
+`check_export` use the same checks, so they refuse the same requests. Probes only look at files
+and the PATH; nothing starts a job, imports a simulator or fetches a package, and no argument
+of a request can grant a verification level: the flags of the process do (#458).
 
 ## Export and verification, apart
 

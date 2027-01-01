@@ -134,6 +134,38 @@
       "title": "Diagnostic",
       "type": "object"
     },
+    "Dynamics": {
+      "additionalProperties": false,
+      "description": "1.1: URDF <dynamics>. None where the source does not give it, never 0.",
+      "properties": {
+        "damping": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Damping"
+        },
+        "friction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Friction"
+        }
+      },
+      "title": "Dynamics",
+      "type": "object"
+    },
     "Extension": {
       "additionalProperties": false,
       "description": "An element the model keeps but does not interpret, such as <gazebo> or <transmission>.",
@@ -439,6 +471,15 @@
           ],
           "default": null,
           "description": "A user's value, kept apart"
+        },
+        "unknown": {
+          "default": [],
+          "description": "1.1: the values the source does not give, such as mass_kg or inertia.ixx. Each holds 0 as a placeholder, never a measured zero",
+          "items": {
+            "type": "string"
+          },
+          "title": "Unknown",
+          "type": "array"
         }
       },
       "required": [
@@ -666,6 +707,27 @@
         },
         "trace": {
           "$ref": "#/$defs/Trace"
+        },
+        "dynamics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dynamics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "1.1: damping and friction"
+        },
+        "defaults": {
+          "default": [],
+          "description": "1.1: the fields the source left out that hold the format's declared default, such as axis (URDF: 1 0 0) or mimic.multiplier (1)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Defaults",
+          "type": "array"
         }
       },
       "required": [
@@ -884,6 +946,60 @@
       "title": "Quantity",
       "type": "object"
     },
+    "Relation": {
+      "additionalProperties": false,
+      "description": "1.1: a constraint that is not an edge of the kinematic tree.\n\nloop_closure: ``joint`` gives ``child`` a second parent, ``parent``. The tree reaches\n``child`` through ``tree_joint``. The closing joint is kept whole in ``joints``.",
+      "properties": {
+        "id": {
+          "description": "Stable: <kind>:<joint>",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "loop_closure",
+          "title": "Kind",
+          "type": "string"
+        },
+        "joint": {
+          "title": "Joint",
+          "type": "string"
+        },
+        "parent": {
+          "title": "Parent",
+          "type": "string"
+        },
+        "child": {
+          "title": "Child",
+          "type": "string"
+        },
+        "tree_joint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tree's own parent joint of child",
+          "title": "Tree Joint"
+        },
+        "trace": {
+          "$ref": "#/$defs/Trace"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "joint",
+        "parent",
+        "child",
+        "trace"
+      ],
+      "title": "Relation",
+      "type": "object"
+    },
     "Trace": {
       "additionalProperties": false,
       "description": "Where a value comes from.",
@@ -972,7 +1088,7 @@
       "type": "string"
     },
     "version": {
-      "default": "1.0",
+      "default": "1.1",
       "title": "Version",
       "type": "string"
     },
@@ -1024,6 +1140,14 @@
         "$ref": "#/$defs/Extension"
       },
       "title": "Extensions",
+      "type": "array"
+    },
+    "relations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Relation"
+      },
+      "title": "Relations",
       "type": "array"
     },
     "unsupported": {

@@ -77,13 +77,33 @@ that is disposed of, makes the model's handle `HANDLE_STALE`.
 Payload checks treat a local part's rating as unknown, never as zero or as enough; its mass is
 the sum of its inertials, or the mass you gave a mesh.
 
+### Where each instance comes from (#469)
+
+Each instance goes to the source it declares, and only that source is asked:
+
+| Source | Needs | Never |
+|---|---|---|
+| `local` | the session's copy of the part, by its handle; its meshes by their `package://rdsa_custom/` address, read from that copy | a catalog, ROS or ament, also when they are installed: an assembly of local parts only asks ament for nothing, through resolve, recheck, export and static verification |
+| `catalog` | a catalog file (`--catalog-file`) or a sourced ROS 2 workspace with the robot packages, and xacro | a local copy |
+
+When the catalog cannot be loaded, a spec with catalog instances is refused with
+`RUNTIME_CATALOG_UNAVAILABLE` for each of those instances, with the instance as `entity`, its
+`instances[i].source` as `path` and the part as `observed`. The local instances are not named,
+and an assembly of local parts only is unaffected. `get_capabilities` lists both sources in
+`sources`, each with `available`, what it `needs` and, if it is unavailable, the `reason`. Asking
+for capabilities first changes no outcome.
+
+A local copy that is missing or changed makes the model's handle stale. It is never replaced by
+a file at the same path of an installed package, even one named `rdsa_custom`.
+
 ### Export
 
 `urdf_bundle` writes the URDF with every mesh beside it, the meshes of your own included, and
-opens wherever the folder is moved. `mjcf` and `usd_stage` start from that bundle, so they
-carry them too (#316). A URDF or a ROS 2 package would still point at
+opens wherever the folder is moved. `mjcf`, `usd_stage`, `sdf`, `webots_proto` and `gltf_scene`
+copy their meshes too (#316). A URDF or a ROS 2 package would still point at
 `package://rdsa_custom/`, which exists only in this session, so they are refused for now
-(`TARGET_LOCAL_PARTS`).
+(`TARGET_LOCAL_PARTS`). Each target declares what it is written from, and `check_export` says
+it before anything is written ([targets.md](targets.md#what-a-target-is-written-from)).
 
 ## The session
 

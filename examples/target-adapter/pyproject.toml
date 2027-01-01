@@ -1,0 +1,29 @@
+# A reference export target adapter for RDSA (#478, docs/target-adapters.md). It is packaged on
+# its own, outside rdsa, and registers through the same entry points any adapter uses. It writes
+# a small text description of the model and needs no simulator.
+#
+#   pip install ./examples/target-adapter
+#   rdsa-mcp --target-plugin fixture_text ...
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rdsa-fixture-target"
+version = "1.0.0"
+description = "A reference export target adapter for RDSA"
+license = "BSD-3-Clause"
+requires-python = ">=3.10"
+dependencies = ["rdsa>=1.1"]
+
+[project.entry-points."rdsa.targets"]
+fixture_text = "rdsa_fixture_target:text_target"
+fixture_sdk = "rdsa_fixture_target:sdk_target"
+
+[project.entry-points."rdsa.target_protocols"]
+fixture_text = "rdsa.targets.protocol:v1"
+fixture_sdk = "rdsa.targets.protocol:v1"
+
+[tool.setuptools]
+packages = ["rdsa_fixture_target"]

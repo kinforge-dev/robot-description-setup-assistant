@@ -49,6 +49,15 @@
    "verify": [
     "--args",
     "--set"
+   ],
+   "workflow": [
+    "--answer",
+    "--cancel",
+    "--confirm",
+    "--dry-run",
+    "--restart",
+    "--status",
+    "plan"
    ]
   },
   "exit_codes": {
@@ -70,7 +79,8 @@
    "--input",
    "--log-level",
    "--offline-bundle",
-   "--output"
+   "--output",
+   "--target-plugin"
   ]
  },
  "console_scripts": {
@@ -261,9 +271,12 @@
    "build_robot": {
     "input": {
      "fields": [
+      "bodies",
       "components",
+      "deliver",
       "edits",
       "id",
+      "masses_file",
       "profile",
       "project",
       "targets",
@@ -277,11 +290,16 @@
     },
     "output": {
      "fields": [
+      "bodies",
+      "boxes",
+      "checks",
+      "delivered",
       "exports",
       "frames",
       "handles",
       "model",
       "model_revision",
+      "neighbours",
       "project",
       "revision",
       "steps",
@@ -331,6 +349,85 @@
     "read_only": false,
     "slow": false,
     "title": "Cancel a verification job"
+   },
+   "cancel_workflow": {
+    "input": {
+     "fields": [
+      "name"
+     ],
+     "required": [
+      "name"
+     ]
+    },
+    "output": {
+     "fields": [
+      "deferred",
+      "journal",
+      "name",
+      "next",
+      "plan",
+      "plan_document",
+      "state",
+      "steps",
+      "targets",
+      "total_steps"
+     ],
+     "required": [
+      "name",
+      "next",
+      "plan",
+      "state",
+      "steps",
+      "total_steps"
+     ]
+    },
+    "read_only": false,
+    "slow": false,
+    "title": "Cancel a workflow"
+   },
+   "check_export": {
+    "input": {
+     "fields": [
+      "allow_approximations",
+      "model",
+      "options",
+      "strict",
+      "target"
+     ],
+     "required": [
+      "model",
+      "target"
+     ]
+    },
+    "output": {
+     "fields": [
+      "blocked",
+      "export",
+      "exportable",
+      "losses",
+      "model_revision",
+      "next_actions",
+      "source",
+      "target",
+      "verify",
+      "writable"
+     ],
+     "required": [
+      "blocked",
+      "export",
+      "exportable",
+      "losses",
+      "model_revision",
+      "next_actions",
+      "source",
+      "target",
+      "verify",
+      "writable"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Check an export before writing it"
    },
    "compose_scene": {
     "input": {
@@ -796,6 +893,7 @@
    "export_model": {
     "input": {
      "fields": [
+      "adopt",
       "allow_approximations",
       "expected_revision",
       "model",
@@ -822,6 +920,7 @@
       "model_revision",
       "omitted",
       "path",
+      "producer",
       "reused",
       "target",
       "unresolved"
@@ -850,6 +949,7 @@
    "finalize_draft": {
     "input": {
      "fields": [
+      "approval",
       "component",
       "expected_revision",
       "folder",
@@ -863,6 +963,8 @@
     },
     "output": {
      "fields": [
+      "approval",
+      "current",
       "handle",
       "identity",
       "profile",
@@ -888,6 +990,7 @@
     },
     "output": {
      "fields": [
+      "adapters",
       "catalog",
       "execution",
       "geometry",
@@ -895,6 +998,7 @@
       "readable",
       "ros",
       "server",
+      "sources",
       "targets",
       "tools",
       "works",
@@ -1201,6 +1305,32 @@
     "slow": false,
     "title": "Status of a verification job"
    },
+   "list_approvals": {
+    "input": {
+     "fields": [
+      "component",
+      "project"
+     ],
+     "required": [
+      "project"
+     ]
+    },
+    "output": {
+     "fields": [
+      "approvals",
+      "project",
+      "revision"
+     ],
+     "required": [
+      "approvals",
+      "project",
+      "revision"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "List a draft's approvals"
+   },
    "list_local_parts": {
     "input": {
      "fields": [],
@@ -1236,6 +1366,23 @@
     "read_only": true,
     "slow": false,
     "title": "List verification runners"
+   },
+   "list_workflows": {
+    "input": {
+     "fields": [],
+     "required": []
+    },
+    "output": {
+     "fields": [
+      "workflows"
+     ],
+     "required": [
+      "workflows"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "List the workflows"
    },
    "lock_components": {
     "input": {
@@ -1323,6 +1470,43 @@
     "read_only": true,
     "slow": true,
     "title": "Plan repairs of a robot description"
+   },
+   "plan_workflow": {
+    "input": {
+     "fields": [
+      "exports",
+      "name",
+      "plan"
+     ],
+     "required": [
+      "name"
+     ]
+    },
+    "output": {
+     "fields": [
+      "deferred",
+      "journal",
+      "name",
+      "next",
+      "plan",
+      "plan_document",
+      "state",
+      "steps",
+      "targets",
+      "total_steps"
+     ],
+     "required": [
+      "name",
+      "next",
+      "plan",
+      "state",
+      "steps",
+      "total_steps"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Plan a workflow"
    },
    "preflight_offline": {
     "input": {
@@ -1594,6 +1778,46 @@
     "read_only": true,
     "slow": false,
     "title": "Narrow what replies hold"
+   },
+   "run_workflow": {
+    "input": {
+     "fields": [
+      "answers",
+      "confirm",
+      "exports",
+      "name",
+      "plan",
+      "restart"
+     ],
+     "required": [
+      "name"
+     ]
+    },
+    "output": {
+     "fields": [
+      "deferred",
+      "journal",
+      "name",
+      "next",
+      "plan",
+      "plan_document",
+      "state",
+      "steps",
+      "targets",
+      "total_steps"
+     ],
+     "required": [
+      "name",
+      "next",
+      "plan",
+      "state",
+      "steps",
+      "total_steps"
+     ]
+    },
+    "read_only": false,
+    "slow": true,
+    "title": "Run or resume a workflow"
    },
    "screen_pick_place": {
     "input": {
@@ -1925,6 +2149,42 @@
     "read_only": false,
     "slow": true,
     "title": "Verify an exported artifact"
+   },
+   "workflow_status": {
+    "input": {
+     "fields": [
+      "name",
+      "offset"
+     ],
+     "required": [
+      "name"
+     ]
+    },
+    "output": {
+     "fields": [
+      "deferred",
+      "journal",
+      "name",
+      "next",
+      "plan",
+      "plan_document",
+      "state",
+      "steps",
+      "targets",
+      "total_steps"
+     ],
+     "required": [
+      "name",
+      "next",
+      "plan",
+      "state",
+      "steps",
+      "total_steps"
+     ]
+    },
+    "read_only": true,
+    "slow": false,
+    "title": "Show a workflow"
    }
   },
   "version": "0.1.0"
@@ -1942,7 +2202,8 @@
    "outcome",
    "read_document",
    "refused",
-   "versions"
+   "versions",
+   "workflow_outcome"
   ],
   "rdsa.api.Client": [
    "__enter__",
@@ -1956,7 +2217,8 @@
    "replay",
    "resolve_assembly",
    "search_parts",
-   "verify_artifact"
+   "verify_artifact",
+   "workflow"
   ]
  }
 }

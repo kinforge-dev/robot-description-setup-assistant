@@ -79,7 +79,7 @@ def run(request: JobRequest, registry: Any, stop: threading.Event | None = None)
 
 
 def worker_info() -> dict[str, str | None]:
-    from rdsa.mcp.tools import VERSION
+    from rdsa.operations import VERSION
 
     return {"name": "rdsa.jobs.worker", "version": VERSION,
             "python": platform.python_version(), "ros_distro": os.environ.get("ROS_DISTRO")}

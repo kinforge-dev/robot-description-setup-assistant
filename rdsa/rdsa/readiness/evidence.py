@@ -134,7 +134,8 @@ def _gate(data: Mapping[str, Any], label: str) -> list[Evidence]:
                     if isinstance(v, Mapping) and "name" in v}
         identity = section.get("artifact") or {}
         # The runtime's own identity is of the folder it loaded, subject.artifacts of the
-        # export it came from (one level up for MuJoCo): both name the same bytes.
+        # export it came from (before #475 MuJoCo's was of the model folder one level down):
+        # both name the same bytes.
         exported = artifacts.get(GATE_TARGETS.get(str(section.get("runtime")), ""))
         own = tuple(sorted({d for d in (identity.get("digest") if isinstance(
             identity, Mapping) else None, exported) if isinstance(d, str) and d})) or subjects

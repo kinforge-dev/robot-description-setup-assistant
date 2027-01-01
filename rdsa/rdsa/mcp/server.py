@@ -48,7 +48,33 @@ INSTRUCTIONS = (
     "field), blocked (refused, see diagnostics) or error. Never guess a payload, frame or mass: "
     "ask, or pass what the user said. To build a robot of your own from a DH table, gripper "
     "parameters and meshes, build_robot runs the whole route (draft, edits, approval, "
-    "assembly, export and verification) in one call and stops at the first question.")
+    "assembly, export and verification) in one call and stops at the first question: give "
+    "its bodies (each mesh and the frame it is drawn in), masses_file and deliver (where the "
+    "user wants the package and URDF), and send everything in the first call. It needs no "
+    "get_capabilities call first: it checks what it needs itself. Its answer already checks "
+    "the DH frames against the table and every mesh file the delivered URDF names, and gives "
+    "each link's box in world, whether its meshes are closed, and the gaps and overlaps "
+    "between neighbours.")
+WORKFLOW = (  # in place of the build_robot sentence when the operator hides build_robot
+    "To build a robot of your own from a DH table, gripper parameters and meshes, "
+    "plan_workflow plans the whole route (draft, edits, approval, assembly, exports and "
+    "verification) without writing, and run_workflow runs it and stops at the first question; "
+    "workflow_status says where a run is, also after a restart.")
+GRANULAR = (  # when the operator hides build_robot and the workflow tools
+    "To build a robot of your own from a DH table, gripper parameters and meshes, take the "
+    "route of the guidance entry example:author-robot-from-dh-table one tool at a time.")
+WORKFLOW_TOOLS = ("plan_workflow", "run_workflow", "workflow_status", "list_workflows",
+                  "cancel_workflow")
+
+
+def instructions(hidden: frozenset[str] = frozenset()) -> str:
+    """INSTRUCTIONS, naming only tools a client can call (#477)."""
+    if "build_robot" not in hidden:
+        return INSTRUCTIONS
+    first = INSTRUCTIONS[:INSTRUCTIONS.index("To build a robot")]
+    if not hidden & set(WORKFLOW_TOOLS):
+        return first + WORKFLOW
+    return first + GRANULAR
 
 
 class _Bounded(logging.Formatter):
@@ -116,14 +142,16 @@ def build(context: Context, running: set[threading.Event] | None = None,
           record: Any = None) -> Server:
     running = set() if running is None else running
 
+    shown = sorted(set(TOOLS) - context.hidden)
+
     async def list_tools(_ctx: Any, _params: Any) -> types.ListToolsResult:
-        return types.ListToolsResult(tools=[_listing(TOOLS[name]) for name in sorted(TOOLS)])
+        return types.ListToolsResult(tools=[_listing(TOOLS[name]) for name in shown])
 
     async def call_tool(_ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:
-        tool = TOOLS.get(params.name)
+        tool = TOOLS.get(params.name) if params.name in shown else None
         if tool is None:
             raise MCPError(types.INVALID_PARAMS, f"there is no tool {params.name}",
-                           {"tools": sorted(TOOLS)})
+                           {"tools": shown})
         if tool.slow:
             # In a worker thread: the loop keeps reading, so a cancellation or the end of the
             # input is seen. Then the stop event is set and the tool stops what it started.
@@ -174,7 +202,8 @@ def build(context: Context, running: set[threading.Event] | None = None,
             uri=uri, mime_type="image/png", blob=base64.b64encode(png).decode())])
 
     return Server(SERVER, version=VERSION, title="Robot Description Setup Assistant",
-                  instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool,
+                  instructions=instructions(context.hidden), on_list_tools=list_tools,
+                  on_call_tool=call_tool,
                   on_list_resources=list_resources, on_list_resource_templates=list_templates,
                   on_read_resource=read_resource)
 
@@ -229,6 +258,12 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--component-registry", action="append", default=[],
                         metavar="NAME=FOLDER", help="a directory registry of components; NAME "
                         "is what locks record (#320); may be given more than once")
+    parser.add_argument("--hide-tool", action="append", default=[], metavar="TOOL",
+                        help="keep this tool from clients, such as build_robot, to compare "
+                             "routes (benchmarks/mcp-agents); may be given more than once")
+    parser.add_argument("--target-plugin", action="append", default=[], metavar="ID",
+                        help="load the export target ID from an installed adapter package "
+                             "(docs/target-adapters.md); may be given more than once")
     parser.add_argument("--log-level", default="WARNING")
     privacy = parser.add_argument_group(
         "privacy (docs/privacy.md)", "Nothing here is stored: each start uses only the flags "
@@ -292,9 +327,11 @@ def context_of(options: argparse.Namespace) -> Context:
             raise ValueError(f"--offline-bundle {options.offline_bundle} has no manifest.json")
         offline = Offline(sources=bundle)
     context = Context(load_catalog=partial(load_catalog, options.catalog_file),
-                      registry=default_registry(offline), inputs=inputs, outputs=outputs,
+                      registry=default_registry(offline, options.target_plugin),
+                      inputs=inputs, outputs=outputs,
                       jobs=jobs, offline=bundle,
-                      components=_registries(options.component_registry))
+                      components=_registries(options.component_registry),
+                      hidden=_hidden(getattr(options, "hide_tool", [])))
     context.privacy = DisclosurePolicy.configured(
         release=options.release, private_terms=_terms(options), grants=options.grant,
         network=options.allow_network, execution=options.allow_build, runners=options.runner,
@@ -302,6 +339,15 @@ def context_of(options: argparse.Namespace) -> Context:
             inputs, outputs, [p.resolve().parent for p in options.catalog_file]
             + ([bundle] if bundle else []) + [Path.cwd()]))
     return context
+
+
+def _hidden(names: Sequence[str]) -> frozenset[str]:
+    unknown = sorted(set(names) - set(TOOLS))
+    if unknown:
+        raise ValueError(f"--hide-tool names no tool: {', '.join(unknown)}")
+    if "get_capabilities" in names:
+        raise ValueError("--hide-tool get_capabilities: clients start with it")
+    return frozenset(names)
 
 
 def _registries(entries: Sequence[str]) -> dict[str, Path]:

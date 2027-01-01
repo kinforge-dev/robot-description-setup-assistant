@@ -17,7 +17,17 @@ from pydantic import Field
 
 from rdsa.contracts.diagnostics import Check, Diagnostic, DiagnosticError
 
-from . import ExportJob, ExportOutput, Loss, Options, Probe, Support, Target, Verifier
+from . import (
+    ANY_SOURCE,
+    ExportJob,
+    ExportOutput,
+    Loss,
+    Options,
+    Probe,
+    Support,
+    Target,
+    Verifier,
+)
 from .portable import _name, _source
 from .simulators import _relocated, colors_of
 
@@ -140,4 +150,5 @@ def gltf_scene() -> Target:
               "collision model)",
         version="rdsa.gltf/1", target_version="gltf 2.0", options=GltfOptions,
         support=GLTF_SUPPORT, notes=GLTF_NOTES, export=export_gltf,
-        verifier=Verifier(levels=LEVELS, verify=verify, probe=probe_level, runtime=runtime))
+        verifier=Verifier(levels=LEVELS, verify=verify, probe=probe_level, runtime=runtime),
+        sources=ANY_SOURCE)

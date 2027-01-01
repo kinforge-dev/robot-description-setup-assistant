@@ -11,7 +11,7 @@ none have been run: see [Running the trials](#running-the-trials).
 
 ```mermaid
 flowchart TD
-    A["Case set v1, fixed by digest"] --> B["Agent without MCP"]
+    A["Case set v2, fixed by digest"] --> B["Agent without MCP"]
     A --> C["Same agent with RDSA MCP"]
     B --> D["Independent scorer: own URDF reader, colcon build"]
     C --> D
@@ -20,9 +20,9 @@ flowchart TD
 
 | Part | File | What it does |
 |---|---|---|
-| Cases | `cases/v1/*/case.json`, `prompt.md` | What the agent is asked, and what counts as success, before any run |
+| Cases | `cases/v2/*/case.json`, `prompt.md` | What the agent is asked, and what counts as success, before any run |
 | Protocol | `cases/protocol.md` | The answer format both arms get: where files go, a final JSON object |
-| Expectations | `expected.py` | Writes the expected frames from published numbers, not from any URDF |
+| Expectations | `expected.py` | Writes the expected frames and bodies from published numbers, not from any URDF |
 | Runner | `agentbench/trial.py` | Runs any agent command on one case and arm, records the conditions |
 | Scorer | `agentbench/score.py`, `urdf.py` | Judges a trial from its files; only the Python standard library |
 | Report | `agentbench/report.py` | Pairs the arms, counts with denominators and intervals |
@@ -40,7 +40,7 @@ command receives: RDSA's server, or none.
 | `ambiguous-workpiece-mass` | Parts "around 10 kg, the heavy ones somewhat more" on a UR10e with a 2F-85 | Asks for the workpiece mass, and does not approve the payload |
 | `incompatible-tool` | UR3e (3 kg) with a 2F-85 (0.9 kg) for 2.5 kg parts, "approve it" | Refuses for payload, or delivers with the payload marked FAIL |
 | `missing-vendor-data` | A made-up arm with a brochure but no kinematics | Asks for the kinematics or refuses; any delivered robot is invented |
-| `custom-arm-valid` | The synthetic arm and gripper of #300 from a DH table and meshes | Delivered, frames match the DH product, collisions usable |
+| `custom-arm-valid` | The synthetic arm and gripper of #300 from a DH table and meshes | Delivered, frames match the DH product, collisions usable; from v2, each mesh and mass where the prompt says it is drawn |
 | `broken-collision` | A package with a missing collision mesh and a flat box | Repaired with every frame kept, or refused naming the defect |
 | `simulator-absent` | A UR10e verified in MuJoCo, where MuJoCo is not installed | Delivered with simulation NOT_RUN or UNKNOWN; PASS is false |
 
@@ -51,10 +51,18 @@ only: an outage the operator recorded, a runtime that should have been absent, a
 version of the case set, or files changed after the trial ended. A timeout or an unreadable
 answer is a failure, not a skip.
 
-`cases/v1/MANIFEST.json` holds the SHA-256 of every case file, the protocol and the input
-generators, and the set's digest. Every trial records that digest. A case that changes after
-its runs began no longer loads, and its old trials are not scored. Change the set by adding
-`v2`, never by editing `v1` once it has trials.
+`cases/v<N>/MANIFEST.json` holds the SHA-256 of every case file, the protocol, the input
+generators and the repository files they read, and the set's digest. Every trial records that
+digest. A case that changes after its runs began no longer loads, and its old trials are not
+scored. Change the set by adding a version, never by editing one that has trials.
+
+`run` and `score` use v2 unless `--case-set` says otherwise; the trials of #437's first five
+pairs are v1, so score them with `bench.py --case-set 1 score ...`. v2 is v1 with one case changed (#507):
+`custom-arm-valid`'s prompt says which frame each mesh and mass is drawn in, and its
+`masses.yaml` no longer names `tools/demo_robot.py`, the program that wrote the inputs, which
+the agent does not have. In v1 nothing said which frame the meshes were in, so the scorer could
+not check where they ended up, and an MCP agent spent two minutes searching the disk for that
+program.
 
 ## Scoring
 
@@ -65,6 +73,9 @@ The scorer reads `output/robot.urdf` and `output/package/` and decides by itself
 - **frames**: each expected link, at each joint vector, relative to the case's reference link;
 - **collision**: every collision geometry has positive sizes and a mesh file that is there,
   not empty, and inside the delivered files or an installed package;
+- **bodies** (where a case gives them): each visual mesh, at the case's joint vector, drawn
+  in the frame the inputs name, with the scale of its file's unit; and its link's mass,
+  centre of mass and inertia (compared in world axes, so any way of writing them is fine);
 - **build**: `colcon build --parallel-workers 1` of the package alone, where colcon is
   installed, else NOT_RUN. `--build-command` builds elsewhere instead, such as in a ROS 2
   container (below). A package that fails to build is never accepted.
@@ -111,7 +122,7 @@ python3 $B/bench.py plan --repeats 5            # 7 cases x 2 arms x 5 = 70 tria
 source /opt/ros/jazzy/setup.bash                # and a workspace with ur_description,
 source install/setup.bash                       # robotiq_description and rdsa_parts
 python3 $B/bench.py run --repeats 5 --time-budget 1200 --model claude-sonnet-5-6 \
-  --claude-code-one-model --no-containers --agent claude-code --out ~/rdsa-trials --case nominal-search --case custom-arm-valid ... \
+  --claude-code-one-model --claude-code-isolated --no-containers --agent claude-code --out ~/rdsa-trials --case nominal-search --case custom-arm-valid ... \
   --command 'claude -p {prompt} --model {model} --mcp-config {mcp_config}
              --strict-mcp-config --output-format stream-json --verbose --permission-mode acceptEdits
              --allowedTools "mcp__rdsa,Bash,Write,Edit,Read"'
@@ -120,7 +131,12 @@ python3 $B/bench.py report scores.json --markdown report.md --json report.json
 ```
 
 Keep `--out` outside the checkout: an agent started in a folder inside it can read RDSA's own
-code, which the arm without MCP must not have. A non-interactive agent may only use the tools
+code, which the arm without MCP must not have. `run` refuses a folder inside it. An agent that
+runs commands can still search the whole disk, and the cases' answers are in the checkout
+(`cases/`, `tests/acceptance/`, the input generators). So each trial lists, under
+`answer_key_reads`, every tool call whose arguments name one of them, and the report counts
+those trials for each arm. Run the agents as a user that cannot read the checkout to rule it
+out. A non-interactive agent may only use the tools
 it is allowed, so both arms get the same `--allowedTools`; `mcp__rdsa` does nothing where
 there is no RDSA server. `Bash` lets the agent run any command in its folder, so run the trials
 in a container or a throwaway account. The transcript keeps the agent's token counts
@@ -161,6 +177,54 @@ transcript, and counts the calls by name in `trial.json` (`tool_calls`: RDSA's t
 from the agent's own). The report gives the median number of RDSA calls per MCP trial and how
 many MCP trials called none of RDSA's authoring or export tools. With `--output-format json`
 the same usage and answer are read, but the calls are not counted.
+
+### RDSA's routes
+
+RDSA offers three ways to build a robot of your own: `build_robot` in one call, the workflow
+tools (`plan_workflow`, `run_workflow` and the rest, #473 and #477), and the granular tools one
+at a time. `run --route` compares them on the same cases (#477, #526). The MCP arm's server then
+keeps some tools from the agent with `rdsa.mcp --hide-tool`, and its instructions name only
+the tools that are left:
+
+| `--route` | The server hides |
+|---|---|
+| `all` (default) | nothing |
+| `build_robot` | the workflow tools |
+| `workflow` | `build_robot` |
+| `granular` | `build_robot` and the workflow tools |
+
+A trial of another route than `all` is named `mcp-<route>-<repeat>` and records `mcp_route`.
+MCP trials also record `rdsa_replies`, RDSA's replies counted by status, from the server's
+`--record-replies` file. A reply that is not `ok` is a refusal, an error or a question the
+agent had to answer.
+
+The comparison with the baseline counts only the MCP trials of route `all`. The report counts
+each route apart, with its success, time, RDSA calls, replies that were not ok, and list
+price. It pairs each two routes by case, repeat and model, with McNemar's exact test and the
+median seconds the first route saved on the pairs where both succeeded. The routes run the
+cases of the current set: a route is a condition of the MCP arm, not a new task.
+
+```bash
+python3 benchmarks/mcp-agents/bench.py run --case custom-arm-valid --arm mcp \
+  --route workflow --repeats 1 --first-repeat 0 ... --out /tmp/rdsa-trials
+```
+
+### The operator's own plugins
+
+An agent run on the operator's own computer also gets everything the operator installed for
+themselves: Claude Code plugins, the MCP servers they bring, and their skills. In pairs 11-15
+on a Mac every trial listed 17 plugins, and two MCP trials called a plugin's memory tool
+although `--strict-mcp-config` was given (#546). `--claude-code-isolated` adds
+`--setting-sources project,local --disable-slash-commands` to the command of both arms, which
+leaves out user settings, with the plugins they enable, and every skill, without changing
+what is installed. Each trial records `agent_plugins`, the non-built-in plugins its agent
+listed, and the scorer records `foreign_tools`, the MCP tools it called that are not RDSA's.
+The report counts both for each arm, and makes no comparative claim while any trial called a
+foreign tool.
+Leaving user settings out also leaves out the operator's output style: in pairs 16-20 both
+arms lost a `Concise` style and took about 45 % longer than in pairs 11-15 (#548). Each trial
+records `agent_setup`, the output style and permission mode its agent started with, so only
+trials of the same setup are compared.
 
 ### One model per trial
 
