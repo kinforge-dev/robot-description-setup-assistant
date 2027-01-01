@@ -247,14 +247,23 @@ def test_every_input_names_the_delivery_format(made):
     assert "inputs/DELIVERY.md" in (BENCH / "mvbench" / "assets" / "prompt.md").read_text()
 
 
+def _imports(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text())
+    out = set()
+    for node in ast.walk(tree):
+        names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+            [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+        out |= {n.split(".")[0] for n in names}
+    return out
+
+
 def test_the_benchmark_imports_nothing_of_rdsa_or_ros():
+    # the observer runs inside the evaluator image and may use ROS, never RDSA
     for path in (BENCH / "mvbench").rglob("*.py"):
-        tree = ast.parse(path.read_text())
-        for node in ast.walk(tree):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
-                [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-            for name in names:
-                assert name.split(".")[0] not in {"rdsa", "rclpy", "xacro", "moveit"}, path
+        found = _imports(path)
+        assert "rdsa" not in found, path
+        if path.parent.name != "ros":
+            assert not found & {"rclpy", "xacro", "moveit", "launch", "launch_ros"}, path
 
 
 def test_the_l1_case_uses_the_published_ur10e_numbers():
@@ -268,3 +277,56 @@ def test_the_l1_case_uses_the_published_ur10e_numbers():
     rel = np.linalg.inv(base) @ flange
     assert rel[:3, 3] == pytest.approx([0.6127 + 0.57155, 0.17415 + 0.11655, 0.1807 - 0.11985],
                                        abs=1e-9)
+
+
+# --- M2: reference submission and host-side judging (no ROS: the URDF is plain XML) ---------
+
+from mvbench import judge, reference  # noqa: E402
+
+
+def _reference(tmp_path: Path, level: str) -> tuple[dict, Path, Path]:
+    s = spec.generate(level, 0, KEY)
+    inp, out, obs = tmp_path / "inputs", tmp_path / "output", tmp_path / "obs"
+    inputs.write(s, inp)
+    reference.write(s, inp, out)
+    obs.mkdir()
+    (xacro,) = (out / "ws" / "src").glob("*_description/urdf/*.urdf.xacro")
+    (obs / "robot.urdf").write_text(xacro.read_text())
+    return s, out, obs
+
+
+def _failed(g2: dict) -> dict[str, list]:
+    return {c["id"]: c.get("failures", []) for c in g2["checks"] if c["status"] != "pass"}
+
+
+@pytest.mark.parametrize("level", ["L2", "L3", "L4"])
+def test_the_reference_passes_gate2(tmp_path, level):
+    s, out, obs = _reference(tmp_path, level)
+    g2, _ = judge.gate2(s, out, obs, None)
+    assert _failed(g2) == {}, _failed(g2)
+
+
+def test_gate2_blames_a_wrong_joint_origin(tmp_path):
+    s, out, obs = _reference(tmp_path, "L3")
+    text = (obs / "robot.urdf").read_text()
+    start = text.index('<joint name="j3"')
+    i = text.index('xyz="', start) + len('xyz="')
+    x = text[i:text.index(" ", i)]
+    (obs / "robot.urdf").write_text(text[:i] + f"{float(x) + 0.002:.6f}" + text[i + len(x):])
+    g2, _ = judge.gate2(s, out, obs, None)
+    assert "frames" in _failed(g2)
+    frames = next(c for c in g2["checks"] if c["id"] == "frames")
+    assert "j3" in frames["summary"] or "j2" in frames["summary"], frames["summary"]
+
+
+def test_gate2_sees_a_collada_mesh_scaled_twice(tmp_path):
+    s, out, obs = _reference(tmp_path, "L3")
+    body = next(n for n, b in s["bodies"].items() if b["format"] == "dae" and b["unit"] != "m")
+    text = (obs / "robot.urdf").read_text()
+    i = text.index(f"meshes/{body}.dae")
+    j = text.index('scale="', i) + len('scale="')
+    k = text.index('"', j)
+    f = g.UNITS[s["bodies"][body]["unit"]]
+    (obs / "robot.urdf").write_text(text[:j] + f"{f:g} {f:g} {f:g}" + text[k:])
+    g2, _ = judge.gate2(s, out, obs, None)
+    assert any(body in m for m in _failed(g2).get("bodies.placement", []))

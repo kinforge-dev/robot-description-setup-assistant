@@ -38,7 +38,34 @@ def main(argv: list[str] | None = None) -> int:
                       help="the public test key: for tests only, never for trials")
     gen.add_argument("--inputs", required=True, help="folder to create for the agent")
     gen.add_argument("--spec", required=True, help="file for the hidden specification")
+    ref = sub.add_parser("reference", help="write the evaluator's own submission (L2-L4)")
+    ref.add_argument("--spec", required=True)
+    ref.add_argument("--inputs", required=True)
+    ref.add_argument("--out", required=True, help="output/ folder to create")
+    ev = sub.add_parser("evaluate", help="freeze, observe in Jazzy and judge a submission")
+    ev.add_argument("--spec", required=True)
+    ev.add_argument("--submission", required=True, help="the output/ folder")
+    ev.add_argument("--out", required=True)
+    ev.add_argument("--image", default="mvbench-eval:local")
+    ev.add_argument("--stages", default="build,init")
     args = p.parse_args(argv)
+    if args.cmd == "reference":
+        from . import reference
+        s = json.loads(Path(args.spec).read_text())
+        print(reference.write(s, Path(args.inputs), Path(args.out)))
+        return 0
+    if args.cmd == "evaluate":
+        from . import evaluate
+        s = json.loads(Path(args.spec).read_text())
+        v = evaluate.evaluate(s, Path(args.submission), Path(args.out), args.image,
+                              tuple(args.stages.split(",")))
+        for k, gate in sorted(v.get("gates", {}).items()):
+            print(f"gate {k}: {gate['status']}")
+            for c in gate["checks"]:
+                print(f"  {c['status']:7} {c['id']}: {c['summary'][:150]}")
+        if "infrastructure_error" in v:
+            print(v["infrastructure_error"])
+        return 0
     if args.cmd == "generate":
         s = spec.generate(args.level, args.instance, _key(args))
         files = inputs.write(s, Path(args.inputs))

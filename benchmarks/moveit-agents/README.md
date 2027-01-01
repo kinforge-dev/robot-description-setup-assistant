@@ -11,8 +11,8 @@ No results exist yet. Nothing here runs a model.
 
 | Milestone | Issue | State |
 |---|---|---|
-| M1 Generator, inputs, delivery format, L1-L5 | #551 | this folder |
-| M2 Reference submission, gates 1-3 | #552 | not started |
+| M1 Generator, inputs, delivery format, L1-L5 | #551 | done |
+| M2 Reference submission, gates 1-3 | #552 | done for L2-L4 (L1 reference and L5 judging with M5) |
 | M3 Gates 4-6 | #553 | not started |
 | M4 Gates 7-8 | #554 | not started |
 | M5 Negative controls | #555 | not started |
@@ -33,7 +33,8 @@ Every input comes from a specification that `mvbench/spec.py` draws from a secre
 (HMAC-SHA256 of the key, the level and the instance), so no trial robot is in this public
 repository. The evaluator's ground truth (`mvbench/truth.py`) is computed from the same
 specification with its own matrices: the DH product, the mount, flange, gripper and TCP
-transforms, and the boxes the bodies are made of. Nothing in `mvbench/` imports RDSA or ROS.
+transforms, and the boxes the bodies are made of. Nothing in `mvbench/` imports RDSA; only the
+observer in `mvbench/ros/`, which runs inside the evaluator image, imports ROS.
 
 ```bash
 cd benchmarks/moveit-agents
@@ -52,3 +53,36 @@ interface and the `delivery.json` manifest the evaluator reads.
 Tests: `tests/test_moveit_benchmark.py` reads the generated meshes, DH table, limits, mass
 properties and gripper file back as the datasheet describes them, and checks that they are the
 specification's robot.
+
+## Evaluation (gates 1-3)
+
+```bash
+docker build -t mvbench-eval:local docker          # MoveIt 2 Jazzy + Xvfb, UR and Robotiq packages
+python3 -m mvbench reference --spec /tmp/hidden/L3-0.json --inputs /tmp/trial/inputs \
+  --out /tmp/trial/output                          # the evaluator's own delivery, L2-L4
+python3 -m mvbench evaluate --spec /tmp/hidden/L3-0.json --submission /tmp/trial/output \
+  --out /tmp/trial/eval
+```
+
+`evaluate` copies the submission to `eval/frozen/` and records its digest, then runs
+`mvbench/ros/observe.py` in the image with no network and the submission read-only. The observer
+only records: it copies the workspace to another path, builds it with
+`colcon build --parallel-workers 1`, expands the URDF and SRDF named in `delivery.json`, starts the
+launch file under its own Xvfb with `use_rviz:=true` and reads nodes, TF, joint states,
+controllers, the planning scene, move_group's parameters, a home-state validity check and a
+screenshot. `mvbench/judge.py` then decides on the host, from the specification and the
+observations alone, and writes `eval/verdict.json`:
+
+- Gate 1, build: no absolute paths or links out of the workspace, declared dependencies,
+  colcon, xacro, `check_urdf`, every `package://` file resolves, launch from a moved copy.
+- Gate 2, model: names and joint types; every required frame within 0.1 mm and 1 mrad of the DH
+  ground truth at home and 11 drawn states, with the joints to blame; gripper mimic; limits
+  against the datasheet, also in move_group's parameters; each body's visual mesh where the
+  body is, its mass, centre of mass and inertia, and collision geometry that covers it; inertia
+  physically possible.
+- Gate 3, MoveIt: move_group up, nodes, TF of every link, joint states, active controllers,
+  planning scene, SRDF groups resolving to the right joints, named states, the IK plugin, home
+  free of collisions, RViz alive.
+
+The evaluator never edits a submission. The reference passes all three gates for L2, L3 and L4
+(test key, instance 0).

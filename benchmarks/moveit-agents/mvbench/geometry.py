@@ -185,19 +185,14 @@ def boxes_overlap(a: Box, b: Box, margin: float = 0.0) -> bool:
     ra, rb = a.pose[:3, :3], b.pose[:3, :3]
     ha, hb = a.size / 2 + margin, b.size / 2 + margin
     t = b.pose[:3, 3] - a.pose[:3, 3]
-    axes = [ra[:, i] for i in range(3)] + [rb[:, i] for i in range(3)]
-    for i in range(3):
-        for j in range(3):
-            c = np.cross(ra[:, i], rb[:, j])
-            n = np.linalg.norm(c)
-            if n > 1e-9:
-                axes.append(c / n)
-    for axis in axes:
-        pa = sum(ha[i] * abs(np.dot(ra[:, i], axis)) for i in range(3))
-        pb = sum(hb[i] * abs(np.dot(rb[:, i], axis)) for i in range(3))
-        if abs(np.dot(t, axis)) > pa + pb:
-            return False
-    return True
+    if float(t @ t) > (float(np.linalg.norm(ha)) + float(np.linalg.norm(hb))) ** 2:
+        return False  # farther apart than the enclosing spheres
+    cross = np.cross(ra.T[:, None, :], rb.T[None, :, :]).reshape(9, 3)
+    norms = np.linalg.norm(cross, axis=1)
+    axes = np.vstack([ra.T, rb.T, cross[norms > 1e-9] / norms[norms > 1e-9, None]])
+    pa = np.abs(axes @ ra) @ ha
+    pb = np.abs(axes @ rb) @ hb
+    return not bool(np.any(np.abs(axes @ t) > pa + pb))
 
 
 def box_distance_lower_bound(a: Box, b: Box) -> float:
