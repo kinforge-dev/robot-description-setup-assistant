@@ -80,6 +80,31 @@ resolved, _ = service.resolve(spec)        # an AssemblySpec, at full precision
 The catalog, xacro (`expand`), the revision, the sources and the targets are passed in, so a test
 gives a catalog read from a file and a URDF in place of xacro, and needs no ROS or web server.
 
+## The engineering core (#464)
+
+After epic #464 every interface reaches the same core, and the core reaches no interface:
+
+```mermaid
+flowchart LR
+    MCP["mcp (stdio)"] --> Ops
+    CLI["cli"] --> Ops
+    API["Python api"] --> Ops
+    HTTP["server (FastAPI)"] --> Service
+    Designer["offline Designer"] -.->|"handoff file"| Ops
+    Ops["operations: table, call(), session"] --> Workflow["workflow: plan, journal, resume"]
+    Ops --> Service["service"]
+    Workflow --> Ops
+    Service --> Project["project: revisions, approvals"]
+    Service --> Resolve["resolve: source providers"]
+    Resolve --> Model["ResolvedModel 1.1"]
+    Model --> Targets["targets: registry, compatibility, plugins"]
+    Targets --> Evidence["evidence: identity, reports, handover"]
+```
+
+A workflow calls operations through the same `call()` that a client uses, so it has no rights of
+its own. The exit test, the CI lanes, the supported versions and the rollback are in
+[epic-464.md](epic-464.md).
+
 ## From click to picture
 
 1. The page asks for `/api/assembly/urdf?arm=ur3&end_effector=robotiq_2f85&base=pedestal_small`.

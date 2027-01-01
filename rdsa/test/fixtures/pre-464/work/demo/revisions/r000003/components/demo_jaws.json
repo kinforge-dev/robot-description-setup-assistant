@@ -1,0 +1,227 @@
+{
+  "schema": "rdsa.robot-definition",
+  "version": "1.0",
+  "id": "demo_jaws",
+  "name": "",
+  "kind": "end_effector",
+  "root": "adapter",
+  "links": [
+    {
+      "id": "adapter",
+      "name": "Adapter",
+      "geometry": [],
+      "extensions": {}
+    },
+    {
+      "id": "palm",
+      "name": "Palm",
+      "geometry": [],
+      "extensions": {}
+    },
+    {
+      "id": "finger_left",
+      "name": "Left finger",
+      "geometry": [],
+      "extensions": {}
+    },
+    {
+      "id": "finger_right",
+      "name": "Right finger",
+      "geometry": [],
+      "extensions": {}
+    }
+  ],
+  "joints": [
+    {
+      "id": "adapter_joint",
+      "name": "",
+      "type": "fixed",
+      "parent": "adapter",
+      "child": "palm",
+      "origin": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.02
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "extensions": {}
+    },
+    {
+      "id": "finger_left_joint",
+      "name": "",
+      "type": "prismatic",
+      "parent": "palm",
+      "child": "finger_left",
+      "origin": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.1
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limit": {
+        "lower": 0.0,
+        "upper": 0.04,
+        "effort": 100.0,
+        "velocity": 0.1
+      },
+      "extensions": {}
+    },
+    {
+      "id": "finger_right_joint",
+      "name": "",
+      "type": "prismatic",
+      "parent": "palm",
+      "child": "finger_right",
+      "origin": {
+        "translation_m": [
+          0.0,
+          -0.0,
+          0.1
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "axis": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "limit": {
+        "lower": 0.0,
+        "upper": 0.04,
+        "effort": 100.0,
+        "velocity": 0.1
+      },
+      "coupling": {
+        "joint": "finger_left_joint",
+        "multiplier": 1.0,
+        "offset": 0.0
+      },
+      "extensions": {}
+    }
+  ],
+  "frames": [
+    {
+      "id": "mount",
+      "name": "",
+      "role": "mount",
+      "link": "adapter",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "tcp",
+      "name": "",
+      "role": "tcp",
+      "link": "palm",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.15
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "pad_left",
+      "name": "",
+      "role": "contact",
+      "link": "finger_left",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "pad_right",
+      "name": "",
+      "role": "contact",
+      "link": "finger_right",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          3.141592653589793
+        ]
+      }
+    }
+  ],
+  "sources": [],
+  "provenance": {},
+  "end_effector": {
+    "type": "parallel",
+    "command": {
+      "kind": "aperture",
+      "joint": "finger_left_joint",
+      "closed": 0.0,
+      "open": 0.08,
+      "per_finger": 0.5
+    },
+    "contacts": [
+      "pad_left",
+      "pad_right"
+    ],
+    "states": {
+      "closed": {
+        "finger_left_joint": 0.0
+      },
+      "open": {
+        "finger_left_joint": 0.04
+      }
+    },
+    "reference_state": "closed",
+    "specifications": {
+      "stroke_m": 0.04
+    }
+  },
+  "extensions": {},
+  "notes": ""
+}

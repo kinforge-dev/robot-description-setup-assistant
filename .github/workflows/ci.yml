@@ -997,6 +997,27 @@ jobs:
           done
           cp -r /tmp/gate/history-* reports/
 
+      # RDSA from before the architecture epic #464, for its rollback check.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 3309835f867416a915835a3630cc584d399acc9d
+          path: before
+
+      - name: Run the exit test of the architecture epic (#479)
+        run: |
+          /tmp/sim/bin/pip install -r app/rdsa/requirements-mcp.txt
+          RDSA_REQUIRE_MUJOCO=1 /tmp/sim/bin/python app/tests/acceptance/epic_464.py /tmp/exit \
+            --before before
+          mkdir -p reports/epic-464
+          cp /tmp/exit/summary.json reports/epic-464/
+          cd /tmp/exit
+          find samples -name handover.json -not -path "*/evidence/*" -print0 |
+            while IFS= read -r -d '' bundle; do
+              folder=$(dirname "$bundle")
+              mkdir -p "$GITHUB_WORKSPACE/reports/epic-464/$folder"
+              cp -r "$folder"/. "$GITHUB_WORKSPACE/reports/epic-464/$folder/"
+            done
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

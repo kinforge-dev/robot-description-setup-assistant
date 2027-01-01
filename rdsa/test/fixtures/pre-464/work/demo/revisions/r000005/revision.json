@@ -1,0 +1,23 @@
+{
+  "schema": "rdsa.project-revision",
+  "version": "1.0",
+  "number": 5,
+  "parent": 4,
+  "op": "edit",
+  "created": "2027-01-01T00:54:21+00:00",
+  "message": "edit",
+  "content": {
+    "components": {
+      "demo_arm": "sha256:7a40d80027fd2a8e87c9e1ed4c6144b2140e032b9aa40bce60c637b2cebddce4",
+      "demo_jaws": "sha256:78db64c19d8831c8f6dfb0f1cd064fb2700a26cd5cac30954e7bb8032d4f22bc"
+    },
+    "assembly": null,
+    "assets": {}
+  },
+  "digest": "sha256:bcd66a2fe925d216df07266ddbdf988e3869444c72b218e6ac04a63d8f0c035d",
+  "locations": {},
+  "files": {
+    "components/demo_arm.json": "860c6a9c683c4b9e662a7859f590d00faac92dfd4ec2d44a3a29a7f8d3ec04cb",
+    "components/demo_jaws.json": "40d3d1043fd6ddacffde23d358a7f75d82e9f5305cfe0d887c3123db8a6b14fb"
+  }
+}

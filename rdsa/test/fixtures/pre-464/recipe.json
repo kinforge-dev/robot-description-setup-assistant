@@ -1,0 +1,687 @@
+{
+  "schema": "rdsa.recipe",
+  "version": "1.1",
+  "name": "demo",
+  "draft": [
+    {
+      "tool": "create_draft",
+      "arguments": {
+        "project": "demo",
+        "id": "demo",
+        "title": "Demo robot"
+      },
+      "revision": 1
+    },
+    {
+      "tool": "draft_generate",
+      "arguments": {
+        "project": "demo",
+        "expected_revision": 1,
+        "id": "demo_arm",
+        "generator": "dh_table",
+        "file": "arm/dh.csv",
+        "base": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "revision": 2
+    },
+    {
+      "tool": "draft_generate",
+      "arguments": {
+        "project": "demo",
+        "expected_revision": 2,
+        "id": "demo_jaws",
+        "generator": "parallel_jaws",
+        "file": "gripper/jaws.yaml"
+      },
+      "revision": 3
+    },
+    {
+      "tool": "edit_draft",
+      "arguments": {
+        "project": "demo",
+        "expected_revision": 3,
+        "edits": [
+          {
+            "op": "set",
+            "path": "demo_arm/links/base_link/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/base.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/base_link/inertial",
+            "value": {
+              "mass_kg": 10.8,
+              "center_of_mass": {
+                "translation_m": [
+                  0,
+                  0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.045,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 0.045,
+                "iyz": 0,
+                "izz": 0.072
+              }
+            }
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_1/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link_1.stl"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_1/inertial",
+            "value": {
+              "mass_kg": 11.664,
+              "center_of_mass": {
+                "translation_m": [
+                  0,
+                  -0.15,
+                  0
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.1014768,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 0.0279936,
+                "iyz": 0,
+                "izz": 0.1014768
+              }
+            }
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_2/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link_2.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_2/inertial",
+            "value": {
+              "mass_kg": 10.8,
+              "center_of_mass": {
+                "translation_m": [
+                  -0.2,
+                  0,
+                  0
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.018,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 0.153,
+                "iyz": 0,
+                "izz": 0.153
+              }
+            }
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_3/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link_3.obj",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_3/inertial",
+            "value": {
+              "mass_kg": 2.7,
+              "center_of_mass": {
+                "translation_m": [
+                  0,
+                  0,
+                  0
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.0045,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 0.0045,
+                "iyz": 0,
+                "izz": 0.0045
+              }
+            }
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_4/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link_4.obj",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_4/inertial",
+            "value": {
+              "mass_kg": 6.048,
+              "center_of_mass": {
+                "translation_m": [
+                  0,
+                  0.175,
+                  0
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.0649656,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 0.0649656,
+                "iyz": 0,
+                "izz": 0.0064512
+              }
+            }
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_5/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link_5.dae",
+                  "unit": "m"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_5/inertial",
+            "value": {
+              "mass_kg": 0.9261,
+              "center_of_mass": {
+                "translation_m": [
+                  0,
+                  0,
+                  0
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.000756315,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 0.000756315,
+                "iyz": 0,
+                "izz": 0.000756315
+              }
+            }
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_6/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/link_6.dae",
+                  "unit": "m"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_6/inertial",
+            "value": {
+              "mass_kg": 0.1944,
+              "center_of_mass": {
+                "translation_m": [
+                  0,
+                  0,
+                  -0.01
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 6.48e-05,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 6.48e-05,
+                "iyz": 0,
+                "izz": 0.00011664
+              }
+            }
+          },
+          {
+            "op": "set",
+            "path": "demo_jaws/links/palm/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/palm.stl",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_jaws/links/palm/inertial",
+            "value": {
+              "mass_kg": 1.944,
+              "center_of_mass": {
+                "translation_m": [
+                  0,
+                  0,
+                  0.05
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 0.0039528,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 0.0022032,
+                "iyz": 0,
+                "izz": 0.002916
+              }
+            }
+          },
+          {
+            "op": "set",
+            "path": "demo_jaws/links/finger_left/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/finger.obj",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_jaws/links/finger_left/inertial",
+            "value": {
+              "mass_kg": 0.0324,
+              "center_of_mass": {
+                "translation_m": [
+                  0,
+                  0,
+                  0.1
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 9.99e-06,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 1.08e-05,
+                "iyz": 0,
+                "izz": 1.35e-06
+              }
+            }
+          },
+          {
+            "op": "set",
+            "path": "demo_jaws/links/finger_right/geometry",
+            "value": [
+              {
+                "id": "body",
+                "role": "both",
+                "shape": "mesh",
+                "mesh": {
+                  "path": "meshes/finger.obj",
+                  "unit": "mm"
+                },
+                "origin": {
+                  "translation_m": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "rpy_rad": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "op": "set",
+            "path": "demo_jaws/links/finger_right/inertial",
+            "value": {
+              "mass_kg": 0.0324,
+              "center_of_mass": {
+                "translation_m": [
+                  0,
+                  0,
+                  0.1
+                ],
+                "rpy_rad": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "inertia": {
+                "ixx": 9.99e-06,
+                "ixy": 0,
+                "ixz": 0,
+                "iyy": 1.08e-05,
+                "iyz": 0,
+                "izz": 1.35e-06
+              }
+            }
+          }
+        ],
+        "idempotency_key": "demo-bind-0001"
+      },
+      "revision": 4
+    },
+    {
+      "tool": "edit_draft",
+      "arguments": {
+        "project": "demo",
+        "expected_revision": 4,
+        "edits": [
+          {
+            "op": "set",
+            "path": "demo_arm/links/link_1/geometry/body/mesh/unit",
+            "value": "mm"
+          }
+        ]
+      },
+      "revision": 5
+    },
+    {
+      "tool": "finalize_draft",
+      "arguments": {
+        "project": "demo",
+        "component": "demo_arm",
+        "folder": "arm"
+      },
+      "revision": 5
+    },
+    {
+      "tool": "finalize_draft",
+      "arguments": {
+        "project": "demo",
+        "component": "demo_jaws",
+        "folder": "gripper"
+      },
+      "revision": 5
+    }
+  ],
+  "spec": {
+    "id": "demo_cell",
+    "instances": [
+      {
+        "id": "arm",
+        "source": {
+          "kind": "draft",
+          "component": "demo_arm"
+        },
+        "transform": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "id": "gripper",
+        "source": {
+          "kind": "draft",
+          "component": "demo_jaws"
+        },
+        "parent": {
+          "instance": "arm",
+          "frame": "flange"
+        },
+        "transform": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    ]
+  },
+  "export": {
+    "target": "urdf_bundle",
+    "output_name": "bundle"
+  },
+  "verify": {
+    "level": "static"
+  }
+}
