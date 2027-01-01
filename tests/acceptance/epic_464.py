@@ -212,7 +212,7 @@ def journey(out: Path, claims: Claims) -> dict[str, Any]:
 
 
 def handover_of(made: dict[str, Any], reports: list[tuple[str, Any]], folder: Path,
-                extra: list[tuple[str, Any]] = ()) -> Any:
+                extra: list[tuple[str, Any]] = (), oracles: list[Any] = ()) -> Any:
     """The #475 handover of the journey's artifacts, written to folder."""
     from rdsa.contracts.evidence import Producer, digest_of, identify
     from rdsa.handover.engineering import Made, Workflow, bind, write_evidence
@@ -231,6 +231,7 @@ def handover_of(made: dict[str, Any], reports: list[tuple[str, Any]], folder: Pa
             model_revision=a["model_revision"], location=f"work/{a['path']}"))
     every = [*reports, *extra]
     bundle = bind(model, artifacts=artifacts, reports=every, approvals=made["approvals"],
+                  oracles=oracles,
                   workflow=Workflow(id="demo", kind="export",
                                     plan_sha256=digest_of(made["plan"]),
                                     steps=tuple(s["id"] for s in made["plan"]["steps"])),
@@ -303,25 +304,40 @@ def samples(out: Path, made: dict[str, Any], claims: Claims) -> None:
                  any("REPORT_STALE_REVISION" in c for c in why.values()), why)
     claims.outcomes["mismatched-revision"] = f"{mismatched.status}: REPORT_STALE_REVISION"
 
-    # A wrong pose and an absent runtime: the paired-runtime gate of #316 on the same robot.
+    # An absent runtime: the gate of #316 planned against the frozen oracle, with neither TF
+    # nor MuJoCo there to observe the journey's exports.
+    from rdsa.verify import runtime_gate
+
+    oracle = runtime_gate.load_oracle(ROOT / "tests" / "runtime_gate" / "oracles" /
+                                      "demo_cell.json")
+    gate = runtime_gate.evaluate(oracle, [
+        runtime_gate.not_run("tf", "no ROS here"),
+        runtime_gate.not_run("mujoco", "no MuJoCo here")], subject={
+        "fixture": oracle.fixture, "model_revision": made["revision"],
+        "artifacts": {g: t["artifact"]["digest"] for g, t in made["targets"].items()}})
+    handed = handover_of(made, reports, out / "absent-runtime", [("gate.json", gate)],
+                         [oracle.data]).engineering
+    stages = {s.id: s.status for s in handed.stages}
+    claims.check("absent runtime: not_run, never pass",
+                 gate["status"] == "not_run" and handed.status == "not_run"
+                 and stages.get("runtime") == "not_run",
+                 {"gate": gate["status"], "handover": handed.status, "stages": stages})
+    handed = {"status": handed.status}
+    claims.outcomes["absent-runtime"] = f"{handed['status']}: no runtime observed"
+    import importlib.util
+
+    missing = [m for m in ("mujoco", "trimesh") if importlib.util.find_spec(m) is None]
+    if missing:  # the wrong pose is found by exporting to MJCF and observing it in MuJoCo
+        if os.environ.get("RDSA_REQUIRE_MUJOCO"):
+            claims.check("wrong pose: the simulator extras are installed", False,
+                         f"RDSA_REQUIRE_MUJOCO is set, but {', '.join(missing)} is missing")
+        else:
+            claims.not_run("wrong pose: found by the oracle",
+                           f"{', '.join(missing)} is not installed "
+                           "(pip install -r rdsa/requirements-sim.txt)")
+        return
     import run_gate
 
-    absent = out / "absent-runtime"
-    run_gate.main([str(absent), "--without", "tf", "--without", "mujoco"])
-    gate = json.loads((absent / "gate.json").read_text())
-    handed = json.loads((absent / "handover" / "handover.json").read_text())["engineering"]
-    claims.check("absent runtime: not_run, never pass",
-                 gate["status"] == "not_run" and handed["status"] == "not_run",
-                 {"gate": gate["status"], "handover": handed["status"]})
-    claims.outcomes["absent-runtime"] = f"{handed['status']}: no runtime observed"
-    try:
-        import mujoco  # noqa: F401
-    except ImportError:
-        if os.environ.get("RDSA_REQUIRE_MUJOCO"):
-            claims.check("wrong pose: MuJoCo is installed", False, "RDSA_REQUIRE_MUJOCO is set")
-        else:
-            claims.not_run("wrong pose: found by the oracle", "MuJoCo is not installed")
-        return
     wrong = out / "wrong-pose"
     run_gate.main([str(wrong), "--without", "tf", "--fault", "wrong_yaw"])
     gate = json.loads((wrong / "gate.json").read_text())

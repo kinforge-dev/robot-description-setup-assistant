@@ -11,7 +11,7 @@ Python, HTTP and the offline Designer now all use that core. This page covers:
 ## The exit test
 
 ```bash
-pip install './rdsa[mcp]' -r rdsa/requirements-sim.txt   # MuJoCo for the wrong-pose sample
+pip install './rdsa[mcp]' -r rdsa/requirements-sim.txt   # MuJoCo and trimesh: wrong-pose sample
 python3 tests/acceptance/epic_464.py OUT                 # OUT must not exist
 # optional rollback check, with RDSA from before the epic:
 git worktree add /tmp/before 3309835
@@ -46,7 +46,7 @@ It is synthetic, so it can be shared freely.
 | `stale-artifact` | The report is listed but never counted (`REPORT_STALE_BYTES`). | The bundle's bytes changed after the report was made. |
 | `mismatched-revision` | The report is refused as evidence (`REPORT_STALE_REVISION`). | The bytes are the same, but the report was checked as part of another model. |
 | `wrong-pose` | `fail`, with `FRAME_ORIENTATION_MISMATCH` at the TCP. | The adapter is turned 90 degrees. The frozen oracle catches it in MuJoCo (#316). |
-| `absent-runtime` | `not_run`, never `pass`. | Neither TF nor MuJoCo was observed. |
+| `absent-runtime` | `not_run`, never `pass`. | The #316 gate was planned against the frozen oracle, but neither TF nor MuJoCo observed the exports. |
 
 ## Lanes
 
