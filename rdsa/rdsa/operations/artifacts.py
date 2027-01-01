@@ -94,6 +94,9 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
         reused = _reuse(context, earlier, resolution)
         if reused is not None:
             return reused
+    import os
+
+    adopted = args.adopt and os.path.lexists(workspace.output_root / name_hint)
     artifact, output, preflight = export(service, workspace, resolution,
                                          args.model_copy(update={"output_name": name_hint}),
                                          stop_requested())
@@ -101,10 +104,11 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
     handle = context.handles.issue("artifact", artifact, session=context.session,
                                    workspace=context.workspace)
     context.exported[key] = handle
-    result = answer(artifact, handle, output, preflight, resolution, False)
+    result = answer(artifact, handle, output, preflight, resolution, adopted)
     return Envelope[ArtifactOut](status="ok", summary=short(
-        f"wrote {result.path}: {result.files} files, {result.digest[:19]}…; not verified yet"),
-        result=result)
+        (f"taken up {result.path}: its bytes are what this request writes" if adopted else
+         f"wrote {result.path}: {result.files} files") +
+        f", {result.digest[:19]}…; not verified yet"), result=result)
 
 
 def _reuse(context: Context, earlier: str, resolution: Any) -> Envelope | None:

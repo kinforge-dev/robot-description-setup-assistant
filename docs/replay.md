@@ -16,6 +16,10 @@ flowchart TD
     E --> F["The same JSON answers"]
 ```
 
+A recipe runs from the start each time. To stop at a question, a cancellation or a restart and
+go on later without repeating a write, run it, or a plan of your own, as a workflow
+([workflows.md](workflows.md)): `rdsa workflow cell.recipe.yaml`.
+
 ## Recipes
 
 A recipe writes down one job: the AssemblySpec ([assembly-spec.md](assembly-spec.md)), a load

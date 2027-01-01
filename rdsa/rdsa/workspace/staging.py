@@ -167,6 +167,45 @@ def _publish(workspace: Workspace, name: str, build: Callable[[Path], None],
         shutil.rmtree(work, ignore_errors=True)
 
 
+def adopt_directory(workspace: Workspace, name: str, build: Callable[[Path], None]
+                    ) -> Published | None:
+    """The artifact already at name, if build writes exactly its bytes (#474): a run that
+    stopped after publishing takes up its own work. None when nothing is at name. Other bytes
+    are ARTIFACT_CHANGED. Nothing is replaced or removed outside the staging folder."""
+    from rdsa.contracts.evidence import identify
+
+    parts = Path(name).parts
+    existing = workspace.output_root.joinpath(*parts) if parts else None
+    if existing is None or not os.path.lexists(existing):
+        return None
+    if existing.is_symlink():
+        raise WorkspaceError("WORKSPACE_LINK_ESCAPES", "the output path is a link",
+                             entity=name, next_action="Choose another output name.")
+    work = Path(tempfile.mkdtemp(prefix="adopt-", dir=staging_root(workspace)))
+    try:
+        payload = work / PAYLOAD
+        build(payload)
+        entries = inventory(payload, workspace.limits)
+        if payload.is_file():
+            entries = (Entry(path=existing.name, size=entries[0].size,
+                             sha256=entries[0].sha256),)
+        want = inventory_digest(entries)
+        try:
+            found = identify(existing)
+        except (OSError, ValueError):
+            found = None
+        if found is None or found.digest != want:
+            raise WorkspaceError(
+                "ARTIFACT_CHANGED", "something else is at this output path: its bytes are not "
+                "what this request writes", entity=name, expected=want,
+                observed=found.digest if found else None,
+                next_action="Choose a new output name, or look at what is there; RDSA never "
+                            "replaces it.")
+        return Published(existing, name, tuple(entries), want)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def publish_directory(workspace: Workspace, name: str, build: Callable[[Path], None],
                       expected: Iterable[str] | None = None) -> Published:
     """build(folder) writes the artifact into folder, which does not exist yet."""

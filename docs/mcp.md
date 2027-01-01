@@ -233,6 +233,10 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `propose_collision_proxy` | #268 | Reads one mesh of a draft and **writes** a proposal under the project's outputs; the draft is not changed. See [collision-proxies.md](collision-proxies.md). |
 | `apply_collision_proxy` | #268 | **Writes** one revision of the draft with the reviewed proxy as derived collision geometry. |
 | `discard_collision_proxy` | #268 | Removes a proposal; the draft is not changed. |
+| `plan_workflow` | #477 | Builds a workflow plan, or checks one, and writes nothing: one approved model to several targets (`exports`), a plan of your own of these tools, or a recipe. Refuses before a run what a run would refuse. See [workflows](#plan_workflow-run_workflow-workflow_status-list_workflows-cancel_workflow). |
+| `run_workflow` | #477 | **Writes** through the granular tools, one step at a time, and keeps the plan and its journal in the output folder. Resumes by name after a question, a cancellation or a restart, and never repeats a write. |
+| `workflow_status`, `list_workflows` | #477 | Read a workflow's state, steps, targets and next action, or the workflows there are. Write nothing. |
+| `cancel_workflow` | #477 | **Writes** the journal only: nothing more of the plan runs until `run_workflow` with `restart`. |
 
 ## Privacy
 
@@ -393,6 +397,41 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   `masses_file` and `deliver` (#519): in pair 6 the agent's two `build_robot` calls held every
   mesh binding and mass, 6 KB that took the model about 30 s to write, and it spent 19 s more
   copying the exports into the folders it was asked for. RDSA itself took 3 s.
+
+### plan_workflow, run_workflow, workflow_status, list_workflows, cancel_workflow
+
+These tools run a whole route, with each step's own checks, and keep what happened in the output
+folder. A new conversation, or a new server, can pick it up by the plan's name.
+[workflows.md](workflows.md) describes the plan, the journal and the states.
+
+1. `plan_workflow` with `name` and `exports`. `exports` holds the `resolve_assembly` arguments,
+   the steps before them (draft, generate, edit, finalize), and the targets, each with its
+   options, the losses the user agreed to and its verification levels. `policy` is `all` or
+   `subset`. The answer has the plan (`plan_document`), which you can read or edit. It also has
+   `deferred`, the checks that only a run can decide, and anything that would refuse the plan.
+   Nothing is written.
+2. `run_workflow` with `name` and `plan`. The first call stores the plan. Later calls give only
+   the name.
+3. When the plan stops at a missing fact, such as an STL without a unit, the status is
+   `needs_input` and `needs.field` names the fact. Ask the user, then call `run_workflow` with
+   `name` and `answers: {<field>: <value>}`. Never invent the value.
+4. When it stops at a step to confirm (`next.action: confirm`), show the user why. Two cases:
+   a write that was running when a run stopped, and an approval of a draft that changed since.
+   Call again with `confirm: [<step>]` only when the user agrees.
+5. A finished run gives `targets`: for each target, `refused`, `failed`, `exported` or
+   `verified`, its artifact, model revision, producer, losses and the checks that ran.
+
+The granular tools stay as they are, and a plan calls them. After an edit that you make with
+them, the next `run_workflow` checks what it had done. An approval of a component that changed
+since stops the run with APPROVAL_NOT_CURRENT. A changed model runs the steps after it again.
+
+No argument grants a permission. A level that builds or reaches the network runs only if the
+server was started with that flag. Otherwise it is refused before any step, after a restart
+too.
+
+`build_robot` (#500) is the one-call version of the authoring route, for one session. Use
+`run_workflow` to go on after a restart, to export to several targets from one approved model,
+or to choose which steps run.
 
 ### draft_generate
 
