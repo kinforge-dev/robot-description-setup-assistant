@@ -431,14 +431,15 @@ QUESTIONS: list[dict[str, Any]] = [
                          payload_kg=10.0, payload_meaning="rated_payload")],
      "related": ["diagnostic:PAYLOAD_TERMS_MISSING", "diagnostic:TASK_CONFLICT"],
      "emitted_by": ["rdsa.rules.payload"]},
-    {"name": "mesh_frame", "version": 1,
+    {"name": "mesh_frame", "version": 2,
      "title": "Which frame are my meshes and masses drawn in?",
      "summary": "A mesh file or a centre of mass carries no frame, and RDSA does not guess one. "
      "Every geometry origin and centre of mass in a draft is given in its link's frame, and "
      "draft_generate lists where each link frame is. From a standard DH table, link_i's frame "
      "is DH frame i-1 turned by joint i (its z is joint i's axis), and DH frame i is the named "
      "frame dh_i on link_i; from a modified table, link_i's frame is DH frame i itself. "
-     "base_link is the mount, with DH frame 0 at the table's base transform. From "
+     "base_link is the mount, with DH frame 0, the named frame dh_0, at the table's base "
+     "transform. From "
      "parallel_jaws, palm is the mount turned by the adapter, and each finger frame is "
      "pad_height_m up and half the closed gap out from the palm, with the pads facing.",
      "units": ["m", "rad"],
@@ -446,6 +447,9 @@ QUESTIONS: list[dict[str, Any]] = [
                   "of the same link (such as dh_3, flange or pad_left), add in_frame with that "
                   "frame to the geometry entry or the inertial: RDSA writes the origin in the "
                   "link frame.",
+                  "If it is a frame or link of another link of the same component, such as "
+                  "fingers drawn in the palm frame with the jaws closed, add at_zero: true as "
+                  "well: the data was drawn with every joint at zero.",
                   "If the data is in the link frame, give the origin as it is, or leave it at "
                   "zero.",
                   "If nothing says which frame it is, ask the user; do not search for the "
