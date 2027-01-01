@@ -333,6 +333,40 @@ DIAGNOSTICS: list[dict[str, Any]] = [
                   "--catalog-file.",
                   "An assembly of your own components (source.kind local) needs no catalog."],
      "related": ["example:author-robot-from-dh-table"], "emitted_by": ["rdsa.operations.session"]},
+    # Workflow plans (#473, #474, #477) ----------------------------------------------------------
+    {"code": "SPEC_DUPLICATE_INSTANCE", "version": 1, "title": "Two instances have one id",
+     "summary": "Each instance of an AssemblySpec needs its own id, because parents and frames "
+     "name instances by id. A workflow plan with such a spec is refused before any step runs.",
+     "recovery": ["Give each instance its own id, and name the right one as the parent."],
+     "related": ["example:plan-and-resume-a-workflow"],
+     "emitted_by": ["rdsa.contracts.spec"]},
+    {"code": "APPROVAL_NOT_CURRENT", "version": 1,
+     "title": "The draft changed a component after it was approved",
+     "summary": "run_workflow took up an approval from an earlier run, but the draft changed "
+     "that component since. The plan does not approve the new revision on its own: approving is "
+     "the user's decision.",
+     "recovery": ["Show the user what changed (open_draft, list_approvals).",
+                  "If the user approves the newest revision, call run_workflow again with "
+                  "confirm naming the finalize step. The model and the exports after it run "
+                  "again."],
+     "related": ["example:plan-and-resume-a-workflow"], "emitted_by": ["rdsa.workflow"]},
+    {"code": "WORKFLOW_UNCERTAIN_WRITE", "version": 1,
+     "title": "A step was running when the last run stopped",
+     "summary": "The process stopped during a step that writes, so it may have written. "
+     "Edits, drafts, approvals and exports are checked and taken up without a second write. "
+     "Other steps wait, so they never run twice without you knowing.",
+     "recovery": ["Look at what the step writes in the output folder.",
+                  "Call run_workflow again with confirm naming the step to run it once more."],
+     "related": ["example:plan-and-resume-a-workflow"], "emitted_by": ["rdsa.workflow"]},
+    {"code": "WORKFLOW_PREFLIGHT_REFUSED", "version": 1,
+     "title": "A target was refused before anything was exported",
+     "summary": "Under the policy all, every target's check_export must pass before any export "
+     "is written. The diagnostics after this one name each refusal: a loss the user did not "
+     "agree to, an exporter that is not installed, or an output name that is taken.",
+     "recovery": ["Fix each refusal: ask the user about a loss and add it to "
+                  "allow_approximations, choose another output_name, or drop the target.",
+                  "Or plan again with the policy subset, to export the targets that pass."],
+     "related": ["example:plan-and-resume-a-workflow"], "emitted_by": ["rdsa.workflow"]},
     # Drafts and the authoring route (#492) ---------------------------------------------------
     {"code": "DH_MISSING_BASE", "version": 1, "title": "A DH table does not say where frame 0 "
      "is", "summary": "draft_generate with generator dh_table needs the base transform: where "

@@ -42,6 +42,25 @@ EXAMPLES: list[dict[str, Any]] = [
                   "runtimes": {"mujoco": ">=4.2,<5"}},
      "schema_digest":
          "sha256:f4b10049ddcf404b6cf656a769fc2541f842a34eaf89e554744abc8ff049c772"},
+    {"id": "plan-and-resume-a-workflow", "version": 1,
+     "title": "Plan a robot workflow that pauses at a question and resumes after a restart",
+     "summary": "plan_workflow builds or checks a plan of the granular tools and writes "
+                "nothing: here it refuses a spec with two instances of one id before any step "
+                "runs. run_workflow then runs the plan, stops at a missing fact (needs.field) "
+                "and goes on, in a later call or a new server, with answers. A plan that "
+                "exports one approved model to several targets is plan_workflow with exports.",
+     "tool": "plan_workflow", "arguments": {"name": "cell", "plan": {"steps": [
+         {"id": "resolve", "operation": "resolve_assembly", "arguments": {"spec": {
+             "instances": [
+                 {"id": "arm", "source": {"kind": "catalog", "part": "ur10e"},
+                  "transform": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}},
+                 {"id": "arm", "source": {"kind": "catalog", "part": "ur10e"},
+                  "transform": {"translation_m": [1, 0, 0], "rpy_rad": [0, 0, 0]}}]}}}]}},
+     "expect": {"status": "blocked", "codes": ["SPEC_DUPLICATE_INSTANCE"]},
+     "shows": ["diagnostic:SPEC_DUPLICATE_INSTANCE"],
+     "requires": {"tools": ["plan_workflow", "run_workflow", "workflow_status"]},
+     "schema_digest":
+         "sha256:22ac00d3bb6bc139b4cb9e6dff10438096cfa54c1f9504b0bb15d680fd01c492"},
     {"id": "author-robot-from-dh-table", "version": 2,
      "title": "Build a custom robot arm and gripper from a DH table and meshes",
      "summary": "The authoring route for a robot without an existing URDF: inspect_geometry of "

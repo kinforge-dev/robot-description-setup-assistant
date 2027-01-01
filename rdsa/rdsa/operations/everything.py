@@ -12,6 +12,7 @@ ORDER = (
     "offline", "guidance", "preview", "local", "components", "readiness",
     # the modules that registered themselves after the others before #467
     "authoring", "axes", "build", "datasheets", "exchange", "jobs", "proxies", "compatibility",
+    "workflows",
 )
 
 

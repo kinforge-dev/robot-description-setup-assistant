@@ -6,8 +6,11 @@ a question, is refused, or the process stops, the next run picks up from there. 
 repeat a write, and it checks that the work already done still holds.
 
 The code is in `rdsa/rdsa/workflow/`. It is part of the core, like `rdsa.operations`, so it
-imports no transport. The Python API (`Client.workflow`) and the CLI (`rdsa workflow`) call the
-same functions.
+imports no transport. The Python API (`Client.workflow`), the CLI (`rdsa workflow`) and the MCP
+tools `plan_workflow`, `run_workflow`, `workflow_status`, `list_workflows` and `cancel_workflow`
+(#477, [mcp.md](mcp.md#plan_workflow-run_workflow-workflow_status-list_workflows-cancel_workflow))
+call the same functions. The MCP tools also store the plan, as `.rdsa-workflows/<name>.plan.json`,
+so a later call needs only its name.
 
 ```mermaid
 flowchart TD
@@ -225,4 +228,3 @@ uses the exit codes of [replay.md](replay.md):
 - It does not follow a verification job (`start_verification_job`) across a restart. Jobs run in
   the process that started them ([jobs.md](jobs.md)). After a restart, such a step waits for
   `confirm`.
-- The MCP tools for plans are #477.
