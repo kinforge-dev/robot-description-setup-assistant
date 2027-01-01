@@ -217,12 +217,15 @@ def answer_key_reads(case: Case, calls: list[dict[str, Any]]) -> list[dict[str, 
     order and the names they matched, not the arguments, which can hold the operator's
     paths."""
     inputs = case.data.get("inputs") or {}
-    names = [*ANSWER_KEY, *(Path(n).stem for n in [inputs.get("generator"),
-                                                     *inputs.get("uses", [])] if n)]
+    # A program by its file name, or as a search pattern: demo_robot.py or demo_robot*, not
+    # a robot the agent named demo_robot.
+    programs = {Path(n).name: re.compile(re.escape(Path(n).stem) + r"(\.py|\*)")
+                for n in [inputs.get("generator"), *inputs.get("uses", [])] if n}
     found = []
     for i, call in enumerate(calls):
         text = json.dumps(call.get("input"))
-        hits = sorted({n for n in names if n in text})
+        hits = sorted({n for n in ANSWER_KEY if n in text}
+                      | {n for n, pattern in programs.items() if pattern.search(text)})
         if hits:
             found.append({"call": i, "tool": call.get("name"), "names": hits})
     return found

@@ -48,7 +48,9 @@ INSTRUCTIONS = (
     "field), blocked (refused, see diagnostics) or error. Never guess a payload, frame or mass: "
     "ask, or pass what the user said. To build a robot of your own from a DH table, gripper "
     "parameters and meshes, build_robot runs the whole route (draft, edits, approval, "
-    "assembly, export and verification) in one call and stops at the first question.")
+    "assembly, export and verification) in one call and stops at the first question: give "
+    "its bodies (each mesh and the frame it is drawn in), masses_file and deliver (where the "
+    "user wants the package and URDF), and send everything in the first call.")
 
 
 class _Bounded(logging.Formatter):

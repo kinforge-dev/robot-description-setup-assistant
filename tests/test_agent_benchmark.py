@@ -806,10 +806,13 @@ def test_reads_of_the_answer_key_are_recorded():
              {"name": "Bash", "input": {"command": 'find / -name "demo_robot*"'}},
              {"name": "Read", "input": {"file_path": "/x/benchmarks/mcp-agents/cases/v2/"
                                                      "custom-arm-valid/case.json"}},
-             {"name": "mcp__rdsa__draft_generate", "input": {"file": "arm/dh.csv"}}]
-    assert trial.answer_key_reads(case, calls) == [
-        {"call": 1, "tool": "Bash", "names": ["demo_robot"]},
-        {"call": 2, "tool": "Read", "names": ["mcp-agents"]}]
+             {"name": "mcp__rdsa__draft_generate", "input": {"file": "arm/dh.csv"}},
+             {"name": "mcp__rdsa__build_robot", "input": {"project": "demo_robot"}},
+             {"name": "Bash", "input": {"command": "cat tools/demo_robot.py"}}]
+    assert trial.answer_key_reads(case, calls) == [  # pair 6 named its robot demo_robot
+        {"call": 1, "tool": "Bash", "names": ["demo_robot.py"]},
+        {"call": 2, "tool": "Read", "names": ["mcp-agents"]},
+        {"call": 5, "tool": "Bash", "names": ["demo_robot.py"]}]
 
 
 def test_a_trial_folder_inside_the_checkout_is_refused():
