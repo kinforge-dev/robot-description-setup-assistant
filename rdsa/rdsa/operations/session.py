@@ -61,6 +61,7 @@ class Session:
     components: dict[str, Path] = field(default_factory=dict)  # registry name -> folder (#320)
     privacy: Any = None  # rdsa.privacy.DisclosurePolicy: what a reply may hold (#319)
     offline: Path | None = None  # a bundle of rdsa.offline for build and runtime (#322)
+    hidden: frozenset[str] = frozenset()  # tools the operator keeps from clients (#477)
     _service: Any = None
     _catalog_error: Diagnostic | None = None
     _local_service: Any = None  # without a catalog, for local components only (#451)

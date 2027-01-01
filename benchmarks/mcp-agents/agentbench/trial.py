@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import ARMS
+from . import ARMS, ROUTES
 from .cases import REPO, Case, sha256
 from .score import tree_digest
 
@@ -85,13 +85,16 @@ def catalog_digest(files: list[Path]) -> str:
     return h.hexdigest()
 
 
-def mcp_config(arm: str, workspace: Path, record: Path, catalog: list[Path]) -> dict[str, Any]:
+def mcp_config(arm: str, workspace: Path, record: Path, catalog: list[Path],
+               route: str = "all") -> dict[str, Any]:
     if arm == "baseline":
         return {"mcpServers": {}}
     args = ["-m", "rdsa.mcp", "--input", str(workspace / "inputs"), "--output",
             str(workspace / "output"), "--record-replies", str(record)]
     for file in catalog:
         args += ["--catalog-file", str(file)]
+    for tool in ROUTES[route]:
+        args += ["--hide-tool", tool]
     return {"mcpServers": {"rdsa": {"command": sys.executable, "args": args,
                                     "env": {"PYTHONPATH": str(REPO / "rdsa")}}}}
 
@@ -299,11 +302,15 @@ def usage_of(text: str) -> dict[str, Any] | None:
 
 def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: str,
         model: str, agent: str, time_budget_s: int, catalog: list[Path],
-        env: dict[str, str] | None = None, server: dict[str, Any] | None = None) -> Path:
+        env: dict[str, str] | None = None, server: dict[str, Any] | None = None,
+        route: str = "all") -> Path:
     """One trial. server is check_server's answer, recorded for the MCP arm; an MCP trial
-    without one, or with one that is not ready, is refused before anything runs."""
+    without one, or with one that is not ready, is refused before anything runs. route names
+    the tools the MCP arm's server keeps from the agent (ROUTES)."""
     if arm not in ARMS:
         raise ValueError(f"arm must be one of {ARMS}")
+    if route not in ROUTES or (arm == "baseline" and route != "all"):
+        raise ValueError(f"route must be one of {sorted(ROUTES)}, and all for the baseline")
     extra = {k: v.format(model=model) for k, v in (env or {}).items()}
     have = runtimes(extra)
     wrong = [r for r in case.absent if have.get(r)]
@@ -316,7 +323,8 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
     if arm == "mcp" and not (server or {}).get("ready"):
         why = "; ".join((server or {}).get("problems") or ["the server was not checked"])
         raise RuntimeError(f"the MCP arm's server cannot do the cases' work: {why}")
-    trial_dir = folder / case.id / f"{arm}-{repeat}"
+    name = f"{arm}-{repeat}" if route == "all" else f"{arm}-{route}-{repeat}"
+    trial_dir = folder / case.id / name
     if REPO.resolve() in [trial_dir.resolve(), *trial_dir.resolve().parents]:
         raise RuntimeError(f"{trial_dir} is inside the checkout {REPO}, where the agent finds "
                            "the cases' answers next to its inputs: put --out elsewhere")
@@ -329,7 +337,7 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
     prompt_file.write_text(prompt, encoding="utf-8")
     config = trial_dir / "mcp.json"
     config.write_text(json.dumps(mcp_config(arm, workspace, trial_dir / "replies.jsonl",
-                                            catalog), indent=2), encoding="utf-8")
+                                            catalog, route), indent=2), encoding="utf-8")
     values = {"prompt": prompt, "prompt_file": prompt_file, "workspace": workspace,
               "mcp_config": config, "model": model}
     argv = [part.format(**values) for part in shlex.split(command)]
@@ -354,8 +362,8 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
             "".join(json.dumps(c, sort_keys=True) + "\n" for c in calls), encoding="utf-8")
     streamed = any(v.get("type") == "assistant" for v in _lines(out))
     record = {
-        "benchmark": "rdsa-mcp-agents", "id": f"{case.id}/{arm}-{repeat}", "case": case.id,
-        "arm": arm, "repeat": repeat, "synthetic": False,
+        "benchmark": "rdsa-mcp-agents", "id": f"{case.id}/{name}", "case": case.id,
+        "arm": arm, "repeat": repeat, "synthetic": False, "mcp_route": route,
         "case_set": {"version": int(case.folder.parent.name[1:]), "digest": digest},
         "agent": {"name": agent, "model": model},
         "conditions": {"catalog_digest": catalog_digest(catalog),
@@ -369,10 +377,27 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
         "infrastructure_error": infra, "retries": 0, "manual_edits": 0,
         "answer": final_answer(out), "usage": usage_of(out),
         "tool_calls": call_counts(calls, streamed),
+        "rdsa_replies": reply_statuses(trial_dir / "replies.jsonl") if arm == "mcp" else None,
         "answer_key_reads": answer_key_reads(case, calls) if streamed else None,
         "output_digest": tree_digest(workspace / "output")}
     (trial_dir / "trial.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return trial_dir
+
+
+def reply_statuses(path: Path) -> dict[str, int] | None:
+    """How many of RDSA's replies had each status: ok, needs_input, blocked or error. A reply
+    that is not ok is a failed or refused call the agent had to act on (#477). None if the
+    server recorded nothing."""
+    if not path.is_file():
+        return None
+    found: dict[str, int] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            status = str((json.loads(line).get("reply") or {}).get("status"))
+        except (ValueError, AttributeError):
+            status = "unreadable"
+        found[status] = found.get(status, 0) + 1
+    return found
 
 
 def annotate(trial_dir: Path, retries: int | None = None, manual_edits: int | None = None,
@@ -398,7 +423,8 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)[A-Za-z0-9.
 ABSOLUTE = re.compile(r"(?:/home/|/Users/|/root/|/tmp/|/mnt/|[A-Za-z]:\\\\)[^\s\"'`]*")
 KEEP = ("benchmark", "id", "case", "arm", "repeat", "synthetic", "case_set", "agent",
         "conditions", "elapsed_s", "timed_out", "exit_code", "infrastructure_error", "retries",
-        "manual_edits", "answer", "usage", "tool_calls", "answer_key_reads", "output_digest")
+        "manual_edits", "answer", "usage", "tool_calls", "answer_key_reads", "output_digest",
+        "mcp_route", "rdsa_replies")
 
 
 def redact(text: str) -> str:

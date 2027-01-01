@@ -820,3 +820,70 @@ def test_a_trial_folder_inside_the_checkout_is_refused():
         trial.run(CASES_2["custom-arm-valid"], DIGEST_2, "baseline", 0,
                   cases.REPO / "benchmarks" / "no-trials-here", "true", "m", "f", 5, [])
     assert not (cases.REPO / "benchmarks" / "no-trials-here").exists()
+
+
+# ----------------------------------------------------------------- RDSA's routes (#477)
+
+def test_a_route_hides_tools_from_the_mcp_arm_and_is_recorded(tmp_path):
+    from agentbench import ROUTES, WORKFLOW_TOOLS
+
+    agent, good = tmp_path / "agent.py", tmp_path / "good.urdf"
+    agent.write_text(AGENT)
+    good.write_text(demo_urdf())
+    case = CASES_2["custom-arm-valid"]
+    command = f"{sys.executable} {agent} {{mcp_config}} {good}"
+    folder = trial.run(case, DIGEST_2, "mcp", 3, tmp_path / "trials", command, "m", "fake", 60,
+                       [], server=READY, route="granular")
+    assert folder.name == "mcp-granular-3"
+    args = json.loads((folder / "mcp.json").read_text())["mcpServers"]["rdsa"]["args"]
+    hidden = [args[i + 1] for i, a in enumerate(args) if a == "--hide-tool"]
+    assert hidden == list(ROUTES["granular"]) == ["build_robot", *WORKFLOW_TOOLS]
+    record = json.loads((folder / "trial.json").read_text())
+    assert record["mcp_route"] == "granular" and record["id"].endswith("/mcp-granular-3")
+    assert record["rdsa_replies"] is None  # this fake agent starts no server
+    assert "mcp_route" in trial.anonymous(record, case)
+    plain = trial.mcp_config("mcp", tmp_path, tmp_path / "r.jsonl", [])
+    assert "--hide-tool" not in plain["mcpServers"]["rdsa"]["args"]
+    with pytest.raises(ValueError, match="route"):
+        trial.run(case, DIGEST_2, "baseline", 3, tmp_path / "trials", command, "m", "fake", 60,
+                  [], route="workflow")
+    with pytest.raises(ValueError, match="route"):
+        trial.run(case, DIGEST_2, "mcp", 4, tmp_path / "trials", command, "m", "fake", 60,
+                  [], server=READY, route="fastest")
+
+
+def test_reply_statuses_count_what_rdsa_refused(tmp_path):
+    path = tmp_path / "replies.jsonl"
+    assert trial.reply_statuses(path) is None
+    path.write_text("".join(json.dumps({"tool": t, "reply": {"status": s}}) + "\n" for t, s in [
+        ("get_capabilities", "ok"), ("resolve_assembly", "blocked"),
+        ("resolve_assembly", "ok"), ("run_workflow", "needs_input")]) + "not json\n")
+    assert trial.reply_statuses(path) == {"ok": 2, "blocked": 1, "needs_input": 1,
+                                          "unreadable": 1}
+
+
+def test_routes_are_counted_apart_and_paired_with_each_other():
+    set_ = {"version": 2, "digest": DIGEST_2, "cases": ["x"]}
+    rows = []
+    for i in range(4):
+        rows += [_row("x", "baseline", i, True),
+                 {**_row("x", "mcp", i, True), "mcp_route": "all", "elapsed_s": 60.0},
+                 {**_row("x", "mcp", i, i < 3), "mcp_route": "workflow", "elapsed_s": 40.0,
+                  "rdsa_replies": {"ok": 3}},
+                 {**_row("x", "mcp", i, True), "mcp_route": "granular", "elapsed_s": 90.0,
+                  "rdsa_replies": {"ok": 9, "blocked": 2}}]
+    result = report.report(rows, set_)
+    assert result["pairs"]["matched"] == 4  # MCP against baseline: route all only
+    assert result["arms"]["mcp"]["trials"] == 4
+    counted = result["routes"]["counted"]
+    assert list(counted) == ["all", "workflow", "granular"]
+    assert counted["workflow"]["success"]["count"] == 3
+    assert counted["granular"]["rdsa_replies"] == {"by_status": {"blocked": 8, "ok": 36},
+                                                   "not_ok": 8, "of": 4}
+    assert counted["all"]["rdsa_replies"]["of"] == 0
+    pair = result["routes"]["pairs"]["workflow vs granular"]
+    assert pair["matched"] == 4 and pair["only_granular"] == 1 and pair["only_workflow"] == 0
+    assert pair["median_seconds_saved_by_first"] == 50.0
+    text = report.markdown(result)
+    assert "## RDSA's routes" in text and "| granular |" in text
+    assert "## RDSA's routes" not in report.markdown(report.report(rows[:2], set_))

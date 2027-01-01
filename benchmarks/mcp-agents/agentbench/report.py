@@ -1,9 +1,13 @@
-"""Count the scored trials of both arms and pair them (#267).
+"""Count the scored trials of both arms and pair them (#267), and compare RDSA's routes (#477).
 
 Every rate comes with its numerator, its denominator and a 95 % Wilson interval. Runs are
 paired by case, repeat and agent model, and a pair counts only when its two runs had the
 same conditions. A comparative statement is written only for real runs (not synthetic),
 with enough matched pairs; otherwise the report says why there is none.
+
+MCP trials whose server hid some tools (a route other than "all", see ROUTES) are left out of
+that comparison. They are counted per route instead, with RDSA's failed replies and the cost
+apart, and routes are paired with each other by case, repeat and model.
 """
 from __future__ import annotations
 
@@ -12,7 +16,7 @@ import statistics
 from collections import Counter
 from typing import Any
 
-from . import ARMS, SCORER_VERSION
+from . import ARMS, ROUTES, SCORER_VERSION
 
 Z = 1.959963984540054  # two-sided 95 %
 MIN_PAIRS = 20
@@ -80,7 +84,47 @@ def metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
                                "of": len(times)},
         "usage": usage(scored),
         "rdsa_calls": rdsa_calls(scored),
+        "rdsa_replies": rdsa_replies(scored),
     }
+
+
+def rdsa_replies(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """RDSA's replies by status, summed, and how many were not ok, of the trials whose server
+    recorded them (#477)."""
+    known = [r["rdsa_replies"] for r in rows if r.get("rdsa_replies") is not None]
+    total: Counter[str] = Counter()
+    for found in known:
+        total.update(found)
+    return {"by_status": dict(sorted(total.items())), "not_ok": sum(
+        n for s, n in total.items() if s != "ok"), "of": len(known)}
+
+
+def route_of(row: dict[str, Any]) -> str | None:
+    return (row.get("mcp_route") or "all") if row.get("arm") == "mcp" else None
+
+
+def routes(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Each route's MCP trials counted apart, and each two routes paired (#477)."""
+    present = [r for r in ROUTES if any(route_of(row) == r for row in rows)]
+    counted = {r: metrics([row for row in rows if route_of(row) == r]) for r in present}
+    by: dict[tuple[Any, ...], dict[str, dict[str, Any]]] = {}
+    for row in rows:
+        if row["scored"] and route_of(row) is not None:
+            by.setdefault(_key(row), {})[route_of(row)] = row  # type: ignore[index]
+    paired = {}
+    for i, one in enumerate(present):
+        for two in present[i + 1:]:
+            both = [(v[one], v[two]) for v in by.values() if one in v and two in v
+                    and _condition(v[one]) == _condition(v[two])]
+            b = sum(1 for x, y in both if x["success"] and not y["success"])
+            c = sum(1 for x, y in both if y["success"] and not x["success"])
+            faster = [y["elapsed_s"] - x["elapsed_s"] for x, y in both
+                      if x["success"] and y["success"]]
+            paired[f"{one} vs {two}"] = {
+                "matched": len(both), f"only_{one}": b, f"only_{two}": c,
+                "p_two_sided": sign_test(b, c),
+                "median_seconds_saved_by_first": statistics.median(faster) if faster else None}
+    return {"counted": counted, "pairs": paired}
 
 
 def rdsa_calls(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -136,6 +180,8 @@ def pairs(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def report(rows: list[dict[str, Any]], case_set: dict[str, Any],
            min_pairs: int = MIN_PAIRS) -> dict[str, Any]:
+    every = rows
+    rows = [r for r in rows if route_of(r) in (None, "all")]  # the arms as they always were
     by_arm = {arm: metrics([r for r in rows if r["arm"] == arm]) for arm in ARMS}
     cases = sorted({r["case"] for r in rows})
     by_case = {case: {arm: rate([r for r in rows if r["scored"] and r["case"] == case
@@ -163,7 +209,7 @@ def report(rows: list[dict[str, Any]], case_set: dict[str, Any],
     return {"benchmark": "rdsa-mcp-agents", "scorer_version": SCORER_VERSION,
             "case_set": {k: case_set[k] for k in ("version", "digest") if k in case_set},
             "models": models, "arms": by_arm, "by_case": by_case, "pairs": paired,
-            "comparative_claim": verdict}
+            "comparative_claim": verdict, "routes": routes(every)}
 
 
 def _tokens(u: dict[str, Any]) -> str:
@@ -212,4 +258,16 @@ def markdown(result: dict[str, Any]) -> str:
               f"with MCP, {p['only_baseline']} only without, {p['neither']} neither), "
               f"{len(p['unmatched'])} unmatched.", "",
               f"Comparative claim: {result['comparative_claim']}.", ""]
+    counted = result.get("routes", {}).get("counted", {})
+    if set(counted) - {"all"}:
+        lines += ["## RDSA's routes", "", "| Route | success | median time | RDSA calls, "
+                  "median | replies not ok | list price |", "|---|---|---|---|---|---|"]
+        for name, m in counted.items():
+            lines.append(f"| {name} | {cell(m['success'])} | "
+                         f"{m['time_to_accepted_s']['median']} s | {m['rdsa_calls']['median']} | "
+                         f"{m['rdsa_replies']['not_ok']} of {m['rdsa_replies']['of']} trials | "
+                         f"{m['usage']['list_price_usd']} USD |")
+        lines += ["", *(f"{k}: {v['matched']} matched pairs, p = {v['p_two_sided']}, median "
+                        f"{v['median_seconds_saved_by_first']} s saved by the first."
+                        for k, v in result["routes"]["pairs"].items()), ""]
     return "\n".join(lines)

@@ -169,7 +169,8 @@ def get_capabilities(context: Context, args: CapabilitiesInput) -> Envelope:
         readable=["assembly-spec 1.x", "assembly.json 1", "URDF", "ROS 2 package folder",
                   "package ZIP", "STL, OBJ or COLLADA mesh of a part of your own"],
         targets=targets if args.detail else [_short_target(t) for t in targets],
-        workspace=workspace, tools=sorted(TOOLS), execution=execution, privacy=privacy,
+        workspace=workspace, tools=sorted(set(TOOLS) - context.hidden), execution=execution,
+        privacy=privacy,
         geometry=[r.model_dump(mode="json") if args.detail else
                   {k: v for k, v in r.model_dump(mode="json").items() if k != "operations"}
                   for r in geometry_readers()],

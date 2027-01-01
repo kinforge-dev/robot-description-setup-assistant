@@ -249,6 +249,11 @@ Without `--allow-network` the process refuses every connection to another comput
 starts. See [privacy.md](privacy.md) for the data boundaries, the categories and how to review
 what was sent.
 
+`--hide-tool NAME`, given once per tool, keeps a tool from clients: it is not listed, not
+callable and not in `get_capabilities`, and the server's instructions name only the tools that
+are left. The agent benchmark uses it to compare `build_robot`, the workflow tools and the
+granular tools (#477, #526). `get_capabilities` cannot be hidden.
+
 ### inspect_description
 
 - Input: `path` relative to the input folder, and optionally `entry`, `target` and
