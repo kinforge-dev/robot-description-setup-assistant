@@ -12,6 +12,7 @@ unchanged component gives the same handle (#499), and every export gets a new fo
 """
 from __future__ import annotations
 
+import os
 from typing import Any, Literal
 
 from pydantic import Field
@@ -19,7 +20,7 @@ from pydantic import Field
 from rdsa.operations import OPERATIONS as TOOLS
 from rdsa.operations import Envelope, Model, call, register, short
 from rdsa.operations import Operation as Tool
-from rdsa.operations.authoring import EditIn, FrameOut, Placement
+from rdsa.operations.authoring import IDENTITY, EditIn, FrameOut, Placement
 from rdsa.operations.session import Context
 
 # The cheapest verification level a target offers, in this order; build and runtime start
@@ -45,14 +46,47 @@ class ComponentIn(Model):
                                  "without a parent). Required, even when it is zero")
 
 
+class BodyIn(Model):
+    link: str = Field(description="<component>/<link>, such as demo_arm/link_3")
+    mesh: str | None = Field(default=None, description="Mesh file, relative to the "
+                             "component's folder; None for a mass without a mesh")
+    unit: str | None = Field(default=None, description="The mesh file's length unit: mm, cm, "
+                             "m or in. Required for STL and OBJ, which carry none")
+    in_frame: str | None = Field(default=None, description="The named frame of this link "
+                                 "the mesh and its mass are drawn in, such as dh_3, flange or "
+                                 "pad_left; None: the link frame")
+    origin: Placement | None = Field(default=None, description="Where the piece's drawing "
+                                     "frame is in that frame, for data drawn elsewhere; the "
+                                     "mesh and its mass are both in the drawing frame. None: "
+                                     "the same frame")
+
+
+class Deliver(Model):
+    package: str | None = Field(default=None, description="Output-relative folder to copy "
+                                "the ros2_description package to, such as package")
+    urdf: str | None = Field(default=None, description="Output-relative file to write one "
+                             "expanded URDF to, such as robot.urdf. Its meshes are those of the "
+                             "package when it is delivered too, else a meshes folder beside it")
+
+
 class BuildInput(Model):
     project: str = Field(description="Folder name of the draft under the output folder")
     id: str = Field(description="Project and assembly id: lower case letters, digits and _")
     components: list[ComponentIn] = Field(min_length=1, max_length=8)
+    bodies: list[BodyIn] = Field(
+        default_factory=list, max_length=64, description="Each link's mesh, and the frame it "
+        "and its mass are drawn in: written as geometry (visual and collision) and, with "
+        "masses_file, as the inertial. Shorter than the same edits")
+    masses_file: str | None = Field(
+        default=None, description="Input-relative YAML or JSON mapping <component>/<link> to "
+        "{mass_kg, center_of_mass: {translation_m, rpy_rad}, inertia: {ixx, ixy, ixz, iyy, iyz, "
+        "izz}}, read by RDSA so that nothing is copied by hand. Each is in the frame its body "
+        "names (in_frame), else in the link frame")
     edits: list[EditIn] = Field(
-        default_factory=list, max_length=200, description="One edit_draft batch after the "
-        "components exist: bind each mesh (path relative to the component's folder, with its "
-        "unit) and set the mass properties the user gave. Paths <component>/links/<link>/...")
+        default_factory=list, max_length=200, description="More edit_draft edits, after those "
+        "of bodies and masses_file, in the same batch. Paths <component>/links/<link>/...")
+    deliver: Deliver | None = Field(default=None, description="Also copy the exports to the "
+                                    "paths the user asked for, under the output folder")
     targets: list[str] = Field(
         default=["urdf_bundle"], min_length=1, max_length=4,
         description="Target ids from get_capabilities, such as urdf_bundle and "
@@ -87,8 +121,10 @@ class BuildOut(Model):
     tcp_xyz_m: tuple[float, float, float] | None = None
     exports: list[Exported] = Field(default_factory=list)
     frames: dict[str, list[FrameOut]] = Field(default_factory=dict, description=(
-        "Component -> its link and named frames, from draft_generate in this call: where to "
-        "put mesh and inertial origins. Call without edits first to read them."))
+        "Component -> its link and named frames, from draft_generate in this call. Data drawn "
+        "in one of them needs no reading first: name it as a body's in_frame"))
+    delivered: dict[str, str] = Field(default_factory=dict, description="package, urdf -> "
+                                      "the output-relative path written")
     steps: list[Step] = Field(default_factory=list)
 
 
@@ -101,6 +137,138 @@ def _level(context: Context, target: str) -> str | None:
             return next((name for name in LEVELS
                          if (levels.get(name) or {}).get("available")), None)
     return None
+
+
+def _refused(code: str, path: str, message: str, next_action: str, **more: Any) -> Exception:
+    from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
+
+    return DiagnosticError([Diagnostic(code=code, path=path, message=message,
+                                       next_action=next_action, **more)])
+
+
+def _masses(context: Context, file: str) -> dict[str, Any]:
+    import json
+
+    import yaml
+
+    text = context.folders(write=False).input_path(file).read_text(encoding="utf-8")
+    try:
+        found = json.loads(text) if file.endswith(".json") else yaml.safe_load(text)
+    except (ValueError, yaml.YAMLError) as error:
+        raise _refused("ARGUMENT_INVALID", "masses_file", f"{file} is not YAML or JSON: "
+                       f"{str(error)[:200]}", "Give a file that maps <component>/<link> to "
+                       "its mass properties.") from error
+    if not isinstance(found, dict) or not all(isinstance(v, dict) for v in found.values()):
+        raise _refused("ARGUMENT_INVALID", "masses_file", f"{file} does not map "
+                       "<component>/<link> to mass properties", "Write one entry per link: "
+                       "demo_arm/link_1: {mass_kg: ..., center_of_mass: ..., inertia: ...}.")
+    return found
+
+
+def _body_edits(context: Context, args: BuildInput) -> list[dict[str, Any]]:
+    """The edits that bodies and masses_file stand for: a mesh (role both) per body, and the
+    inertial of each link in the masses file, in the frame its body names."""
+    ids = {c.id for c in args.components}
+    frame_of: dict[str, BodyIn] = {}
+    edits: list[dict[str, Any]] = []
+    for i, body in enumerate(args.bodies):
+        component, _, link = body.link.partition("/")
+        if component not in ids or not link or "/" in link:
+            raise _refused("ARGUMENT_INVALID", f"bodies.{i}.link", f"{body.link} is not "
+                           "<component>/<link> of a component of this call",
+                           "Write the link as <component>/<link>, such as demo_arm/link_3.")
+        frame_of[body.link] = body
+        if body.mesh is None:
+            continue
+        mesh: dict[str, Any] = {"path": body.mesh, **({"unit": body.unit} if body.unit else {})}
+        entry: dict[str, Any] = {"id": "body", "role": "both", "shape": "mesh", "mesh": mesh,
+                                 "origin": (body.origin.model_dump() if body.origin
+                                            else dict(IDENTITY))}
+        if body.in_frame:
+            entry["in_frame"] = body.in_frame
+        edits.append({"op": "set", "path": f"{component}/links/{link}/geometry",
+                      "value": [entry]})
+    for key, value in (_masses(context, args.masses_file) if args.masses_file else {}).items():
+        component, _, link = str(key).partition("/")
+        if component not in ids or not link or "/" in link:
+            raise _refused("ARGUMENT_INVALID", "masses_file", f"{key} in {args.masses_file} is "
+                           "not <component>/<link> of a component of this call",
+                           "Name each entry <component>/<link>, with the ids of this call.",
+                           entity=str(key))
+        inertial = dict(value)
+        drawn = frame_of.get(str(key))
+        if drawn is not None and "in_frame" not in inertial:
+            inertial = _in_drawing_frame(inertial, drawn)
+        edits.append({"op": "set", "path": f"{component}/links/{link}/inertial",
+                      "value": inertial})
+    return edits
+
+
+def _in_drawing_frame(inertial: dict[str, Any], body: BodyIn) -> dict[str, Any]:
+    """An inertial given in the body's drawing frame, moved into its in_frame."""
+    from rdsa.authoring import frames as F
+    from rdsa.contracts.spec import Transform
+
+    if body.origin is not None:
+        com = Transform(**(inertial.get("center_of_mass") or IDENTITY))
+        inertial["center_of_mass"] = F.to_transform(F.times(
+            F.from_transform(Transform(**body.origin.model_dump())),
+            F.from_transform(com))).model_dump(exclude_none=True)
+    if body.in_frame:
+        inertial["in_frame"] = body.in_frame
+    return inertial
+
+
+def _deliver(context: Context, deliver: Deliver, exports: list[Exported]) -> dict[str, str]:
+    """Copies of the exports where the user asked for them; never over anything."""
+    import shutil
+
+    from rdsa.workspace import publish_directory, publish_file
+
+    workspace = context.folders()
+    root = workspace.output_root
+    by_target = {e.target: root / e.path for e in exports}
+    done: dict[str, str] = {}
+    package_dir = None
+    if deliver.package:
+        if "ros2_description" not in by_target:
+            raise _refused("ARGUMENT_CONFLICT", "deliver.package", "a package is delivered "
+                           "from the ros2_description export", "Add ros2_description to "
+                           "targets, or leave deliver.package out.")
+        package_dir = next(p.parent for p in sorted(by_target["ros2_description"].rglob(
+            "package.xml")))
+        publish_directory(workspace, deliver.package,
+                          lambda folder: shutil.copytree(package_dir, folder))  # type: ignore[arg-type]
+        done["package"] = deliver.package
+    if deliver.urdf:
+        target = root / deliver.urdf
+        if package_dir is not None:
+            import xml.etree.ElementTree as ET
+
+            name = (ET.parse(package_dir / "package.xml").getroot().findtext("name") or "")
+            flat = sorted((package_dir / "urdf").glob("*.urdf"))
+            if not flat:
+                raise _refused("EXPORT_NO_URDF", "deliver.urdf", "the package has no expanded "
+                               "URDF to copy", "Deliver urdf from the urdf_bundle target.")
+            relative = os.path.relpath(root / deliver.package, target.parent)  # type: ignore[operator]
+            text = flat[0].read_text(encoding="utf-8").replace(
+                f"package://{name.strip()}/", relative.replace(os.sep, "/") + "/")
+        elif "urdf_bundle" in by_target:
+            found = sorted(by_target["urdf_bundle"].rglob("*.urdf"))
+            source = found[0]
+            text = source.read_text(encoding="utf-8")
+            for folder in sorted(p for p in source.parent.iterdir() if p.is_dir()):
+                beside = os.path.relpath(target.parent / folder.name, root)
+                publish_directory(workspace, beside,
+                                  lambda into, f=folder: shutil.copytree(f, into))  # type: ignore[misc]
+                done[f"urdf {folder.name}"] = beside
+        else:
+            raise _refused("ARGUMENT_CONFLICT", "deliver.urdf", "a URDF is delivered from the "
+                           "ros2_description or urdf_bundle export", "Add one of them to "
+                           "targets, or leave deliver.urdf out.")
+        publish_file(workspace, deliver.urdf, text.encode("utf-8"))
+        done["urdf"] = deliver.urdf
+    return done
 
 
 def build_robot(context: Context, args: BuildInput) -> Envelope:
@@ -152,9 +320,10 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
             return stop(made)
         revision = made.result.revision  # type: ignore[union-attr]
         out.frames[component.id] = list(made.result.frames)  # type: ignore[union-attr]
-    if args.edits:
+    edits = [*_body_edits(context, args), *(e.model_dump() for e in args.edits)]
+    if edits:
         edited = step("edit_draft", {"project": args.project, "expected_revision": revision,
-                                     "edits": [e.model_dump() for e in args.edits]})
+                                     "edits": edits})
         if edited.status != "ok":
             out.revision = revision
             return stop(edited)
@@ -202,10 +371,13 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
         out.exports.append(Exported(target=target, artifact=artifact.artifact,
                                     path=artifact.path, digest=artifact.digest,
                                     verified=verified))
+    if args.deliver is not None:
+        out.delivered = _deliver(context, args.deliver, out.exports)
     done = "; ".join(f"{e.target} at {e.path}" + (f" ({e.verified})" if e.verified else
                                                     " (not verified)") for e in out.exports)
     return Envelope[BuildOut](status="ok", summary=short(
-        f"{args.id}: {len(out.handles)} components, {len(out.steps)} steps; {done}"),
+        f"{args.id}: {len(out.handles)} components, {len(out.steps)} steps; {done}"
+        + "".join(f"; {k} at {v}" for k, v in out.delivered.items())),
         result=out)
 
 
@@ -214,7 +386,9 @@ register(Tool(
     description="WRITES a draft, approved parts and exports under the output folder: "
     "create_draft (or open_draft when it exists), draft_generate of each component not in the "
     "draft yet, one edit_draft batch, draft_questions, finalize_draft, resolve_assembly, "
-    "export_model of each target and verify_artifact, with the same checks as each of those. "
+    "export_model of each target and verify_artifact, with the same checks as each of those; "
+    "then, with deliver, copies the package and one URDF to the paths asked for. bodies and "
+    "masses_file bind every mesh and mass in one short call: RDSA reads the masses itself. "
     "Stops at the first answer that is not ok and returns it, with the step and what was done "
     "before it: answer it by calling again with the same arguments and the answering edits "
     "added. Guesses nothing: every mesh unit, mass and transform comes from the arguments.",

@@ -52,7 +52,8 @@ EXAMPLES: list[dict[str, Any]] = [
                 "resolve_assembly with source.kind local, export_model to a URDF bundle or ROS "
                 "2 description package, and verify_artifact. Needs no catalog and no ROS. "
                 "build_robot runs all of it in one call with the same checks, and stops at "
-                "the first question.",
+                "the first question; its bodies, masses_file and deliver bind every mesh, "
+                "read the masses from their file and copy the exports where asked.",
      "tool": "create_draft", "arguments": {"project": "robot", "id": "robot"},
      "expect": {"status": "ok"},
      "shows": ["target:urdf_bundle", "target:ros2_description"],

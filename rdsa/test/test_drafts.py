@@ -417,6 +417,90 @@ def test_build_robot_runs_the_authoring_route_and_continues_after_a_question(tmp
     assert all((work / e.path).is_dir() for e in built.result.exports)
 
 
+def _bodies_call(source):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+
+    zero = {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}
+    bodies = []
+    for component, link, path, unit, _size, _centre in demo_robot.PIECES:
+        body = {"link": f"{component}/{link}", "mesh": path.split("/", 1)[1], "unit": unit}
+        if link.startswith("link_"):
+            body["in_frame"] = f"dh_{link[5:]}"
+        if link.startswith("finger"):  # drawn in the palm frame, closed: the pad is 0.1 up
+            body["origin"] = {"translation_m": [0, 0, -0.1], "rpy_rad": [0, 0, 0]}
+        bodies.append(body)
+    return {"project": "demo", "id": "demo", "targets": ["ros2_description", "urdf_bundle"],
+            "bodies": bodies, "masses_file": "masses.yaml", "profile": "dynamic",
+            "components": [
+                {"id": "demo_arm", "generator": "dh_table", "file": "arm/dh.csv",
+                 "folder": "arm", "base": zero, "transform": zero},
+                {"id": "demo_jaws", "generator": "parallel_jaws", "file": "gripper/jaws.yaml",
+                 "folder": "gripper", "parent": {"component": "demo_arm"}, "transform": zero}]}
+
+
+def test_build_robot_reads_bodies_and_masses_and_delivers_where_asked(tmp_path):
+    """#519 (benchmark #437, pair 6): the MCP agent spent about 30 s typing every mesh binding and
+    mass into two build_robot calls and 19 s copying the exports into the folders asked for.
+    Now bodies and masses_file say it in a few lines, and deliver writes the package and one
+    URDF there. The result is scored by the benchmark's own scorer against case set v2."""
+    import json
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    sys.path.insert(0, str(ROOT / "benchmarks" / "mcp-agents"))
+    import demo_robot
+    from agentbench import cases, score, urdf
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    args = {**_bodies_call(source), "deliver": {"package": "package", "urdf": "robot.urdf"}}
+    assert len(json.dumps(args)) < 3000  # pair 6's second call was 5.7 KB
+    built = server.call(context, TOOLS["build_robot"], args)
+    assert built.status == "ok", built.diagnostics
+    assert built.result.delivered == {"package": "package", "urdf": "robot.urdf"}
+    assert (work / "package" / "package.xml").is_file()
+    robot = urdf.parse((work / "robot.urdf").read_text())
+    _digest, found = cases.load(2)
+    status, notes = score.compare_bodies(robot, found["custom-arm-valid"].bodies())
+    assert status == "PASS", notes
+    assert score.compare_frames(robot, found["custom-arm-valid"].frames())[0] == "PASS"
+    meshes = urdf.collisions(robot, work / "robot.urdf", work)
+    assert meshes and not [g.problem for g in meshes if g.problem]  # into the package
+    again = server.call(context, TOOLS["build_robot"], args)
+    assert [d.code for d in again.diagnostics] == ["OUTPUT_EXISTS"]  # never over anything
+
+
+@pytest.mark.parametrize("change,code", [
+    ({"masses_file": "arm/dh.csv"}, "ARGUMENT_INVALID"),
+    ({"bodies": [{"link": "nobody/link_1", "mesh": "x.stl", "unit": "mm"}]},
+     "ARGUMENT_INVALID"),
+    ({"deliver": {"package": "package"}, "targets": ["urdf_bundle"]}, "ARGUMENT_CONFLICT")])
+def test_build_robot_refuses_bodies_masses_or_deliveries_it_cannot_use(tmp_path, change, code):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    answer = server.call(context, TOOLS["build_robot"], {**_bodies_call(source), **change})
+    assert answer.status != "ok"
+    assert [d.code for d in answer.diagnostics][:1] == [code], answer.diagnostics
+
+
 def test_build_robot_refuses_a_parent_outside_the_call(tmp_path):
     from rdsa.mcp import server
     from rdsa.mcp.tools import TOOLS
