@@ -79,7 +79,8 @@
    "--input",
    "--log-level",
    "--offline-bundle",
-   "--output"
+   "--output",
+   "--target-plugin"
   ]
  },
  "console_scripts": {
@@ -986,6 +987,7 @@
     },
     "output": {
      "fields": [
+      "adapters",
       "catalog",
       "execution",
       "geometry",

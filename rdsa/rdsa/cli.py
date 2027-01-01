@@ -72,6 +72,9 @@ def parser() -> argparse.ArgumentParser:
     top.add_argument("--offline-bundle", type=Path,
                      help="build and runtime verification from this prepared bundle, with no "
                           "network (docs/offline.md)")
+    top.add_argument("--target-plugin", action="append", default=[], metavar="ID",
+                     help="load the export target ID from an installed adapter package "
+                          "(docs/target-adapters.md); may be given more than once")
     top.add_argument("--log-level", default="WARNING")
     commands = top.add_subparsers(dest="command", required=True, metavar="command")
     for name, tool_name in COMMANDS.items():
@@ -285,7 +288,7 @@ def context_of(options: argparse.Namespace) -> Any:
             raise ValueError(f"--offline-bundle {options.offline_bundle} has no manifest.json")
         offline = Offline(sources=bundle)
     context = Context(load_catalog=partial(load_catalog, [Path(f) for f in options.catalog_file]),
-                      registry=default_registry(offline),
+                      registry=default_registry(offline, options.target_plugin),
                       inputs=options.input.resolve() if options.input else None,
                       outputs=options.output.resolve() if options.output else None,
                       offline=bundle)

@@ -87,6 +87,8 @@ class Capabilities(Model):
     privacy: dict[str, Any] | None = None  # levels, grants, account and telemetry (#319)
     geometry: list[dict[str, Any]] | None = None  # each geometry reader and its operations (#310)
     sources: list[SourceState] = []  # each instance source and whether it works here (#469)
+    adapters: list[dict[str, Any]] = []  # installed target adapters: enabled, disabled or
+    # refused, and why (#478)
 
 
 def _short_target(target: dict[str, Any]) -> dict[str, Any]:
@@ -173,6 +175,7 @@ def get_capabilities(context: Context, args: CapabilitiesInput) -> Envelope:
         geometry=[r.model_dump(mode="json") if args.detail else
                   {k: v for k, v in r.model_dump(mode="json").items() if k != "operations"}
                   for r in geometry_readers()],
+        adapters=[a.summary() for a in getattr(context.registry, "adapters", ())],
         sources=[SourceState(
             kind="local", available=context.inputs is not None or context.outputs is not None,
             needs="an output folder for drafts, or an input folder for import_part; no ROS "

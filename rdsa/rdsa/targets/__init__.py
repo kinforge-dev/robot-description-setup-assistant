@@ -27,7 +27,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -36,6 +36,7 @@ from rdsa.contracts.evidence import Runtime
 from rdsa.contracts.model import ResolvedModel
 
 Support = Literal["preserved", "mapped", "approximated", "unsupported", "unchecked"]
+SUPPORTS = get_args(Support)
 SHOWN = 20  # entities named per loss; the count says how many there are
 
 # What a model is made of (#470): catalog parts only; parts of the user's own only, at least one
@@ -184,6 +185,7 @@ def features(model: ResolvedModel) -> dict[str, list[str]]:
 class Registry:
     def __init__(self) -> None:
         self._targets: dict[str, Target] = {}
+        self.adapters: list[Any] = []  # rdsa.targets.plugins.Adapter: installed adapters (#478)
 
     def register(self, target: Target) -> Target:
         if target.id in self._targets:
