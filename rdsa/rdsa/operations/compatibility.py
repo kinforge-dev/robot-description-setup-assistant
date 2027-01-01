@@ -57,7 +57,7 @@ def check_export(context: Context, args: CheckInput) -> Envelope:
     from rdsa.service.mixed import source_kind
 
     resolution = context.resolution(args.model)
-    service = context.service(catalog=False)
+    service = context.service_for(resolution.spec)
     registry = service.targets
     offline = context.offline is not None
 

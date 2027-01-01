@@ -50,7 +50,10 @@ Say what is current with `--artifact` (an export folder or file, digested now), 
 digest, such as a Doctor `input_digest`), `--options` (the export options as JSON) and
 `--runtime name=version`. Evidence about other bytes (`REPORT_STALE_BYTES`), options
 (`REPORT_PRODUCER_CHANGED`) or runtime versions (`REPORT_RUNTIME_CHANGED`) is shown as STALE with
-the reason and does not count. Without any of them, freshness is "not checked".
+the reason and does not count. A report that does not say which bytes it checked, when the
+current bytes are given, or which options it was made with, when the current options are given,
+is shown as UNCONFIRMED (`REPORT_IDENTITY_UNKNOWN`) and does not count either (#468). Without any
+of them, freshness is "not checked".
 
 ## Use it
 

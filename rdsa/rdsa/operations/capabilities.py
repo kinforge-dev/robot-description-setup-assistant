@@ -44,6 +44,14 @@ class CatalogState(Model):
     source: str
 
 
+class SourceState(Model):
+    """One kind of instance source of an AssemblySpec and what it needs here (#469)."""
+    kind: str  # local or catalog
+    available: bool
+    needs: str
+    reason: str | None = None  # why it is not available
+
+
 class RosState(Model):
     distro: str | None  # from ROS_DISTRO, as the sourced setup file sets it
     ament_index: bool
@@ -78,6 +86,7 @@ class Capabilities(Model):
     execution: ExecutionState | None = None  # (#319)
     privacy: dict[str, Any] | None = None  # levels, grants, account and telemetry (#319)
     geometry: list[dict[str, Any]] | None = None  # each geometry reader and its operations (#310)
+    sources: list[SourceState] = []  # each instance source and whether it works here (#469)
 
 
 def _short_target(target: dict[str, Any]) -> dict[str, Any]:
@@ -103,10 +112,12 @@ def get_capabilities(context: Context, args: CapabilitiesInput) -> Envelope:
         catalog = CatalogState(available=True, parts=len(parts),
                                revision=service.catalog_revision,
                                source=getattr(service.catalog, "source", "installed packages"))
+        unavailable = None
     except DiagnosticError as error:
         # Not an error here: only catalog parts need it, the authoring route does not (#483).
         missing += [d.model_copy(update={"severity": "warning"}) for d in error.diagnostics]
         catalog = CatalogState(available=False, source="none")
+        unavailable = error.diagnostics[0].message if error.diagnostics else "not loaded"
     ros = RosState(distro=os.environ.get("ROS_DISTRO") or None,
                    ament_index=importlib.util.find_spec("ament_index_python") is not None,
                    xacro=shutil.which("xacro") is not None,
@@ -161,7 +172,15 @@ def get_capabilities(context: Context, args: CapabilitiesInput) -> Envelope:
         workspace=workspace, tools=sorted(TOOLS), execution=execution, privacy=privacy,
         geometry=[r.model_dump(mode="json") if args.detail else
                   {k: v for k, v in r.model_dump(mode="json").items() if k != "operations"}
-                  for r in geometry_readers()])
+                  for r in geometry_readers()],
+        sources=[SourceState(
+            kind="local", available=context.inputs is not None or context.outputs is not None,
+            needs="an output folder for drafts, or an input folder for import_part; no ROS "
+                  "and no catalog", reason=None if context.inputs or context.outputs else
+            "this server has neither an input nor an output folder"),
+            SourceState(kind="catalog", available=catalog.available,
+                        needs="a catalog file (--catalog-file) or a sourced ROS 2 workspace "
+                              "with the robot packages, and xacro", reason=unavailable)])
     summary = (f"{catalog.parts} catalog parts" if catalog.available else "no catalog") + \
         f", ROS {ros.distro or 'not sourced'}, {len(targets)} targets, " + \
         ("exports allowed" if workspace.writable else "read-only")

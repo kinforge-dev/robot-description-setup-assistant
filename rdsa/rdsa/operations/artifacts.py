@@ -11,7 +11,7 @@ from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import VerificationReport
 from rdsa.operations import Envelope, Needs, register, short
 from rdsa.operations import Operation as Tool
-from rdsa.operations.session import HANDLE_TTL_S, Context, _names_catalog, with_payload
+from rdsa.operations.session import HANDLE_TTL_S, Context, with_payload
 from rdsa.service.artifacts import ArtifactOut, ExportInput, VerifyInput
 from rdsa.service.resolved import ResolveInput, Summary
 from rdsa.service.resolved import summary as summarize
@@ -29,7 +29,7 @@ def resolve_assembly(context: Context, args: ResolveInput) -> Envelope:
     spec = with_payload(args)
     if isinstance(spec, Needs):
         return Envelope[Summary](status="needs_input", summary=short(spec.question), needs=spec)
-    service = context.service(catalog=_names_catalog(spec))
+    service = context.service_for(spec)
     resolution = service.resolution(spec)
     blocking = resolution.task.blocking
     incomplete = [] if blocking else _incomplete(resolution)
@@ -84,25 +84,16 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
     resolution = context.resolution(args.model)
     check_revision(resolution, args.expected_revision)  # before any reuse (#447)
     name_hint = args.output_name
-    service = context.service(catalog=_names_catalog(resolution.spec))
+    service = context.service_for(resolution.spec)
     if name_hint is None:
         revision = resolution.model.identity.model_revision or "unpinned"
         name_hint = f"{resolution.model.name}-{args.target}-{revision[:8]}"
-    key = request_key(resolution, args, name_hint)
+    key = request_key(resolution, args, name_hint, service.targets)
     earlier = context.exported.get(key)
     if earlier is not None:  # the same request again: the same artifact, if it is unchanged
-        from rdsa.contracts.diagnostics import DiagnosticError
-        from rdsa.contracts.evidence import identify
-
-        try:
-            held = context.handles.resolve(earlier, "artifact", session=context.session,
-                                           workspace=context.workspace)
-            if identify(held.path).digest == held.identity.digest:
-                result = answer(held, earlier, held.output, held.preflight, resolution, True)
-                return Envelope[ArtifactOut](status="ok", summary=short(
-                    f"already written: {result.path} ({result.digest[:19]}…)"), result=result)
-        except (DiagnosticError, OSError, ValueError):
-            pass
+        reused = _reuse(context, earlier, resolution)
+        if reused is not None:
+            return reused
     artifact, output, preflight = export(service, workspace, resolution,
                                          args.model_copy(update={"output_name": name_hint}),
                                          stop_requested())
@@ -114,6 +105,37 @@ def export_model(context: Context, args: ExportInput) -> Envelope:
     return Envelope[ArtifactOut](status="ok", summary=short(
         f"wrote {result.path}: {result.files} files, {result.digest[:19]}…; not verified yet"),
         result=result)
+
+
+def _reuse(context: Context, earlier: str, resolution: Any) -> Envelope | None:
+    """The answer of an earlier export of the same request, checked first (#468): its handle
+    must still hold and its recorded inventory must still be the bytes on disk. An expired
+    handle or a removed folder is no reuse: export again. Changed bytes are refused, since the
+    path is taken by something that is no longer what was exported."""
+    from rdsa.contracts.evidence import identify
+    from rdsa.service.artifacts import answer
+
+    try:
+        held = context.handles.resolve(earlier, "artifact", session=context.session,
+                                       workspace=context.workspace)
+    except DiagnosticError:
+        return None
+    if held.path.is_symlink() or not held.path.exists():
+        return None
+    try:
+        now = identify(held.path).digest
+    except (OSError, ValueError):
+        now = None
+    if now != held.identity.digest:
+        raise DiagnosticError([Diagnostic(
+            code="ARTIFACT_CHANGED", entity=held.relative, expected=held.identity.digest,
+            observed=now, message="the earlier export of this request was changed on disk "
+            "since it was written; no earlier result applies to it",
+            next_action="Give another output_name, or remove the changed folder and export "
+                        "again.")])
+    result = answer(held, earlier, held.output, held.preflight, resolution, True)
+    return Envelope[ArtifactOut](status="ok", summary=short(
+        f"already written: {result.path} ({result.digest[:19]}…)"), result=result)
 
 
 def verify_artifact(context: Context, args: VerifyInput) -> Envelope:

@@ -11,13 +11,10 @@ Gazebo Harmonic and Webots R2025a.
 """
 from __future__ import annotations
 
-import shutil
-import tempfile
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Literal
 
-from rdsa.contracts.diagnostics import Check, Diagnostic, DiagnosticError
+from rdsa.contracts.diagnostics import Check, Diagnostic
 from rdsa.contracts.model import ResolvedModel
 
 from . import (
@@ -31,7 +28,7 @@ from . import (
     Target,
     Verifier,
 )
-from .portable import _name, _source
+from .portable import _name
 
 MJCF_SUPPORT: dict[str, Support] = {
     "joint.revolute": "preserved", "joint.continuous": "preserved",
@@ -131,24 +128,9 @@ class UsdOptions(Options):
     root: Literal["fixed", "floating"] = "fixed"
 
 
-def colors_of(urdf: str) -> dict[str, tuple[float, ...]]:
-    """The rgba of each named material of a URDF."""
-    found: dict[str, tuple[float, ...]] = {}
-    for material in ET.fromstring(urdf).iter("material"):
-        color = material.find("color")
-        name, rgba = material.get("name"), color.get("rgba") if color is not None else None
-        if name and rgba:
-            found[name] = tuple(float(v) for v in rgba.split())
-    return found
+from rdsa.export.inputs import colors_of, relocated  # noqa: E402,F401  (their names here before #472)
 
-
-def _relocated(model: ResolvedModel, paths: dict[str, str]) -> ResolvedModel:
-    links = []
-    for link in model.links:
-        geometry = tuple(g.model_copy(update={"uri": paths.get(g.uri, g.uri)}) if g.uri else g
-                         for g in link.geometry)
-        links.append(link.model_copy(update={"geometry": geometry}))
-    return model.model_copy(update={"links": tuple(links)})
+_relocated = relocated
 
 
 def _physical(out: Path, model: ResolvedModel, manifest: str, files: list[str]) -> None:
@@ -173,33 +155,21 @@ MANIFESTS = {".xml": "mujoco.json", ".usda": "names.json", ".sdf": "gazebo.json"
 
 
 def _bundled(job: ExportJob, what: str, convert) -> ExportOutput:
-    """Make the URDF bundle in a scratch folder, convert it into the destination."""
-    from rdsa.export.portable import portable_bundle
+    """Stage the model's assets (rdsa.export.inputs), and let convert write the destination
+    from those typed inputs (#472). A model without a source document reaches the writer when
+    it names no mesh; its export has no reference URDF."""
+    from rdsa.export.inputs import copy_licenses, staged
 
-    source = _source(job, what)
-    name = _name(job, source)
-    where = {key: getattr(source, key) for key in ("resolve", "licenses")
-             if callable(getattr(source, key, None))}  # a model with parts of the user's own
-    bundle = portable_bundle(source.urdf, name, revision=getattr(source, "revision", None),
-                             **where)
-    if not bundle.complete:
-        raise DiagnosticError(list(bundle.diagnostics) or [Diagnostic(
-            code="ASSET_NOT_REDISTRIBUTABLE", category="policy",
-            message="the bundle is not complete, so neither is a simulator model",
-            next_action="Export urdf_bundle with allow_incomplete to see which files.")])
-    with tempfile.TemporaryDirectory(prefix="rdsa-bundle-") as scratch:
-        folder = bundle.write(Path(scratch) / "b")
-        urdf = (folder / f"{name}.urdf").read_text(encoding="utf-8")
-        paths = {asset.address: asset.path for asset in bundle.assets if asset.path}
+    source = job.source if job.source is not None and hasattr(job.source, "urdf") else None
+    name = _name(job, source) if source is not None else job.model.name
+    with staged(source, job.model, name, what) as inputs:
         out = job.destination / name
-        relocated = _relocated(job.model, paths)
-        result = convert(relocated, folder, out, name, urdf)
+        result = convert(inputs, out)
         entry = getattr(result, "entry", None) or next(
             path for path in result.files
             if "/" not in path and path.endswith(tuple(MANIFESTS)))
-        _physical(out, relocated, MANIFESTS[Path(entry).suffix], result.files)
-        if (folder / "licenses").is_dir():
-            shutil.copytree(folder / "licenses", out / "licenses")
+        _physical(out, inputs.model, MANIFESTS[Path(entry).suffix], result.files)
+        copy_licenses(inputs, out)
     files = [f"{name}/{path}" for path in result.files]
     files += sorted(f"{name}/{p.relative_to(out).as_posix()}"
                     for p in (out / "licenses").rglob("*") if p.is_file()) \
@@ -214,9 +184,10 @@ def _bundled(job: ExportJob, what: str, convert) -> ExportOutput:
 def export_mjcf(job: ExportJob) -> ExportOutput:
     from rdsa.export import mjcf
 
-    def convert(model, folder, out, name, urdf):
-        return mjcf.write(model, folder, out, name, colors=colors_of(urdf),
-                          root=job.options.root, reference=urdf)  # type: ignore[attr-defined]
+    def convert(inputs, out):
+        return mjcf.write(inputs.model, inputs.folder, out, inputs.name,
+                          colors=dict(inputs.materials), root=job.options.root,  # type: ignore[attr-defined]
+                          reference=inputs.reference_urdf)
 
     return _bundled(job, "a MuJoCo model", convert)
 
@@ -224,11 +195,11 @@ def export_mjcf(job: ExportJob) -> ExportOutput:
 def export_usd(job: ExportJob) -> ExportOutput:
     from rdsa.export import usd
 
-    def convert(model, folder, out, name, urdf):
+    def convert(inputs, out):
         options = job.options
-        return usd.write(model, folder, out, name, colors=colors_of(urdf),
-                         profile=options.profile, root=options.root,  # type: ignore[attr-defined]
-                         reference=urdf)
+        return usd.write(inputs.model, inputs.folder, out, inputs.name,
+                         colors=dict(inputs.materials), profile=options.profile,  # type: ignore[attr-defined]
+                         root=options.root, reference=inputs.reference_urdf)  # type: ignore[attr-defined]
 
     return _bundled(job, "a USD stage", convert)
 
@@ -236,9 +207,10 @@ def export_usd(job: ExportJob) -> ExportOutput:
 def export_sdf(job: ExportJob) -> ExportOutput:
     from rdsa.export import sdf
 
-    def convert(model, folder, out, name, urdf):
-        return sdf.write(model, folder, out, name, colors=colors_of(urdf),
-                         root=job.options.root, reference=urdf)  # type: ignore[attr-defined]
+    def convert(inputs, out):
+        return sdf.write(inputs.model, inputs.folder, out, inputs.name,
+                         colors=dict(inputs.materials), root=job.options.root,  # type: ignore[attr-defined]
+                         reference=inputs.reference_urdf)
 
     return _bundled(job, "a Gazebo model", convert)
 
@@ -246,9 +218,10 @@ def export_sdf(job: ExportJob) -> ExportOutput:
 def export_webots(job: ExportJob) -> ExportOutput:
     from rdsa.export import webots
 
-    def convert(model, folder, out, name, urdf):
+    def convert(inputs, out):
         # The registry's preflight has already stopped a strict export of a mimic joint.
-        return webots.write(model, folder, out, name, colors=colors_of(urdf), reference=urdf,
+        return webots.write(inputs.model, inputs.folder, out, inputs.name,
+                            colors=dict(inputs.materials), reference=inputs.reference_urdf,
                             strict=False)
 
     return _bundled(job, "a Webots PROTO", convert)

@@ -472,3 +472,23 @@ def test_a_real_gate_report_is_current_for_its_export_digest():
         assert row(matrix, "runtime").freshness == "current"
     stale = from_reports("mjcf", [("gate.json", data)], current={"subjects": [OTHER]})
     assert row(stale, "runtime").freshness == "stale"
+
+
+def test_a_report_that_names_no_bytes_or_options_is_unconfirmed():
+    """#468: a report without enough identity is shown, explicitly unconfirmed, and never
+    counted for the current bytes or options; it is not stale either, since nothing says it is
+    about other ones."""
+    data = verification("mjcf", {"mjcf_compile": "pass", "mjcf_poses": "pass"})
+    data["subject"]["artifact"].pop("digest")
+    data["producer"]["options_sha256"] = None
+    matrix = from_reports("mjcf", [("old.json", data)], current=Current(
+        subjects=(BYTES,), options_sha256={"mjcf": digest_of(OPTIONS)}))
+    runtime = row(matrix, "runtime")
+    assert runtime.status == "not_run" and runtime.freshness == "unconfirmed"
+    found = [d for m in runtime.requirements for s in m.evidence for d in s.stale]
+    assert {d.code for d in found} == {"REPORT_IDENTITY_UNKNOWN"}
+    assert "bytes it checked" in found[0].message and "mjcf options" in found[0].message
+    assert runtime.evidence == ()
+    assert "UNCONFIRMED" in text(matrix)
+    unasked = from_reports("mjcf", [("old.json", data)])
+    assert row(unasked, "runtime").freshness == "unchecked"  # nothing current was given

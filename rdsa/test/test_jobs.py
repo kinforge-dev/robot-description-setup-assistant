@@ -570,3 +570,51 @@ def test_the_published_job_schemas_are_current(name, model):
     assert path.read_text(encoding="utf-8") == text
     docs = (ROOT.parent / "docs" / "jobs.md").read_text(encoding="utf-8")
     assert f"schemas/{name}.schema.json" in docs
+
+
+def test_bytes_changed_after_submission_never_verify_the_current_artifact(parts_catalog,
+                                                                          artifact):
+    """#468: the job carries the digest it was submitted with. Bytes changed before the worker
+    reads them are refused; bytes changed after it answered keep the report, which holds for
+    the bytes it verified only, and job_status says so. The readiness matrix of the current
+    bytes then counts that report as stale."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS, Context
+    from rdsa.readiness import Current
+    from rdsa.readiness.evidence import read
+    from rdsa.readiness.matrix import _freshness
+
+    runner = Fake(answers=["wait", "ok"])
+    context = Context(load_catalog=lambda: parts_catalog, registry=registry(),
+                      outputs=artifact.parent, jobs=JobManager([runner]))
+
+    def call(tool, **arguments):
+        return server.call(context, TOOLS[tool], arguments)
+
+    submitted = identify(artifact).digest
+    named = {"path": artifact.name, "expected_digest": submitted, "target": "files"}
+    early = call("start_verification_job", level="generated", **named).result.job_id
+    (artifact / "model.urdf").write_text("<robot name='before the worker'/>")
+    runner.gate.set()
+    refused = context.jobs.wait(early, 10)
+    assert refused.status == "rejected" and refused.report is None
+    assert refused.diagnostics[0].code == "JOB_INPUT_REJECTED"
+
+    named["expected_digest"] = identify(artifact).digest
+    late = call("start_verification_job", level="generated", **named).result.job_id
+    assert context.jobs.wait(late, 10).status == "done"
+    verified = call("job_status", job_id=late)
+    assert verified.diagnostics == [] and "changed since" not in verified.summary
+    (artifact / "meshes" / "base.dae").write_bytes(b"after the worker")
+    collected = call("job_status", job_id=late)
+    assert collected.result.status == "done"
+    assert collected.result.report.subject.artifact.digest == named["expected_digest"]
+    assert [(d.code, d.severity) for d in collected.diagnostics] == [
+        ("ARTIFACT_CHANGED", "warning")]
+    assert collected.diagnostics[0].observed == identify(artifact).digest
+    assert "changed since" in collected.summary
+    report = collected.result.report.model_dump(mode="json", by_alias=True)
+    now = Current(subjects=(identify(artifact).digest,))
+    for evidence in read(report, "job.json"):
+        freshness, why = _freshness(evidence, now)
+        assert (freshness, [d.code for d in why]) == ("stale", ["REPORT_STALE_BYTES"])

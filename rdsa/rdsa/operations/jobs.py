@@ -85,7 +85,36 @@ class JobIdInput(Model):
 
 
 def job_status(context: Context, args: JobIdInput) -> Envelope:
-    return _answer(manager(context).status(args.job_id))
+    jobs = manager(context)
+    return _answer(_still_current(jobs.status(args.job_id), jobs.request(args.job_id)))
+
+
+def _still_current(state: JobState, request: Any) -> JobState:
+    """A done job's report is about the bytes it was submitted with. If the artifact on disk is
+    other bytes now, say so (#468): the report stays, for the record, and holds for those
+    bytes only, never for the artifact as it is now. A remote path is not checked here."""
+    from pathlib import Path
+
+    from rdsa.contracts.diagnostics import Diagnostic
+    from rdsa.contracts.evidence import identify
+
+    if state.status != "done" or state.report is None:
+        return state
+    path = Path(request.artifact_path)
+    if path.is_symlink() or not path.exists():
+        now = None
+    else:
+        try:
+            now = identify(path).digest
+        except (OSError, ValueError):
+            now = None
+    if now == request.artifact_digest:
+        return state
+    return state.model_copy(update={"diagnostics": (*state.diagnostics, Diagnostic(
+        code="ARTIFACT_CHANGED", severity="warning", entity=path.name,
+        expected=request.artifact_digest, observed=now,
+        message="the artifact is not the bytes this job verified any more; its report holds "
+        "for those bytes only", next_action="Export again and verify the new artifact."))})
 
 
 def cancel_job(context: Context, args: JobIdInput) -> Envelope:
@@ -95,6 +124,8 @@ def cancel_job(context: Context, args: JobIdInput) -> Envelope:
 def _answer(state: JobState) -> Envelope:
     if state.status == "done" and state.report is not None:
         text = f"{state.job_id} on {state.runner}: done, {state.level} {state.report.status}"
+        if any(d.code == "ARTIFACT_CHANGED" for d in state.diagnostics):
+            text += "; the artifact changed since, so this report is not about it"
     else:
         reason = f"; {state.diagnostics[0].code}" if state.diagnostics else ""
         text = f"{state.job_id} on {state.runner}: {state.status}{reason}"
