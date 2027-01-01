@@ -82,6 +82,17 @@ if step install_lab; then
   "$VENV/bin/pip" freeze > "$OUT/pip-freeze-lab.txt"
   done_ install_lab
 fi
+# pip install -e of the Lab sources installs none of its third-party packages: Lab 3.0 lists
+# them in the checkout's root pyproject.toml for ./isaaclab.sh -i. These are the generic ones
+# the isaaclab core imports (lazy_loader first); torch, warp and pxr come with Isaac Sim.
+if step lab_deps; then
+  "$VENV/bin/pip" install "lazy_loader>=0.4" "prettytable>=3.3.0" psutil "gymnasium>=1.2.0" \
+    einops filelock Jinja2 packaging rich "tqdm>=4.67.1" hydra-core "h5py>=3.15.0" \
+    "scipy>=1.11.0" "matplotlib>=3.10.3" "trimesh>=4.6.8" toml > "$OUT/lab_deps.log" 2>&1
+  "$VENV/bin/pip" uninstall -y usd-core >> "$OUT/lab_deps.log" 2>&1 || true  # never beside Isaac's
+  "$VENV/bin/pip" freeze > "$OUT/pip-freeze-lab.txt"
+  done_ lab_deps
+fi
 run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
 # A catalog assembly as well, when CATALOG_BUNDLE names its URDF bundle (see
 # tools/isaac_catalog_check.py): the real UR10e + Robotiq 2F-85 with its meshes.
