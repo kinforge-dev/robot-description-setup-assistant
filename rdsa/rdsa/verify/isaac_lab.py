@@ -28,18 +28,38 @@ ISOLATION = 1e-4  # rad or m: how far an untouched clone may move while the othe
 DETERMINISM = 1e-6
 
 
+# The isaaclab package's own version (28.0.0 in Lab v3.0.0) is not the release: the release is
+# the VERSION file at the root of the IsaacLab checkout, beside isaaclab.sh.
+_LAB_VERSION = """import importlib.metadata as m, importlib.util as u, json, pathlib
+spec = u.find_spec("isaaclab")
+release = None
+if spec and spec.origin:
+    for folder in pathlib.Path(spec.origin).resolve().parents:
+        if (folder / "VERSION").is_file() and (folder / "isaaclab.sh").is_file():
+            release = (folder / "VERSION").read_text().strip()
+            break
+print(json.dumps({"release": release, "package": m.version("isaaclab")}))"""
+
+
 def lab_version(python: Path, deep: bool = True) -> str | None:
+    """The Isaac Lab release beside that Python: the checkout's VERSION file, else the version
+    of the isaaclab package. Capability discovery is not deep: it starts no program."""
     if os.environ.get("RDSA_ISAAC_LAB_VERSION"):  # tests with a fake runner
         return os.environ["RDSA_ISAAC_LAB_VERSION"]
     if not deep:
         return None
     try:
-        found = subprocess.run(
-            [str(python), "-c", "import importlib.metadata as m; print(m.version('isaaclab'))"],
-            capture_output=True, text=True, timeout=120, check=False)
+        found = subprocess.run([str(python), "-c", _LAB_VERSION],
+                               capture_output=True, text=True, timeout=120, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return None
-    return (found.stdout.strip() or None) if found.returncode == 0 else None
+    if found.returncode != 0:
+        return None
+    try:
+        answer = json.loads(found.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return None
+    return answer.get("release") or answer.get("package")
 
 
 def probe(deep: bool = False) -> Probe:

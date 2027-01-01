@@ -185,6 +185,27 @@ def test_another_isaac_lab_is_not_run(monkeypatch, fake):  # noqa: F811
     assert "RUNTIME_ISAAC_SIM_UNPROBED" in {d.code for d in host.probe().missing}
 
 
+def test_lab_release_is_the_checkout_version_not_the_package(tmp_path, monkeypatch):
+    # Lab v3.0.0 installs its isaaclab package as 28.0.0; the release is the checkout's VERSION.
+    from rdsa.verify import isaac_lab as host
+
+    checkout = tmp_path / "IsaacLab"
+    package = checkout / "source" / "isaaclab" / "isaaclab"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("raise SystemExit('not imported')\n")
+    (checkout / "VERSION").write_text("3.0.0\n")
+    (checkout / "isaaclab.sh").write_text("#!/bin/sh\n")
+    meta = tmp_path / "site" / "isaaclab-28.0.0.dist-info"
+    meta.mkdir(parents=True)
+    (meta / "METADATA").write_text("Metadata-Version: 2.1\nName: isaaclab\nVersion: 28.0.0\n")
+    monkeypatch.delenv("RDSA_ISAAC_LAB_VERSION", raising=False)
+    monkeypatch.setenv("PYTHONPATH", f"{checkout / 'source' / 'isaaclab'}:{tmp_path / 'site'}")
+    assert host.lab_version(Path(sys.executable)) == "3.0.0"
+    (checkout / "VERSION").unlink()
+    assert host.lab_version(Path(sys.executable)) == "28.0.0"
+    assert host.lab_version(Path(sys.executable), deep=False) is None
+
+
 def lab_result(record: dict, **change) -> dict:
     names = sorted(record["joints"])
     zero = [0.0] * len(names)
