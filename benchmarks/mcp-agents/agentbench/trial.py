@@ -290,6 +290,16 @@ CLAUDE_CODE_ONE_MODEL = {
 CLAUDE_CODE_ISOLATED = ("--setting-sources", "project,local", "--disable-slash-commands")
 
 
+def agent_setup(text: str) -> dict[str, Any] | None:
+    """What an init event says of the agent's own setup that changes how it works: its output
+    style and permission mode. In pairs 16-20 leaving the operator's settings out also left out
+    their Concise output style, and both arms wrote about a third more (#548)."""
+    for value in _lines(text):
+        if value.get("type") == "system" and value.get("subtype") == "init":
+            return {k: value.get(k) for k in ("output_style", "permissionMode")}
+    return None
+
+
 def agent_plugins(text: str) -> list[str] | None:
     """The plugins a stream-json output's init event lists, less those built into Claude Code;
     None without an init event."""
@@ -396,7 +406,7 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
         "infrastructure_error": infra, "retries": 0, "manual_edits": 0,
         "answer": final_answer(out), "usage": usage_of(out),
         "tool_calls": call_counts(calls, streamed),
-        "agent_plugins": agent_plugins(out),
+        "agent_plugins": agent_plugins(out), "agent_setup": agent_setup(out),
         "rdsa_replies": reply_statuses(trial_dir / "replies.jsonl") if arm == "mcp" else None,
         "answer_key_reads": answer_key_reads(case, calls) if streamed else None,
         "output_digest": tree_digest(workspace / "output")}
@@ -444,7 +454,7 @@ ABSOLUTE = re.compile(r"(?:/home/|/Users/|/root/|/tmp/|/mnt/|[A-Za-z]:\\\\)[^\s\
 KEEP = ("benchmark", "id", "case", "arm", "repeat", "synthetic", "case_set", "agent",
         "conditions", "elapsed_s", "timed_out", "exit_code", "infrastructure_error", "retries",
         "manual_edits", "answer", "usage", "tool_calls", "answer_key_reads", "output_digest",
-        "mcp_route", "rdsa_replies", "agent_plugins")
+        "mcp_route", "rdsa_replies", "agent_plugins", "agent_setup")
 
 
 def redact(text: str) -> str:
