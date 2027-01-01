@@ -1,0 +1,35 @@
+{
+ "target": "isaac_lab_cfg",
+ "root": "fixed",
+ "entry": "arm_isaac_lab/arm_cfg.py",
+ "checks": [
+  {
+   "id": "isaac_lab_config",
+   "status": "pass",
+   "required": true,
+   "summary": "2 groups over 3 DOFs, USD sha256:770d0380d710; CPU check only, not an Isaac Lab result",
+   "diagnostics": []
+  },
+  {
+   "id": "isaac_stage",
+   "status": "pass",
+   "required": true,
+   "summary": "6 joints, 3 drives, 0 assets, root fixed; CPU stage check only, not an Isaac Sim result",
+   "diagnostics": []
+  },
+  {
+   "id": "isaac_runtime",
+   "status": "pass",
+   "required": true,
+   "summary": "Isaac Sim 6.2.0 (kit 110.4.0+feature.386251.187cf21b.gl); 4 DOF; case 0: 5 frames, largest error 4.77e-08 m and 0.00e+00 rad, tolerance 0.001 m and 0.001 rad; case 1: 5 frames, largest error 1.84e-07 m and 1.40e-07 rad, tolerance 0.001 m and 0.001 rad; case 2: 5 frames, largest error 2.37e-07 m and 3.46e-07 rad, tolerance 0.001 m and 0.001 rad; root fixed: moved 0.00e+00 m in 240 steps; mimic finger_b_joint follows finger_a_joint; 15 warnings in the transcript",
+   "diagnostics": []
+  },
+  {
+   "id": "isaac_lab_runtime",
+   "status": "pass",
+   "required": true,
+   "summary": "Isaac Lab 28.0.0 on Isaac Sim 6.2.0.0, 2 clones ['/World/envs/env_0/Robot', '/World/envs/env_1/Robot'], 120 steps",
+   "diagnostics": []
+  }
+ ]
+}
