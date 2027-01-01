@@ -1011,11 +1011,12 @@ jobs:
           mkdir -p reports/epic-464
           cp /tmp/exit/summary.json reports/epic-464/
           cd /tmp/exit
-          for bundle in $(find samples -name handover.json -not -path "*/evidence/*"); do
-            folder=$(dirname "$bundle")
-            mkdir -p "$GITHUB_WORKSPACE/reports/epic-464/$folder"
-            cp -r "$folder"/. "$GITHUB_WORKSPACE/reports/epic-464/$folder/"
-          done
+          find samples -name handover.json -not -path "*/evidence/*" -print0 |
+            while IFS= read -r -d '' bundle; do
+              folder=$(dirname "$bundle")
+              mkdir -p "$GITHUB_WORKSPACE/reports/epic-464/$folder"
+              cp -r "$folder"/. "$GITHUB_WORKSPACE/reports/epic-464/$folder/"
+            done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
