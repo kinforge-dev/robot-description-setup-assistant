@@ -145,7 +145,11 @@ def html(h: Handover) -> str:
         '<h2 id="counts">Counts</h2>' + _table(["What", "Number"], [
             [e(k.replace("_", " ")), e(str(v))] for k, v in h.counts.items()], "Counts"),
     ]
-    checks = [[_status(c.status), f"<code>{e(c.check)}</code>", "yes" if c.required else "no",
+    if h.engineering is not None:
+        sections.append(_engineering(h))
+    checks = [[_status(c.status) + ("" if c.applies else '<br><span class="meta">not '
+                                    "applicable</span>"),
+               f"<code>{e(c.check)}</code>", "yes" if c.required else "no",
                e(c.level), e(f"{c.target} {c.target_version}"), e(c.summary),
                e(c.first_problem or ""), e(", ".join(c.runtimes)), e(c.recorded_at or ""),
                f"<code>{e(c.artifact)}</code><br><span class=\"meta\">report "
@@ -251,6 +255,72 @@ def html(h: Handover) -> str:
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>{e(h.title)}: handover</title><style>{STYLE}</style></head><body>"
             + "\n".join(sections) + "</body></html>\n")
+
+
+def _engineering(h: Handover) -> str:
+    """The binding of #475: approval, workflow, artifacts, stages, findings, conventions."""
+    e = escape
+    g = h.engineering
+    assert g is not None
+    approvals = [[e(f"approval of {a.component or 'a component'}"),
+                  f"<code>{e(a.id)}</code>" + (
+                      f" revision {a.revision}" if a.revision else "") + (
+                      "" if a.current is not False else
+                      f' <span class="status fail">not current: {e(a.reason or "")}</span>')]
+                 for a in g.approvals] or [["approval", '<span class="status not_run">none '
+                                                        "recorded</span>"]]
+    head = (f"<p>Engineering status {_status(g.status)}. {e(g.notice)}</p>"
+            + _table(["Field", "Value"], [
+                *approvals,
+                ["workflow", e(f"{g.workflow.kind} {g.workflow.id}") if g.workflow else
+                 '<span class="meta">not given</span>'],
+                ["workflow plan", f"<code>{e(g.workflow.plan_sha256)}</code>"
+                 if g.workflow and g.workflow.plan_sha256 else ""]], "What this handover is of"))
+    artifacts = _table(["Target", "Artifact", "Files", "Producer", "Where"], [
+        [e(m.target), f"<code>{e(m.artifact.digest)}</code>", e(str(m.artifact.files)),
+         e(f"{m.producer.exporter} {m.producer.target_version}, options "
+           f"{m.producer.options_sha256[:19]}…") if m.producer else
+         '<span class="meta">not known: only bytes matched</span>', e(m.location or "")]
+        for m in g.artifacts], "The exported artifacts; reports are kept outside them")
+    stages = _table(["Stage", "Status", "Means", "Does not mean", "Why"], [
+        [e(s.title), _status(s.status), e(s.means), e(s.not_claimed), e(s.reason)]
+        for s in g.stages], "Stages, kept apart")
+    findings = _table(["Where", "Code", "Joint or frame", "Sample", "Expected", "Measured",
+                       "Deviation", "Tolerance", "Evidence"], [
+        [e(f"{f.runtime or f.target}: {f.check}"), f"<code>{e(f.code)}</code>",
+         e(f.entity or ""), e(f.sample or ""), _num(f.expected), _num(f.observed),
+         _num(f.deviation) + (f" {e(f.unit)}" if f.unit and f.deviation is not None else ""),
+         _num(f.tolerance), f'<a href="evidence/{e(f.report)}">{e(f.report)}</a>']
+        for f in g.findings], "Every failed measured check")
+    applies = _table(["Report", "Runtime or target", "Level", "Status", "Applies", "Why not"], [
+        [f'<a href="evidence/{e(r.report)}">{e(r.report)}</a>', e(r.runtime or r.target or ""),
+         e(r.level or ""), _status(r.status), "yes" if r.applies else
+         '<span class="status fail">no</span>',
+         e("; ".join(f"{d.code}: {d.message}" for d in r.why_not))] for r in g.evidence],
+        "Which report applies to these artifacts")
+    conventions = "".join(
+        _table(["Field", "Value"], [
+            ["oracle", f"<code>{e(str(c.get('oracle')))}</code>"],
+            ["fixture", e(str(c.get("fixture")))],
+            ["units", e("; ".join(f"{k}: {v}" for k, v in (c.get("units") or {}).items()))],
+            ["root", e(f"{c.get('root')} in {c.get('root_frame')}")],
+            ["tolerances", e("; ".join(f"{k}: {v['position_m']} m, {v['angle_rad']} rad"
+                                       for k, v in (c.get("tolerance") or {}).items()))],
+            ["coupled joints", e(", ".join(f"{j} follows {c['joints'][j]['follows']}"
+                                           for j in c.get("coupled") or ()))],
+            ["samples", e(f"{len(c.get('samples') or ())} vectors, asymmetric: "
+                          + ", ".join(c.get("asymmetric") or ()))],
+            ["frames", e(", ".join(f"{k} ({', '.join(f'{r} {n}' for r, n in v.items())})"
+                                   for k, v in (c.get("frames") or {}).items()))]],
+            "How the comparison was set up, fixed by the frozen oracle")
+        for c in g.conventions)
+    lists = _table(["Kind", "Item"], [
+        *[["outstanding", e(x)] for x in g.outstanding],
+        *[["approved loss", e(x)] for x in g.approved_losses],
+        *[['<span class="status fail">loss not approved</span>', e(x)]
+          for x in g.unapproved_losses]], "Outstanding facts and losses")
+    return ('<h2 id="engineering">Engineering evidence</h2>' + head + artifacts + stages
+            + findings + applies + conventions + lists)
 
 
 def _cell(value: Any) -> str:

@@ -158,6 +158,25 @@ class Plan(Contract):
 # A ResolvedModel as nodes ------------------------------------------------------------------
 
 
+def _inertial(inertial: Any) -> Any:
+    """An inertial as ResolvedModel 1.0 wrote it while nothing in it is unknown, so that a
+    stored record keeps its key; a value that is not there changes the key (#471)."""
+    data = inertial.model_dump(mode="json")
+    for item in (data, data.get("override") or {}):
+        if not item.get("unknown"):
+            item.pop("unknown", None)
+    return data
+
+
+def _limits(joint: Any) -> Any:
+    """A joint's limits, and its damping and friction where the source gives them: a joint
+    without <dynamics> keeps the key of ResolvedModel 1.0 (#471)."""
+    limit = joint.limit.model_dump(mode="json") if joint.limit else None
+    if joint.dynamics is None:
+        return limit
+    return {"limit": limit, "dynamics": joint.dynamics.model_dump(mode="json")}
+
+
 def model_graph(model: ResolvedModel, prefix: str = "") -> tuple[list[Node], list[Edge]]:
     """Nodes and edges of a model. Link, joint and frame keys start with prefix; meshes do not,
     so two models that use the same mesh address share its node."""
@@ -173,7 +192,7 @@ def model_graph(model: ResolvedModel, prefix: str = "") -> tuple[list[Node], lis
     for link in model.links:
         key = f"{prefix}link:{link.name}"
         ids: dict[str, str | None] = {
-            "dynamics": digest_of(link.inertial.model_dump(mode="json"))
+            "dynamics": digest_of(_inertial(link.inertial))
             if link.inertial else digest_of(None),
             # A link's own place is its parent joint's; the link adds nothing of its own.
             "kinematics": digest_of(link.name)}
@@ -196,7 +215,7 @@ def model_graph(model: ResolvedModel, prefix: str = "") -> tuple[list[Node], lis
         nodes.append(Node(key=key, kind="joint", identities={
             "kinematics": digest_of(joint.model_dump(
                 mode="json", include={"type", "parent", "child", "origin", "axis", "mimic"})),
-            "limits": digest_of(joint.limit.model_dump(mode="json") if joint.limit else None)}))
+            "limits": digest_of(_limits(joint))}))
         e(key, "kinematics", f"{prefix}link:{joint.parent}", "kinematics")
         e(key, "limits", key, "kinematics")
         if joint.mimic:

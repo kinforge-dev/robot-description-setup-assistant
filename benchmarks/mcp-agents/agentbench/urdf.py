@@ -305,3 +305,67 @@ def _mesh(link: str, shape: ET.Element, urdf: Path, artifact: Path,
     if path.stat().st_size == 0:
         return Geometry(link, "mesh", f"{name}: empty")
     return Geometry(link, "mesh", None)
+
+
+def _origin(element: ET.Element | None, what: str) -> Matrix:
+    origin = element.find("origin") if element is not None else None
+    if origin is None:
+        return identity()
+    return transform(numbers(origin.get("xyz"), 3, f"{what} xyz"),
+                     numbers(origin.get("rpy"), 3, f"{what} rpy"))
+
+
+def mesh_name(filename: str) -> str:
+    """The file name of a mesh reference, whatever folder or package it is in."""
+    return filename.replace("\\", "/").rsplit("/", 1)[-1]
+
+
+@dataclass
+class Visual:
+    link: str
+    mesh: str  # file name only
+    origin: Matrix  # in the link frame
+    scale: tuple[float, ...]
+
+
+def visual_meshes(robot: Robot) -> list[Visual]:
+    """Every <visual> mesh: its link, its file name, its origin and its scale."""
+    out = []
+    for name, link in robot.links.items():
+        for visual in link.findall("visual"):
+            shape = visual.find("geometry/mesh")
+            if shape is None:
+                continue
+            out.append(Visual(name, mesh_name(shape.get("filename", "")),
+                              _origin(visual, f"{name} visual"),
+                              numbers(shape.get("scale") or "1 1 1", 3, f"{name} mesh scale")))
+    return out
+
+
+@dataclass
+class Inertial:
+    link: str
+    mass_kg: float
+    origin: Matrix  # the centre of mass frame in the link frame
+    inertia: list[list[float]]  # about the centre of mass, in the origin's axes
+
+
+def inertial(robot: Robot, link: str) -> Inertial | None:
+    element = robot.links[link].find("inertial")
+    if element is None:
+        return None
+    mass = element.find("mass")
+    tensor = element.find("inertia")
+    value = numbers(mass.get("value") if mass is not None else None, 1, f"{link} mass")[0]
+    names = ("ixx", "ixy", "ixz", "iyy", "iyz", "izz")
+    xx, xy, xz, yy, yz, zz = (numbers(tensor.get(n) if tensor is not None else None, 1,
+                                      f"{link} {n}")[0] for n in names)
+    return Inertial(link, value, _origin(element, f"{link} inertial"),
+                    [[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]])
+
+
+def turned(rotation: Matrix, tensor: list[list[float]]) -> list[list[float]]:
+    """R I R^T: a tensor given in a frame's axes, written in the axes that R maps into."""
+    r = [row[:3] for row in rotation[:3]]
+    ri = [[sum(r[i][k] * tensor[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    return [[sum(ri[i][k] * r[j][k] for k in range(3)) for j in range(3)] for i in range(3)]

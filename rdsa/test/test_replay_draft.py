@@ -233,3 +233,22 @@ def test_the_dry_run_lists_what_it_leaves_to_the_replay(recorded, tmp_path):
     assert found.outcome == "ok"
     assert "frames of the draft components" in found.steps[0].result["deferred"]
     assert not any((tmp_path / "out").iterdir())
+
+
+@pytest.mark.parametrize(("target", "outcome"), [("ros2_description", "ok"),
+                                                 ("xacro", "bad_input"), ("urdf", "bad_input")])
+def test_the_dry_run_refuses_a_target_the_authored_robot_cannot_go_to(recorded, tmp_path,
+                                                                       target, outcome):
+    """The draft components are authored, so the dry run checks the target's declared sources
+    as export_model does (#470), and a refused replay writes no project."""
+    source, recipe, _ = recorded
+    changed = {**json.loads(json.dumps(recipe)), "export": {"target": target}}
+    del changed["verify"]
+    found = replay(source, tmp_path / "dry", changed, dry_run=True)
+    assert found.outcome == outcome, found.steps[0].diagnostics
+    if outcome == "ok":
+        return
+    assert found.steps[0].diagnostics[0].code == "TARGET_LOCAL_PARTS"
+    real = replay(source, tmp_path / "real", changed)
+    assert real.steps[0].diagnostics[0].code == "TARGET_LOCAL_PARTS"
+    assert not any((tmp_path / "real").iterdir())

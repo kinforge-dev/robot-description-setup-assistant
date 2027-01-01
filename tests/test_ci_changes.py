@@ -52,6 +52,7 @@ BUILT = [
     "frontend/docs/notes.md",
     "docs",  # a file, not the folder
     "docs/getting-started.md",  # rdsa/test/test_getting_started.py runs its commands (#332)
+    "docs/conformance.md",  # rdsa/test/test_conformance.py checks its matrix (#476)
     "xdocs/a.md",
 ]
 

@@ -1,0 +1,33 @@
+{
+  "kind": "draft_edit",
+  "key": "demo-bind-0001",
+  "request": "sha256:00240c9a00041ab5b1a42c574bc0e3905526d0d7ef40b128b44adcd8b3c0ce3f",
+  "revision": 4,
+  "changed": [
+    "demo_arm/links/base_link/geometry",
+    "demo_arm/links/base_link/inertial",
+    "demo_arm/links/link_1/geometry",
+    "demo_arm/links/link_1/inertial",
+    "demo_arm/links/link_2/geometry",
+    "demo_arm/links/link_2/inertial",
+    "demo_arm/links/link_3/geometry",
+    "demo_arm/links/link_3/inertial",
+    "demo_arm/links/link_4/geometry",
+    "demo_arm/links/link_4/inertial",
+    "demo_arm/links/link_5/geometry",
+    "demo_arm/links/link_5/inertial",
+    "demo_arm/links/link_6/geometry",
+    "demo_arm/links/link_6/inertial",
+    "demo_jaws/links/palm/geometry",
+    "demo_jaws/links/palm/inertial",
+    "demo_jaws/links/finger_left/geometry",
+    "demo_jaws/links/finger_left/inertial",
+    "demo_jaws/links/finger_right/geometry",
+    "demo_jaws/links/finger_right/inertial"
+  ],
+  "components": [
+    "demo_arm",
+    "demo_jaws"
+  ],
+  "sequence": 1
+}

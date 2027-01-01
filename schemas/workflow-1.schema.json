@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "WorkflowStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Unique in the plan, such as finalize_arm",
+          "pattern": "^[a-z][a-z0-9_]{0,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "operation": {
+          "description": "An operation id, such as edit_draft",
+          "title": "Operation",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "description": "Its arguments; {\"$from\": \"<step>.<field>\"} takes an earlier result",
+          "title": "Arguments",
+          "type": "object"
+        },
+        "after": {
+          "description": "Steps that must finish first, beside those its arguments name",
+          "items": {
+            "type": "string"
+          },
+          "title": "After",
+          "type": "array"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]{0,40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The output it belongs to, such as a target: under the policy subset, a refusal or failure drops only its group",
+          "title": "Group"
+        },
+        "expect": {
+          "additionalProperties": true,
+          "description": "Fields its result must have, such as a recorded revision or model_revision; another value is WORKFLOW_DIVERGED and nothing after it runs",
+          "title": "Expect",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "operation"
+      ],
+      "title": "WorkflowStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "rdsa.workflow",
+      "default": "rdsa.workflow",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "pattern": "^1\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    },
+    "name": {
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/WorkflowStep"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Steps",
+      "type": "array"
+    },
+    "policy": {
+      "default": "all",
+      "description": "all: every group's preflight must pass before anything is exported, and a failure stops the plan. subset: a group that is refused or fails is dropped, with its reasons, and the others go on (#474)",
+      "enum": [
+        "all",
+        "subset"
+      ],
+      "title": "Policy",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "steps"
+  ],
+  "title": "WorkflowPlan",
+  "type": "object"
+}

@@ -33,7 +33,7 @@ from pydantic import Field, model_validator
 from rdsa.contracts.diagnostics import Check, Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import Runtime, identify
 
-from . import ExportJob, ExportOutput, Options, Probe, Target, Verifier
+from . import ANY_SOURCE, ExportJob, ExportOutput, Options, Probe, Target, Verifier
 from .isaac import (
     ACTIVE,
     ISAAC_LAB_VERSION,
@@ -439,4 +439,4 @@ def isaac_lab_cfg() -> Target:
         export=export_lab, probe=usd_probe,
         verifier=Verifier(levels=LEVELS, verify=lab_verify, probe=lab_probe,
                           runtime=lab_runtimes),
-        notes=NOTES)
+        notes=NOTES, sources=ANY_SOURCE)  # the stage it wraps copies every mesh

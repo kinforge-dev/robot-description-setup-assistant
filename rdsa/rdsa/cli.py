@@ -5,6 +5,7 @@
     rdsa --output out replay cell.recipe.yaml --save cell.recipe.yaml
     rdsa validate cell.recipe.yaml          # the dry run: checks, writes nothing
     rdsa schema resolve                     # the input schema MCP clients get
+    rdsa --output out workflow cell.plan.yaml --answer <field>=mm   # run or resume a plan
 
 Each command prints one JSON document on stdout and nothing else; logs and anything a tool or
 child process prints go to stderr. The exit code says what happened (rdsa.api.OUTCOMES): 0 ok,
@@ -12,7 +13,7 @@ child process prints go to stderr. The exit code says what happened (rdsa.api.OU
 policy, 6 needs input, 7 sources changed, 70 internal error, 130 interrupted. The JSON holds
 the same as ``outcome`` and ``exit_code``.
 
-The commands, their help and their schemas come from the tools of rdsa.mcp.tools, so the CLI,
+The commands, their help and their schemas come from the operations of rdsa.operations, so the CLI,
 the Python API and the MCP server cannot drift apart.
 """
 from __future__ import annotations
@@ -49,7 +50,9 @@ def _fields(model: Any) -> str:
 
 
 def parser() -> argparse.ArgumentParser:
-    from rdsa.mcp.tools import TOOLS
+    from rdsa.operations import operations
+
+    TOOLS = operations()
 
     top = argparse.ArgumentParser(
         prog="rdsa", description="RDSA's MCP tools and recipe replay, without a chat.",
@@ -69,6 +72,9 @@ def parser() -> argparse.ArgumentParser:
     top.add_argument("--offline-bundle", type=Path,
                      help="build and runtime verification from this prepared bundle, with no "
                           "network (docs/offline.md)")
+    top.add_argument("--target-plugin", action="append", default=[], metavar="ID",
+                     help="load the export target ID from an installed adapter package "
+                          "(docs/target-adapters.md); may be given more than once")
     top.add_argument("--log-level", default="WARNING")
     commands = top.add_subparsers(dest="command", required=True, metavar="command")
     for name, tool_name in COMMANDS.items():
@@ -99,10 +105,29 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--save", type=Path,
                                  help="write the recipe with the sources this run found")
             command.add_argument("--output-name", help="export under this name instead")
+    flow = commands.add_parser(
+        "workflow", help="Run or resume a workflow plan, or a recipe as one", epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Run a workflow plan (rdsa schema workflow) step by step, keeping its "
+        "journal in the output folder: a later run resumes where this one stopped, after a "
+        "question, a cancellation or a restart, and never repeats a write (docs/workflows.md). "
+        "A recipe file runs as the plan of its steps.")
+    flow.add_argument("plan", help="JSON or YAML plan or recipe file; - for standard input")
+    flow.add_argument("--answer", action="append", default=[], metavar="FIELD=VALUE",
+                      help="answer the question the plan asked; VALUE is JSON or text")
+    flow.add_argument("--confirm", action="append", default=[], metavar="STEP",
+                      help="let this step run again: a write in flight when a run stopped, "
+                           "or an approval of a draft that changed since")
+    flow.add_argument("--restart", action="store_true", help="run a cancelled plan again")
+    what = flow.add_mutually_exclusive_group()
+    what.add_argument("--dry-run", action="store_true", help="only validate, writing nothing")
+    what.add_argument("--cancel", action="store_true", help="stop the plan where it is")
+    what.add_argument("--status", action="store_true", help="show the journal, running nothing")
     schema = commands.add_parser(
         "schema", help="Print a JSON schema",
         description="The input schema of a command or tool, as MCP clients get it, or of "
-                    "'recipe' or 'replay' (this CLI's answer to replay).")
+                    "'recipe', 'replay' (this CLI's answer to replay), 'workflow' (a plan) or "
+                    "'workflow-outcome' (this CLI's answer to workflow).")
     schema.add_argument("name")
     return top
 
@@ -166,12 +191,18 @@ def _quiet_stdout() -> Iterator[Any]:
 def schema_of(name: str) -> dict[str, Any] | None:
     from rdsa.api import Replay
     from rdsa.contracts.recipe import Recipe
-    from rdsa.mcp.tools import TOOLS
+    from rdsa.operations import operations
+
+    TOOLS = operations()
 
     if name == "recipe":
         return Recipe.model_json_schema(by_alias=True)
     if name == "replay":
         return Replay.model_json_schema(by_alias=True)
+    if name in ("workflow", "workflow-outcome"):
+        from rdsa.workflow import Outcome, WorkflowPlan
+
+        return (WorkflowPlan if name == "workflow" else Outcome).model_json_schema(by_alias=True)
     tool = TOOLS.get(COMMANDS.get(name, name))
     return tool.input.model_json_schema(by_alias=True) if tool else None
 
@@ -179,7 +210,7 @@ def schema_of(name: str) -> dict[str, Any] | None:
 def run(options: argparse.Namespace, client: Any) -> dict[str, Any]:
     """The JSON document of one command."""
     from rdsa.api import OUTCOMES, outcome
-    from rdsa.mcp.tools import failure
+    from rdsa.operations import failure
 
     if options.command in COMMANDS:
         try:
@@ -193,6 +224,29 @@ def run(options: argparse.Namespace, client: Any) -> dict[str, Any]:
         found = outcome(envelope)
         return {"command": options.command, "outcome": found, "exit_code": OUTCOMES[found],
                 **envelope.model_dump(mode="json", by_alias=True)}
+    if options.command == "workflow":
+        from rdsa.api import OUTCOMES, workflow_outcome
+
+        answers: dict[str, Any] = {}
+        for item in options.answer:
+            field, sep, text = item.partition("=")
+            if not sep:
+                return {"command": "workflow", "outcome": "bad_input", "exit_code": 2,
+                        "diagnostics": [Diagnostic(
+                            code="ARGUMENT_INVALID", path="--answer", observed=item,
+                            message="an answer is FIELD=VALUE",
+                            next_action="Give the field the plan asked for, =, and the value."
+                        ).model_dump(mode="json")]}
+            try:
+                answers[field] = json.loads(text)
+            except ValueError:
+                answers[field] = text
+        found = client.workflow(options.plan, answers=answers, restart=options.restart,
+                                confirm=options.confirm, dry_run=options.dry_run,
+                                cancel=options.cancel, status=options.status)
+        kind = workflow_outcome(found)
+        return {"command": "workflow", "outcome": kind, "exit_code": OUTCOMES[kind],
+                **found.model_dump(mode="json", by_alias=True)}
     if options.command == "export":
         from rdsa.api import refused
 
@@ -221,7 +275,7 @@ def context_of(options: argparse.Namespace) -> Any:
     own (#458): nothing in a recipe or an argument can grant a build or the network."""
     from functools import partial
 
-    from rdsa.mcp.tools import Context, load_catalog
+    from rdsa.operations.session import Context, load_catalog
     from rdsa.privacy import DisclosurePolicy, local_roots
     from rdsa.targets.builtin import default_registry
 
@@ -234,7 +288,7 @@ def context_of(options: argparse.Namespace) -> Any:
             raise ValueError(f"--offline-bundle {options.offline_bundle} has no manifest.json")
         offline = Offline(sources=bundle)
     context = Context(load_catalog=partial(load_catalog, [Path(f) for f in options.catalog_file]),
-                      registry=default_registry(offline),
+                      registry=default_registry(offline, options.target_plugin),
                       inputs=options.input.resolve() if options.input else None,
                       outputs=options.output.resolve() if options.output else None,
                       offline=bundle)

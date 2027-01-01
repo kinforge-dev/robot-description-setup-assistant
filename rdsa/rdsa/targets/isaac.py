@@ -38,7 +38,7 @@ from pydantic import Field, field_validator, model_validator
 from rdsa.contracts.diagnostics import Check, Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import Runtime
 
-from . import ExportJob, ExportOutput, Loss, Options, Probe, Support, Target, Verifier
+from . import ANY_SOURCE, ExportJob, ExportOutput, Loss, Options, Probe, Support, Target, Verifier
 
 # The pair this target is written for. Isaac Sim 6.2.0 is the release of 2026-10; Isaac Lab
 # 3.0 is the release that NVIDIA pairs with it. Another version is not_run, never "probably".
@@ -572,4 +572,4 @@ def isaac_sim_usd() -> Target:
         export=export_isaac, probe=usd_probe,
         verifier=Verifier(levels=LEVELS, verify=isaac_verify, probe=isaac_probe,
                           runtime=isaac_runtimes),
-        notes=NOTES)
+        notes=NOTES, sources=ANY_SOURCE)  # usd_stage copies every mesh it needs

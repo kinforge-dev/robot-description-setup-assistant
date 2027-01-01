@@ -262,6 +262,11 @@ def edit(store: Any, name: str, expected_revision: int, edits: Sequence[Edit], *
                 return Applied(revision=int(record["revision"]), changed=tuple(record["changed"]),
                                components=tuple(record["components"]), reused=True)
     opened = store.open(name)
+    if opened.revision != expected_revision:
+        # The base first: an edit made on an older revision may name what a newer one deleted,
+        # and its answer is the conflict, not that the entity is gone (#476).
+        store._expect(store.folder(name), opened.head, expected_revision,
+                      [e.path.split("/")[0] for e in edits])
     documents, changed, refused = apply(_documents(opened), edits)
     touched = [p.split("/")[0] for p in changed]
     definitions, errors, warnings = _check(documents, touched)

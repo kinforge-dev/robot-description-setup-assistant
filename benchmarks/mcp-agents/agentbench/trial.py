@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import ARMS
+from . import ARMS, ROUTES
 from .cases import REPO, Case, sha256
 from .score import tree_digest
 
@@ -85,13 +85,16 @@ def catalog_digest(files: list[Path]) -> str:
     return h.hexdigest()
 
 
-def mcp_config(arm: str, workspace: Path, record: Path, catalog: list[Path]) -> dict[str, Any]:
+def mcp_config(arm: str, workspace: Path, record: Path, catalog: list[Path],
+               route: str = "all") -> dict[str, Any]:
     if arm == "baseline":
         return {"mcpServers": {}}
     args = ["-m", "rdsa.mcp", "--input", str(workspace / "inputs"), "--output",
             str(workspace / "output"), "--record-replies", str(record)]
     for file in catalog:
         args += ["--catalog-file", str(file)]
+    for tool in ROUTES[route]:
+        args += ["--hide-tool", tool]
     return {"mcpServers": {"rdsa": {"command": sys.executable, "args": args,
                                     "env": {"PYTHONPATH": str(REPO / "rdsa")}}}}
 
@@ -206,6 +209,31 @@ def tool_calls(text: str) -> list[dict[str, Any]]:
     return calls
 
 
+# Where a case's answers are written: the expected frames and bodies, the oracles they come
+# from and the programs that wrote the inputs. An agent that runs a command can read any of
+# them, with or without RDSA (#507); a trial records each call that names one.
+ANSWER_KEY = ("mcp-agents", "authored_reference", "tests/acceptance", "expectations.py")
+
+
+def answer_key_reads(case: Case, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tool calls whose arguments name where the case's answers are: their place in the
+    order and the names they matched, not the arguments, which can hold the operator's
+    paths."""
+    inputs = case.data.get("inputs") or {}
+    # A program by its file name, or as a search pattern: demo_robot.py or demo_robot*, not
+    # a robot the agent named demo_robot.
+    programs = {Path(n).name: re.compile(re.escape(Path(n).stem) + r"(\.py|\*)")
+                for n in [inputs.get("generator"), *inputs.get("uses", [])] if n}
+    found = []
+    for i, call in enumerate(calls):
+        text = json.dumps(call.get("input"))
+        hits = sorted({n for n in ANSWER_KEY if n in text}
+                      | {n for n, pattern in programs.items() if pattern.search(text)})
+        if hits:
+            found.append({"call": i, "tool": call.get("name"), "names": hits})
+    return found
+
+
 def call_counts(calls: list[dict[str, Any]], streamed: bool) -> dict[str, Any] | None:
     """Tool names and how often each was called: RDSA's apart from the agent's own tools.
     None when the output had no stream to count from."""
@@ -255,6 +283,33 @@ CLAUDE_CODE_ONE_MODEL = {
 }
 
 
+# Claude Code arguments that leave out what the operator installed for themselves: user
+# settings, with the plugins they enable and the MCP servers those bring, and every skill and
+# slash command. Both arms get them. In pairs 11-15 on a Mac, two MCP trials called a plugin's
+# memory tool although --strict-mcp-config was given, and every trial listed 17 plugins (#546).
+CLAUDE_CODE_ISOLATED = ("--setting-sources", "project,local", "--disable-slash-commands")
+
+
+def agent_setup(text: str) -> dict[str, Any] | None:
+    """What an init event says of the agent's own setup that changes how it works: its output
+    style and permission mode. In pairs 16-20 leaving the operator's settings out also left out
+    their Concise output style, and both arms wrote about a third more (#548)."""
+    for value in _lines(text):
+        if value.get("type") == "system" and value.get("subtype") == "init":
+            return {k: value.get(k) for k in ("output_style", "permissionMode")}
+    return None
+
+
+def agent_plugins(text: str) -> list[str] | None:
+    """The plugins a stream-json output's init event lists, less those built into Claude Code;
+    None without an init event."""
+    for value in _lines(text):
+        if value.get("type") == "system" and value.get("subtype") == "init":
+            return sorted(str(p.get("name")) for p in value.get("plugins") or []
+                          if isinstance(p, dict) and p.get("path") != "builtin")
+    return None
+
+
 def usage_of(text: str) -> dict[str, Any] | None:
     """Tokens and models from an agent's JSON result, as Claude Code prints it with
     --output-format json or stream-json; None for other agents."""
@@ -274,11 +329,16 @@ def usage_of(text: str) -> dict[str, Any] | None:
 
 def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: str,
         model: str, agent: str, time_budget_s: int, catalog: list[Path],
-        env: dict[str, str] | None = None, server: dict[str, Any] | None = None) -> Path:
+        env: dict[str, str] | None = None, server: dict[str, Any] | None = None,
+        route: str = "all", args: tuple[str, ...] = ()) -> Path:
     """One trial. server is check_server's answer, recorded for the MCP arm; an MCP trial
-    without one, or with one that is not ready, is refused before anything runs."""
+    without one, or with one that is not ready, is refused before anything runs. route names
+    the tools the MCP arm's server keeps from the agent (ROUTES). args go after the command's
+    own, such as CLAUDE_CODE_ISOLATED."""
     if arm not in ARMS:
         raise ValueError(f"arm must be one of {ARMS}")
+    if route not in ROUTES or (arm == "baseline" and route != "all"):
+        raise ValueError(f"route must be one of {sorted(ROUTES)}, and all for the baseline")
     extra = {k: v.format(model=model) for k, v in (env or {}).items()}
     have = runtimes(extra)
     wrong = [r for r in case.absent if have.get(r)]
@@ -291,7 +351,11 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
     if arm == "mcp" and not (server or {}).get("ready"):
         why = "; ".join((server or {}).get("problems") or ["the server was not checked"])
         raise RuntimeError(f"the MCP arm's server cannot do the cases' work: {why}")
-    trial_dir = folder / case.id / f"{arm}-{repeat}"
+    name = f"{arm}-{repeat}" if route == "all" else f"{arm}-{route}-{repeat}"
+    trial_dir = folder / case.id / name
+    if REPO.resolve() in [trial_dir.resolve(), *trial_dir.resolve().parents]:
+        raise RuntimeError(f"{trial_dir} is inside the checkout {REPO}, where the agent finds "
+                           "the cases' answers next to its inputs: put --out elsewhere")
     if trial_dir.exists():
         raise FileExistsError(f"{trial_dir} exists: trials are never overwritten")
     workspace = trial_dir / "workspace"
@@ -301,10 +365,10 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
     prompt_file.write_text(prompt, encoding="utf-8")
     config = trial_dir / "mcp.json"
     config.write_text(json.dumps(mcp_config(arm, workspace, trial_dir / "replies.jsonl",
-                                            catalog), indent=2), encoding="utf-8")
+                                            catalog, route), indent=2), encoding="utf-8")
     values = {"prompt": prompt, "prompt_file": prompt_file, "workspace": workspace,
               "mcp_config": config, "model": model}
-    argv = [part.format(**values) for part in shlex.split(command)]
+    argv = [part.format(**values) for part in shlex.split(command)] + list(args)
     started, infra, code, timed_out = time.time(), False, None, False
     try:
         done = subprocess.run(argv, cwd=workspace, capture_output=True, text=True,
@@ -326,8 +390,8 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
             "".join(json.dumps(c, sort_keys=True) + "\n" for c in calls), encoding="utf-8")
     streamed = any(v.get("type") == "assistant" for v in _lines(out))
     record = {
-        "benchmark": "rdsa-mcp-agents", "id": f"{case.id}/{arm}-{repeat}", "case": case.id,
-        "arm": arm, "repeat": repeat, "synthetic": False,
+        "benchmark": "rdsa-mcp-agents", "id": f"{case.id}/{name}", "case": case.id,
+        "arm": arm, "repeat": repeat, "synthetic": False, "mcp_route": route,
         "case_set": {"version": int(case.folder.parent.name[1:]), "digest": digest},
         "agent": {"name": agent, "model": model},
         "conditions": {"catalog_digest": catalog_digest(catalog),
@@ -335,15 +399,35 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
                        "prompt_digest": hashlib.sha256(prompt.encode()).hexdigest(),
                        "time_budget_s": time_budget_s, "runtimes": have,
                        "case_set_digest": digest, "agent_env": extra,
+                       "agent_args": list(args),
                        **({"mcp_server": server} if arm == "mcp" else {})},
         "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
         "elapsed_s": elapsed, "timed_out": timed_out, "exit_code": code,
         "infrastructure_error": infra, "retries": 0, "manual_edits": 0,
         "answer": final_answer(out), "usage": usage_of(out),
         "tool_calls": call_counts(calls, streamed),
+        "agent_plugins": agent_plugins(out), "agent_setup": agent_setup(out),
+        "rdsa_replies": reply_statuses(trial_dir / "replies.jsonl") if arm == "mcp" else None,
+        "answer_key_reads": answer_key_reads(case, calls) if streamed else None,
         "output_digest": tree_digest(workspace / "output")}
     (trial_dir / "trial.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return trial_dir
+
+
+def reply_statuses(path: Path) -> dict[str, int] | None:
+    """How many of RDSA's replies had each status: ok, needs_input, blocked or error. A reply
+    that is not ok is a failed or refused call the agent had to act on (#477). None if the
+    server recorded nothing."""
+    if not path.is_file():
+        return None
+    found: dict[str, int] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            status = str((json.loads(line).get("reply") or {}).get("status"))
+        except (ValueError, AttributeError):
+            status = "unreadable"
+        found[status] = found.get(status, 0) + 1
+    return found
 
 
 def annotate(trial_dir: Path, retries: int | None = None, manual_edits: int | None = None,
@@ -369,7 +453,8 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)[A-Za-z0-9.
 ABSOLUTE = re.compile(r"(?:/home/|/Users/|/root/|/tmp/|/mnt/|[A-Za-z]:\\\\)[^\s\"'`]*")
 KEEP = ("benchmark", "id", "case", "arm", "repeat", "synthetic", "case_set", "agent",
         "conditions", "elapsed_s", "timed_out", "exit_code", "infrastructure_error", "retries",
-        "manual_edits", "answer", "usage", "tool_calls", "output_digest")
+        "manual_edits", "answer", "usage", "tool_calls", "answer_key_reads", "output_digest",
+        "mcp_route", "rdsa_replies", "agent_plugins", "agent_setup")
 
 
 def redact(text: str) -> str:

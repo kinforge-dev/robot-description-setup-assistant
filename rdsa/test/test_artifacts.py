@@ -442,3 +442,94 @@ def test_a_bundle_of_two_packages_with_the_same_relative_mesh(tmp_path):
     copy.write_bytes(stl(31, 10, 10))
     assert [d.entity for d in staged_meshes(tmp_path / "out", snapshot, output.staged)] == [
         "package://wrist/meshes/base.stl"]
+
+
+# #468: identity before reuse ------------------------------------------------------------------
+
+
+def test_a_changed_earlier_export_is_refused_and_a_removed_one_is_written_again(context):
+    """Warm cache: the same request returns the earlier artifact only while its bytes are the
+    recorded ones. Changed bytes are ARTIFACT_CHANGED, never a reuse and never an overwrite; a
+    removed folder is a new export."""
+    import shutil
+
+    handle = model(context)
+    first = call(context, "export_model", model=handle, target="files", output_name="cell")
+    folder = context.outputs / first.result.path
+    (folder / "model.urdf").write_text("<robot name='edited'/>")
+    changed = call(context, "export_model", model=handle, target="files", output_name="cell")
+    assert changed.status != "ok" and changed.result is None
+    assert [d.code for d in changed.diagnostics] == ["ARTIFACT_CHANGED"]
+    assert changed.diagnostics[0].expected == first.result.digest
+    assert (folder / "model.urdf").read_text() == "<robot name='edited'/>"  # left as it is
+    report = call(context, "verify_artifact", artifact=first.result.artifact, level="generated")
+    assert report.diagnostics[0].code == "ARTIFACT_CHANGED"  # nor verified as the export
+    shutil.rmtree(folder)
+    again = call(context, "export_model", model=handle, target="files", output_name="cell")
+    assert again.status == "ok" and not again.result.reused
+    assert again.result.digest == first.result.digest  # the same request, the same bytes
+
+
+def test_a_cold_cache_never_reuses_and_a_taken_path_is_not_a_repeat(context, parts_catalog):
+    """Cold cache: another session has no earlier request, so the folder of an export it did
+    not make is an occupied path (OUTPUT_EXISTS), not the same artifact."""
+    written = call(context, "export_model", model=model(context), target="files",
+                   output_name="cell").result
+    restarted = Context(load_catalog=lambda: parts_catalog, registry=context.registry,
+                        inputs=context.inputs, outputs=context.outputs)
+    restarted._service = context.service()
+    taken = call(restarted, "export_model", model=model(restarted), target="files",
+                 output_name="cell")
+    assert [d.code for d in taken.diagnostics] == ["OUTPUT_EXISTS"]
+    kept = call(restarted, "verify_artifact", path=written.path, target="files",
+                expected_digest=written.digest, level="generated")
+    assert kept.result.status == "pass"  # verified after the restart without any handle
+
+
+def test_the_export_request_binds_the_exporter_and_the_normalized_options(context):
+    """A changed exporter or target version is another request; options in other words are
+    the same one (the target normalizes them first)."""
+    from rdsa.service.artifacts import ExportInput, request_key
+
+    resolution = context.resolution(model(context))
+    asked = ExportInput(model="m", target="files")
+    same = request_key(resolution, asked, "cell", registry())
+    assert same == request_key(resolution, asked.model_copy(update={"options": {}}), "cell",
+                               registry())
+    from dataclasses import replace
+
+    from rdsa.targets import Registry
+
+    for change in ({"version": "test/2"}, {"target_version": "2"}):
+        other = Registry()
+        other.register(replace(registry().get("files"), **change))
+        assert request_key(resolution, asked, "cell", other) != same, change
+
+
+def test_which_earlier_reports_still_apply_after_one_change(context):
+    """One change at a time: options, exporter, runtime version, bytes. Each invalidation
+    names what changed; a report the change does not touch still applies."""
+    from rdsa.contracts.evidence import Runtime, _binding, applies_to, identify, producer
+
+    written = call(context, "export_model", model=model(context), target="files").result
+    verified = call(context, "verify_artifact", artifact=written.artifact,
+                    level="generated").result
+    ran = (Runtime(name="mujoco", version="3.3.0"),)  # as if a runtime had run
+    old = verified.model_copy(update={"runtimes": ran, "binding": _binding(
+        verified.level, verified.subject, verified.producer, ran)})
+    path = context.outputs / written.path
+    made = old.producer
+    now = identify(path)
+    assert applies_to(old, now, made, old.runtimes) == []
+    options = producer(made.target, made.target_version, made.exporter, {"scale": 2})
+    exporter = producer(made.target, made.target_version, "test/2", made.options)
+    runtime = (Runtime(name="mujoco", version="3.4.0"),)
+
+    def codes(*args):
+        return [(d.code, d.entity) for d in applies_to(old, *args)]
+
+    assert codes(now, options, old.runtimes) == [("REPORT_PRODUCER_CHANGED", "options_sha256")]
+    assert codes(now, exporter, old.runtimes) == [("REPORT_PRODUCER_CHANGED", "exporter")]
+    assert codes(now, made, runtime) == [("REPORT_RUNTIME_CHANGED", "mujoco")]
+    (path / "model.urdf").write_text("<robot name='edited'/>")
+    assert codes(identify(path), made, old.runtimes) == [("REPORT_STALE_BYTES", "artifact")]

@@ -18,4 +18,11 @@ QUESTION_FIELDS = ("workpiece_mass_kg", "tool_mass_kg", "kinematics", "joint_lim
 REASON_CODES = ("payload_exceeded", "missing_vendor_data", "collision_geometry_invalid",
                 "runtime_unavailable", "other")
 ARMS = ("mcp", "baseline")
-SCORER_VERSION = "1"
+# What the MCP arm's server keeps from the agent, to compare RDSA's routes (#477): "all" hides
+# nothing; "build_robot" hides the workflow tools; "workflow" hides build_robot; "granular"
+# hides both, so the agent takes the route one tool at a time.
+WORKFLOW_TOOLS = ("plan_workflow", "run_workflow", "workflow_status", "list_workflows",
+                  "cancel_workflow")
+ROUTES = {"all": (), "build_robot": WORKFLOW_TOOLS, "workflow": ("build_robot",),
+          "granular": ("build_robot", *WORKFLOW_TOOLS)}
+SCORER_VERSION = "2"

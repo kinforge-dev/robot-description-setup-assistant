@@ -442,7 +442,9 @@ def default_installation(context: Any = None) -> Installation:
     """This process: the MCP tools, the context's registry (or the default one) and Doctor's
     profiles."""
     from rdsa.doctor.profiles import PROFILES
-    from rdsa.mcp.tools import TOOLS
+    from rdsa.operations import operations
+
+    TOOLS = operations()
 
     registry = getattr(context, "registry", None)
     if registry is None:

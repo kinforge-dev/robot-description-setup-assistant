@@ -58,9 +58,10 @@ and `rdsa.contracts` import neither FastAPI nor the MCP SDK nor any runtime (a t
 A problem is a `DiagnosticError`; the server answers 404 for `PART_NOT_FOUND`, 409 for
 `REVISION_CONFLICT` and 422 for the others, with the same messages as before.
 
-The MCP server, the CLI and the Python API also share `rdsa.mcp.tools`, which holds the tool
-table and the session. Which module may import which, who owns what, and the order in which that
-dispatch moves to a transport-free operation layer are in
+The MCP server, the CLI and the Python API also share `rdsa.operations`, the transport-free
+operation layer: the operation table, `call()` and the session (`rdsa.operations.session`), with
+one module per group of operations. `rdsa.mcp.tools` keeps the names it held before as the same
+objects. Which module may import which, who owns what, and how dispatch moved there are in
 [decision 3](decisions/0003-shared-engineering-core.md) (#465); `rdsa/test/test_boundaries.py`
 enforces the import rules.
 
@@ -78,6 +79,31 @@ resolved, _ = service.resolve(spec)        # an AssemblySpec, at full precision
 
 The catalog, xacro (`expand`), the revision, the sources and the targets are passed in, so a test
 gives a catalog read from a file and a URDF in place of xacro, and needs no ROS or web server.
+
+## The engineering core (#464)
+
+After epic #464 every interface reaches the same core, and the core reaches no interface:
+
+```mermaid
+flowchart LR
+    MCP["mcp (stdio)"] --> Ops
+    CLI["cli"] --> Ops
+    API["Python api"] --> Ops
+    HTTP["server (FastAPI)"] --> Service
+    Designer["offline Designer"] -.->|"handoff file"| Ops
+    Ops["operations: table, call(), session"] --> Workflow["workflow: plan, journal, resume"]
+    Ops --> Service["service"]
+    Workflow --> Ops
+    Service --> Project["project: revisions, approvals"]
+    Service --> Resolve["resolve: source providers"]
+    Resolve --> Model["ResolvedModel 1.1"]
+    Model --> Targets["targets: registry, compatibility, plugins"]
+    Targets --> Evidence["evidence: identity, reports, handover"]
+```
+
+A workflow calls operations through the same `call()` that a client uses, so it has no rights of
+its own. The exit test, the CI lanes, the supported versions and the rollback are in
+[epic-464.md](epic-464.md).
 
 ## From click to picture
 

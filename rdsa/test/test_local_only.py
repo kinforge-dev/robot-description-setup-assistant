@@ -106,6 +106,13 @@ def test_a_spec_with_a_catalog_part_still_says_the_catalog_is_missing(folders, n
     assert refused.status != "ok"
     assert refused.diagnostics[0].code == "RUNTIME_CATALOG_UNAVAILABLE"
     assert "--catalog-file" in refused.diagnostics[0].next_action
+    # #469: which instance needs the catalog, and for which part; the local one is not named
+    assert [(d.entity, d.path, d.observed) for d in refused.diagnostics] == [
+        ("base", "instances[0].source", "pedestal_large")]
+    assert "instance base is the catalog part pedestal_large" in refused.diagnostics[0].message
+    sources = {s.kind: s for s in c.get_capabilities().result.sources}
+    assert sources["local"].available and not sources["catalog"].available
+    assert sources["catalog"].reason and "--catalog-file" in sources["catalog"].needs
     assert c.call("search_parts", {}).diagnostics[0].code == "RUNTIME_CATALOG_UNAVAILABLE"
 
 
@@ -192,3 +199,95 @@ def test_a_local_robot_over_stdio_without_ros_or_catalog(folders, tmp_path):  # 
     assert written["status"] == "ok", written
     assert written["result"]["digest"].startswith("sha256:")
     assert checked["result"]["status"] == "pass", checked
+
+
+def fake_ament(monkeypatch, share: Path | None = None) -> list[str]:
+    """ament_index_python that records each lookup: with share, every package is found there
+    (an overlay with a package of every name); without, none is (an empty overlay)."""
+    from importlib.machinery import ModuleSpec
+
+    calls: list[str] = []
+    package = types.ModuleType("ament_index_python")
+    packages = types.ModuleType("ament_index_python.packages")
+    package.__spec__ = ModuleSpec("ament_index_python", None)  # as find_spec sees it
+    packages.__spec__ = ModuleSpec("ament_index_python.packages", None)
+
+    class PackageNotFoundError(KeyError):
+        pass
+
+    def share_of(name, *_args, **_kwargs):
+        calls.append(name)
+        if share is None:
+            raise PackageNotFoundError(name)
+        return str(share / name)
+
+    def prefixes(*_args, **_kwargs):
+        calls.append("*")
+        return {}
+
+    packages.PackageNotFoundError = PackageNotFoundError  # type: ignore[attr-defined]
+    packages.get_package_share_directory = share_of  # type: ignore[attr-defined]
+    packages.get_packages_with_prefixes = prefixes  # type: ignore[attr-defined]
+    package.packages = packages  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "ament_index_python", package)
+    monkeypatch.setitem(sys.modules, "ament_index_python.packages", packages)
+    return calls
+
+
+def test_the_same_local_inputs_give_the_same_model_in_every_environment(tmp_path, monkeypatch):
+    """#469: no ROS, ament unsourced, an empty overlay: the same frames, model revision and
+    artifact digest, and a fully local request never asks ament for anything."""
+    from test_drafts import stl
+
+    seen = {}
+    for environment in ("no_ament", "unsourced", "empty_overlay"):
+        with monkeypatch.context() as patch:
+            calls: list[str] = []
+            if environment == "no_ament":
+                patch.setitem(sys.modules, "ament_index_python", None)
+                patch.setitem(sys.modules, "ament_index_python.packages", None)
+            elif environment == "unsourced":
+                calls = fake_ament(patch)
+                patch.delenv("AMENT_PREFIX_PATH", raising=False)
+            else:
+                calls = fake_ament(patch)
+            inputs, outputs = tmp_path / environment / "in", tmp_path / environment / "out"
+            (inputs / "arm" / "meshes").mkdir(parents=True)
+            (inputs / "arm" / "meshes" / "base.stl").write_bytes(stl(100, 100, 100))
+            (inputs / "arm" / "meshes" / "link1.stl").write_bytes(stl(200, 40, 40))
+            outputs.mkdir()
+            c = Client([], inputs, outputs)
+            assert c.get_capabilities().status == "ok"  # asked first: changes nothing
+            calls.clear()  # capabilities looks for a catalog; the local work below never does
+            answer, written = resolved_and_exported(c, finalized(c))
+            seen[environment] = (
+                sorted((f.name, tuple(f.xyz_m)) for f in answer.result.frames),
+                answer.result.model_revision, written.result.digest)
+            assert calls == [], (environment, calls)
+    assert seen["no_ament"] == seen["unsourced"] == seen["empty_overlay"]
+
+
+def test_a_missing_local_copy_is_never_replaced_by_a_package_of_the_same_name(
+        folders, tmp_path, monkeypatch):  # noqa: F811
+    """#469: with an overlay that has a package named like the session's own (rdsa_custom)
+    holding a file at the same path, a removed local copy stays missing: the model is stale,
+    and nothing is read from the package."""
+    from rdsa.local.parts import CUSTOM_PACKAGE
+
+    c = Client([], *folders)
+    handle = finalized(c)
+    answer = c.call("resolve_assembly", {"spec": local_spec(handle)})
+    assert answer.status == "ok", answer.diagnostics
+    copies = sorted(Path(c.context.local.root).rglob("*.stl"))
+    impostor = tmp_path / "overlay"
+    for copy in copies:
+        twin = impostor / CUSTOM_PACKAGE / copy.relative_to(Path(c.context.local.root))
+        twin.parent.mkdir(parents=True, exist_ok=True)
+        twin.write_bytes(copy.read_bytes())  # the very same bytes, under the package
+    calls = fake_ament(monkeypatch, share=impostor)
+    copies[0].unlink()
+    stale = c.call("export_model", {"model": answer.result.handle, "target": "urdf_bundle"})
+    assert stale.status != "ok"
+    assert stale.diagnostics[0].code in ("HANDLE_STALE", "REVISION_CONFLICT",
+                                         "LOCAL_PART_CHANGED", "LOCAL_PART_MISSING")
+    assert CUSTOM_PACKAGE not in calls

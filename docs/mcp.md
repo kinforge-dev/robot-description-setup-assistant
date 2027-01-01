@@ -134,7 +134,7 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 
 Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels with only `available` and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
 
-Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema.
+Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema. Since #505, a geometry entry or an inertial may name `in_frame`. Since #519, `build_robot` also takes `bodies`, `masses_file` and `deliver`; its `frames` no longer tell agents to call once without edits to read them. Since #523, `build_robot` with `deliver` writes its exports in `<project>/outputs/` instead of beside the delivered files, and its answer has `checks`, with each DH table compared with the written URDF. Since #530, `build_robot` checks every argument before writing and returns all the problems in one answer, `in_frame` takes `dh_0`, link ids and, with `at_zero`, frames on other links, and the answer's `bodies` says where each mesh and mass is in world. Since #544, the answer also has `boxes` and `neighbours`, and `base` says it is required for a `dh_table` component. Since #546, the server's instructions say `build_robot` needs no `get_capabilities` call first, and each box says whether its meshes are watertight. Since #548, a `build_robot` body without `unit` takes the unit its COLLADA file states (or metres for glTF); a COLLADA file that states none is still a question.
 
 New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
@@ -197,6 +197,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `search_parts` | #241 | The catalog. Kind, brand, rated payload, reach, axes, collaborative and words; pages. |
 | `describe_part` | #241 | The catalog and, with ROS, the part's own xacro and meshes. |
 | `resolve_assembly` | #243 | Runs xacro on the catalog parts and reads their meshes. Writes nothing. |
+| `check_export` | #470 | Reads nothing of yours and starts nothing. For a resolved model and a target: whether the target is written from what the model is made of, whether the options are its own, which features it cannot hold or approximates, whether it can export here, and for each verification level whether its runtime is here and whether the server's flags allow it. See [targets.md](targets.md#compatibility-one-check-before-anything-is-written). |
 | `export_model` | #245 | **Writes** one new folder under `--output`, never over anything. |
 | `verify_artifact` | #245 | Reads the artifact; writes only in a temporary folder. `build` and `runtime` fetch the pinned sources and run colcon and the launch file. |
 | `inspect_description` | #248 | Reads a URDF, package folder or package ZIP under `--input`. Runs nothing from it. |
@@ -232,6 +233,10 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `propose_collision_proxy` | #268 | Reads one mesh of a draft and **writes** a proposal under the project's outputs; the draft is not changed. See [collision-proxies.md](collision-proxies.md). |
 | `apply_collision_proxy` | #268 | **Writes** one revision of the draft with the reviewed proxy as derived collision geometry. |
 | `discard_collision_proxy` | #268 | Removes a proposal; the draft is not changed. |
+| `plan_workflow` | #477 | Builds a workflow plan, or checks one, and writes nothing: one approved model to several targets (`exports`), a plan of your own of these tools, or a recipe. Refuses before a run what a run would refuse. See [workflows](#plan_workflow-run_workflow-workflow_status-list_workflows-cancel_workflow). |
+| `run_workflow` | #477 | **Writes** through the granular tools, one step at a time, and keeps the plan and its journal in the output folder. Resumes by name after a question, a cancellation or a restart, and never repeats a write. |
+| `workflow_status`, `list_workflows` | #477 | Read a workflow's state, steps, targets and next action, or the workflows there are. Write nothing. |
+| `cancel_workflow` | #477 | **Writes** the journal only: nothing more of the plan runs until `run_workflow` with `restart`. |
 
 ## Privacy
 
@@ -243,6 +248,11 @@ Without `--allow-network` the process refuses every connection to another comput
 `--grant`, `--allow-network`, `--runner` and `--record-replies` set it (`--runner` names a runner the disclosure policy allows; `--runners` is the jobs configuration of #269); nothing is kept between
 starts. See [privacy.md](privacy.md) for the data boundaries, the categories and how to review
 what was sent.
+
+`--hide-tool NAME`, given once per tool, keeps a tool from clients: it is not listed, not
+callable and not in `get_capabilities`, and the server's instructions name only the tools that
+are left. The agent benchmark uses it to compare `build_robot`, the workflow tools and the
+granular tools (#477, #526). `get_capabilities` cannot be hidden.
 
 ### inspect_description
 
@@ -361,12 +371,48 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 
 - Input: `project`, `id`, `components` (each with `id`, `generator` `dh_table` or
   `parallel_jaws`, `file`, `folder`, optional `base` and `tool`, `parent` (`component` and
-  `frame`, default `flange`) and a required `transform`), `edits` (one `edit_draft` batch:
-  mesh bindings with their units and mass properties), `targets` (default `urdf_bundle`),
-  `profile` and `verify`.
+  `frame`, default `flange`) and a required `transform`), `bodies`, `masses_file`, `edits`
+  (more `edit_draft` edits, in the same batch), `targets` (default `urdf_bundle`), `profile`,
+  `verify` and `deliver`.
+- `bodies` binds each link's mesh in one line: `link` (`<component>/<link>`), `mesh` (relative
+  to the component's folder), `unit`, and `in_frame`, the named frame or link the mesh and its
+  mass are drawn in (such as `dh_3`, or `dh_0` for DH frame 0, where the table's base puts it).
+  A frame or link on another link, such as fingers drawn in the `palm` frame, also needs
+  `at_zero: true`, which says the data was drawn with every joint at zero (jaws closed); RDSA
+  then places it where it was at zero (#530). `origin` places the drawing frame in that frame.
+- `masses_file` is an input-relative YAML or JSON file mapping `<component>/<link>` to
+  `{mass_kg, center_of_mass, inertia}`. RDSA reads it, so the agent copies no number. Each
+  entry is in the drawing frame of its link's body, else in the link frame.
+- `deliver` copies the exports where the user asked for them, under the output folder and
+  never over anything: `package` (the `ros2_description` package) and `urdf` (one expanded
+  URDF whose meshes are those of the delivered package, else a `meshes` folder beside it).
+  `delivered` in the answer names what was written. With `deliver`, the exports themselves
+  are written in `<project>/outputs/`, so the output folder holds only the draft and what was
+  asked for.
+- `checks` holds checks of what was written against the inputs. For each `dh_table`
+  component, `kinematics.dh_table` compares every DH frame and the flange of the written URDF
+  (the delivered one, else an export's) with the DH product of the table file's rows, at all
+  joints zero and at 50 seeded joint vectors inside the limits, and says where DH frame 0 is.
+  The table side does not go through the draft, so a wrong joint sign, offset or order shows.
+- With `deliver.urdf`, `checks` also holds `delivery.urdf`: the delivered URDF's links and
+  joints, passing only when every mesh file it names is there, in the delivered package for
+  `package://` paths or beside the file (#533).
+- `bodies` in the answer gives, for each body, where its mesh origin and its centre of mass are
+  in world with every joint at zero, read back from the written URDF (#530).
+- `boxes` gives each URDF link's visual meshes as an axis-aligned box in world with every
+  joint at zero, read from the mesh files the written URDF names. `neighbours` gives, for each
+  link and the nearest link with meshes above it (`joint`), and for each pair of links hanging
+  from the same one (`siblings`), how far their boxes reach into each other (`overlap_m`) or
+  the shortest distance between them (`gap_m`). Each box also says whether its meshes are `watertight` (#546). Boxes are not meshes: a gap is a real gap,
+  an overlap may not be a collision (#544). In pair 10 the agent spent 24 s computing these
+  itself.
 - It runs the tools of `example:author-robot-from-dh-table` in that order, with their own
   checks, and verifies each export at the cheapest level its target has (`static`, else
   `generated`).
+- Before it writes anything, it makes each new component in memory and places every body in
+  it, and returns every problem it finds in one answer, with `stopped_at` `build_robot`, no
+  steps and the `frames` of the components it could make (#530). In benchmark #437 pair 8,
+  three problems had cost three refused calls in a row.
 - At the first answer that is not ok it stops and returns that answer's status, diagnostics
   and `needs`, with `stopped_at`, the steps so far and the draft revision. Calling it again
   with the same arguments and the answering edits added continues: the draft is opened, a
@@ -374,10 +420,51 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 - It guesses nothing: a mesh without a unit is the same question as in `draft_questions`.
 - `frames` gives, for each component it generated, where each link frame and named frame
   (`tcp`, `pad_left`, ...) is in that component's root link frame, with every joint at zero.
-  This is the same list `draft_generate` returns. Mesh and inertial origins are given in the
-  link frame, so call it once without `edits` to read the frames, then again with them.
+  This is the same list `draft_generate` returns. Data drawn in one of those frames needs no
+  reading first: name the frame as the body's `in_frame`.
 - Why (#500): in benchmark #437 an agent took eleven calls in a row for this route, each a
-  model turn. With `build_robot` it is one call, two with one question.
+  model turn. With `build_robot` it is one call, two with one question. Why `bodies`,
+  `masses_file` and `deliver` (#519): in pair 6 the agent's two `build_robot` calls held every
+  mesh binding and mass, 6 KB that took the model about 30 s to write, and it spent 19 s more
+  copying the exports into the folders it was asked for. RDSA itself took 3 s. Why `checks`
+  and `<project>/outputs/` (#523): in pair 7 RDSA was done 26 s into a 56 s run; the agent
+  then spent 16 s writing its own check of the frames against `dh.csv` and 7 s moving the
+  draft's exports out of the output folder.
+
+### plan_workflow, run_workflow, workflow_status, list_workflows, cancel_workflow
+
+These tools run a whole route, with each step's own checks, and keep what happened in the output
+folder. A new conversation, or a new server, can pick it up by the plan's name.
+[workflows.md](workflows.md) describes the plan, the journal and the states.
+
+1. `plan_workflow` with `name` and `exports`. `exports` holds the `resolve_assembly` arguments,
+   the steps before them (draft, generate, edit, finalize), and the targets, each with its
+   options, the losses the user agreed to and its verification levels. `policy` is `all` or
+   `subset`. The answer has the plan (`plan_document`), which you can read or edit. It also has
+   `deferred`, the checks that only a run can decide, and anything that would refuse the plan.
+   Nothing is written.
+2. `run_workflow` with `name` and `plan`. The first call stores the plan. Later calls give only
+   the name.
+3. When the plan stops at a missing fact, such as an STL without a unit, the status is
+   `needs_input` and `needs.field` names the fact. Ask the user, then call `run_workflow` with
+   `name` and `answers: {<field>: <value>}`. Never invent the value.
+4. When it stops at a step to confirm (`next.action: confirm`), show the user why. Two cases:
+   a write that was running when a run stopped, and an approval of a draft that changed since.
+   Call again with `confirm: [<step>]` only when the user agrees.
+5. A finished run gives `targets`: for each target, `refused`, `failed`, `exported` or
+   `verified`, its artifact, model revision, producer, losses and the checks that ran.
+
+The granular tools stay as they are, and a plan calls them. After an edit that you make with
+them, the next `run_workflow` checks what it had done. An approval of a component that changed
+since stops the run with APPROVAL_NOT_CURRENT. A changed model runs the steps after it again.
+
+No argument grants a permission. A level that builds or reaches the network runs only if the
+server was started with that flag. Otherwise it is refused before any step, after a restart
+too.
+
+`build_robot` (#500) is the one-call version of the authoring route, for one session. Use
+`run_workflow` to go on after a restart, to export to several targets from one approved model,
+or to choose which steps run.
 
 ### draft_generate
 
@@ -396,7 +483,7 @@ The schema of `edit_draft` describes the two values agents set most (#503):
 - `<component>/links/<link>/geometry`: a list of `{id, role, shape, mesh: {path, unit}, origin}`, with `role` one of `visual`, `collision` or `both`. The mesh `path` starts in the folder `finalize_draft` is given.
 - `<component>/links/<link>/inertial`: `{mass_kg, center_of_mass, inertia: {ixx, ixy, ixz, iyy, iyz, izz}}`, with the inertia in kg m² about the centre of mass.
 
-Origins are in the link frame, which `draft_generate` returns.
+Origins are in the link frame, which `draft_generate` returns. To give an origin in another frame of the same link, add `in_frame` to the geometry entry or the inertial, such as `"in_frame": "dh_3"` for a mesh drawn in DH frame 3 (#505). RDSA then writes it in the link frame. A frame on another link is refused with `FRAME_ON_OTHER_LINK`, because its place depends on the joints in between, unless the entry also says `"at_zero": true`: the data was drawn with every joint at zero, such as fingers drawn in the palm frame with the jaws closed (#530). `dh_0`, DH frame 0, is a frame of every arm made from a DH table, and a link id works as a frame too. `edit_draft` reports every `in_frame` problem of a batch at once. Where each generator puts its link frames, and what to do when nothing says which frame the data is in, is the guidance entry `question:mesh_frame`.
 
 ### resolve_assembly
 

@@ -10,7 +10,7 @@ export interface ReadinessRow {
   means: string;
   not_claimed: string;
   reason: string;
-  freshness: "current" | "stale" | "unchecked" | "none";
+  freshness: "current" | "stale" | "unconfirmed" | "unchecked" | "none";
   evidence: string[];
   next_action: string | null;
 }

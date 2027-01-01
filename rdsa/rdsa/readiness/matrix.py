@@ -6,6 +6,8 @@ same matrix everywhere. It never runs a check and never changes a report.
 Rules:
 - A requirement is met only by current evidence that passed. Evidence about other bytes,
   options or runtime versions than the current ones is stale: shown, never counted.
+- Evidence that does not say which bytes or options it is about, when the current ones are
+  given, is unconfirmed (#468): shown with REPORT_IDENTITY_UNKNOWN, never counted.
 - A capability passes only when it has at least one required requirement, every one of them
   passed, and every capability it depends on passed. Unknown and not_run never count as met.
 - inapplicable is not a fifth check state: it says the capability does not apply to this
@@ -26,7 +28,7 @@ from rdsa.readiness.profiles import BY_ID, CAPABILITIES, PROFILES, VERSION, Requ
 
 SCHEMA: Literal["rdsa.readiness"] = "rdsa.readiness"
 State = Literal["pass", "fail", "unknown", "not_run", "inapplicable"]
-Freshness = Literal["current", "stale", "unchecked", "none"]
+Freshness = Literal["current", "stale", "unconfirmed", "unchecked", "none"]
 NOTICE = ("Each row is scoped to the checks and versions it names. Nothing here approves "
           "hardware, certifies safety or says the real robot behaves like the model.")
 
@@ -119,7 +121,19 @@ def _freshness(item: Evidence, current: Current) -> tuple[Freshness, list[Diagno
                 code="REPORT_RUNTIME_CHANGED", entity=name, expected=current.runtimes[name],
                 observed=version, message=f"the report used {name} {version}, installed now "
                 f"is {current.runtimes[name]}", next_action=f"Verify again with this {name}."))
-    return ("stale" if found else "current"), found
+    if found:
+        return "stale", found
+    unknown = []
+    if current.subjects and not item.subjects:
+        unknown.append("the bytes it checked")
+    if item.target and item.target in current.options_sha256 and not item.options_sha256:
+        unknown.append(f"the {item.target} options it was made with")
+    if unknown:
+        return "unconfirmed", [Diagnostic(
+            code="REPORT_IDENTITY_UNKNOWN", severity="warning", entity=item.report,
+            message=f"the report does not name {' or '.join(unknown)}, so it cannot be "
+            "confirmed for the current ones", next_action="Verify the current export again.")]
+    return "current", []
 
 
 def _requirement(req: Requirement, evidence: list[Evidence], current: Current) -> Met:
@@ -132,13 +146,14 @@ def _requirement(req: Requirement, evidence: list[Evidence], current: Current) -
             freshness, stale = _freshness(item, current)
             seen.append(Seen(key=item.key, status=item.status, freshness=freshness,
                              link=item.link, stale=tuple(stale)))
-    counted = [s.status for s in seen if s.freshness != "stale"]
+    counted = [s.status for s in seen if s.freshness not in ("stale", "unconfirmed")]
     if not seen:
         return Met(id=req.id, title=req.title, required=req.required, status="not_run",
                    reason=f"no report has {' or '.join(req.any_of)}")
     if not counted:
         return Met(id=req.id, title=req.title, required=req.required, status="not_run",
-                   evidence=tuple(seen), reason=f"only stale evidence for {req.title}")
+                   evidence=tuple(seen), reason=f"only stale or unconfirmed evidence for "
+                   f"{req.title}")
     for status in ("fail", "unknown", "pass", "not_run"):
         if status in counted:
             break
@@ -200,10 +215,10 @@ def project(target: str, reports: Iterable[Evidence], features: Iterable[str] = 
             else:
                 reason = first.reason if first is not None else ""
         passed = sorted({s.link for m in required for s in m.evidence
-                         if s.status == "pass" and s.freshness != "stale"})
+                         if s.status == "pass" and s.freshness not in ("stale", "unconfirmed")})
         kinds = {s.freshness for m in met for s in m.evidence}
-        freshness: Freshness = "stale" if "stale" in kinds else "current" if "current" in \
-            kinds else "unchecked" if kinds else "none"
+        freshness: Freshness = next((k for k in ("stale", "unconfirmed", "current", "unchecked")
+                                     if k in kinds), "none")  # type: ignore[assignment]
         rows[capability.id] = Row(
             status=status, reason=reason, freshness=freshness,
             evidence=tuple(passed) if status == "pass" else (), requirements=tuple(met),
@@ -218,10 +233,10 @@ def project(target: str, reports: Iterable[Evidence], features: Iterable[str] = 
 def _next(status: str, first: Met | None, blocking: list[str], freshness: str) -> str | None:
     if status == "pass":
         return None
-    if freshness == "stale" and first is not None and first.status == "not_run" and \
-            first.evidence:
+    if freshness in ("stale", "unconfirmed") and first is not None and \
+            first.status == "not_run" and first.evidence:
         return "Verify the current export again: the earlier report is about other bytes, " \
-               "options or runtime versions."
+               "options or runtime versions, or does not say which."
     if first is not None and first.status == "not_run" and not first.evidence:
         if "no check" in first.reason:
             return "Nothing in RDSA checks this yet; treat it as unverified."

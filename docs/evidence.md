@@ -46,3 +46,33 @@ digest of all of these. `applies_to(report, artifact, producer, runtimes)` says 
 report does not hold: `REPORT_STALE_BYTES`, `REPORT_PRODUCER_CHANGED` (target, target version,
 exporter or options), `REPORT_RUNTIME_CHANGED`, or `REPORT_TAMPERED`. A digest says which bytes a
 report is about; it never gives permission to run them.
+
+## When an earlier result is used again (#468)
+
+Every result names what it is about, and is used again only after that is checked:
+
+| Reference | Names | Checked before reuse | Otherwise |
+|---|---|---|---|
+| Approved snapshot | project, revision and its digest, component identity, profile, asset and mesh digests ([authoring.md](authoring.md)) | the newest revision holds the same component and asset bytes | `current: false` with `component_changed`, `component_removed` or `asset_changed` |
+| Resolved model | `model_revision`, `recipe_sha256`, `assets_sha256`, the mesh and source digests | the meshes and sources still hash the same | `HANDLE_STALE` |
+| Export request | the model identity, target, target version, exporter version, options as the target normalizes them, output name, strictness, approved losses | `expected_revision` first, then the earlier artifact's inventory on disk | `REVISION_CONFLICT`; `ARTIFACT_CHANGED` when the earlier folder was changed |
+| Published artifact | the inventory digest | the bytes on disk, by a live handle or, after a restart, by path, `expected_digest` and target (one resolver, `artifact_of`) | `ARTIFACT_CHANGED`, `ARGUMENT_CONFLICT` for a selector that does not match the handle |
+| Verification subject | the artifact digest with the producer and runtimes, bound by `binding` | `applies_to`; a job's answer must name the same job, digest and level, and `job_status` identifies the artifact again | `REPORT_STALE_BYTES`, `REPORT_PRODUCER_CHANGED`, `REPORT_RUNTIME_CHANGED`, `JOB_RESULT_MISMATCH`, `ARTIFACT_CHANGED` |
+
+What one change invalidates:
+
+- A changed option changes the export request, so the earlier artifact is not reused. A report
+  made with the earlier options is `REPORT_PRODUCER_CHANGED`. Reports about the new bytes are
+  unaffected.
+- A changed exporter or target version changes the export request, and an earlier report is
+  `REPORT_PRODUCER_CHANGED`. The same bytes stay the same artifact.
+- A changed runtime version leaves the artifact as it is, and a report made with the other
+  version is `REPORT_RUNTIME_CHANGED`.
+- Changed bytes invalidate every report about the earlier bytes (`REPORT_STALE_BYTES`). The
+  reports are kept for the record and never count for the new bytes.
+
+A report that does not say which bytes or options it is about is never confirmed for the
+current ones: the readiness matrix shows it as UNCONFIRMED ([readiness.md](readiness.md)).
+After a restart, a retained artifact is verified by its path and digest. No live handle is
+needed or stored.
+
