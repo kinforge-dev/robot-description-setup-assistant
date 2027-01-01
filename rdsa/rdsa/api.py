@@ -70,6 +70,20 @@ _BY_CHECK: dict[str, Outcome] = {"pass": "ok", "fail": "verification_failed",
                                  "not_run": "toolchain_unavailable"}
 
 
+def workflow_outcome(found: Any) -> Outcome:
+    """The outcome of a workflow run (#473), as of one tool's answer."""
+    if found.state == "awaiting_input":
+        return "needs_input"
+    if found.diagnostics:
+        errors = [d for d in found.diagnostics if d.severity == "error"] or found.diagnostics
+        return _BY_CATEGORY.get(errors[0].category, "internal_error")
+    if found.state != "completed":
+        return "ok"  # a dry run or a status: nothing was refused
+    checks = [s.reference.get("status") for s in found.steps.values() if "level" in s.reference]
+    return next((_BY_CHECK[c] for c in checks if c in _BY_CHECK and _BY_CHECK[c] != "ok"),
+                "ok")
+
+
 def outcome(envelope: Envelope) -> Outcome:
     """The outcome of one answer. A report (verification or inspection) counts by its status."""
     if envelope.status == "needs_input":
@@ -193,6 +207,42 @@ class Client:
         return self.call("verify_artifact", arguments)
 
     # Recipes ---------------------------------------------------------------------------------
+
+    def workflow(self, plan: Any, *, answers: Mapping[str, Any] | None = None,
+                 restart: bool = False, confirm: Iterable[str] = (), dry_run: bool = False,
+                 cancel: bool = False, status: bool = False) -> Any:
+        """Run or resume a workflow plan (#473, docs/workflows.md): a plan document, its file,
+        or a recipe, which runs as the plan of its steps. The journal is kept in the output
+        folder, so another process resumes where this one stopped. answers: field path ->
+        value for the question the plan asked. confirm: steps that may run again (a write in
+        flight at a stop, an approval of a draft that changed). dry_run: validate only.
+        cancel: stop it until a run with restart. status: the journal, running nothing."""
+        from rdsa import workflow as W
+
+        try:
+            parsed = W.plan_of(plan)
+        except (OSError, yaml.YAMLError, ValueError) as error:
+            problems = getattr(error, "diagnostics", None) or [Diagnostic(
+                code="WORKFLOW_UNREADABLE", message=str(error)[:300],
+                next_action="Give a workflow plan (rdsa schema workflow) or a recipe.")]
+            return W.Outcome(name="", plan="", state="planned", steps={},
+                             diagnostics=list(problems), next=W.Next(action="fix_plan"))
+        ops = _operations()
+        if dry_run:
+            return W.refusal(parsed, W.validate(parsed, ops, self.context))
+        try:
+            self.context.folders(write=True)  # WORKSPACE_READ_ONLY without an output folder
+        except DiagnosticError as error:
+            return W.Outcome(name=parsed.name, plan=parsed.digest, state="planned", steps={},
+                             diagnostics=list(error.diagnostics),
+                             next=W.Next(action="permission"))
+        outputs = Path(str(self.context.outputs))
+        if cancel:
+            return W.cancel(parsed, outputs)
+        if status:
+            return W.status(parsed, outputs)
+        return W.run(parsed, self.call, ops, outputs, self.context, answers=answers,
+                     restart=restart, confirm=tuple(confirm))
 
     def replay(self, recipe: Recipe | Mapping[str, Any] | str | Path, *, dry_run: bool = False,
                refresh: bool = False, output_name: str | None = None) -> Replay:
