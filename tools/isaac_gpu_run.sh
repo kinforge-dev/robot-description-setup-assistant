@@ -71,12 +71,13 @@ run() {  # run <step> <python file>: one verification, its evidence kept under $
   RDSA_ISAAC_EVIDENCE=$OUT/$name "$RVENV/bin/python" "$@" > "$OUT/$name.json" \
     2> "$OUT/$name.stderr" || echo "$name exited $?" >> "$OUT/$name.stderr"
 }
-# ONLY=catalog runs just the catalog check and its pictures, then Isaac Lab: on a spot VM that
+# ONLY=lab runs just Isaac Lab. ONLY=catalog runs just the catalog check and its pictures, then
+# Isaac Lab: on a spot VM that
 # may be preempted within minutes, the wanted result comes first.
 if [ "${ONLY:-}" = catalog ] && [ -n "${CATALOG_BUNDLE:-}" ]; then
   run catalog "$REPO/tools/isaac_catalog_check.py" "$CATALOG_BUNDLE" "$OUT/catalog/artifact"
 fi
-if [ "${ONLY:-}" != catalog ]; then
+if [ -z "${ONLY:-}" ]; then
   run isaac_sim_fixed "$REPO/tools/isaac_gpu_check.py" isaac fixed
   run isaac_sim_floating "$REPO/tools/isaac_gpu_check.py" isaac floating
 fi
@@ -100,17 +101,27 @@ if step lab_deps; then
   "$VENV/bin/pip" freeze > "$OUT/pip-freeze-lab.txt"
   done_ lab_deps
 fi
+# Lab 3.0's AppLauncher imports every physics backend (isaaclab_newton, isaaclab_ov, ...), so
+# the core alone does not start: install the whole checkout with Lab's own installer, into the
+# Isaac venv (isaaclab.sh uses $VIRTUAL_ENV), then take usd-core out again.
+if step lab_full; then
+  (cd "$HOME/isaac/IsaacLab" && VIRTUAL_ENV=$VENV PATH=$VENV/bin:$PATH ./isaaclab.sh --install \
+     > "$OUT/lab_full.log" 2>&1) || echo "isaaclab.sh --install exited $?" >> "$OUT/lab_full.log"
+  "$VENV/bin/pip" uninstall -y usd-core >> "$OUT/lab_full.log" 2>&1 || true
+  "$VENV/bin/pip" freeze > "$OUT/pip-freeze-lab.txt"
+  done_ lab_full
+fi
 [ "${ONLY:-}" = catalog ] || run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
 # A catalog assembly as well, when CATALOG_BUNDLE names its URDF bundle (see
 # tools/isaac_catalog_check.py): the real UR10e + Robotiq 2F-85 with its meshes.
-if [ -n "${CATALOG_BUNDLE:-}" ] && [ "${ONLY:-}" != catalog ]; then
+if [ -n "${CATALOG_BUNDLE:-}" ] && [ -z "${ONLY:-}" ]; then
   run catalog "$REPO/tools/isaac_catalog_check.py" "$CATALOG_BUNDLE" "$OUT/catalog/artifact"
 fi
 echo "checks done"  # the caller copies the check results off before the pictures start
 
 # Pictures for the PRs, last and optional (RENDER=0 skips them): the fixed arm at each
 # reference pose, and a short sweep through them as an MP4.
-if [ "${RENDER:-1}" != 0 ]; then
+if [ "${RENDER:-1}" != 0 ] && [ "${ONLY:-}" != lab ]; then
   echo "== render"
   rm -rf "${OUT:?}/render"
   command -v ffmpeg > /dev/null || sudo apt-get install -y -q ffmpeg > "$OUT/ffmpeg.log" 2>&1 || true
