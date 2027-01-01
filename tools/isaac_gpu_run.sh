@@ -83,6 +83,11 @@ if step install_lab; then
   done_ install_lab
 fi
 run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
+# A catalog assembly as well, when CATALOG_BUNDLE names its URDF bundle (see
+# tools/isaac_catalog_check.py): the real UR10e + Robotiq 2F-85 with its meshes.
+if [ -n "${CATALOG_BUNDLE:-}" ]; then
+  run catalog "$REPO/tools/isaac_catalog_check.py" "$CATALOG_BUNDLE" "$OUT/catalog/artifact"
+fi
 echo "checks done"  # the caller copies the check results off before the pictures start
 
 # Pictures for the PRs, last and optional (RENDER=0 skips them): the fixed arm at each
@@ -91,7 +96,9 @@ if [ "${RENDER:-1}" != 0 ]; then
   echo "== render"
   rm -rf "${OUT:?}/render"
   command -v ffmpeg > /dev/null || sudo apt-get install -y -q ffmpeg > "$OUT/ffmpeg.log" 2>&1 || true
-  timeout 420 "$VENV/bin/python" "$REPO/tools/isaac_render.py" "$OUT/isaac_sim_fixed/artifact" \
+  ROBOT=$OUT/isaac_sim_fixed/artifact
+  [ -z "${CATALOG_BUNDLE:-}" ] || ROBOT=$OUT/catalog/artifact
+  timeout 420 "$VENV/bin/python" "$REPO/tools/isaac_render.py" "$ROBOT" \
     "$OUT/render" > "$OUT/render.log" 2>&1 || echo "render exited $?" >> "$OUT/render.log"
   if [ -d "$OUT/render/sweep" ] && command -v ffmpeg > /dev/null; then
     ffmpeg -y -loglevel error -framerate 30 -i "$OUT/render/sweep/frame_%04d.png" \

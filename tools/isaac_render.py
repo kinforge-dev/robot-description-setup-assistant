@@ -45,6 +45,16 @@ def main(artifact: str, out: str, seconds: float = 4.0) -> int:
         while context.get_stage_loading_status()[2] > 0:
             app.update()
         stage = context.get_stage()
+        has_meshes = any(prim.IsA(UsdGeom.Mesh) for prim in stage.Traverse())
+        if not has_meshes:  # the test arm: links with masses and no visual geometry
+            add_figure(stage, folder, record["links"], Gf, UsdGeom)
+        bounds = UsdGeom.BBoxCache(0, ["default", "render"]).ComputeWorldBound(
+            stage.GetDefaultPrim()).ComputeAlignedRange()
+        low, high = bounds.GetMin(), bounds.GetMax()
+        if bounds.IsEmpty():
+            low, high = Gf.Vec3d(-0.5, -0.5, 0.0), Gf.Vec3d(0.5, 0.5, 1.2)
+        centre = (low + high) / 2
+        size = max((high - low)[0], (high - low)[1], (high - low)[2], 0.3)
         light = UsdLux.DomeLight.Define(stage, "/RdsaRender/Dome")
         light.CreateIntensityAttr(1000.0)
         sun = UsdLux.DistantLight.Define(stage, "/RdsaRender/Sun")
@@ -53,10 +63,8 @@ def main(artifact: str, out: str, seconds: float = 4.0) -> int:
         floor = UsdGeom.Cube.Define(stage, "/RdsaRender/Floor")
         floor.CreateDisplayColorAttr([Gf.Vec3f(0.55, 0.55, 0.58)])
         xf = UsdGeom.Xformable(floor)
-        xf.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, -0.011))
-        xf.AddScaleOp().Set(Gf.Vec3f(1.5, 1.5, 0.01))
-
-        add_figure(stage, folder, record["links"], Gf, UsdGeom)
+        xf.AddTranslateOp().Set(Gf.Vec3d(centre[0], centre[1], min(low[2], 0.0) - 0.011))
+        xf.AddScaleOp().Set(Gf.Vec3f(size * 1.5, size * 1.5, 0.01))
 
         world = World(stage_units_in_meters=1.0, physics_dt=1 / 60, rendering_dt=1 / 60)
         art = Articulation(prim_paths_expr=record["articulation_root"], name="rdsa_render")
@@ -65,7 +73,9 @@ def main(artifact: str, out: str, seconds: float = 4.0) -> int:
         world.get_physics_context().set_gravity(0.0)
         dofs = list(art.dof_names)
 
-        camera = rep.create.camera(position=(2.6, -2.6, 1.6), look_at=(0.0, 0.0, 0.6))
+        # The arm moves within about its own size of the default pose: stand back 2.2 sizes.
+        eye = centre + Gf.Vec3d(1.0, -1.0, 0.45) * size * 1.6
+        camera = rep.create.camera(position=tuple(eye), look_at=tuple(centre))
         product = rep.create.render_product(camera, (1280, 720))
         rgb = rep.AnnotatorRegistry.get_annotator("rgb")
         rgb.attach([product])
@@ -102,7 +112,8 @@ def main(artifact: str, out: str, seconds: float = 4.0) -> int:
                   for k in set(a) | set(b)})
             shot(target / "sweep" / f"frame_{n:04d}.png")
         (target / "render.json").write_text(json.dumps(
-            {"stage": str(stage_file), "dof_names": dofs, "cases": len(cases),
+            {"stage": str(stage_file), "dof_names": dofs, "meshes": has_meshes,
+             "bounds": [list(low), list(high)], "cases": len(cases),
              "frames": frames, "fps": 30}, indent=1), encoding="utf-8")
     finally:
         app.close()
