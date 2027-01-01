@@ -172,7 +172,7 @@ Script: `tools/isaac_gpu_run.sh` on the test branch. The test arm has 4 DOF, one
   `q = multiplier q_ref - offset`. RDSA copies the importer; the runtime mimic check measures it.
 - Whether Isaac Sim 6.2 with PhysX also authors `NewtonMimicAPI` (6.0's importer does), which
   would put two constraints on a follower.
-- Any run of Isaac Lab. Its API is checked against the source of the v3.0.0 tag, whose README
+- Isaac Lab beyond this one arm and 2 clones (one run passed on an L4, above). Its API is checked against the source of the v3.0.0 tag, whose README
   pairs it with Isaac Sim 6.2: `ImplicitActuatorCfg` with `stiffness`, `damping`,
   `effort_limit_sim`, `velocity_limit_sim`; `InitialStateCfg` `pos`, `rot`, `joint_pos`,
   `joint_vel`; data as ProxyArray (`.torch`); `write_joint_*_to_sim_index`;
