@@ -480,7 +480,8 @@ def test_build_robot_reads_bodies_and_masses_and_delivers_where_asked(tmp_path):
     assert sorted(p.name for p in work.iterdir() if p.name != ".rdsa-staging") == [
         "demo", "package", "robot.urdf"]
     assert all(e.path.startswith("demo/outputs/") for e in built.result.exports)
-    [checked] = built.result.checks
+    checked = built.result.checks[0]
+    assert [c.id for c in built.result.checks] == ["kinematics.dh_table", "delivery.urdf"]
     assert (checked.id, checked.status) == ("kinematics.dh_table", "pass"), checked
     assert checked.summary.startswith("robot.urdf: DH frames 1-6 and the flange of demo_arm")
     assert "51 joint vectors: 0 differences" in checked.summary
@@ -758,6 +759,17 @@ def test_build_robot_takes_dh_0_and_frames_drawn_at_zero(tmp_path):
     palm = placed["demo_jaws/palm"].mesh_xyz_m
     assert placed["demo_jaws/finger_left"].mesh_xyz_m == pytest.approx(palm)
     assert all(p.com_xyz_m is not None for p in placed.values())
+    # #533 (pair 9): the names and mesh files of the delivered URDF, which the agent listed
+    # with its own script
+    delivery = next(c for c in built.result.checks if c.id == "delivery.urdf")
+    assert delivery.status == "pass", delivery.summary
+    assert "demo_arm_link_6" in delivery.summary and "demo_jaws_finger_left_joint (prismatic)" \
+        in delivery.summary and "all 20 mesh files it names are there" in delivery.summary
+    from rdsa.operations.build import _delivery
+
+    (work / "package" / "meshes" / "demo_jaws" / "meshes" / "finger.obj").unlink()
+    [broken] = _delivery(context, built.result)
+    assert broken.status == "fail" and "4 of 20 mesh files missing" in broken.summary
 
 
 def test_in_link_frame_knows_dh_0_and_needs_at_zero_across_links():

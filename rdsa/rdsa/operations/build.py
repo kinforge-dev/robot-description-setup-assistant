@@ -55,7 +55,10 @@ class BodyIn(Model):
     in_frame: str | None = Field(default=None, description="The named frame or link the mesh "
                                  "and its mass are drawn in, such as dh_0 (DH frame 0), dh_3, "
                                  "flange or pad_left; None: the link frame. One on another "
-                                 "link, such as the palm for a finger, needs at_zero")
+                                 "link, such as the palm for a finger, needs at_zero. From a "
+                                 "DH table, data drawn in DH frame k is in_frame dh_k; from "
+                                 "parallel_jaws, pieces drawn closed in the palm frame are "
+                                 "in_frame palm (with at_zero on the fingers)")
     at_zero: bool = Field(default=False, description="The data was drawn with every joint of "
                           "the component at zero, such as jaws drawn closed: an in_frame on "
                           "another link is then taken where it was at zero")
@@ -455,6 +458,7 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
         out.delivered = _deliver(context, args.deliver, out.exports)
     found = _check_tables(context, args, out)
     out.bodies = _placed(context, args, out)
+    out.checks += _delivery(context, out)
     done = "; ".join(f"{e.target} at {e.path}" + (f" ({e.verified})" if e.verified else
                                                     " (not verified)") for e in out.exports)
     return Envelope[BuildOut](status="ok", summary=short(
@@ -515,6 +519,43 @@ def _placed(context: Context, args: BuildInput, out: BuildOut) -> list[Placed]:
     return placed
 
 
+def _delivery(context: Context, out: BuildOut) -> list[Checked]:
+    """delivery.urdf (#533): the delivered URDF's links and joints, and whether every mesh file
+    it names is there, in the delivered package for package:// paths or beside the file. The
+    check a caller would otherwise write for itself (#437, pair 9)."""
+    import xml.etree.ElementTree as ET
+
+    if "urdf" not in out.delivered:
+        return []
+    root = context.folders(write=False).output_root
+    urdf = root / out.delivered["urdf"]
+    robot = ET.parse(urdf).getroot()
+    package = root / out.delivered["package"] if "package" in out.delivered else None
+    name = None
+    if package is not None and (package / "package.xml").is_file():
+        name = (ET.parse(package / "package.xml").getroot().findtext("name") or "").strip()
+    missing = []
+    for mesh in robot.iter("mesh"):
+        file = mesh.get("filename") or ""
+        if file.startswith("package://"):
+            owner, _, rest = file[len("package://"):].partition("/")
+            found = package is not None and owner == name and (package / rest).is_file()
+        else:
+            found = (urdf.parent / file).is_file()
+        if not found:
+            missing.append(file)
+    links = [link.get("name") or "" for link in robot.findall("link")]
+    joints = [f"{j.get('name')} ({j.get('type')})" for j in robot.findall("joint")]
+    meshes = len(list(robot.iter("mesh")))
+    summary = (f"{out.delivered['urdf']}: {len(links)} links: {', '.join(links)}; "
+               f"{len(joints)} joints: {', '.join(joints)}; ")
+    if missing:
+        return [Checked(id="delivery.urdf", status="fail", summary=summary + f"{len(missing)} "
+                        f"of {meshes} mesh files missing: {', '.join(missing[:10])}")]
+    return [Checked(id="delivery.urdf", status="pass", summary=summary + f"all {meshes} mesh "
+                    "files it names are there")]
+
+
 def _matrix(q: tuple[float, float, float, float]) -> list[list[float]]:
     x, y, z, w = q
     return [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
@@ -561,6 +602,8 @@ register(Tool(
     "export_model of each target and verify_artifact, with the same checks as each of those; "
     "then, with deliver, copies the package and one URDF to the paths asked for. bodies and "
     "masses_file bind every mesh and mass in one short call: RDSA reads the masses itself. "
+    "Data drawn in DH frame k of a table is in_frame dh_k (dh_0 at the table's base); jaws "
+    "drawn closed in their palm frame are in_frame palm, with at_zero on the fingers. "
     "Checks every argument first and returns all the problems it finds at once, before "
     "writing anything. Then stops at the first answer that is not ok and returns it, with "
     "the step and what was done before it: answer it by calling again with the same "

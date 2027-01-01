@@ -394,6 +394,9 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   (the delivered one, else an export's) with the DH product of the table file's rows, at all
   joints zero and at 50 seeded joint vectors inside the limits, and says where DH frame 0 is.
   The table side does not go through the draft, so a wrong joint sign, offset or order shows.
+- With `deliver.urdf`, `checks` also holds `delivery.urdf`: the delivered URDF's links and
+  joints, passing only when every mesh file it names is there, in the delivered package for
+  `package://` paths or beside the file (#533).
 - `bodies` in the answer gives, for each body, where its mesh origin and its centre of mass are
   in world with every joint at zero, read back from the written URDF (#530).
 - It runs the tools of `example:author-robot-from-dh-table` in that order, with their own
