@@ -1,0 +1,6 @@
+{
+  "schema": "rdsa.project",
+  "version": "1.0",
+  "id": "demo",
+  "name": "Demo robot"
+}

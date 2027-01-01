@@ -1,0 +1,9 @@
+{
+  "identities": {
+    "demo_arm": "sha256:7a40d80027fd2a8e87c9e1ed4c6144b2140e032b9aa40bce60c637b2cebddce4",
+    "demo_jaws": "sha256:78db64c19d8831c8f6dfb0f1cd064fb2700a26cd5cac30954e7bb8032d4f22bc"
+  },
+  "replay_outcome": "ok",
+  "model_revision": "5e3da70a74a02161",
+  "rdsa_commit": "3309835"
+}
