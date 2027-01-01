@@ -71,8 +71,15 @@ run() {  # run <step> <python file>: one verification, its evidence kept under $
   RDSA_ISAAC_EVIDENCE=$OUT/$name "$RVENV/bin/python" "$@" > "$OUT/$name.json" \
     2> "$OUT/$name.stderr" || echo "$name exited $?" >> "$OUT/$name.stderr"
 }
-run isaac_sim_fixed "$REPO/tools/isaac_gpu_check.py" isaac fixed
-run isaac_sim_floating "$REPO/tools/isaac_gpu_check.py" isaac floating
+# ONLY=catalog runs just the catalog check and its pictures, then Isaac Lab: on a spot VM that
+# may be preempted within minutes, the wanted result comes first.
+if [ "${ONLY:-}" = catalog ] && [ -n "${CATALOG_BUNDLE:-}" ]; then
+  run catalog "$REPO/tools/isaac_catalog_check.py" "$CATALOG_BUNDLE" "$OUT/catalog/artifact"
+fi
+if [ "${ONLY:-}" != catalog ]; then
+  run isaac_sim_fixed "$REPO/tools/isaac_gpu_check.py" isaac fixed
+  run isaac_sim_floating "$REPO/tools/isaac_gpu_check.py" isaac floating
+fi
 
 if step install_lab; then
   [ -d "$HOME/isaac/IsaacLab" ] || git clone --depth 1 --branch v3.0.0 \
@@ -93,10 +100,10 @@ if step lab_deps; then
   "$VENV/bin/pip" freeze > "$OUT/pip-freeze-lab.txt"
   done_ lab_deps
 fi
-run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
+[ "${ONLY:-}" = catalog ] || run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
 # A catalog assembly as well, when CATALOG_BUNDLE names its URDF bundle (see
 # tools/isaac_catalog_check.py): the real UR10e + Robotiq 2F-85 with its meshes.
-if [ -n "${CATALOG_BUNDLE:-}" ]; then
+if [ -n "${CATALOG_BUNDLE:-}" ] && [ "${ONLY:-}" != catalog ]; then
   run catalog "$REPO/tools/isaac_catalog_check.py" "$CATALOG_BUNDLE" "$OUT/catalog/artifact"
 fi
 echo "checks done"  # the caller copies the check results off before the pictures start
@@ -116,4 +123,5 @@ if [ "${RENDER:-1}" != 0 ]; then
       -c:v libx264 -pix_fmt yuv420p -crf 23 "$OUT/render/sweep.mp4" >> "$OUT/render.log" 2>&1 || true
   fi
 fi
+[ "${ONLY:-}" != catalog ] || run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
 echo "evidence in $OUT"
