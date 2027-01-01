@@ -221,6 +221,10 @@ what is installed. Each trial records `agent_plugins`, the non-built-in plugins 
 listed, and the scorer records `foreign_tools`, the MCP tools it called that are not RDSA's.
 The report counts both for each arm, and makes no comparative claim while any trial called a
 foreign tool.
+Leaving user settings out also leaves out the operator's output style: in pairs 16-20 both
+arms lost a `Concise` style and took about 45 % longer than in pairs 11-15 (#548). Each trial
+records `agent_setup`, the output style and permission mode its agent started with, so only
+trials of the same setup are compared.
 
 ### One model per trial
 

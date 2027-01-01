@@ -2,6 +2,7 @@
 client give the same normalized definition and diagnostics."""
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -834,3 +835,34 @@ def test_edit_draft_reports_every_in_frame_problem_at_once(tmp_path):
     assert answer.status == "blocked"
     assert [d.code for d in answer.diagnostics] == ["FRAME_ON_OTHER_LINK",
                                                     "ARGUMENT_UNKNOWN_FRAME"]
+
+
+def test_build_robot_takes_the_unit_a_collada_file_states(tmp_path):
+    """#548 (benchmark #437, pairs 16-20): every MCP agent left out the unit of the two COLLADA
+    meshes, which state it in <asset><unit meter>, and every first call stopped at
+    DEFINITION_MISSING_UNIT. The unit the file states is now taken, and the robot is the same
+    as with the unit given; a file that states none is still a question."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    results = []
+    for drop in (False, True):
+        source, work, context = _pair8_context(tmp_path / str(drop))
+        args = {**_pair8(source), "deliver": {"package": "package", "urdf": "robot.urdf"}}
+        for body in args["bodies"]:
+            if drop and body["mesh"].endswith(".dae"):
+                body.pop("unit")
+        built = server.call(context, TOOLS["build_robot"], args)
+        assert built.status == "ok", built.diagnostics
+        results.append((built.result.model_revision, (work / "robot.urdf").read_text()))
+    assert results[0] == results[1]
+    source, work, context = _pair8_context(tmp_path / "plain")
+    dae = source / "arm" / "meshes" / "link_5.dae"
+    dae.write_text(re.sub(r"<unit[^>]*/>", "", dae.read_text()))
+    args = _pair8(source)
+    for body in args["bodies"]:
+        if body["mesh"].endswith(".dae"):
+            body.pop("unit")
+    asked = server.call(context, TOOLS["build_robot"], args)
+    assert asked.status == "needs_input"
+    assert [d.path for d in asked.diagnostics] == ["demo_arm/links/link_5/geometry/body/mesh/unit"]

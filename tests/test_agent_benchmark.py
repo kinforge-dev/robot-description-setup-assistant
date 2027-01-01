@@ -894,7 +894,8 @@ def test_routes_are_counted_apart_and_paired_with_each_other():
 PLUGIN_AGENT = r'''
 import json, sys
 lines = [
-    {"type": "system", "subtype": "init", "plugins": [
+    {"type": "system", "subtype": "init", "output_style": "default",
+     "permissionMode": "default", "plugins": [
         {"name": "claude-mem", "path": "/home/op/.claude/plugins/claude-mem"},
         {"name": "cc-plugin-verbs", "path": "builtin"}]},
     {"type": "assistant", "message": {"content": [
@@ -923,6 +924,7 @@ def test_the_operators_plugins_are_left_out_recorded_and_block_the_claim(tmp_pat
     kept = [json.loads(line) for line in (folder / "tool_calls.jsonl").read_text().splitlines()]
     assert kept[2]["input"]["command"] == " ".join(trial.CLAUDE_CODE_ISOLATED)  # passed on
     assert record["agent_plugins"] == ["claude-mem"]  # not the built-in ones
+    assert record["agent_setup"] == {"output_style": "default", "permissionMode": "default"}
     assert "agent_plugins" in trial.anonymous(record, case)
     assert score.foreign_tools(record["tool_calls"]) == {
         "mcp__plugin_claude-mem_mcp-search__noop": 1}
