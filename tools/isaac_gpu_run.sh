@@ -39,20 +39,36 @@ if step install_sim; then
   "$VENV/bin/pip" install -q --upgrade pip
   "$VENV/bin/pip" install "isaacsim[all,extscache]==6.2.0" --extra-index-url https://pypi.nvidia.com \
     > "$OUT/install_sim.log" 2>&1
-  "$VENV/bin/pip" install -q -r "$REPO/rdsa/requirements.txt" -r "$REPO/rdsa/requirements-sim.txt"
   "$VENV/bin/pip" freeze > "$OUT/pip-freeze-sim.txt"
   done_ install_sim
 fi
+
+# RDSA runs in a venv of its own and starts Isaac Sim's Python as a subprocess: usd-core (which
+# RDSA needs) in Isaac's venv shadows Isaac's OpenUSD, and Isaac logs that as an [Error].
+RVENV=$HOME/isaac/rdsa-venv
+if step split_venv; then
+  if "$VENV/bin/pip" show -q usd-core 2>/dev/null; then  # a venv from the first script version
+    "$VENV/bin/pip" uninstall -y usd-core > "$OUT/split_venv.log" 2>&1
+    ex=$("$VENV/bin/pip" show usd-exchange 2>/dev/null | awk '/^Version/{print $2}')
+    [ -z "$ex" ] || "$VENV/bin/pip" install -q --force-reinstall --no-deps "usd-exchange==$ex" \
+      --extra-index-url https://pypi.nvidia.com >> "$OUT/split_venv.log" 2>&1
+  fi
+  python3 -m venv "$RVENV"
+  "$RVENV/bin/pip" install -q --upgrade pip
+  "$RVENV/bin/pip" install -q -r "$REPO/rdsa/requirements.txt" -r "$REPO/rdsa/requirements-sim.txt"
+  "$RVENV/bin/pip" freeze > "$OUT/pip-freeze-rdsa.txt"
+  done_ split_venv
+fi
 export RDSA_ISAAC_SIM_PYTHON=$VENV/bin/python PYTHONPATH=$REPO/rdsa
 
-"$VENV/bin/python" -m rdsa.verify.isaac > "$OUT/probe.json" || true  # every run, cheap
+"$RVENV/bin/python" -m rdsa.verify.isaac > "$OUT/probe.json" || true  # every run, cheap
 
 run() {  # run <step> <python file>: one verification, its evidence kept under $OUT/<step>.
   # Checks are cheap next to the installs, so they run every time and write no .done file.
   local name=$1; shift
   echo "== $name"
   rm -rf "${OUT:?}/$name"  # a check starts from an empty folder, also on a rerun
-  RDSA_ISAAC_EVIDENCE=$OUT/$name "$VENV/bin/python" "$@" > "$OUT/$name.json" \
+  RDSA_ISAAC_EVIDENCE=$OUT/$name "$RVENV/bin/python" "$@" > "$OUT/$name.json" \
     2> "$OUT/$name.stderr" || echo "$name exited $?" >> "$OUT/$name.stderr"
 }
 run isaac_sim_fixed "$REPO/tools/isaac_gpu_check.py" isaac fixed
