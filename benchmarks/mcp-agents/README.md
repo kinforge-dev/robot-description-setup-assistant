@@ -122,7 +122,7 @@ python3 $B/bench.py plan --repeats 5            # 7 cases x 2 arms x 5 = 70 tria
 source /opt/ros/jazzy/setup.bash                # and a workspace with ur_description,
 source install/setup.bash                       # robotiq_description and rdsa_parts
 python3 $B/bench.py run --repeats 5 --time-budget 1200 --model claude-sonnet-5-6 \
-  --claude-code-one-model --no-containers --agent claude-code --out ~/rdsa-trials --case nominal-search --case custom-arm-valid ... \
+  --claude-code-one-model --claude-code-isolated --no-containers --agent claude-code --out ~/rdsa-trials --case nominal-search --case custom-arm-valid ... \
   --command 'claude -p {prompt} --model {model} --mcp-config {mcp_config}
              --strict-mcp-config --output-format stream-json --verbose --permission-mode acceptEdits
              --allowedTools "mcp__rdsa,Bash,Write,Edit,Read"'
@@ -208,6 +208,19 @@ cases of the current set: a route is a condition of the MCP arm, not a new task.
 python3 benchmarks/mcp-agents/bench.py run --case custom-arm-valid --arm mcp \
   --route workflow --repeats 1 --first-repeat 0 ... --out /tmp/rdsa-trials
 ```
+
+### The operator's own plugins
+
+An agent run on the operator's own computer also gets everything the operator installed for
+themselves: Claude Code plugins, the MCP servers they bring, and their skills. In pairs 11-15
+on a Mac every trial listed 17 plugins, and two MCP trials called a plugin's memory tool
+although `--strict-mcp-config` was given (#546). `--claude-code-isolated` adds
+`--setting-sources project,local --disable-slash-commands` to the command of both arms, which
+leaves out user settings, with the plugins they enable, and every skill, without changing
+what is installed. Each trial records `agent_plugins`, the non-built-in plugins its agent
+listed, and the scorer records `foreign_tools`, the MCP tools it called that are not RDSA's.
+The report counts both for each arm, and makes no comparative claim while any trial called a
+foreign tool.
 
 ### One model per trial
 

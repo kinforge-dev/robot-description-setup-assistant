@@ -771,6 +771,7 @@ def test_build_robot_takes_dh_0_and_frames_drawn_at_zero(tmp_path):
     # and the closed fingers overlapping: the answer now carries both
     boxes = {b.link: b for b in built.result.boxes}
     assert len(boxes) == 10
+    assert {b.watertight for b in boxes.values()} == {"pass"}  # 3 of 5 agents inspected them
     assert boxes["demo_arm_link_4"].min_m[1] == pytest.approx(-0.175)
     assert boxes["demo_arm_link_4"].max_m[1] == pytest.approx(0.175)
     met = {(n.a, n.b): n for n in built.result.neighbours}

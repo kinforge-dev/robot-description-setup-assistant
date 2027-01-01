@@ -283,6 +283,23 @@ CLAUDE_CODE_ONE_MODEL = {
 }
 
 
+# Claude Code arguments that leave out what the operator installed for themselves: user
+# settings, with the plugins they enable and the MCP servers those bring, and every skill and
+# slash command. Both arms get them. In pairs 11-15 on a Mac, two MCP trials called a plugin's
+# memory tool although --strict-mcp-config was given, and every trial listed 17 plugins (#546).
+CLAUDE_CODE_ISOLATED = ("--setting-sources", "project,local", "--disable-slash-commands")
+
+
+def agent_plugins(text: str) -> list[str] | None:
+    """The plugins a stream-json output's init event lists, less those built into Claude Code;
+    None without an init event."""
+    for value in _lines(text):
+        if value.get("type") == "system" and value.get("subtype") == "init":
+            return sorted(str(p.get("name")) for p in value.get("plugins") or []
+                          if isinstance(p, dict) and p.get("path") != "builtin")
+    return None
+
+
 def usage_of(text: str) -> dict[str, Any] | None:
     """Tokens and models from an agent's JSON result, as Claude Code prints it with
     --output-format json or stream-json; None for other agents."""
@@ -303,10 +320,11 @@ def usage_of(text: str) -> dict[str, Any] | None:
 def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: str,
         model: str, agent: str, time_budget_s: int, catalog: list[Path],
         env: dict[str, str] | None = None, server: dict[str, Any] | None = None,
-        route: str = "all") -> Path:
+        route: str = "all", args: tuple[str, ...] = ()) -> Path:
     """One trial. server is check_server's answer, recorded for the MCP arm; an MCP trial
     without one, or with one that is not ready, is refused before anything runs. route names
-    the tools the MCP arm's server keeps from the agent (ROUTES)."""
+    the tools the MCP arm's server keeps from the agent (ROUTES). args go after the command's
+    own, such as CLAUDE_CODE_ISOLATED."""
     if arm not in ARMS:
         raise ValueError(f"arm must be one of {ARMS}")
     if route not in ROUTES or (arm == "baseline" and route != "all"):
@@ -340,7 +358,7 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
                                             catalog, route), indent=2), encoding="utf-8")
     values = {"prompt": prompt, "prompt_file": prompt_file, "workspace": workspace,
               "mcp_config": config, "model": model}
-    argv = [part.format(**values) for part in shlex.split(command)]
+    argv = [part.format(**values) for part in shlex.split(command)] + list(args)
     started, infra, code, timed_out = time.time(), False, None, False
     try:
         done = subprocess.run(argv, cwd=workspace, capture_output=True, text=True,
@@ -371,12 +389,14 @@ def run(case: Case, digest: str, arm: str, repeat: int, folder: Path, command: s
                        "prompt_digest": hashlib.sha256(prompt.encode()).hexdigest(),
                        "time_budget_s": time_budget_s, "runtimes": have,
                        "case_set_digest": digest, "agent_env": extra,
+                       "agent_args": list(args),
                        **({"mcp_server": server} if arm == "mcp" else {})},
         "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
         "elapsed_s": elapsed, "timed_out": timed_out, "exit_code": code,
         "infrastructure_error": infra, "retries": 0, "manual_edits": 0,
         "answer": final_answer(out), "usage": usage_of(out),
         "tool_calls": call_counts(calls, streamed),
+        "agent_plugins": agent_plugins(out),
         "rdsa_replies": reply_statuses(trial_dir / "replies.jsonl") if arm == "mcp" else None,
         "answer_key_reads": answer_key_reads(case, calls) if streamed else None,
         "output_digest": tree_digest(workspace / "output")}
@@ -424,7 +444,7 @@ ABSOLUTE = re.compile(r"(?:/home/|/Users/|/root/|/tmp/|/mnt/|[A-Za-z]:\\\\)[^\s\
 KEEP = ("benchmark", "id", "case", "arm", "repeat", "synthetic", "case_set", "agent",
         "conditions", "elapsed_s", "timed_out", "exit_code", "infrastructure_error", "retries",
         "manual_edits", "answer", "usage", "tool_calls", "answer_key_reads", "output_digest",
-        "mcp_route", "rdsa_replies")
+        "mcp_route", "rdsa_replies", "agent_plugins")
 
 
 def redact(text: str) -> str:
