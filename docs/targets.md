@@ -2,7 +2,9 @@
 
 A target writes a model for one consumer, such as a ROS 2 package, and may check what it wrote.
 `rdsa.targets.Registry` holds them; MCP, HTTP and the CLI only look them up, so a new target needs
-no change there. `rdsa.targets.builtin.default_registry()` has the targets of RDSA itself.
+no change there. `rdsa.targets.builtin.default_registry()` has the targets of RDSA itself. A target can also come
+from another installed package that the operator enables with `--target-plugin`: see
+[target-adapters.md](target-adapters.md) (#478).
 
 ## A target
 

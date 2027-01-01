@@ -157,14 +157,15 @@ class Client:
     ROS packages. inputs: the folder that may be read; outputs: where exports may go."""
 
     def __init__(self, catalog_files: Iterable[str | Path] = (), inputs: str | Path | None = None,
-                 outputs: str | Path | None = None, *, context: Context | None = None) -> None:
+                 outputs: str | Path | None = None, *, context: Context | None = None,
+                 target_plugins: Iterable[str] = ()) -> None:
         if context is None:
             from functools import partial
 
             from rdsa.targets.builtin import default_registry
 
             context = Context(load_catalog=partial(load_catalog, [Path(f) for f in catalog_files]),
-                              registry=default_registry(),
+                              registry=default_registry(plugins=target_plugins),
                               inputs=Path(inputs).resolve() if inputs else None,
                               outputs=Path(outputs).resolve() if outputs else None)
         self.context = context

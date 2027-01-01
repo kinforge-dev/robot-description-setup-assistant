@@ -231,6 +231,9 @@ def arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--component-registry", action="append", default=[],
                         metavar="NAME=FOLDER", help="a directory registry of components; NAME "
                         "is what locks record (#320); may be given more than once")
+    parser.add_argument("--target-plugin", action="append", default=[], metavar="ID",
+                        help="load the export target ID from an installed adapter package "
+                             "(docs/target-adapters.md); may be given more than once")
     parser.add_argument("--log-level", default="WARNING")
     privacy = parser.add_argument_group(
         "privacy (docs/privacy.md)", "Nothing here is stored: each start uses only the flags "
@@ -294,7 +297,8 @@ def context_of(options: argparse.Namespace) -> Context:
             raise ValueError(f"--offline-bundle {options.offline_bundle} has no manifest.json")
         offline = Offline(sources=bundle)
     context = Context(load_catalog=partial(load_catalog, options.catalog_file),
-                      registry=default_registry(offline), inputs=inputs, outputs=outputs,
+                      registry=default_registry(offline, options.target_plugin),
+                      inputs=inputs, outputs=outputs,
                       jobs=jobs, offline=bundle,
                       components=_registries(options.component_registry))
     context.privacy = DisclosurePolicy.configured(
