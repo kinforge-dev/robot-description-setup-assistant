@@ -315,7 +315,9 @@ def score(trial_dir: Path, case: Case, digest: str, build_mode: str = "auto",
             "elapsed_s": trial.get("elapsed_s"), "timed_out": bool(trial.get("timed_out")),
             "usage": trial.get("usage"), "single_model": single_model(trial),
             "tool_calls": trial.get("tool_calls"),
-            "answer_key_reads": trial.get("answer_key_reads")}
+            "answer_key_reads": trial.get("answer_key_reads"),
+            "mcp_route": trial.get("mcp_route", "all") if trial.get("arm") == "mcp" else None,
+            "rdsa_replies": trial.get("rdsa_replies")}
     skip = skip_reason(trial, case, digest, output)
     if skip:
         return {**base, "scored": False, "skip_reason": skip}

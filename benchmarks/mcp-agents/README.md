@@ -178,6 +178,37 @@ from the agent's own). The report gives the median number of RDSA calls per MCP 
 many MCP trials called none of RDSA's authoring or export tools. With `--output-format json`
 the same usage and answer are read, but the calls are not counted.
 
+### RDSA's routes
+
+RDSA offers three ways to build a robot of your own: `build_robot` in one call, the workflow
+tools (`plan_workflow`, `run_workflow` and the rest, #473 and #477), and the granular tools one
+at a time. `run --route` compares them on the same cases (#477, #526). The MCP arm's server then
+keeps some tools from the agent with `rdsa.mcp --hide-tool`, and its instructions name only
+the tools that are left:
+
+| `--route` | The server hides |
+|---|---|
+| `all` (default) | nothing |
+| `build_robot` | the workflow tools |
+| `workflow` | `build_robot` |
+| `granular` | `build_robot` and the workflow tools |
+
+A trial of another route than `all` is named `mcp-<route>-<repeat>` and records `mcp_route`.
+MCP trials also record `rdsa_replies`, RDSA's replies counted by status, from the server's
+`--record-replies` file. A reply that is not `ok` is a refusal, an error or a question the
+agent had to answer.
+
+The comparison with the baseline counts only the MCP trials of route `all`. The report counts
+each route apart, with its success, time, RDSA calls, replies that were not ok, and list
+price. It pairs each two routes by case, repeat and model, with McNemar's exact test and the
+median seconds the first route saved on the pairs where both succeeded. The routes run the
+cases of the current set: a route is a condition of the MCP arm, not a new task.
+
+```bash
+python3 benchmarks/mcp-agents/bench.py run --case custom-arm-valid --arm mcp \
+  --route workflow --repeats 1 --first-repeat 0 ... --out /tmp/rdsa-trials
+```
+
 ### One model per trial
 
 Claude Code can call other models besides `--model`: an advisor, subagents, and the aliases

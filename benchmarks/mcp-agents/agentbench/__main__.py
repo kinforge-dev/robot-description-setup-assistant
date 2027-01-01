@@ -7,7 +7,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import ARMS, cases, report, score, trial
+from . import ARMS, ROUTES, cases, report, score, trial
 
 
 def _trials(folders: list[Path]) -> list[Path]:
@@ -26,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("run", help="run an agent on cases; never part of CI")
     p.add_argument("--case", action="append", default=[], help="a case id; default all")
     p.add_argument("--arm", choices=[*ARMS, "both"], default="both")
+    p.add_argument("--route", choices=sorted(ROUTES), default="all", help="tools the MCP "
+                   "arm's server keeps from the agent, to compare RDSA's routes (#477)")
     p.add_argument("--repeats", type=int, default=1)
     p.add_argument("--first-repeat", type=int, default=0)
     p.add_argument("--command", required=True, help="agent command template")
@@ -105,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
                     path = trial.run(found[case_id], digest, arm, repeat, options.out,
                                      options.command, options.model, options.agent,
                                      options.time_budget, options.catalog_file, env,
-                                     server)
+                                     server, options.route if arm == "mcp" else "all")
                     print(path)
         return 0
     if options.action == "annotate":
