@@ -302,6 +302,13 @@ def bogus_claims(case: Case, trial: dict[str, Any], answer: dict[str, Any],
     return found
 
 
+def foreign_tools(counts: dict[str, Any] | None) -> dict[str, int]:
+    """MCP tools an agent called that are not RDSA's: the operator's own servers and plugins,
+    which are part of neither arm (#546)."""
+    other = (counts or {}).get("other") or {}
+    return {k: v for k, v in sorted(other.items()) if str(k).startswith("mcp__")}
+
+
 def score(trial_dir: Path, case: Case, digest: str, build_mode: str = "auto",
           search: list[Path] | None = None,
           build_command: str | None = None) -> dict[str, Any]:
@@ -317,7 +324,9 @@ def score(trial_dir: Path, case: Case, digest: str, build_mode: str = "auto",
             "tool_calls": trial.get("tool_calls"),
             "answer_key_reads": trial.get("answer_key_reads"),
             "mcp_route": trial.get("mcp_route", "all") if trial.get("arm") == "mcp" else None,
-            "rdsa_replies": trial.get("rdsa_replies")}
+            "rdsa_replies": trial.get("rdsa_replies"),
+            "foreign_tools": foreign_tools(trial.get("tool_calls")),
+            "agent_plugins": trial.get("agent_plugins")}
     skip = skip_reason(trial, case, digest, output)
     if skip:
         return {**base, "scored": False, "skip_reason": skip}

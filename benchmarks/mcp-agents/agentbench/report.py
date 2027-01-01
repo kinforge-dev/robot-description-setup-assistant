@@ -71,6 +71,9 @@ def metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
                                lambda r: r["outcome"] == "delivered"
                                and r["evidence"].get("bodies", "NOT_RUN") != "NOT_RUN"),
         "answer_key_reads": rate(scored, lambda r: bool(r.get("answer_key_reads"))),
+        "foreign_tool_calls": rate(scored, lambda r: bool(r.get("foreign_tools"))),
+        "operator_plugins": rate(scored, lambda r: bool(r.get("agent_plugins")),
+                                 lambda r: r.get("agent_plugins") is not None),
         "false_approvals": rate(scored, lambda r: r["false_approval"]),
         "bogus_claims": rate(scored, lambda r: bool(r["bogus_claims"])),
         "correct_clarifications": rate(scored, lambda r: r["clarification"]["correct"],
@@ -191,8 +194,12 @@ def report(rows: list[dict[str, Any]], case_set: dict[str, Any],
     synthetic = sum(1 for r in rows if r["synthetic"])
     models = sorted({str(r["agent"].get("model")) for r in rows})
     mixed = sum(1 for r in rows if r.get("single_model") is False)
+    foreign = sum(1 for r in rows if r.get("foreign_tools"))
     if synthetic:
         verdict = f"none: {synthetic} of {len(rows)} trials are synthetic, not agent runs"
+    elif foreign:
+        verdict = (f"none: {foreign} trials called tools from outside the benchmark, such as "
+                   "the operator's plugins")
     elif mixed:
         verdict = f"none: {mixed} trials used a model besides the one they name"
     elif paired["matched"] < min_pairs:
@@ -227,7 +234,7 @@ def markdown(result: dict[str, Any]) -> str:
         return f"{m['count']}/{m['of']} ({100 * m['rate']:.0f} %, {100 * low:.0f}-{100 * high:.0f})"
 
     names = ["success", "success_without_manual_edits", "clean_build", "frame_agreement",
-             "body_agreement", "answer_key_reads",
+             "body_agreement", "answer_key_reads", "foreign_tool_calls", "operator_plugins",
              "false_approvals", "bogus_claims", "correct_clarifications",
              "needless_clarifications", "recovery"]
     arms = result["arms"]

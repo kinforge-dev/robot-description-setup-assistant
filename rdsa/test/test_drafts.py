@@ -767,6 +767,18 @@ def test_build_robot_takes_dh_0_and_frames_drawn_at_zero(tmp_path):
         in delivery.summary and "all 20 mesh files it names are there" in delivery.summary
     from rdsa.operations.build import _delivery
 
+    # pair 10: the agent computed every link's box in world to ask about link_4 (350 mm wide)
+    # and the closed fingers overlapping: the answer now carries both
+    boxes = {b.link: b for b in built.result.boxes}
+    assert len(boxes) == 10
+    assert {b.watertight for b in boxes.values()} == {"pass"}  # 3 of 5 agents inspected them
+    assert boxes["demo_arm_link_4"].min_m[1] == pytest.approx(-0.175)
+    assert boxes["demo_arm_link_4"].max_m[1] == pytest.approx(0.175)
+    met = {(n.a, n.b): n for n in built.result.neighbours}
+    fingers = met[("demo_jaws_finger_left", "demo_jaws_finger_right")]
+    assert fingers.relation == "siblings" and fingers.overlap_m == pytest.approx(0.01)
+    assert met[("demo_arm_link_6", "demo_jaws_palm")].gap_m == pytest.approx(0.02)  # via flange
+    assert met[("demo_arm_link_4", "demo_arm_link_5")].gap_m == pytest.approx(0.1)
     (work / "package" / "meshes" / "demo_jaws" / "meshes" / "finger.obj").unlink()
     [broken] = _delivery(context, built.result)
     assert broken.status == "fail" and "4 of 20 mesh files missing" in broken.summary

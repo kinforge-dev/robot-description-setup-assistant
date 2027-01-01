@@ -50,7 +50,11 @@ INSTRUCTIONS = (
     "parameters and meshes, build_robot runs the whole route (draft, edits, approval, "
     "assembly, export and verification) in one call and stops at the first question: give "
     "its bodies (each mesh and the frame it is drawn in), masses_file and deliver (where the "
-    "user wants the package and URDF), and send everything in the first call.")
+    "user wants the package and URDF), and send everything in the first call. It needs no "
+    "get_capabilities call first: it checks what it needs itself. Its answer already checks "
+    "the DH frames against the table and every mesh file the delivered URDF names, and gives "
+    "each link's box in world, whether its meshes are closed, and the gaps and overlaps "
+    "between neighbours.")
 WORKFLOW = (  # in place of the build_robot sentence when the operator hides build_robot
     "To build a robot of your own from a DH table, gripper parameters and meshes, "
     "plan_workflow plans the whole route (draft, edits, approval, assembly, exports and "
