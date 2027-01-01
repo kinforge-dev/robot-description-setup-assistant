@@ -677,3 +677,136 @@ def test_an_origin_in_a_frame_of_another_link_or_none_is_refused(tmp_path, frame
                 "mass_kg": 2.7, "in_frame": frame}}]})
     assert refused.status != "ok"
     assert refused.diagnostics[0].code == code
+
+
+def _pair8(source, *, base=True, at_zero=True):
+    """The arguments of #437 pair 8, written the way the prompt words them: the base in DH
+    frame 0, each arm link in its DH frame, the palm and the fingers in the palm frame, closed."""
+    args = _bodies_call(source)
+    for body in args["bodies"]:
+        component, link = body["link"].split("/")
+        if link == "base_link":
+            body["in_frame"] = "dh_0"
+        if component == "demo_jaws":
+            body.pop("origin", None)
+            body["in_frame"] = "palm"
+            if at_zero and link != "palm":
+                body["at_zero"] = True
+    if not base:
+        del args["components"][0]["base"]
+    return args
+
+
+def _pair8_context(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    return source, work, server.context_of(server.arguments(["--input", str(source),
+                                                             "--output", str(work)]))
+
+
+def test_build_robot_reports_every_argument_problem_before_writing(tmp_path):
+    """#530 (benchmark #437, pair 8): three calls in a row were refused, one problem each, and
+    the agent read the draft's files to find the frames. Now the arguments are checked against
+    the components made in memory first, and every problem comes back in one answer."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _pair8_context(tmp_path)
+    answer = server.call(context, TOOLS["build_robot"], _pair8(source, base=False,
+                                                              at_zero=False))
+    assert answer.status == "blocked"
+    codes = sorted(d.code for d in answer.diagnostics)
+    # the base, and each finger's mesh and its mass: one answer where pair 8 needed three
+    assert codes == ["DH_MISSING_BASE", *["FRAME_ON_OTHER_LINK"] * 4], codes
+    assert "at_zero" in next(d.next_action for d in answer.diagnostics
+                             if d.code == "FRAME_ON_OTHER_LINK")
+    assert answer.result.stopped_at == "build_robot" and not answer.result.steps
+    assert {f.id for f in answer.result.frames["demo_jaws"]} >= {"palm", "pad_left"}
+    assert [p.name for p in work.iterdir() if p.name != ".rdsa-staging"] == []  # nothing written
+
+
+def test_build_robot_takes_dh_0_and_frames_drawn_at_zero(tmp_path):
+    """#530: the base drawn in DH frame 0 and the fingers drawn in the palm frame with the jaws
+    closed, as the case says it, give the same robot the scorer expects, in one call, and the
+    answer says where every mesh and mass is in world."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "benchmarks" / "mcp-agents"))
+    from agentbench import cases, score, urdf
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _pair8_context(tmp_path)
+    args = {**_pair8(source), "deliver": {"package": "package", "urdf": "robot.urdf"}}
+    built = server.call(context, TOOLS["build_robot"], args)
+    assert built.status == "ok", built.diagnostics
+    robot = urdf.parse((work / "robot.urdf").read_text())
+    _digest, found = cases.load(2)
+    status, notes = score.compare_bodies(robot, found["custom-arm-valid"].bodies())
+    assert status == "PASS", notes
+    placed = {p.link: p for p in built.result.bodies}
+    assert set(placed) == {b["link"] for b in args["bodies"]}
+    assert placed["demo_arm/base_link"].mesh_xyz_m == pytest.approx((0, 0, 0))
+    # the fingers' meshes sit where the palm frame is: the case draws them there, closed
+    palm = placed["demo_jaws/palm"].mesh_xyz_m
+    assert placed["demo_jaws/finger_left"].mesh_xyz_m == pytest.approx(palm)
+    assert all(p.com_xyz_m is not None for p in placed.values())
+
+
+def test_in_link_frame_knows_dh_0_and_needs_at_zero_across_links():
+    from rdsa.authoring import dh, gripper
+    from rdsa.authoring import frames as F
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.contracts.spec import Transform
+
+    text = ("# convention: standard\n# length_unit: m\n# angle_unit: rad\n"
+            "joint,type,a,alpha,d,theta,lower,upper\nj1,revolute,0.1,0,0.3,0,-3,3\n")
+    table, _ = dh.read_csv(text)
+    base = Transform(translation_m=(0.0, 0.0, 0.5), rpy_rad=(0.0, 0.0, 0.0))
+    arm, _ = dh.build(table.model_copy(update={"base": base}), id="arm")
+    zero = Transform(translation_m=(0.0, 0.0, 0.0), rpy_rad=(0.0, 0.0, 0.0))
+    assert F.in_link_frame(arm, "base_link", "dh_0", zero).translation_m == pytest.approx(
+        (0, 0, 0.5))
+    assert "dh_0" in F.frame_names(arm)
+    with pytest.raises(DiagnosticError) as refused:
+        F.in_link_frame(arm, "base_link", "dh_9", zero)
+    assert refused.value.diagnostics[0].code == "ARGUMENT_UNKNOWN_FRAME"
+    assert "dh_0" in refused.value.diagnostics[0].expected
+    jaws, _ = gripper.parallel_jaws("jaws", closed_gap_m=0.02, open_gap_m=0.08,
+                                    pad_height_m=0.1, palm_to_tcp=Transform(
+                                        translation_m=(0, 0, 0.15), rpy_rad=(0, 0, 0)))
+    with pytest.raises(DiagnosticError) as refused:
+        F.in_link_frame(jaws, "finger_left", "palm", zero)
+    assert refused.value.diagnostics[0].code == "FRAME_ON_OTHER_LINK"
+    placed = F.in_link_frame(jaws, "finger_left", "palm", zero, at_zero=True)
+    finger = F.link_poses(jaws)["finger_left"]
+    assert placed.translation_m == pytest.approx(tuple(-finger[i][3] for i in range(3)))
+
+
+def test_edit_draft_reports_every_in_frame_problem_at_once(tmp_path):
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _pair8_context(tmp_path)
+    call = lambda tool, args: server.call(context, TOOLS[tool], args)  # noqa: E731
+    call("create_draft", {"project": "p", "id": "p"})
+    made = call("draft_generate", {"project": "p", "expected_revision": 1, "id": "jaws",
+                                   "generator": "parallel_jaws", "file": "gripper/jaws.yaml"})
+    assert made.status == "ok", made.diagnostics
+    box = {"id": "b", "role": "both", "shape": "box", "size_m": [0.01, 0.01, 0.01]}
+    answer = call("edit_draft", {"project": "p", "expected_revision": made.result.revision,
+                                 "edits": [
+        {"op": "set", "path": "jaws/links/finger_left/geometry",
+         "value": [{**box, "in_frame": "palm"}]},
+        {"op": "set", "path": "jaws/links/finger_right/geometry",
+         "value": [{**box, "in_frame": "nowhere"}]}]})
+    assert answer.status == "blocked"
+    assert [d.code for d in answer.diagnostics] == ["FRAME_ON_OTHER_LINK",
+                                                    "ARGUMENT_UNKNOWN_FRAME"]

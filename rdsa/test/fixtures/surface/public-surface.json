@@ -290,6 +290,7 @@
     },
     "output": {
      "fields": [
+      "bodies",
       "checks",
       "delivered",
       "exports",

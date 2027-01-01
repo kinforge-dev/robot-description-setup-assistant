@@ -196,18 +196,41 @@ def link_poses(definition: RobotDefinition, q: Mapping[str, float] | None = None
     return poses
 
 
+def named_frame(definition: RobotDefinition, frame: str) -> tuple[str, Transform | None] | None:
+    """The link a named frame is on and where it is there. ``dh_0`` of an arm made from a DH
+    table is DH frame 0, where the table's base puts it on the root link (#530): derived from
+    the stored table, not stored as a frame, so no existing definition or identity changes."""
+    for item in definition.frames:
+        if item.id == frame:
+            return item.link, item.transform
+    if frame == "dh_0" and definition.root is not None:
+        table = definition.extensions.get("rdsa.dh_table")
+        if isinstance(table, dict) and isinstance(table.get("base"), dict):
+            return definition.root, Transform.model_validate(table["base"])
+    return None
+
+
+def frame_names(definition: RobotDefinition) -> list[str]:
+    """Every name in_frame takes for this definition: its named frames, dh_0 and its links."""
+    names = [item.id for item in definition.frames]
+    if "dh_0" not in names and named_frame(definition, "dh_0") is not None:
+        names.append("dh_0")
+    return names + [link.id for link in definition.links]
+
+
 def frame_pose(definition: RobotDefinition, frame: str, q: Mapping[str, float] | None = None,
                poses: Mapping[str, Pose] | None = None) -> Pose:
     """A named frame or a link, in the root link's frame."""
     poses = poses if poses is not None else link_poses(definition, q)
-    for item in definition.frames:
-        if item.id == frame:
-            if item.transform is None:
-                raise DiagnosticError([Diagnostic(
-                    code="DEFINITION_MISSING_TRANSFORM", entity=frame,
-                    message=f"where {frame} is on {item.link} is unknown",
-                    next_action="Give the frame in its link frame.")])
-            return times(poses[item.link], from_transform(item.transform))
+    found = named_frame(definition, frame)
+    if found is not None:
+        link, transform = found
+        if transform is None:
+            raise DiagnosticError([Diagnostic(
+                code="DEFINITION_MISSING_TRANSFORM", entity=frame,
+                message=f"where {frame} is on {link} is unknown",
+                next_action="Give the frame in its link frame.")])
+        return times(poses[link], from_transform(transform))
     if frame in poses:
         return poses[frame]
     raise DiagnosticError([Diagnostic(code="ARGUMENT_UNKNOWN_FRAME", entity=frame,
@@ -226,31 +249,42 @@ def geometry_origin_from_assembly(definition: RobotDefinition, link: str,
 
 
 def in_link_frame(definition: RobotDefinition, link: str, frame: str,
-                  transform: Transform) -> Transform:
-    """A transform given in the named frame ``frame``, written in the frame of ``link`` (#505).
-    The frame must be on that link, or be the link itself, so the result does not depend on any
-    joint value. Raises DiagnosticError otherwise."""
+                  transform: Transform, at_zero: bool = False) -> Transform:
+    """A transform given in the named frame or link ``frame``, written in the frame of ``link``
+    (#505). A frame on that link, or the link itself, gives a result that no joint value
+    changes. A frame or link elsewhere in the definition is taken only with ``at_zero``: the
+    caller says the data was drawn with every joint at zero (#530), as a CAD drawing of the
+    closed jaws is, and it is then placed where it was drawn. Raises DiagnosticError otherwise."""
     if frame == link:
         return transform
-    found = next((f for f in definition.frames if f.id == frame), None)
+    found = named_frame(definition, frame)
+    if found is None and any(item.id == frame for item in definition.links):
+        found = frame, to_transform(IDENTITY)
     if found is None:
         raise DiagnosticError([Diagnostic(
             code="ARGUMENT_UNKNOWN_FRAME", entity=frame, path="in_frame",
-            expected=[f.id for f in definition.frames if f.link == link] + [link],
-            message=f"{definition.id} has no frame {frame}",
-            next_action="Name a frame of this link, such as one draft_generate listed.")])
-    if found.link != link:
-        raise DiagnosticError([Diagnostic(
-            code="FRAME_ON_OTHER_LINK", entity=frame, path="in_frame", expected=link,
-            observed=found.link, message=f"{frame} is on {found.link}, not on {link}; where it "
-            "is from here depends on the joints between them",
-            next_action=f"Give the origin in a frame on {link}, or in {link} itself.")])
-    if found.transform is None:
+            expected=frame_names(definition),
+            message=f"{definition.id} has no frame or link {frame}",
+            next_action="Name one of the expected frames or links, such as one draft_generate "
+            "listed.")])
+    on, placed = found
+    if placed is None:
         raise DiagnosticError([Diagnostic(
             code="DEFINITION_MISSING_TRANSFORM", entity=frame, path="in_frame",
-            message=f"where {frame} is on {link} is unknown",
+            message=f"where {frame} is on {on} is unknown",
             next_action="Give the frame's transform first, or the origin in the link frame.")])
-    return to_transform(times(from_transform(found.transform), from_transform(transform)))
+    if on != link and not at_zero:
+        raise DiagnosticError([Diagnostic(
+            code="FRAME_ON_OTHER_LINK", entity=frame, path="in_frame", expected=link,
+            observed=on, message=f"{frame} is on {on}, not on {link}; where it is from here "
+            "depends on the joints between them",
+            next_action=f"Give the origin in a frame on {link}, or add at_zero: true if the "
+            "data was drawn with every joint at zero (such as jaws drawn closed).")])
+    given = times(from_transform(placed), from_transform(transform))
+    if on != link:
+        poses = link_poses(definition)
+        given = times(inverse(poses[link]), times(poses[on], given))
+    return to_transform(given)
 
 
 # Reference poses ---------------------------------------------------------------------------

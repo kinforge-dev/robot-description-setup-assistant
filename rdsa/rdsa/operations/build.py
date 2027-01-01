@@ -52,9 +52,13 @@ class BodyIn(Model):
                              "component's folder; None for a mass without a mesh")
     unit: str | None = Field(default=None, description="The mesh file's length unit: mm, cm, "
                              "m or in. Required for STL and OBJ, which carry none")
-    in_frame: str | None = Field(default=None, description="The named frame of this link "
-                                 "the mesh and its mass are drawn in, such as dh_3, flange or "
-                                 "pad_left; None: the link frame")
+    in_frame: str | None = Field(default=None, description="The named frame or link the mesh "
+                                 "and its mass are drawn in, such as dh_0 (DH frame 0), dh_3, "
+                                 "flange or pad_left; None: the link frame. One on another "
+                                 "link, such as the palm for a finger, needs at_zero")
+    at_zero: bool = Field(default=False, description="The data was drawn with every joint of "
+                          "the component at zero, such as jaws drawn closed: an in_frame on "
+                          "another link is then taken where it was at zero")
     origin: Placement | None = Field(default=None, description="Where the piece's drawing "
                                      "frame is in that frame, for data drawn elsewhere; the "
                                      "mesh and its mass are both in the drawing frame. None: "
@@ -118,6 +122,14 @@ class Checked(Model):
     summary: str
 
 
+class Placed(Model):
+    link: str = Field(description="<component>/<link>")
+    mesh_xyz_m: tuple[float, float, float] | None = Field(description="The mesh origin in "
+                                                          "world, every joint at zero")
+    com_xyz_m: tuple[float, float, float] | None = Field(description="The centre of mass in "
+                                                         "world, every joint at zero")
+
+
 class BuildOut(Model):
     project: str
     revision: int | None = Field(description="Of the draft, after the last edit")
@@ -137,6 +149,9 @@ class BuildOut(Model):
     checks: list[Checked] = Field(default_factory=list, description=(
         "Checks of what was written against the inputs, such as each DH table against the "
         "URDF's frames at many joint values"))
+    bodies: list[Placed] = Field(default_factory=list, description=(
+        "Where each body's mesh and centre of mass are in world with every joint at zero, read "
+        "back from the URDF that was written"))
 
 
 def _level(context: Context, target: str) -> str | None:
@@ -197,6 +212,8 @@ def _body_edits(context: Context, args: BuildInput) -> list[dict[str, Any]]:
                                             else dict(IDENTITY))}
         if body.in_frame:
             entry["in_frame"] = body.in_frame
+            if body.at_zero:
+                entry["at_zero"] = True
         edits.append({"op": "set", "path": f"{component}/links/{link}/geometry",
                       "value": [entry]})
     for key, value in (_masses(context, args.masses_file) if args.masses_file else {}).items():
@@ -227,7 +244,41 @@ def _in_drawing_frame(inertial: dict[str, Any], body: BodyIn) -> dict[str, Any]:
             F.from_transform(com))).model_dump(exclude_none=True)
     if body.in_frame:
         inertial["in_frame"] = body.in_frame
+        if body.at_zero:
+            inertial["at_zero"] = True
     return inertial
+
+
+def _preflight(context: Context, args: BuildInput, existing: dict[str, Any]
+               ) -> tuple[dict[str, Any], list[Any]]:
+    """Every component this call would generate, made in memory, and every body placed in it,
+    before anything is written (#530): all the problems of the arguments come back in one
+    answer, where answering them one call at a time cost three round trips (#437, pair 8)."""
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.operations.authoring import _in_link_frames, generated
+
+    definitions = {c.id: existing[c.id] for c in args.components if c.id in existing}
+    problems: list[Any] = []
+    for c in args.components:
+        if c.id in definitions:
+            continue
+        try:
+            definitions[c.id], _ = generated(context, c.generator, c.file, c.id, c.base, c.tool)
+        except DiagnosticError as error:
+            problems += [d.model_copy(update={"path": f"components.{c.id}"
+                                              + (f".{d.path}" if d.path else "")})
+                         for d in error.diagnostics]
+    try:
+        edits = _body_edits(context, args)
+    except DiagnosticError as error:
+        problems += error.diagnostics
+        edits = []
+    try:
+        _in_link_frames(definitions, [e for e in edits
+                                      if e["path"].split("/", 1)[0] in definitions])
+    except DiagnosticError as error:
+        problems += error.diagnostics
+    return definitions, problems
 
 
 def _deliver(context: Context, deliver: Deliver, exports: list[Exported]) -> dict[str, str]:
@@ -309,6 +360,22 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
                 next_action="Name another component of this call as the parent.")])
 
     opened = call(context, TOOLS["open_draft"], {"project": args.project})
+    existing: dict[str, Any] = {}
+    if opened.status == "ok":
+        from rdsa.operations.authoring import _store
+
+        existing = dict(_store(context, write=False).open(args.project).head.components)
+    definitions, problems = _preflight(context, args, existing)
+    if problems:
+        from rdsa.operations.authoring import _frames
+
+        out.stopped_at = "build_robot"
+        out.frames = {id: _frames(d) for id, d in definitions.items()}
+        blocked = any(d.category in ("input", "policy") for d in problems)
+        return Envelope[BuildOut](status="blocked" if blocked else "error", summary=short(
+            f"{len(problems)} problems in the arguments, nothing written: "
+            + "; ".join(f"{d.code}: {d.message}" for d in problems)),
+            diagnostics=problems, result=out)
     if opened.status == "ok":
         out.steps.append(Step(tool="open_draft", status="ok", summary=opened.summary))
         have = set(opened.result.components)  # type: ignore[union-attr]
@@ -387,6 +454,7 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
     if args.deliver is not None:
         out.delivered = _deliver(context, args.deliver, out.exports)
     found = _check_tables(context, args, out)
+    out.bodies = _placed(context, args, out)
     done = "; ".join(f"{e.target} at {e.path}" + (f" ({e.verified})" if e.verified else
                                                     " (not verified)") for e in out.exports)
     return Envelope[BuildOut](status="ok", summary=short(
@@ -409,6 +477,49 @@ def _urdf_text(context: Context, out: BuildOut) -> tuple[str, str] | None:
                     return (os.path.relpath(found[0], root).replace(os.sep, "/"),
                             found[0].read_text(encoding="utf-8"))
     return None
+
+
+def _placed(context: Context, args: BuildInput, out: BuildOut) -> list[Placed]:
+    """Each body's mesh origin and centre of mass in world at zero, from the written URDF, so a
+    caller need not compute them to check the drawing frames (#437, pair 8: 7 s)."""
+    import xml.etree.ElementTree as ET
+
+    from rdsa.export import kinematics as K
+
+    written = _urdf_text(context, out) if args.bodies else None
+    if written is None:
+        return []
+    root = ET.fromstring(written[1])
+    joints = K.joints_of(written[1])
+    placed = []
+    for body in args.bodies:
+        component, _, link = body.link.partition("/")
+        element = root.find(f"link[@name='{component}_{link}']")
+        if element is None:
+            continue
+        pose = K.link_pose(joints, f"{component}_{link}")
+        rotation = _matrix(pose.quat)
+
+        def world(tag: str, element: Any = element, pose: Any = pose, rotation: Any = rotation
+                  ) -> tuple[float, float, float] | None:
+            origin = element.find(f"{tag}/origin")
+            if element.find(tag) is None:
+                return None
+            xyz = [float(v) for v in ((origin.get("xyz") if origin is not None else None)
+                                      or "0 0 0").split()]
+            return tuple(round(pose.xyz[i] + sum(rotation[i][k] * xyz[k] for k in range(3)), 9)
+                         for i in range(3))  # type: ignore[return-value]
+
+        placed.append(Placed(link=body.link, mesh_xyz_m=world("visual") if body.mesh else None,
+                             com_xyz_m=world("inertial")))
+    return placed
+
+
+def _matrix(q: tuple[float, float, float, float]) -> list[list[float]]:
+    x, y, z, w = q
+    return [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
 
 
 def _check_tables(context: Context, args: BuildInput, out: BuildOut) -> list[Any]:
@@ -450,7 +561,9 @@ register(Tool(
     "export_model of each target and verify_artifact, with the same checks as each of those; "
     "then, with deliver, copies the package and one URDF to the paths asked for. bodies and "
     "masses_file bind every mesh and mass in one short call: RDSA reads the masses itself. "
-    "Stops at the first answer that is not ok and returns it, with the step and what was done "
-    "before it: answer it by calling again with the same arguments and the answering edits "
-    "added. Guesses nothing: every mesh unit, mass and transform comes from the arguments.",
+    "Checks every argument first and returns all the problems it finds at once, before "
+    "writing anything. Then stops at the first answer that is not ok and returns it, with "
+    "the step and what was done before it: answer it by calling again with the same "
+    "arguments and the answering edits added. Guesses nothing: every mesh unit, mass and "
+    "transform comes from the arguments.",
     input=BuildInput, output=BuildOut, run=build_robot, read_only=False, slow=True))
