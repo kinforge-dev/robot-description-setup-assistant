@@ -41,6 +41,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="hide Docker, Podman and nerdctl from the agent (#491)")
     p.add_argument("--claude-code-one-model", action="store_true",
                    help="pin Claude Code's advisor, subagents and model aliases to --model")
+    p.add_argument("--claude-code-isolated", action="store_true",
+                   help="leave the operator's user settings, plugins and skills out of Claude "
+                   "Code: adds " + " ".join(trial.CLAUDE_CODE_ISOLATED) + " (#546)")
     p.add_argument("--capabilities", type=Path, help="a get_capabilities reply to judge "
                    "instead of starting the MCP server; for tests")
     p.add_argument("--out", type=Path, required=True)
@@ -107,7 +110,9 @@ def main(argv: list[str] | None = None) -> int:
                     path = trial.run(found[case_id], digest, arm, repeat, options.out,
                                      options.command, options.model, options.agent,
                                      options.time_budget, options.catalog_file, env,
-                                     server, options.route if arm == "mcp" else "all")
+                                     server, options.route if arm == "mcp" else "all",
+                                     trial.CLAUDE_CODE_ISOLATED
+                                     if options.claude_code_isolated else ())
                     print(path)
         return 0
     if options.action == "annotate":

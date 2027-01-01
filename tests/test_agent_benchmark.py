@@ -887,3 +887,53 @@ def test_routes_are_counted_apart_and_paired_with_each_other():
     text = report.markdown(result)
     assert "## RDSA's routes" in text and "| granular |" in text
     assert "## RDSA's routes" not in report.markdown(report.report(rows[:2], set_))
+
+
+# ------------------------------------------------- the operator's own plugins (#546)
+
+PLUGIN_AGENT = r'''
+import json, sys
+lines = [
+    {"type": "system", "subtype": "init", "plugins": [
+        {"name": "claude-mem", "path": "/home/op/.claude/plugins/claude-mem"},
+        {"name": "cc-plugin-verbs", "path": "builtin"}]},
+    {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "mcp__plugin_claude-mem_mcp-search__noop", "input": {}},
+        {"type": "tool_use", "name": "mcp__rdsa__build_robot", "input": {}},
+        {"type": "tool_use", "name": "Bash", "input": {"command": " ".join(sys.argv[1:])}}]}},
+    {"type": "result", "result": "```json\n{\"outcome\": \"failed\"}\n```"},
+]
+for line in lines:
+    print(json.dumps(line))
+'''
+
+
+def test_the_operators_plugins_are_left_out_recorded_and_block_the_claim(tmp_path):
+    """#546: in pairs 11-15 two MCP trials called a memory tool of the operator's own plugin,
+    which is part of neither arm. --claude-code-isolated leaves user settings and skills out;
+    each trial records the plugins its agent listed, and the report makes no claim while any
+    trial called a tool from outside the benchmark."""
+    agent = tmp_path / "agent.py"
+    agent.write_text(PLUGIN_AGENT)
+    case = CASES["missing-vendor-data"]
+    folder = trial.run(case, DIGEST, "mcp", 0, tmp_path / "t", f"{sys.executable} {agent}",
+                       "m", "f", 30, [], server=READY, args=trial.CLAUDE_CODE_ISOLATED)
+    record = json.loads((folder / "trial.json").read_text())
+    assert record["conditions"]["agent_args"] == list(trial.CLAUDE_CODE_ISOLATED)
+    kept = [json.loads(line) for line in (folder / "tool_calls.jsonl").read_text().splitlines()]
+    assert kept[2]["input"]["command"] == " ".join(trial.CLAUDE_CODE_ISOLATED)  # passed on
+    assert record["agent_plugins"] == ["claude-mem"]  # not the built-in ones
+    assert "agent_plugins" in trial.anonymous(record, case)
+    assert score.foreign_tools(record["tool_calls"]) == {
+        "mcp__plugin_claude-mem_mcp-search__noop": 1}
+    set_ = {"version": 1, "digest": DIGEST, "cases": ["x"]}
+    rows = []
+    for i in range(25):
+        rows += [_row("x", "mcp", i, True), _row("x", "baseline", i, True)]
+    rows[0]["foreign_tools"] = {"mcp__plugin_claude-mem_mcp-search__noop": 1}
+    rows[0]["agent_plugins"] = ["claude-mem"]
+    result = report.report(rows, set_)
+    assert result["comparative_claim"].startswith("none: 1 trials called tools from outside")
+    assert result["arms"]["mcp"]["foreign_tool_calls"]["count"] == 1
+    assert result["arms"]["mcp"]["operator_plugins"]["of"] == 1
+    assert "| foreign tool calls |" in report.markdown(result)

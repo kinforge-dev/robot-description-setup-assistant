@@ -140,6 +140,8 @@ class Box(Model):
     link: str = Field(description="URDF link")
     min_m: tuple[float, float, float] = Field(description="World, every joint at zero")
     max_m: tuple[float, float, float]
+    watertight: str = Field(description="pass when every one of its meshes is closed, fail "
+                            "when one is open, else unknown")
 
 
 class Neighbours(Model):
@@ -613,6 +615,7 @@ def _boxes(context: Context, out: BuildOut) -> tuple[list[Box], list[Neighbours]
 
     from rdsa.export import kinematics as K
     from rdsa.geometry.decode import decode
+    from rdsa.geometry.measure import measure
     from rdsa.workspace.limits import Limits
 
     written = _urdf_text(context, out)
@@ -624,6 +627,7 @@ def _boxes(context: Context, out: BuildOut) -> tuple[list[Box], list[Neighbours]
     for link in robot.findall("link"):
         name = link.get("name") or ""
         points: list[list[float]] = []
+        closed: list[str] = []
         for visual in link.findall("visual"):
             mesh = visual.find("geometry/mesh")
             path = _mesh_path(context, out, written[0], mesh.get("filename") or "") \
@@ -634,6 +638,7 @@ def _boxes(context: Context, out: BuildOut) -> tuple[list[Box], list[Neighbours]
                 decoded = decode(path, path.name, Limits())
             except Exception:  # a mesh RDSA cannot read has no box; the URDF still stands
                 continue
+            closed.append(measure(decoded).watertight)
             scale = [float(v) for v in (mesh.get("scale") or "1 1 1").split()]
             unit = decoded.metres_per_unit or 1.0
             origin = visual.find("origin")
@@ -654,7 +659,9 @@ def _boxes(context: Context, out: BuildOut) -> tuple[list[Box], list[Neighbours]
             boxes[name] = Box(link=name, min_m=tuple(round(min(p[i] for p in points), 6)
                                                      for i in range(3)),  # type: ignore[arg-type]
                               max_m=tuple(round(max(p[i] for p in points), 6)
-                                          for i in range(3)))  # type: ignore[arg-type]
+                                          for i in range(3)),  # type: ignore[arg-type]
+                              watertight="fail" if "fail" in closed else "pass"
+                              if set(closed) == {"pass"} else "unknown")
     parent_of: dict[str, str] = {}
     for joint in robot.findall("joint"):
         parent, child = joint.find("parent"), joint.find("child")
