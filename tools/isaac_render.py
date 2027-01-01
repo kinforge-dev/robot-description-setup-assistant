@@ -1,15 +1,20 @@
 """Pictures of an exported arm in Isaac Sim, for the PRs of #256 and #259 (test branch only).
 
-    <isaac python> tools/isaac_render.py <artifact folder> <out folder> [seconds]
+    <isaac python> tools/isaac_render.py <artifact folder> <out folder> [motion.json]
 
 Runs in Isaac Sim's own Python, after the checks. Opens <artifact>/**/*.isaac.usda headless with
 RTX rendering, adds a camera, lights, a grey floor and, because the test arm has no visual
 meshes, a stick figure of it (a sphere at each link, a rod from each link to its children, taken
 from the URDF copy in reference/), all in memory: the files are not changed. Writes:
-- pose_<i>.png: the arm at each reference joint vector of reference_poses.json;
-- sweep/frame_<n>.png: the arm moving smoothly through those vectors, at 30 frames a second,
-  for the caller to turn into an MP4 with ffmpeg.
-Gravity is off: the pictures show the kinematics that the checks measured, not a simulation.
+- pose_<i>.png: the arm at each waypoint;
+- sweep/frame_<n>.png: the arm moving through the waypoints, at 30 frames a second, for the
+  caller to turn into an MP4 with ffmpeg.
+The waypoints come from motion.json ({"waypoints": [{"name", "seconds", "joints"}]}), such as
+the collision-free motion MoveIt planned in tools/motions/. Without one, they are the check poses
+of reference_poses.json, which are chosen to expose wrong axes and frames, NOT to avoid
+collisions: the arm may pass through its own base. Either way this is a kinematic replay: joint
+angles are set on each frame with gravity off, nothing is simulated or collision-checked.
+Mimic followers are set from names.json (multiplier * leader + offset).
 """
 from __future__ import annotations
 
@@ -19,12 +24,20 @@ import sys
 from pathlib import Path
 
 
-def main(artifact: str, out: str, seconds: float = 4.0) -> int:
+def main(artifact: str, out: str, motion: str | None = None) -> int:
     folder, target = Path(artifact), Path(out)
     stage_file = next(folder.rglob("*.isaac.usda"))
     record = json.loads(next(folder.rglob("isaac.json")).read_text(encoding="utf-8"))
-    cases = json.loads(next(folder.rglob("reference_poses.json")).read_text(
-        encoding="utf-8"))["cases"]
+    names = json.loads(next(folder.rglob("names.json")).read_text(encoding="utf-8"))
+    mimics = {joint: spec["mimic"] for joint, spec in names["joints"].items()
+              if spec.get("mimic")}
+    if motion:
+        waypoints = json.loads(Path(motion).read_text(encoding="utf-8"))["waypoints"]
+    else:
+        cases = json.loads(next(folder.rglob("reference_poses.json")).read_text(
+            encoding="utf-8"))["cases"]
+        waypoints = [{"name": f"check pose {i}", "seconds": 1.3, "joints": c["joints"]}
+                     for i, c in enumerate(cases)]
     target.mkdir(parents=True, exist_ok=True)
     (target / "sweep").mkdir(exist_ok=True)
 
@@ -73,15 +86,21 @@ def main(artifact: str, out: str, seconds: float = 4.0) -> int:
         world.get_physics_context().set_gravity(0.0)
         dofs = list(art.dof_names)
 
-        # The arm moves within about its own size of the default pose: stand back 2.2 sizes.
-        eye = centre + Gf.Vec3d(1.0, -1.0, 0.45) * size * 1.6
-        camera = rep.create.camera(position=tuple(eye), look_at=tuple(centre))
+        # The arm reaches about its own size around the default pose: aim a little above the
+        # middle and stand back far enough that it stays in view when it lifts.
+        aim = centre + Gf.Vec3d(0.0, 0.0, 0.2 * size)
+        eye = aim + Gf.Vec3d(1.0, -1.0, 0.5) * size * 2.0
+        camera = rep.create.camera(position=tuple(eye), look_at=tuple(aim))
         product = rep.create.render_product(camera, (1280, 720))
         rgb = rep.AnnotatorRegistry.get_annotator("rgb")
         rgb.attach([product])
 
         def pose(values: dict) -> None:
             q = np.zeros((1, len(dofs)), dtype=np.float32)
+            values = dict(values)
+            for follower, spec in mimics.items():
+                values[follower] = spec.get("multiplier", 1.0) * values.get(
+                    spec["joint"], 0.0) + spec.get("offset", 0.0)
             for name, value in values.items():
                 if name in dofs:
                     q[0, dofs.index(name)] = value
@@ -96,25 +115,31 @@ def main(artifact: str, out: str, seconds: float = 4.0) -> int:
             data = np.asarray(rgb.get_data())
             Image.fromarray(data[..., :3].astype(np.uint8)).save(path)
 
-        for i, case in enumerate(cases):
-            pose(case["joints"])
+        for i, point in enumerate(waypoints):
+            pose(point["joints"])
             shot(target / f"pose_{i}.png", warmup=30 if i == 0 else 5)
 
-        frames = max(2, int(seconds * 30))
-        path = [c["joints"] for c in cases] + [cases[0]["joints"]]
-        legs = len(path) - 1
-        for n in range(frames):
-            t = n / (frames - 1) * legs
-            leg = min(int(t), legs - 1)
-            s = 0.5 - 0.5 * math.cos(math.pi * (t - leg))  # ease in and out
-            a, b = path[leg], path[leg + 1]
-            pose({k: a.get(k, 0.0) + s * (b.get(k, 0.0) - a.get(k, 0.0))
-                  for k in set(a) | set(b)})
+        # Hold the first waypoint for its seconds, then ease into each next one over its own.
+        frames = []
+        first = waypoints[0]["joints"]
+        frames += [first] * int(waypoints[0].get("seconds", 1.0) * 30)
+        for a, b in zip(waypoints, waypoints[1:], strict=False):
+            steps = max(2, int(b.get("seconds", 1.0) * 30))
+            for n in range(1, steps + 1):
+                s = 0.5 - 0.5 * math.cos(math.pi * n / steps)  # ease in and out
+                ja, jb = a["joints"], b["joints"]
+                frames.append({k: ja.get(k, 0.0) + s * (jb.get(k, 0.0) - ja.get(k, 0.0))
+                               for k in set(ja) | set(jb)})
+        frames += [waypoints[-1]["joints"]] * 15
+        for n, values in enumerate(frames):
+            pose(values)
             shot(target / "sweep" / f"frame_{n:04d}.png")
         (target / "render.json").write_text(json.dumps(
             {"stage": str(stage_file), "dof_names": dofs, "meshes": has_meshes,
-             "bounds": [list(low), list(high)], "cases": len(cases),
-             "frames": frames, "fps": 30}, indent=1), encoding="utf-8")
+             "bounds": [list(low), list(high)], "motion": motion or "reference_poses.json",
+             "waypoints": [w["name"] for w in waypoints], "frames": len(frames), "fps": 30,
+             "note": "kinematic replay, gravity off, no collision checking"},
+            indent=1), encoding="utf-8")
     finally:
         app.close()
     return 0
@@ -153,4 +178,4 @@ def add_figure(stage, folder: Path, links: dict, Gf, UsdGeom) -> None:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1], sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 4.0))
+    sys.exit(main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None))

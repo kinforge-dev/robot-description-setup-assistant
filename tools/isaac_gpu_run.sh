@@ -126,14 +126,19 @@ echo "checks done"  # the caller copies the check results off before the picture
 
 # Pictures for the PRs, last and optional (RENDER=0 skips them): the fixed arm at each
 # reference pose, and a short sweep through them as an MP4.
-if [ "${RENDER:-1}" != 0 ] && [ "${ONLY:-}" != lab ]; then
+if [ "${RENDER:-1}" != 0 ] && { [ "${ONLY:-}" != lab ] || [ "${RENDER:-}" = 1 ]; }; then
   echo "== render"
   rm -rf "${OUT:?}/render"
   command -v ffmpeg > /dev/null || sudo apt-get install -y -q ffmpeg > "$OUT/ffmpeg.log" 2>&1 || true
   ROBOT=$OUT/isaac_sim_fixed/artifact
-  [ -z "${CATALOG_BUNDLE:-}" ] || ROBOT=$OUT/catalog/artifact
+  MOTION=()
+  if [ -n "${CATALOG_BUNDLE:-}" ]; then
+    ROBOT=$OUT/catalog/artifact
+    # The motion MoveIt planned for this robot, when there is one (tools/motions/).
+    [ ! -f "${RENDER_MOTION:-}" ] || MOTION=("$RENDER_MOTION")
+  fi
   timeout 420 "$VENV/bin/python" "$REPO/tools/isaac_render.py" "$ROBOT" \
-    "$OUT/render" > "$OUT/render.log" 2>&1 || echo "render exited $?" >> "$OUT/render.log"
+    "$OUT/render" "${MOTION[@]}" > "$OUT/render.log" 2>&1 || echo "render exited $?" >> "$OUT/render.log"
   if [ -d "$OUT/render/sweep" ] && command -v ffmpeg > /dev/null; then
     ffmpeg -y -loglevel error -framerate 30 -i "$OUT/render/sweep/frame_%04d.png" \
       -c:v libx264 -pix_fmt yuv420p -crf 23 "$OUT/render/sweep.mp4" >> "$OUT/render.log" 2>&1 || true

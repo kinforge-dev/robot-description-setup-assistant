@@ -1,0 +1,9 @@
+{
+ "about": "The motion MoveIt planned and executed in the PR 480 video (move_report.json of the #437 demo): home, the arm goal, gripper closed, gripper open. MoveIt found it collision-free; each leg is eased in joint space here.",
+ "waypoints": [
+  {"name": "home", "seconds": 1.0, "joints": {"shoulder_pan_joint": 0.0, "shoulder_lift_joint": 0.0, "elbow_joint": 0.0, "wrist_1_joint": 0.0, "wrist_2_joint": 0.0, "wrist_3_joint": 0.0, "robotiq_85_left_knuckle_joint": 0.0}},
+  {"name": "arm goal", "seconds": 3.0, "joints": {"shoulder_pan_joint": 0.8, "shoulder_lift_joint": -0.5, "elbow_joint": 0.6, "wrist_1_joint": -0.4, "wrist_2_joint": 0.6, "wrist_3_joint": 1.0, "robotiq_85_left_knuckle_joint": 0.0}},
+  {"name": "gripper closed", "seconds": 1.5, "joints": {"shoulder_pan_joint": 0.8, "shoulder_lift_joint": -0.5, "elbow_joint": 0.6, "wrist_1_joint": -0.4, "wrist_2_joint": 0.6, "wrist_3_joint": 1.0, "robotiq_85_left_knuckle_joint": 0.7}},
+  {"name": "gripper open", "seconds": 1.5, "joints": {"shoulder_pan_joint": 0.8, "shoulder_lift_joint": -0.5, "elbow_joint": 0.6, "wrist_1_joint": -0.4, "wrist_2_joint": 0.6, "wrist_3_joint": 1.0, "robotiq_85_left_knuckle_joint": 0.0}}
+ ]
+}
