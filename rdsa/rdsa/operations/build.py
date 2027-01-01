@@ -12,6 +12,7 @@ unchanged component gives the same handle (#499), and every export gets a new fo
 """
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 from typing import Any, Literal
@@ -54,7 +55,8 @@ class BodyIn(Model):
     mesh: str | None = Field(default=None, description="Mesh file, relative to the "
                              "component's folder; None for a mass without a mesh")
     unit: str | None = Field(default=None, description="The mesh file's length unit: mm, cm, "
-                             "m or in. Required for STL and OBJ, which carry none")
+                             "m or in. Required for STL and OBJ, which carry none; "
+                             "None for COLLADA and glTF takes the unit the file states")
     in_frame: str | None = Field(default=None, description="The named frame or link the mesh "
                                  "and its mass are drawn in, such as dh_0 (DH frame 0), dh_3, "
                                  "flange or pad_left; None: the link frame. One on another "
@@ -225,6 +227,31 @@ def _masses(context: Context, file: str) -> dict[str, Any]:
     return found
 
 
+def _stated_unit(context: Context, args: BuildInput, component: str, mesh: str) -> str | None:
+    """The unit a mesh file states itself, where it states one: a COLLADA file's <asset><unit
+    meter>, when that is one of the units RDSA writes, and glTF's metres. None otherwise, so
+    that draft_questions asks. In pairs 16-20 every MCP agent left the unit of the two COLLADA
+    meshes out, since they state it, and every first call stopped at that question (#548)."""
+    from rdsa.contracts.definition import MESH_UNITS
+    from rdsa.geometry.decode import dae_unit
+
+    suffix = mesh.lower().rsplit(".", 1)[-1]
+    if suffix in ("gltf", "glb"):
+        return "m"
+    if suffix != "dae":
+        return None
+    folder = next(c.folder for c in args.components if c.id == component)
+    try:
+        path = context.folders(write=False).input_path(f"{folder}/{mesh}")
+        metres = dae_unit(path.read_bytes(), mesh)
+    except Exception:  # a file RDSA cannot read is reported by the steps that need it
+        return None
+    if metres is None:
+        return None
+    return next((name for name, value in MESH_UNITS.items()
+                 if math.isclose(value, metres, rel_tol=1e-9)), None)
+
+
 def _body_edits(context: Context, args: BuildInput) -> list[dict[str, Any]]:
     """The edits that bodies and masses_file stand for: a mesh (role both) per body, and the
     inertial of each link in the masses file, in the frame its body names."""
@@ -240,7 +267,8 @@ def _body_edits(context: Context, args: BuildInput) -> list[dict[str, Any]]:
         frame_of[body.link] = body
         if body.mesh is None:
             continue
-        mesh: dict[str, Any] = {"path": body.mesh, **({"unit": body.unit} if body.unit else {})}
+        unit = body.unit or _stated_unit(context, args, component, body.mesh)
+        mesh: dict[str, Any] = {"path": body.mesh, **({"unit": unit} if unit else {})}
         entry: dict[str, Any] = {"id": "body", "role": "both", "shape": "mesh", "mesh": mesh,
                                  "origin": (body.origin.model_dump() if body.origin
                                             else dict(IDENTITY))}
