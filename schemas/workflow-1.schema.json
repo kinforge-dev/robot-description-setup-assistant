@@ -28,6 +28,20 @@
           "title": "After",
           "type": "array"
         },
+        "group": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]{0,40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The output it belongs to, such as a target: under the policy subset, a refusal or failure drops only its group",
+          "title": "Group"
+        },
         "expect": {
           "additionalProperties": true,
           "description": "Fields its result must have, such as a recorded revision or model_revision; another value is WORKFLOW_DIVERGED and nothing after it runs",
@@ -70,6 +84,16 @@
       "minItems": 1,
       "title": "Steps",
       "type": "array"
+    },
+    "policy": {
+      "default": "all",
+      "description": "all: every group's preflight must pass before anything is exported, and a failure stops the plan. subset: a group that is refused or fails is dropped, with its reasons, and the others go on (#474)",
+      "enum": [
+        "all",
+        "subset"
+      ],
+      "title": "Policy",
+      "type": "string"
     }
   },
   "required": [

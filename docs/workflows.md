@@ -150,6 +150,62 @@ order that replay runs them (`workflow.from_recipe`):
 
 A recipe's answer stays the same under `rdsa replay` and `rdsa validate`.
 
+## Several exports of one approved robot (#474)
+
+`rdsa.workflow.exports.exports_plan(name, resolve, targets, policy, before)` builds a plan that
+makes several outputs, such as ROS 2, portable URDF, MJCF and USD, from the same approved
+model:
+
+- `before`: the authoring and approval steps, for example the draft steps of a recipe;
+- `resolve`: one `resolve_assembly`. Every export expects the `model_revision` that this step
+  gave (`expect` with a `$from` value), so no artifact can come from another model;
+- for each target (`TargetRequest`: target, options, output name, the losses the user agreed to,
+  verification levels), a group of steps: `check_<id>` (`check_export`, read-only),
+  `export_<id>` and one `verify_<id>_<level>` for each level.
+
+All checks run before the first export. A check refuses its target when:
+
+- `export_model` would refuse it, for example because of a loss that nobody agreed to
+  (TARGET_APPROXIMATION_NEEDS_CONSENT);
+- its exporter's runtime is not installed here;
+- its output name is taken by something that is not this plan's (OUTPUT_EXISTS).
+
+A verification level that cannot run here is not run. Its status is `not_run` with
+VERIFY_LEVEL_UNAVAILABLE, and it never counts as passed.
+
+| Policy | A refused check | A failure during the run |
+|---|---|---|
+| `all` (default) | Nothing is exported. The plan stops with WORKFLOW_PREFLIGHT_REFUSED, which lists every refusal. | The plan stops at that step. Artifacts already published stay. |
+| `subset` | That target is dropped with its reasons, and the others go on. | That target is `failed`, and the others go on. |
+
+If a target is dropped, the plan still completes, but its outcome is not `ok`: each reason is in
+`diagnostics`, and the exit code follows the first one.
+
+The outcome's `targets` gives the state of each group:
+
+| State | Meaning |
+|---|---|
+| `planned` | It has not run yet. |
+| `refused` | Refused at preflight. Nothing was written for it. |
+| `failed` | It failed during the run. |
+| `cancelled` | The plan was cancelled before it ran. |
+| `exported` | Written, with no level passed. |
+| `verified` | Written, and every level asked for passed. |
+
+For each group, `targets` also gives its artifact (path, digest, producer, model revision,
+assumptions, losses, unresolved items, and whether it was adopted), its checks by level, and
+the reasons.
+
+Exports run one at a time, so a plan never uses more than one export uses. Each artifact is
+published atomically, and nothing is ever replaced, as with `export_model`.
+
+**A restart after an artifact was published.** If the process stops after an export published
+its folder but before the journal recorded it, the next run repeats that export with `adopt`
+(a new argument of `export_model`). The export is built in staging and compared with what is
+at the output name. If the bytes are the same, that folder is taken up (`adopted: true`) and
+not written again. If the bytes differ, the step stops with ARTIFACT_CHANGED and leaves the
+folder as it is. Targets that did not run yet then run as usual.
+
 ## Exit codes
 
 `rdsa workflow` prints one JSON document, the outcome (`rdsa schema workflow-outcome`), and
@@ -165,6 +221,7 @@ uses the exit codes of [replay.md](replay.md):
 ## What it does not do
 
 - It runs on one computer, one step at a time. It has no scheduler and needs no model provider.
+- Exports of one plan run one after another, never in parallel.
 - It does not follow a verification job (`start_verification_job`) across a restart. Jobs run in
   the process that started them ([jobs.md](jobs.md)). After a restart, such a step waits for
   `confirm`.

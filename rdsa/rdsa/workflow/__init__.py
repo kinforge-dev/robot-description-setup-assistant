@@ -13,6 +13,7 @@ See docs/workflows.md.
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime, timezone
@@ -29,7 +30,9 @@ VERSION = "1.0"
 JOURNALS = ".rdsa-workflows"
 State = Literal["planned", "awaiting_input", "blocked", "running", "cancelled",
                 "interrupted", "completed"]
-StepStatus = Literal["pending", "running", "done", "awaiting_input", "blocked", "invalidated"]
+StepStatus = Literal["pending", "running", "done", "awaiting_input", "blocked", "invalidated",
+                     "refused", "failed", "skipped"]
+Policy = Literal["all", "subset"]
 # Levels that need a runtime this process may not have: named by validation, run last.
 RUNTIME_LEVELS = ("build", "runtime", "simulation")
 _HANDLE = re.compile(r"^(local|model|artifact|target|job)_[0-9A-Za-z_-]{6,}$")
@@ -47,6 +50,9 @@ class WorkflowStep(Part):
                                       '{"$from": "<step>.<field>"} takes an earlier result')
     after: list[str] = Field(default_factory=list, description="Steps that must finish first, "
                              "beside those its arguments name")
+    group: str | None = Field(default=None, pattern=_ID, description="The output it belongs "
+                              "to, such as a target: under the policy subset, a refusal or "
+                              "failure drops only its group")
     expect: dict[str, Any] = Field(default_factory=dict, description="Fields its result "
                                    "must have, such as a recorded revision or model_revision; "
                                    "another value is WORKFLOW_DIVERGED and nothing after it runs")
@@ -57,6 +63,10 @@ class WorkflowPlan(Part):
     version: str = Field(default=VERSION, pattern=r"^1\.\d+$")
     name: str = Field(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}$")
     steps: list[WorkflowStep] = Field(min_length=1, max_length=500)
+    policy: Policy = Field(default="all", description="all: every group's preflight must pass "
+                           "before anything is exported, and a failure stops the plan. "
+                           "subset: a group that is refused or fails is dropped, with its "
+                           "reasons, and the others go on (#474)")
 
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False,
                               populate_by_name=True)
@@ -78,6 +88,7 @@ class Next(BaseModel):
 
 class StepRecord(BaseModel):
     status: StepStatus = "pending"
+    group: str | None = None
     reference: dict[str, Any] = Field(default_factory=dict)
     summary: str = ""
     diagnostics: list[Diagnostic] = Field(default_factory=list)
@@ -125,6 +136,9 @@ class Outcome(BaseModel):
     next: Next
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     deferred: list[str] = Field(default_factory=list)
+    targets: dict[str, Any] = Field(default_factory=dict, description="Per group: its state "
+                                    "(planned, refused, failed, cancelled, exported, verified), "
+                                    "artifact, model revision, losses and checks")
 
 
 def _problem(code: str, message: str, **extra: Any) -> Diagnostic:
@@ -204,7 +218,8 @@ def validate(plan: WorkflowPlan, operations: Mapping[str, Any], context: Any = N
                                   f"{step.operation}", path=f"{at}.operation",
                                   entity=step.operation, expected=sorted(operations)[:60],
                                   next_action="Use an operation get_capabilities lists."))
-        for ref in [*_refs(step.arguments), *(f"{a}." for a in step.after)]:
+        for ref in [*_refs(step.arguments), *_refs(step.expect),
+                    *(f"{a}." for a in step.after)]:
             source = ref.split(".", 1)[0]
             if source not in seen:
                 found.append(_problem(
@@ -306,7 +321,9 @@ Call = Callable[[str, dict[str, Any]], Any]  # operation, arguments -> Envelope
 # approved content gives the same approval id. Any other writing step that was running when
 # the process stopped waits for the caller to confirm it (WORKFLOW_UNCERTAIN_WRITE).
 MAX_QUESTIONS = 50  # answered questions one step may save in one run
-SAFE_AGAIN = ("create_draft", "edit_draft", "draft_generate", "finalize_draft")
+# export_model runs again with adopt: it takes up the folder it published, if its bytes are
+# what the request writes, and never replaces anything (#474).
+SAFE_AGAIN = ("create_draft", "edit_draft", "draft_generate", "finalize_draft", "export_model")
 
 
 def _resolved(value: Any, live: Mapping[str, Mapping[str, Any]]) -> Any:
@@ -341,10 +358,18 @@ def _reference(operation: str, arguments: Mapping[str, Any], result: Mapping[str
                 "identity": result.get("identity"), "revision": result.get("revision")}
     if operation == "resolve_assembly":
         return {"model_revision": result.get("model_revision")}
+    if operation == "check_export":
+        return {"model_revision": result.get("model_revision"),
+                "exportable": result.get("exportable")}
     if operation == "export_model":
         return {"path": result.get("path"), "digest": result.get("digest"),
                 "target": result.get("target"), "options": dict(arguments.get("options") or {}),
-                "model_revision": result.get("model_revision")}
+                "model_revision": result.get("model_revision"),
+                "producer": result.get("producer"), "adopted": bool(result.get("reused")),
+                "assumptions": list(result.get("assumptions") or ()),
+                "losses": [f"{loss.get('kind')}: {loss.get('feature')}"
+                           for loss in result.get("losses") or ()],
+                "unresolved": list(result.get("unresolved") or ())}
     if operation in ("verify_artifact", "start_verification_job"):
         return {"level": arguments.get("level"), "status": result.get("status")}
     return {}
@@ -515,9 +540,21 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
         journal.answers.update(answers)
     live: dict[str, dict[str, Any]] = {}
     invalid: set[str] = set()
+    dropped: dict[str, list[Diagnostic]] = {}  # group -> why (policy subset)
+    refused: list[Diagnostic] = []  # preflight refusals (policy all)
+    unavailable: dict[tuple[str, str], Diagnostic] = {}  # (group, level) -> why not here
     for step in plan.steps:
         record = journal.steps.setdefault(step.id, StepRecord())
+        record.group = step.group
         again = step.id in confirm
+        if step.group is not None and step.group in dropped and record.status != "done":
+            record.status, record.diagnostics = "skipped", []
+            continue
+        level = str(step.arguments.get("level"))
+        if step.group is not None and (step.group, level) in unavailable:
+            record.status, record.reference = "skipped", {"level": level, "status": "not_run"}
+            record.diagnostics = [unavailable[(step.group, level)]]
+            continue
         if record.status == "done" and step.id not in invalid:
             drift = _rebuild(call, step, record, live, outputs)
             if drift is None:
@@ -527,11 +564,12 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
                 record.diagnostics = drift
                 return _stop(outputs, journal, step, record, "blocked")
             record.status = "invalidated"
-            if drift:
+            if drift:  # its work changed: so does the work of every step that uses it
                 record.attempts += 1
-            invalid |= _dependents(plan, step.id)
+                invalid |= _dependents(plan, step.id)
         elif record.status == "done":
             record.status = "invalidated"
+        adopt = record.status == "running" and step.operation == "export_model"
         if record.status == "running":  # in flight when the last process stopped
             if step.operation == "create_draft":
                 opened = call("open_draft", {"project": step.arguments.get("project")})
@@ -550,12 +588,20 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
                     f"{step.id} in confirm to run it once more.")]
                 return _stop(outputs, journal, step, record, "blocked")
         if record.status == "awaiting_input":
-            refused = _answer(call, journal, step, record)
-            if refused is not None:
-                record.diagnostics = list(refused.diagnostics)
+            saved = _answer(call, journal, step, record)
+            if saved is not None:
+                record.diagnostics = list(saved.diagnostics)
                 return _stop(outputs, journal, step, record, "blocked")
             if record.asked:  # still not answered
                 return _stop(outputs, journal, step, record, "awaiting_input")
+        writes = not getattr(operations.get(step.operation), "read_only", False)
+        if refused and writes:  # policy all: every preflight passed, or nothing is written
+            record.diagnostics = [_problem(
+                "WORKFLOW_PREFLIGHT_REFUSED", f"{len(refused)} preflight refusals; under the "
+                "policy all nothing is exported until each group passes", entity=plan.name,
+                category=refused[0].category or "input", next_action="Fix each refusal, or "
+                "use the policy subset to export the groups that pass."), *refused]
+            return _stop(outputs, journal, step, record, "blocked", "pending")
         if _cancelled(outputs, plan.name) and not restart:
             journal = read_journal(outputs, plan) or journal
             return _outcome(journal, Next(action="restart"))
@@ -563,6 +609,8 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
         if step.operation == "finalize_draft" and record.answered:
             arguments.pop("expected_revision", None)  # the answer made a newer revision
         arguments = _path_form(step, _resolved(arguments, live), live)
+        if adopt:
+            arguments["adopt"] = True
         record.status = "running"
         _move(journal, "running", step.id)
         write_journal(outputs, journal)
@@ -579,32 +627,102 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
                             "options": list(needs.options)} if needs else {}
             if not needs or needs.field not in journal.answers or needs.field in record.answered:
                 return _stop(outputs, journal, step, record, "awaiting_input")
-            refused = _answer(call, journal, step, record)
-            if refused is not None:
-                record.diagnostics = list(refused.diagnostics)
+            saved = _answer(call, journal, step, record)
+            if saved is not None:
+                record.diagnostics = list(saved.diagnostics)
                 return _stop(outputs, journal, step, record, "blocked")
             arguments.pop("expected_revision", None)
         else:
             return _stop(outputs, journal, step, record, "awaiting_input")
         if answer.status != "ok":
-            return _stop(outputs, journal, step, record, "blocked")
+            if step.group is not None and plan.policy == "subset":
+                record.status = "failed"
+                dropped[step.group] = record.diagnostics
+                write_journal(outputs, journal)
+                continue
+            return _stop(outputs, journal, step, record, "blocked",
+                         "failed" if step.group is not None else "blocked")
         result = _result(answer)
         live[step.id] = result
+        if step.operation == "check_export":
+            problems, levels = _preflight(plan, step, result, outputs, journal)
+            unavailable.update(levels)
+            record.reference = {"model_revision": result.get("model_revision")}
+            if problems:
+                record.status, record.diagnostics = "refused", problems
+                if step.group is not None and plan.policy == "subset":
+                    dropped[step.group] = problems
+                else:
+                    refused.extend(problems)
+                write_journal(outputs, journal)
+                continue
         diverged = [_problem(
             "WORKFLOW_DIVERGED", f"{step.id} gave another {key} than the plan expects",
             entity=step.id, path=f"result.{key}", expected=value, observed=result.get(key),
             next_action="Run the plan into an output folder without this project, or write "
                         "the plan again from what is there now.")
-            for key, value in step.expect.items() if result.get(key) != value]
+            for key, value in _resolved(step.expect, live).items() if result.get(key) != value]
         if diverged:
             record.diagnostics = diverged
             return _stop(outputs, journal, step, record, "blocked")
         record.status = "done"
         record.reference = _reference(step.operation, arguments, result)
         write_journal(outputs, journal)
+    if refused:  # policy all, and the preflight steps were the last ones
+        last = plan.steps[-1]
+        record = journal.steps[last.id]
+        record.diagnostics = refused
+        return _stop(outputs, journal, last, record, "blocked", record.status)
     _move(journal, "completed")
     write_journal(outputs, journal)
-    return _outcome(journal, Next(action="none"))
+    return _outcome(journal, Next(action="none"),
+                    [d for problems in dropped.values() for d in problems])
+
+
+def _preflight(plan: WorkflowPlan, step: WorkflowStep, result: Mapping[str, Any],
+               outputs: Path, journal: Journal
+               ) -> tuple[list[Diagnostic], dict[tuple[str, str], Diagnostic]]:
+    """What check_export found, as refusals of its group before anything is written: the
+    export refused, its runtime missing, or its output name taken by something that is not
+    this plan's. And each verification level the group asks for that cannot run here: those
+    are not run, and never count as passed."""
+    group = step.group or step.id
+    problems = [Diagnostic.model_validate(d) for d in result.get("blocked") or ()]
+    if not result.get("exportable") and not problems:
+        problems.append(_problem("TARGET_NOT_EXPORTABLE", f"{result.get('target')} refuses "
+                                 "this model", entity=group))
+    probe = result.get("export") or {}
+    if probe and probe.get("available") is False:
+        problems += [Diagnostic.model_validate(d) for d in probe.get("missing") or ()] or [
+            _problem("TARGET_RUNTIME_UNAVAILABLE", f"the exporter of {result.get('target')} "
+                     "cannot run here", entity=group, category="environment")]
+    levels: dict[tuple[str, str], Diagnostic] = {}
+    known = {v.get("level"): v for v in result.get("verify") or ()}
+    for other in plan.steps:
+        if other.group != step.group or other.group is None:
+            continue
+        name = other.arguments.get("output_name")
+        mine = journal.steps.get(other.id)
+        if other.operation == "export_model" and isinstance(name, str) and \
+                os.path.lexists(outputs / name) and \
+                (mine is None or mine.status not in ("done", "running", "invalidated")):
+            problems.append(_problem(
+                "OUTPUT_EXISTS", f"something is already at {name}", entity=group,
+                path=f"{other.id}.arguments.output_name", category="artifact",
+                next_action="Choose another output_name; RDSA never replaces what is there."))
+        level = other.arguments.get("level")
+        if other.operation in ("verify_artifact", "start_verification_job") and \
+                isinstance(level, str):
+            state = known.get(level)
+            if state is None or not state.get("available") or not state.get("permitted"):
+                why = [*(state or {}).get("missing", ()), *(state or {}).get("refused", ())]
+                levels[(group, level)] = _problem(
+                    "VERIFY_LEVEL_UNAVAILABLE", f"{result.get('target')} cannot be verified "
+                    f"at {level} here; it is not run, and does not count as passed",
+                    entity=group, path=f"{other.id}.arguments.level", category="environment",
+                    observed=[d.get("code") for d in why] or None,
+                    next_action="Run it where its runtime is, or drop the level.")
+    return problems, levels
 
 
 def _question(call: Call, step: WorkflowStep, refused: Any) -> Any:
@@ -616,8 +734,8 @@ def _question(call: Call, step: WorkflowStep, refused: Any) -> Any:
 
 
 def _stop(outputs: Path, journal: Journal, step: WorkflowStep, record: StepRecord,
-          state: State) -> Outcome:
-    record.status = "awaiting_input" if state == "awaiting_input" else "blocked"
+          state: State, status: StepStatus | None = None) -> Outcome:
+    record.status = status or ("awaiting_input" if state == "awaiting_input" else "blocked")
     _move(journal, state, step.id)
     write_journal(outputs, journal)
     if state == "awaiting_input" and record.asked:
@@ -636,7 +754,37 @@ def _stop(outputs: Path, journal: Journal, step: WorkflowStep, record: StepRecor
 def _outcome(journal: Journal, nxt: Next, diagnostics: list[Diagnostic] | None = None
              ) -> Outcome:
     return Outcome(name=journal.name, plan=journal.plan, state=journal.state,
-                   steps=journal.steps, next=nxt, diagnostics=diagnostics or [])
+                   steps=journal.steps, next=nxt, diagnostics=diagnostics or [],
+                   targets=targets(journal))
+
+
+def targets(journal: Journal) -> dict[str, Any]:
+    """Each group's outcome, from its steps: refused (at preflight), failed (during the run),
+    cancelled, exported (no level passed) or verified, with what it made and what it checked."""
+    found: dict[str, Any] = {}
+    for record in journal.steps.values():
+        if record.group is None:
+            continue
+        entry = found.setdefault(record.group, {"state": "planned", "artifact": None,
+                                                "checks": {}, "reasons": []})
+        if record.status in ("refused", "failed"):
+            entry["state"] = record.status
+            entry["reasons"] += [f"{d.code}: {d.message}" for d in record.diagnostics]
+        elif "digest" in record.reference and record.status == "done":
+            entry["artifact"] = record.reference
+            if entry["state"] == "planned":
+                entry["state"] = "exported"
+        elif "level" in record.reference:
+            entry["checks"][record.reference["level"]] = record.reference.get("status")
+            entry["reasons"] += [f"{d.code}: {d.message}" for d in record.diagnostics
+                                 if d.code == "VERIFY_LEVEL_UNAVAILABLE"]
+    for entry in found.values():
+        if entry["state"] == "exported" and entry["checks"] and \
+                all(v == "pass" for v in entry["checks"].values()):
+            entry["state"] = "verified"
+        if entry["state"] == "planned" and journal.state == "cancelled":
+            entry["state"] = "cancelled"
+    return found
 
 
 def cancel(plan: WorkflowPlan, outputs: Path) -> Outcome:

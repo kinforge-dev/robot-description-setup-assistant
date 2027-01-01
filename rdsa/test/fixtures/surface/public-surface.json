@@ -849,6 +849,7 @@
    "export_model": {
     "input": {
      "fields": [
+      "adopt",
       "allow_approximations",
       "expected_revision",
       "model",
@@ -875,6 +876,7 @@
       "model_revision",
       "omitted",
       "path",
+      "producer",
       "reused",
       "target",
       "unresolved"

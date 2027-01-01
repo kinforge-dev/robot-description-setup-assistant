@@ -222,23 +222,72 @@ def test_interrupted_during_create_takes_the_draft_it_wrote(folders):
     assert resumed.state == "completed", resumed.diagnostics
 
 
-def test_an_export_in_flight_at_a_stop_waits_for_confirmation(folders):
+def test_a_write_in_flight_at_a_stop_waits_for_confirmation(folders):
+    steps = plan(export=False).model_dump(by_alias=True)["steps"]
+    steps.append({"id": "archive", "operation": "export_draft",
+                  "arguments": {"project": "cell", "output": "cell.zip"}})
+    zipped = workflow.WorkflowPlan.model_validate({"name": "zip", "steps": steps})
     c = process(folders)
     real = c.call
 
-    def stop_in_export(name, arguments):
-        if name == "export_model":
+    def stop_in_archive(name, arguments):
+        if name == "export_draft":
             raise KeyboardInterrupt
         return real(name, arguments)
 
     with pytest.raises(KeyboardInterrupt):
-        workflow.run(plan(), stop_in_export, operations(), folders[1], c.context,
+        workflow.run(zipped, stop_in_archive, operations(), folders[1], c.context,
                      answers={UNIT: "mm"})
-    held = go(process(folders), plan())
+    held = go(process(folders), zipped)
     assert held.state == "blocked" and held.next.action == "confirm"
     assert [d.code for d in held.diagnostics] == ["WORKFLOW_UNCERTAIN_WRITE"]
-    done = go(process(folders), plan(), confirm=["export"])
+    done = go(process(folders), zipped, confirm=["archive"])
     assert done.state == "completed", done.diagnostics
+
+
+def test_an_export_published_before_a_stop_is_taken_up_not_written_again(folders):
+    c = process(folders)
+    real = c.call
+
+    def stop_after_export(name, arguments):
+        answer = real(name, arguments)
+        if name == "export_model":
+            raise KeyboardInterrupt  # published, but the journal does not know it yet
+        return answer
+
+    with pytest.raises(KeyboardInterrupt):
+        workflow.run(plan(), stop_after_export, operations(), folders[1], c.context,
+                     answers={UNIT: "mm"})
+    assert journal(folders)["steps"]["export"]["status"] == "running"
+    published = sorted(p.name for p in folders[1].iterdir())
+    done = go(process(folders), plan())
+    assert done.state == "completed", done.diagnostics
+    export = done.steps["export"].reference
+    assert export["adopted"] is True
+    assert sorted(p.name for p in folders[1].iterdir()) == published  # nothing new
+
+
+def test_an_export_changed_before_it_is_taken_up_is_not_adopted(folders):
+    c = process(folders)
+    real = c.call
+    seen = {}
+
+    def stop_after_export(name, arguments):
+        answer = real(name, arguments)
+        if name == "export_model":
+            seen["path"] = answer.result.path
+            raise KeyboardInterrupt
+        return answer
+
+    with pytest.raises(KeyboardInterrupt):
+        workflow.run(plan(), stop_after_export, operations(), folders[1], c.context,
+                     answers={UNIT: "mm"})
+    victim = next(p for p in sorted((folders[1] / seen["path"]).rglob("*")) if p.is_file())
+    victim.write_bytes(victim.read_bytes() + b"\n")
+    held = go(process(folders), plan())
+    assert held.state == "blocked" and held.next.step == "export"
+    assert [d.code for d in held.diagnostics] == ["ARTIFACT_CHANGED"]
+    assert victim.read_bytes().endswith(b"\n")  # left as it was
 
 
 def test_cancel_stops_until_restart(folders):

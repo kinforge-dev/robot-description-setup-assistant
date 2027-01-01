@@ -56,6 +56,10 @@ class ExportInput(Out):
     strict: bool = Field(default=True, description="Refuse a feature the target cannot hold")
     allow_approximations: list[str] = Field(
         default_factory=list, description="Features the user agreed to approximate")
+    adopt: bool = Field(default=False, description="When output_name is taken: if what is "
+                        "there is exactly what this request writes, answer with it (reused "
+                        "true), as after a run that stopped once it had published; other bytes "
+                        "are ARTIFACT_CHANGED. Nothing is ever replaced")
 
 
 class FileOut(Out):
@@ -82,6 +86,9 @@ class ArtifactOut(Out):
     inventory: list[FileOut]
     model_revision: str | None
     reused: bool = Field(description="The same request had already written this artifact")
+    producer: dict[str, Any] | None = Field(default=None, description="What made it: the "
+                                            "target and its version, the exporter's version "
+                                            "and the options (#474)")
     assumptions: list[str]
     losses: list[LossOut]
     unresolved: list[str] = Field(description="What this artifact does not show")
@@ -231,7 +238,7 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
            stop: threading.Event | None = None) -> tuple[Artifact, Any, Any]:
     """Write one artifact. Returns it, the exporter's output and the preflight."""
     from rdsa.targets import ExportJob
-    from rdsa.workspace.staging import publish_directory
+    from rdsa.workspace.staging import adopt_directory, publish_directory
 
     registry = service.targets
     model = resolution.model
@@ -273,7 +280,8 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
         if during:
             raise DiagnosticError(during)
 
-    published = publish_directory(workspace, name, build)
+    published = adopt_directory(workspace, name, build) if args.adopt else None
+    published = published or publish_directory(workspace, name, build)
     output = holder["output"]
     made_by = producer(target.id, getattr(options, "ros_distro", None) or target.target_version,
                        target.version, options.model_dump(mode="json"))
@@ -305,6 +313,7 @@ def answer(artifact: Artifact, handle: str, output: Any, preflight: Any, resolut
         inventory=[FileOut(path=e.path, size=e.size, sha256=e.sha256)
                    for e in entries[:SHOWN_FILES]],
         model_revision=artifact.model_revision, reused=reused,
+        producer=artifact.made_by.model_dump(mode="json") if artifact.made_by else None,
         assumptions=list(getattr(output, "assumptions", ())),
         losses=[LossOut(kind=loss.kind, feature=loss.feature, count=loss.count,
                         detail=loss.detail)
