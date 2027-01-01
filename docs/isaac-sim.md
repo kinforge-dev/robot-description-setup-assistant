@@ -118,13 +118,15 @@ Script: `tools/isaac_gpu_run.sh` on the test branch. The test arm has 4 DOF, one
   line: the test arm fixed and floating, and the catalog UR10e with a Robotiq 2F-85 on its
   pedestal (12 DOF, largest error 6.9e-7 m and 8.4e-7 rad, root moved 7.8e-8 m, all five
   2F-85 mimic joints follow the knuckle). Pictures: `docs/images/pr/256-isaac-ur10e-*`.
-- Isaac Lab did not start yet: Lab 3.0's AppLauncher imports every physics backend
-  (`isaaclab_newton`, `isaaclab_ov`, ...), so the Lab sources must be installed with
-  `./isaaclab.sh --install`, not package by package.
+- Isaac Lab v3.0.0 passes too (#259): two cloned environments, 120 steps. Lab 3.0's AppLauncher
+  imports every physics backend (`isaaclab_newton`, `isaaclab_ov`, ...), so install the Lab
+  checkout with `./isaaclab.sh --install`, not package by package; its package reports version
+  28.0.0, and the release is the checkout's `VERSION`.
+- GCP Ubuntu images update the kernel on their own: check that `linux-modules-nvidia-<branch>`
+  exists for `uname -r` before a run, or `nvidia-smi` finds no driver.
 
 ## Not verified yet
 
-- Any Isaac Lab run (#259).
 - The offset sign: the importer writes `+offset`, which by the schema formula gives
   `q = multiplier q_ref - offset`. RDSA copies the importer; the runtime mimic check measures it.
 - Whether Isaac Sim 6.2 with PhysX also authors `NewtonMimicAPI` (6.0's importer does), which
