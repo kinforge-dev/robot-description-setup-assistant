@@ -13,6 +13,7 @@ unchanged component gives the same handle (#499), and every export gets a new fo
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import Field
@@ -39,7 +40,9 @@ class ComponentIn(Model):
     file: str = Field(description="Input-relative CSV (dh_table) or YAML/JSON parameters "
                       "(parallel_jaws)")
     folder: str = Field(description="Input-relative folder its mesh paths start in")
-    base: Placement | None = Field(default=None, description="dh_table: mount to joint 1")
+    base: Placement | None = Field(default=None, description="dh_table, required: where DH "
+                                   "frame 0 is in the component's own frame (its mount). "
+                                   "Give it even when it is zero: RDSA never assumes it")
     tool: Placement | None = Field(default=None, description="dh_table: flange to tool point")
     parent: Parent | None = Field(default=None, description="None: placed in world")
     transform: Placement = Field(description="Its mount in the parent's frame (in world "
@@ -133,6 +136,24 @@ class Placed(Model):
                                                          "world, every joint at zero")
 
 
+class Box(Model):
+    link: str = Field(description="URDF link")
+    min_m: tuple[float, float, float] = Field(description="World, every joint at zero")
+    max_m: tuple[float, float, float]
+
+
+class Neighbours(Model):
+    a: str
+    b: str
+    relation: Literal["joint", "siblings"] = Field(description="joint: a is the nearest "
+                                                   "link above b that has meshes; siblings: "
+                                                   "both hang from the same such link")
+    overlap_m: float | None = Field(description="How far the two boxes reach into each other, "
+                                    "along the axis where that is least; None if they do not")
+    gap_m: float | None = Field(description="The shortest distance between the two boxes; "
+                                "None if they overlap")
+
+
 class BuildOut(Model):
     project: str
     revision: int | None = Field(description="Of the draft, after the last edit")
@@ -155,6 +176,14 @@ class BuildOut(Model):
     bodies: list[Placed] = Field(default_factory=list, description=(
         "Where each body's mesh and centre of mass are in world with every joint at zero, read "
         "back from the URDF that was written"))
+    boxes: list[Box] = Field(default_factory=list, description=(
+        "Each link's visual meshes as an axis-aligned box in world, every joint at zero, read "
+        "from the mesh files the written URDF names"))
+    neighbours: list[Neighbours] = Field(default_factory=list, description=(
+        "For each link and the nearest link with meshes above it, and each pair of links "
+        "hanging from the same one, whether their boxes "
+        "overlap or how far apart they are. Boxes, not meshes: a gap is a real gap, an "
+        "overlap may not be a collision"))
 
 
 def _level(context: Context, target: str) -> str | None:
@@ -459,6 +488,7 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
     found = _check_tables(context, args, out)
     out.bodies = _placed(context, args, out)
     out.checks += _delivery(context, out)
+    out.boxes, out.neighbours = _boxes(context, out)
     done = "; ".join(f"{e.target} at {e.path}" + (f" ({e.verified})" if e.verified else
                                                     " (not verified)") for e in out.exports)
     return Envelope[BuildOut](status="ok", summary=short(
@@ -556,6 +586,115 @@ def _delivery(context: Context, out: BuildOut) -> list[Checked]:
                     "files it names are there")]
 
 
+def _mesh_path(context: Context, out: BuildOut, urdf: str, filename: str) -> Path | None:
+    """The file a URDF mesh names: package:// in a delivered or exported package whose
+    package.xml has that name, anything else beside the URDF."""
+    import xml.etree.ElementTree as ET
+
+    root = context.folders(write=False).output_root
+    if not filename.startswith("package://"):
+        path = (root / urdf).parent / filename.removeprefix("file://")
+        return path if path.is_file() else None
+    owner, _, rest = filename[len("package://"):].partition("/")
+    folders = ([root / out.delivered["package"]] if "package" in out.delivered else []) + [
+        root / e.path for e in out.exports if e.target == "ros2_description"]
+    for folder in folders:
+        xml = folder / "package.xml"
+        if xml.is_file() and (ET.parse(xml).getroot().findtext("name") or "").strip() == owner:
+            path = folder / rest
+            return path if path.is_file() else None
+    return None
+
+
+def _boxes(context: Context, out: BuildOut) -> tuple[list[Box], list[Neighbours]]:
+    """Each link's box in world at zero and how neighbouring boxes meet (#437, pair 10: the
+    agent spent 24 s computing them itself to ask about a link 350 mm to one side)."""
+    import xml.etree.ElementTree as ET
+
+    from rdsa.export import kinematics as K
+    from rdsa.geometry.decode import decode
+    from rdsa.workspace.limits import Limits
+
+    written = _urdf_text(context, out)
+    if written is None:
+        return [], []
+    robot = ET.fromstring(written[1])
+    joints = K.joints_of(written[1])
+    boxes: dict[str, Box] = {}
+    for link in robot.findall("link"):
+        name = link.get("name") or ""
+        points: list[list[float]] = []
+        for visual in link.findall("visual"):
+            mesh = visual.find("geometry/mesh")
+            path = _mesh_path(context, out, written[0], mesh.get("filename") or "") \
+                if mesh is not None else None
+            if mesh is None or path is None:
+                continue
+            try:
+                decoded = decode(path, path.name, Limits())
+            except Exception:  # a mesh RDSA cannot read has no box; the URDF still stands
+                continue
+            scale = [float(v) for v in (mesh.get("scale") or "1 1 1").split()]
+            unit = decoded.metres_per_unit or 1.0
+            origin = visual.find("origin")
+            xyz = [float(v) for v in ((origin.get("xyz") if origin is not None else None)
+                                      or "0 0 0").split()]
+            rpy = [float(v) for v in ((origin.get("rpy") if origin is not None else None)
+                                      or "0 0 0").split()]
+            inner = K.rpy_matrix(*rpy)
+            pose = K.link_pose(joints, name)
+            outer = _matrix(pose.quat)
+            for p in decoded.points:
+                local = [p[i] * scale[i] * unit for i in range(3)]
+                in_link = [xyz[i] + sum(inner[i][k] * local[k] for k in range(3))
+                           for i in range(3)]
+                points.append([pose.xyz[i] + sum(outer[i][k] * in_link[k] for k in range(3))
+                               for i in range(3)])
+        if points:
+            boxes[name] = Box(link=name, min_m=tuple(round(min(p[i] for p in points), 6)
+                                                     for i in range(3)),  # type: ignore[arg-type]
+                              max_m=tuple(round(max(p[i] for p in points), 6)
+                                          for i in range(3)))  # type: ignore[arg-type]
+    parent_of: dict[str, str] = {}
+    for joint in robot.findall("joint"):
+        parent, child = joint.find("parent"), joint.find("child")
+        if parent is not None and child is not None:
+            parent_of[child.get("link") or ""] = parent.get("link") or ""
+
+    def above(link: str) -> str | None:  # the nearest link above that has a box
+        seen = {link}
+        while link in parent_of and parent_of[link] not in seen:
+            link = parent_of[link]
+            if link in boxes:
+                return link
+            seen.add(link)
+        return None
+
+    pairs: list[tuple[str, str, Literal["joint", "siblings"]]] = []
+    children: dict[str, list[str]] = {}
+    for boxed in boxes:
+        up = above(boxed)
+        if up is not None:
+            pairs.append((up, boxed, "joint"))
+            children.setdefault(up, []).append(boxed)
+    for kids in children.values():
+        pairs += [(x, y, "siblings") for i, x in enumerate(kids) for y in kids[i + 1:]]
+    met = []
+    for a, b, relation in pairs:
+        if a not in boxes or b not in boxes:
+            continue
+        first, second = boxes[a], boxes[b]
+        apart = [max(first.min_m[i] - second.max_m[i], second.min_m[i] - first.max_m[i])
+                 for i in range(3)]
+        if all(d < 0 for d in apart):
+            met.append(Neighbours(a=a, b=b, relation=relation,
+                                  overlap_m=round(-max(apart), 6), gap_m=None))
+        else:
+            met.append(Neighbours(a=a, b=b, relation=relation, overlap_m=None, gap_m=round(
+                sum(max(d, 0.0) ** 2 for d in apart) ** 0.5, 6)))
+    return list(boxes.values()), met
+
+
 def _matrix(q: tuple[float, float, float, float]) -> list[list[float]]:
     x, y, z, w = q
     return [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
@@ -604,6 +743,8 @@ register(Tool(
     "masses_file bind every mesh and mass in one short call: RDSA reads the masses itself. "
     "Data drawn in DH frame k of a table is in_frame dh_k (dh_0 at the table's base); jaws "
     "drawn closed in their palm frame are in_frame palm, with at_zero on the fingers. "
+    "The answer checks the DH frames and the delivered files, and gives each link's box in "
+    "world at zero with the overlaps and gaps between neighbours. "
     "Checks every argument first and returns all the problems it finds at once, before "
     "writing anything. Then stops at the first answer that is not ok and returns it, with "
     "the step and what was done before it: answer it by calling again with the same "
