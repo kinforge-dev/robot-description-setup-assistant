@@ -1,5 +1,230 @@
 {
   "$defs": {
+    "Applies": {
+      "additionalProperties": false,
+      "description": "One report, or one runtime of a gate report, as evidence here.",
+      "properties": {
+        "report": {
+          "description": "Label, such as its file in evidence/",
+          "title": "Report",
+          "type": "string"
+        },
+        "schema": {
+          "title": "Schema",
+          "type": "string"
+        },
+        "reference": {
+          "description": "The report's binding or verdict digest",
+          "title": "Reference",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Level"
+        },
+        "stages": {
+          "default": [],
+          "items": {
+            "enum": [
+              "static",
+              "build",
+              "launch",
+              "runtime",
+              "physical"
+            ],
+            "type": "string"
+          },
+          "title": "Stages",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "applies": {
+          "title": "Applies",
+          "type": "boolean"
+        },
+        "why_not": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Diagnostic"
+          },
+          "title": "Why Not",
+          "type": "array"
+        }
+      },
+      "required": [
+        "report",
+        "schema",
+        "reference",
+        "status",
+        "applies"
+      ],
+      "title": "Applies",
+      "type": "object"
+    },
+    "Approved": {
+      "additionalProperties": false,
+      "description": "One approval record of #466: one component of one revision.",
+      "properties": {
+        "id": {
+          "description": "The snapshot id of the approval",
+          "title": "Id",
+          "type": "string"
+        },
+        "component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component"
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profile"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        },
+        "current": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why it is not current",
+          "title": "Reason"
+        },
+        "snapshot": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Approved",
+      "type": "object"
+    },
+    "ArtifactIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "file",
+            "directory"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "files": {
+          "title": "Files",
+          "type": "integer"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "digest",
+        "files",
+        "bytes"
+      ],
+      "title": "ArtifactIdentity",
+      "type": "object"
+    },
     "Asset": {
       "additionalProperties": false,
       "properties": {
@@ -139,6 +364,12 @@
             }
           ],
           "title": "First Problem"
+        },
+        "applies": {
+          "default": true,
+          "description": "False: the report is about other bytes, options or runtimes than this handover's artifacts; never counted",
+          "title": "Applies",
+          "type": "boolean"
         }
       },
       "required": [
@@ -319,6 +550,268 @@
         "message"
       ],
       "title": "Diagnostic",
+      "type": "object"
+    },
+    "Engineering": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "default": "1.0",
+          "title": "Version",
+          "type": "string"
+        },
+        "approvals": {
+          "description": "Empty: no approval was recorded",
+          "items": {
+            "$ref": "#/$defs/Approved"
+          },
+          "title": "Approvals",
+          "type": "array"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Workflow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "artifacts": {
+          "items": {
+            "$ref": "#/$defs/Made"
+          },
+          "title": "Artifacts",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Applies"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "conventions": {
+          "default": [],
+          "description": "Per oracle: frames, units, joint mapping, tolerances, samples",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Conventions",
+          "type": "array"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/Stage"
+          },
+          "title": "Stages",
+          "type": "array"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "outstanding": {
+          "description": "Facts the model does not know",
+          "items": {
+            "type": "string"
+          },
+          "title": "Outstanding",
+          "type": "array"
+        },
+        "approved_losses": {
+          "default": [],
+          "description": "target: feature: kind; approved by feature or target:feature",
+          "items": {
+            "type": "string"
+          },
+          "title": "Approved Losses",
+          "type": "array"
+        },
+        "unapproved_losses": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Unapproved Losses",
+          "type": "array"
+        },
+        "status": {
+          "description": "pass only if every stage that applies passed",
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "summary": {
+          "additionalProperties": true,
+          "description": "The short answer for an agent",
+          "title": "Summary",
+          "type": "object"
+        },
+        "notice": {
+          "default": "Every claim here is limited to the checks listed, on the bytes named. Agreement between simulated runtimes and an oracle is not a certification of the real robot, its safety or its dynamics.",
+          "title": "Notice",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approvals",
+        "artifacts",
+        "evidence",
+        "stages",
+        "findings",
+        "outstanding",
+        "status",
+        "summary"
+      ],
+      "title": "Engineering",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "description": "A failed check, with what was measured where.",
+      "properties": {
+        "stage": {
+          "enum": [
+            "static",
+            "build",
+            "launch",
+            "runtime",
+            "physical"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "report": {
+          "title": "Report",
+          "type": "string"
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "check": {
+          "title": "Check",
+          "type": "string"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The joint, frame or case at fault",
+          "title": "Entity"
+        },
+        "sample": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The joint vector it was seen at",
+          "title": "Sample"
+        },
+        "expected": {
+          "default": null,
+          "title": "Expected"
+        },
+        "observed": {
+          "default": null,
+          "title": "Observed"
+        },
+        "deviation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deviation"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "report",
+        "check",
+        "code",
+        "message"
+      ],
+      "title": "Finding",
       "type": "object"
     },
     "FrameRow": {
@@ -614,6 +1107,62 @@
       "title": "JointRow",
       "type": "object"
     },
+    "Made": {
+      "additionalProperties": false,
+      "description": "One exported artifact of the workflow.",
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "artifact": {
+          "$ref": "#/$defs/ArtifactIdentity"
+        },
+        "producer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Producer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: not known; then only the bytes and the target are matched"
+        },
+        "model_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Revision"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where it is, as the caller says",
+          "title": "Location"
+        }
+      },
+      "required": [
+        "target",
+        "artifact"
+      ],
+      "title": "Made",
+      "type": "object"
+    },
     "MassRow": {
       "additionalProperties": false,
       "properties": {
@@ -734,6 +1283,40 @@
       "title": "MassRow",
       "type": "object"
     },
+    "Producer": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "target_version": {
+          "title": "Target Version",
+          "type": "string"
+        },
+        "exporter": {
+          "title": "Exporter",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
+        },
+        "options_sha256": {
+          "default": "",
+          "title": "Options Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "target_version",
+        "exporter"
+      ],
+      "title": "Producer",
+      "type": "object"
+    },
     "Source": {
       "additionalProperties": false,
       "properties": {
@@ -820,6 +1403,67 @@
       "title": "Source",
       "type": "object"
     },
+    "Stage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "enum": [
+            "static",
+            "build",
+            "launch",
+            "runtime",
+            "physical"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "not_run"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "means": {
+          "title": "Means",
+          "type": "string"
+        },
+        "not_claimed": {
+          "title": "Not Claimed",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "evidence": {
+          "default": [],
+          "description": "report#check of what counted",
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "status",
+        "means",
+        "not_claimed",
+        "reason"
+      ],
+      "title": "Stage",
+      "type": "object"
+    },
     "TargetRow": {
       "additionalProperties": false,
       "properties": {
@@ -871,6 +1515,46 @@
       ],
       "title": "TargetRow",
       "type": "object"
+    },
+    "Workflow": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "The workflow's identity, as its plan names it",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "default": "export",
+          "title": "Kind",
+          "type": "string"
+        },
+        "plan_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Plan Sha256"
+        },
+        "steps": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Workflow",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -882,7 +1566,7 @@
       "type": "string"
     },
     "version": {
-      "default": "1.0",
+      "default": "1.1",
       "title": "Version",
       "type": "string"
     },
@@ -1039,6 +1723,18 @@
       },
       "title": "Open Items",
       "type": "array"
+    },
+    "engineering": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Engineering"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Approval, workflow, artifacts, stages and findings (#475)"
     },
     "generator": {
       "default": "rdsa.handover/1",

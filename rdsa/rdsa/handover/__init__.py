@@ -11,6 +11,11 @@ preflight, which is labelled as such and is never a verification.
 opens offline, with a kinematic diagram as inline SVG and print styles) and ``bom.csv``. The
 bundle is written beside the artifact it describes, never into it.
 
+``engineering.bind`` (#475) adds what ties the bundle to one approval, one workflow and the exact
+exported artifacts: which report applies to which bytes, the stages from static inspection to
+runtime observation, each measured failure with its sample and tolerance, and an agent summary.
+A report about other bytes stays listed with ``applies: false`` and never counts.
+
 In ``redacted`` mode, private paths, secrets, excluded assets and their link names in asset rows,
 and the sources of values that name a path are left out, and the written files are checked so
 that no given private string appears in them.
@@ -26,9 +31,10 @@ from pydantic import Field
 from rdsa.contracts.diagnostics import CheckStatus, Contract, Diagnostic
 from rdsa.contracts.evidence import VerificationReport, digest_of, redact
 from rdsa.contracts.model import Identity, ResolvedModel, Trace
+from rdsa.handover.engineering import Engineering
 
 SCHEMA = "rdsa.handover"
-VERSION = "1.0"
+VERSION = "1.1"  # 1.1: engineering, and applies on each check row (#475)
 Mode = Literal["local", "redacted"]
 STATUS_ORDER: tuple[CheckStatus, ...] = ("fail", "unknown", "not_run", "pass")
 PRIVATE = "[private]"
@@ -117,6 +123,8 @@ class CheckRow(Contract):
     recorded_at: str | None
     location: str | None
     first_problem: str | None
+    applies: bool = Field(default=True, description="False: the report is about other bytes, "
+                          "options or runtimes than this handover's artifacts; never counted")
 
 
 class TargetRow(Contract):
@@ -154,6 +162,8 @@ class Handover(Contract):
     changes: dict[str, Any] | None = None
     reproduce: tuple[str, ...]
     open_items: tuple[str, ...] = Field(description="What a reader must not miss")
+    engineering: Engineering | None = Field(default=None, description="Approval, workflow, "
+                                            "artifacts, stages and findings (#475)")
     generator: str = "rdsa.handover/1"
     generated_at: str | None = Field(default=None, description="Metadata: not in the digest")
     digest: str = Field(description="Of everything but generated_at")
@@ -194,10 +204,11 @@ def handover(model: ResolvedModel, *, title: str | None = None,
              doctor: Mapping[str, Any] | None = None, diff: Any = None,
              reproduce: Iterable[str] = (), mode: Mode = "local",
              exclude: Iterable[str] = (), private: Iterable[str] = (),
-             generated_at: str | None = None) -> Handover:
+             generated_at: str | None = None, stale: Iterable[str] = ()) -> Handover:
     """The bundle's data. exclude: mesh addresses (or fnmatch patterns) that may not be shared;
     in redacted mode they are left out. private: strings, such as a customer's name or folder,
-    that never appear in a redacted bundle."""
+    that never appear in a redacted bundle. stale: bindings of reports that do not apply to
+    the artifacts at hand; their rows are kept with applies false and never counted."""
     import fnmatch
 
     private = tuple(private)
@@ -274,10 +285,13 @@ def handover(model: ResolvedModel, *, title: str | None = None,
                                              if isinstance(getattr(d, k), str)})
                         for d in (*model.unknowns, *model.unsupported))
     rows, reports = [], []
+    stale = set(stale)
     for item in evidence:
         e = item if isinstance(item, Evidence) else Evidence(report=item)
-        reports.append(e.report)
         r = e.report
+        applies = r.binding not in stale
+        if applies:
+            reports.append(r)
         for c in r.checks:
             first = c.diagnostics[0] if c.diagnostics else None
             rows.append(CheckRow(
@@ -287,8 +301,10 @@ def handover(model: ResolvedModel, *, title: str | None = None,
                 binding=r.binding,
                 runtimes=tuple(f"{x.name} {x.version or 'not available'}" for x in r.runtimes),
                 recorded_at=e.recorded_at, location=s(e.location),
-                first_problem=s(f"{first.code}: {first.message}") if first else None))
-    rows.sort(key=lambda c: (STATUS_ORDER.index(c.status), c.target, c.level, c.check))
+                first_problem=s(f"{first.code}: {first.message}") if first else None,
+                applies=applies))
+    rows.sort(key=lambda c: (not c.applies, STATUS_ORDER.index(c.status), c.target, c.level,
+                             c.check))
     status: CheckStatus = "not_run"
     if reports:
         for wanted in ("fail", "unknown", "not_run", "pass"):
@@ -299,19 +315,26 @@ def handover(model: ResolvedModel, *, title: str | None = None,
     doctor_out = _doctor(doctor, mode, private) if doctor is not None else None
     changes = _changes(diff, mode, private) if diff is not None else None
     open_items = _open(rows, status, doctor_out, changes, model, withheld, reproduce)
+    counted = [c for c in rows if c.applies]
     counts = {"links": len(model.links), "joints": len(model.joints),
               "movable_joints": sum(j.type != "fixed" for j in model.joints),
-              "frames": len(model.frames), "meshes": len(used), "checks": len(rows),
-              **{f"checks_{k}": sum(c.status == k for c in rows) for k in STATUS_ORDER}}
+              "frames": len(model.frames), "meshes": len(used), "checks": len(counted),
+              **{f"checks_{k}": sum(c.status == k for c in counted) for k in STATUS_ORDER}}
+    if len(counted) != len(rows):
+        counts["checks_not_applicable"] = len(rows) - len(counted)
     body = dict(mode=mode, title=s(title or model.name) or "", model=s(model.name) or "",
                 identity=model.identity, counts=counts, sources=sources, assets=assets,
                 withheld_assets=withheld, assumptions=assumptions, mounts=mounts, joints=joints,
                 masses=tuple(masses), collision=collision, frames=frames, targets=targets,
                 checks=tuple(rows), status=status, doctor=doctor_out, changes=changes,
                 reproduce=tuple(s(x) or "" for x in reproduce), open_items=open_items)
-    draft = Handover(digest="", **body)  # type: ignore[arg-type]
-    return draft.model_copy(update={"generated_at": generated_at, "digest": digest_of(
-        draft.model_dump(mode="json", by_alias=True, exclude={"digest", "generated_at"}))})
+    return seal(Handover(digest="", **body), generated_at)  # type: ignore[arg-type]
+
+
+def seal(bundle: Handover, generated_at: str | None = None) -> Handover:
+    """The bundle with its digest, of everything but generated_at."""
+    return bundle.model_copy(update={"generated_at": generated_at, "digest": digest_of(
+        bundle.model_dump(mode="json", by_alias=True, exclude={"digest", "generated_at"}))})
 
 
 def _targets(model: ResolvedModel, reports: list[VerificationReport]) -> tuple[TargetRow, ...]:
@@ -374,12 +397,17 @@ def _open(rows: list[CheckRow], status: CheckStatus, doctor: dict[str, Any] | No
           changes: dict[str, Any] | None, model: ResolvedModel, withheld: int,
           reproduce: Iterable[str]) -> tuple[str, ...]:
     found = []
+    borrowed = sum(not c.applies for c in rows)
+    rows = [c for c in rows if c.applies]
     for wanted, word in (("fail", "FAILED"), ("unknown", "UNKNOWN"), ("not_run", "NOT RUN")):
         n = sum(c.status == wanted for c in rows)
         if n:
             found.append(f"{word}: {n} check{'s' if n > 1 else ''}")
     if not rows:
         found.append("NOT RUN: no verification report is included")
+    if borrowed:
+        found.append(f"NOT APPLICABLE: {borrowed} check{'s' if borrowed > 1 else ''} of reports "
+                     "about other bytes, options or runtimes, not counted")
     if doctor and doctor.get("status") not in ("pass", None):
         found.append(f"Robot Doctor: {doctor.get('status')}")
     if changes and changes["status"] != "equivalent":
@@ -397,4 +425,4 @@ def _open(rows: list[CheckRow], status: CheckStatus, doctor: dict[str, Any] | No
     return tuple(found)
 
 
-__all__ = ["Evidence", "Handover", "handover", "scrub"]
+__all__ = ["Evidence", "Handover", "handover", "scrub", "seal"]

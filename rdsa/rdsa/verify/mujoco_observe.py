@@ -31,8 +31,10 @@ def observe(folder: Path, oracle: Oracle, *, bounded_step: bool = True) -> Obser
                        "pip install -r rdsa/requirements-sim.txt")
     import mujoco
 
-    folder = mujoco_model.folder_of(folder)
+    # The identity of what the caller gave, the export as it was published, so that it is
+    # the digest the export and its reports name (#475); the model is in a folder below it.
     artifact = identify(folder)
+    folder = mujoco_model.folder_of(folder)
     manifest = json.loads((folder / "mujoco.json").read_text())
     with tempfile.TemporaryDirectory(prefix="rdsa-gate-mujoco-") as fresh:
         moved = Path(fresh) / "moved here"
