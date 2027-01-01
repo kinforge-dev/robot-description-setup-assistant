@@ -178,7 +178,9 @@ VALUE_SHAPES = (
     "rpy_rad}, inertia: {ixx, ixy, ixz, iyy, iyz, izz} in kg m^2 about the centre of mass}. "
     "Origins are in the link frame that draft_generate's frames give. To give one in another "
     "frame of the same link, such as dh_3, add in_frame: \"dh_3\" to the geometry entry or "
-    "the inertial; RDSA writes it in the link frame. See question:mesh_frame.")
+    "the inertial; RDSA writes it in the link frame. A frame or link on another link of the "
+    "component, such as the palm for a finger, also needs at_zero: true, which says the data "
+    "was drawn with every joint at zero. See question:mesh_frame.")
 
 
 class EditIn(Model):
@@ -212,19 +214,22 @@ def _placed(definition: Any, link: str, key: str, item: Any) -> Any:
         return item
     item = dict(item)
     frame = item.pop("in_frame")
+    at_zero = bool(item.pop("at_zero", False))
     given = Transform(**(item.get(key) or IDENTITY))
-    item[key] = F.in_link_frame(definition, link, frame, given).model_dump(exclude_none=True)
+    item[key] = F.in_link_frame(definition, link, frame, given, at_zero).model_dump(
+        exclude_none=True)
     return item
 
 
 def _in_link_frames(components: Any, edits: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Origins given in a named frame of their link, written in the link frame (#505)."""
+    """Origins given in a named frame of their link, written in the link frame (#505). Every
+    problem of the batch is reported at once (#530), so one call answers them all."""
     import re
     from functools import partial
 
     from rdsa.contracts.diagnostics import DiagnosticError
 
-    out = []
+    out, problems = [], []
     for i, edit in enumerate(edits):
         value = edit.get("value")
         if not _framed(value):
@@ -232,16 +237,23 @@ def _in_link_frames(components: Any, edits: list[dict[str, Any]]) -> list[dict[s
             continue
         found = re.fullmatch(r"([^/]+)/links/([^/]+)/(geometry|inertial)", edit["path"])
         if found is None or found.group(1) not in components:
-            raise DiagnosticError([Diagnostic(
+            problems.append(Diagnostic(
                 code="ARGUMENT_INVALID", path=f"edits.{i}.value.in_frame",
                 message="in_frame is read in a value set at <component>/links/<link>/geometry "
                 "or /inertial of a component the draft has",
-                next_action="Move in_frame there, or give the origin in the link frame.")])
+                next_action="Move in_frame there, or give the origin in the link frame."))
+            continue
         component, link, field = found.groups()
         key = "origin" if field == "geometry" else "center_of_mass"
         place = partial(_placed, components[component], link, key)
-        out.append({**edit, "value": [place(v) for v in value] if isinstance(value, list)
-                    else place(value)})
+        try:
+            out.append({**edit, "value": [place(v) for v in value] if isinstance(value, list)
+                        else place(value)})
+        except DiagnosticError as error:
+            problems += [d.model_copy(update={"path": f"{edit['path']}.{d.path or 'in_frame'}"})
+                         for d in error.diagnostics]
+    if problems:
+        raise DiagnosticError(problems)
     return out
 
 
@@ -503,24 +515,28 @@ class GenerateInput(Model):
     idempotency_key: str | None = None
 
 
-def draft_generate(context: Context, args: GenerateInput) -> Envelope:
+def generated(context: Context, generator: str, file: str, id: str,
+              base: Placement | None = None, tool: Placement | None = None
+              ) -> tuple[Any, list[Diagnostic]]:
+    """The definition draft_generate writes, made in memory only: build_robot checks every
+    argument against it before anything is written (#530). Raises DiagnosticError."""
     import yaml
 
     from rdsa.authoring import dh as dh_
-    from rdsa.authoring import drafts, gripper
+    from rdsa.authoring import gripper
     from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.contracts.spec import Transform
 
-    text = context.folders(write=False).input_path(args.file).read_text(encoding="utf-8")
-    if args.generator == "dh_table":
+    text = context.folders(write=False).input_path(file).read_text(encoding="utf-8")
+    if generator == "dh_table":
         table, found = dh_.read_csv(text)
         if table is None:
             raise DiagnosticError(found)
         table = table.model_copy(update={
-            "base": Transform(**args.base.model_dump()) if args.base else None,
-            "tool": Transform(**args.tool.model_dump()) if args.tool else None,
-            "source": args.file})
-        definition, found = dh_.build(table, id=args.id)
+            "base": Transform(**base.model_dump()) if base else None,
+            "tool": Transform(**tool.model_dump()) if tool else None,
+            "source": file})
+        definition, found = dh_.build(table, id=id)
     else:
         params = yaml.safe_load(text) or {}  # data only: no tags, no code
         if not isinstance(params, dict):
@@ -531,13 +547,21 @@ def draft_generate(context: Context, args: GenerateInput) -> Envelope:
             if isinstance(params.get(key), dict):
                 params[key] = Transform(**params[key])
         try:
-            definition, found = gripper.parallel_jaws(args.id, **params)
+            definition, found = gripper.parallel_jaws(id, **params)
         except TypeError as error:
             raise DiagnosticError([Diagnostic(
                 code="ARGUMENT_INVALID", path="file", message=str(error),
                 next_action="Use only the parameters of parallel_jaws.")]) from error
     if definition is None:
         raise DiagnosticError(found)
+    return definition, found
+
+
+def draft_generate(context: Context, args: GenerateInput) -> Envelope:
+    from rdsa.authoring import drafts
+
+    definition, found = generated(context, args.generator, args.file, args.id, args.base,
+                                  args.tool)
     store = _store(context, write=True)
     applied = drafts.edit(store, args.project, args.expected_revision, [
         drafts.Edit("create", args.id, definition.dump())], key=args.idempotency_key,

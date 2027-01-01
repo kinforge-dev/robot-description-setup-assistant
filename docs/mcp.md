@@ -134,7 +134,7 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 
 Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels with only `available` and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
 
-Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema. Since #505, a geometry entry or an inertial may name `in_frame`. Since #519, `build_robot` also takes `bodies`, `masses_file` and `deliver`; its `frames` no longer tell agents to call once without edits to read them. Since #523, `build_robot` with `deliver` writes its exports in `<project>/outputs/` instead of beside the delivered files, and its answer has `checks`, with each DH table compared with the written URDF.
+Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema. Since #505, a geometry entry or an inertial may name `in_frame`. Since #519, `build_robot` also takes `bodies`, `masses_file` and `deliver`; its `frames` no longer tell agents to call once without edits to read them. Since #523, `build_robot` with `deliver` writes its exports in `<project>/outputs/` instead of beside the delivered files, and its answer has `checks`, with each DH table compared with the written URDF. Since #530, `build_robot` checks every argument before writing and returns all the problems in one answer, `in_frame` takes `dh_0`, link ids and, with `at_zero`, frames on other links, and the answer's `bodies` says where each mesh and mass is in world.
 
 New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
@@ -375,9 +375,11 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   (more `edit_draft` edits, in the same batch), `targets` (default `urdf_bundle`), `profile`,
   `verify` and `deliver`.
 - `bodies` binds each link's mesh in one line: `link` (`<component>/<link>`), `mesh` (relative
-  to the component's folder), `unit`, and `in_frame`, the named frame of that link the mesh and
-  its mass are drawn in (such as `dh_3`). `origin` places the drawing frame in that frame, for
-  data drawn in a frame of another link, such as fingers drawn in the palm frame.
+  to the component's folder), `unit`, and `in_frame`, the named frame or link the mesh and its
+  mass are drawn in (such as `dh_3`, or `dh_0` for DH frame 0, where the table's base puts it).
+  A frame or link on another link, such as fingers drawn in the `palm` frame, also needs
+  `at_zero: true`, which says the data was drawn with every joint at zero (jaws closed); RDSA
+  then places it where it was at zero (#530). `origin` places the drawing frame in that frame.
 - `masses_file` is an input-relative YAML or JSON file mapping `<component>/<link>` to
   `{mass_kg, center_of_mass, inertia}`. RDSA reads it, so the agent copies no number. Each
   entry is in the drawing frame of its link's body, else in the link frame.
@@ -392,9 +394,15 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   (the delivered one, else an export's) with the DH product of the table file's rows, at all
   joints zero and at 50 seeded joint vectors inside the limits, and says where DH frame 0 is.
   The table side does not go through the draft, so a wrong joint sign, offset or order shows.
+- `bodies` in the answer gives, for each body, where its mesh origin and its centre of mass are
+  in world with every joint at zero, read back from the written URDF (#530).
 - It runs the tools of `example:author-robot-from-dh-table` in that order, with their own
   checks, and verifies each export at the cheapest level its target has (`static`, else
   `generated`).
+- Before it writes anything, it makes each new component in memory and places every body in
+  it, and returns every problem it finds in one answer, with `stopped_at` `build_robot`, no
+  steps and the `frames` of the components it could make (#530). In benchmark #437 pair 8,
+  three problems had cost three refused calls in a row.
 - At the first answer that is not ok it stops and returns that answer's status, diagnostics
   and `needs`, with `stopped_at`, the steps so far and the draft revision. Calling it again
   with the same arguments and the answering edits added continues: the draft is opened, a
@@ -465,7 +473,7 @@ The schema of `edit_draft` describes the two values agents set most (#503):
 - `<component>/links/<link>/geometry`: a list of `{id, role, shape, mesh: {path, unit}, origin}`, with `role` one of `visual`, `collision` or `both`. The mesh `path` starts in the folder `finalize_draft` is given.
 - `<component>/links/<link>/inertial`: `{mass_kg, center_of_mass, inertia: {ixx, ixy, ixz, iyy, iyz, izz}}`, with the inertia in kg m² about the centre of mass.
 
-Origins are in the link frame, which `draft_generate` returns. To give an origin in another frame of the same link, add `in_frame` to the geometry entry or the inertial, such as `"in_frame": "dh_3"` for a mesh drawn in DH frame 3 (#505). RDSA then writes it in the link frame. A frame on another link is refused with `FRAME_ON_OTHER_LINK`, because its place depends on the joints in between. Where each generator puts its link frames, and what to do when nothing says which frame the data is in, is the guidance entry `question:mesh_frame`.
+Origins are in the link frame, which `draft_generate` returns. To give an origin in another frame of the same link, add `in_frame` to the geometry entry or the inertial, such as `"in_frame": "dh_3"` for a mesh drawn in DH frame 3 (#505). RDSA then writes it in the link frame. A frame on another link is refused with `FRAME_ON_OTHER_LINK`, because its place depends on the joints in between, unless the entry also says `"at_zero": true`: the data was drawn with every joint at zero, such as fingers drawn in the palm frame with the jaws closed (#530). `dh_0`, DH frame 0, is a frame of every arm made from a DH table, and a link id works as a frame too. `edit_draft` reports every `in_frame` problem of a batch at once. Where each generator puts its link frames, and what to do when nothing says which frame the data is in, is the guidance entry `question:mesh_frame`.
 
 ### resolve_assembly
 
