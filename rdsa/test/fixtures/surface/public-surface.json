@@ -291,6 +291,7 @@
     "output": {
      "fields": [
       "bodies",
+      "boxes",
       "checks",
       "delivered",
       "exports",
@@ -298,6 +299,7 @@
       "handles",
       "model",
       "model_revision",
+      "neighbours",
       "project",
       "revision",
       "steps",
