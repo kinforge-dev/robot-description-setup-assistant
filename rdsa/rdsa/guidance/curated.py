@@ -208,7 +208,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
      "summary": "payload_kg with its meaning sets a task field that the spec's task already "
      "sets to another value.",
      "units": ["kg"], "recovery": ["Keep one of them: remove payload_kg or the task field."],
-     "related": ["question:payload_meaning"], "emitted_by": ["rdsa.mcp.tools"]},
+     "related": ["question:payload_meaning"], "emitted_by": ["rdsa.operations.session"]},
     # Targets ------------------------------------------------------------------------------
     {"code": "TARGET_FEATURE_UNSUPPORTED", "version": 1,
      "title": "The target cannot hold a feature of the model",
@@ -246,11 +246,11 @@ DIAGNOSTICS: list[dict[str, Any]] = [
     {"code": "WORKSPACE_NO_INPUT", "version": 1, "title": "The server reads no files",
      "summary": "rdsa-mcp was started without an input folder, so it reads no files of yours.",
      "recovery": ["The user restarts rdsa-mcp with --input <folder>. An agent cannot widen "
-                  "this itself."], "emitted_by": ["rdsa.mcp.tools"]},
+                  "this itself."], "emitted_by": ["rdsa.operations.session"]},
     {"code": "WORKSPACE_READ_ONLY", "version": 1, "title": "The server writes nothing",
      "summary": "rdsa-mcp was started without an output folder, so nothing can be exported.",
      "recovery": ["The user restarts rdsa-mcp with --output <folder>."],
-     "emitted_by": ["rdsa.mcp.tools"]},
+     "emitted_by": ["rdsa.operations.session"]},
     {"code": "HANDLE_STALE", "version": 1, "title": "The model changed since it was resolved",
      "summary": "A mesh or a source commit of the resolved model is no longer what it was, so "
      "the handle was dropped. Nothing was exported from the old state.",
@@ -277,7 +277,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
      "for these bytes.",
      "recovery": ["Export again, then verify the new artifact."],
      "next_calls": [call(EXPORT, "Export again.")],
-     "emitted_by": ["rdsa.service.artifacts", "rdsa.mcp.tools"]},
+     "emitted_by": ["rdsa.service.artifacts", "rdsa.operations.artifacts"]},
     {"code": "NETWORK_NOT_ALLOWED", "version": 1, "title": "The network is needed and not "
      "allowed", "summary": "The build and runtime levels of verify_artifact fetch the pinned "
      "sources. The user must allow it.",
@@ -295,7 +295,7 @@ DIAGNOSTICS: list[dict[str, Any]] = [
                   "valid call (search_guidance with kind example)."],
      "next_calls": [{"tool": "search_guidance", "arguments": {"kind": "example"},
                      "why": "Find a reviewed, valid call of the tool."}],
-     "emitted_by": ["rdsa.mcp.tools", "rdsa.cli"]},
+     "emitted_by": ["rdsa.operations", "rdsa.cli"]},
     # Runtimes -----------------------------------------------------------------------------
     {"code": "RUNTIME_MUJOCO_UNAVAILABLE", "version": 1, "title": "MuJoCo is not installed",
      "summary": "The mujoco profile was asked for, but MuJoCo is not installed, so the model "
@@ -325,14 +325,48 @@ DIAGNOSTICS: list[dict[str, Any]] = [
      "summary": "Catalog parts are xacro files, so they cannot be expanded here. Inspection "
      "of URDF files still works.",
      "recovery": ["Source ROS 2 (Jazzy or Humble) and the robot packages before starting "
-                  "rdsa-mcp."], "emitted_by": ["rdsa.mcp.tools", "rdsa.service"]},
+                  "rdsa-mcp."], "emitted_by": ["rdsa.operations.capabilities", "rdsa.service"]},
     {"code": "RUNTIME_CATALOG_UNAVAILABLE", "version": 1, "title": "The catalog could not be "
      "loaded", "summary": "Catalog tools need the ROS robot packages or a --catalog-file. "
      "Inspection and Doctor work without them.",
      "recovery": ["Source a ROS 2 workspace with the robot packages, or start rdsa-mcp with "
                   "--catalog-file.",
                   "An assembly of your own components (source.kind local) needs no catalog."],
-     "related": ["example:author-robot-from-dh-table"], "emitted_by": ["rdsa.mcp.tools"]},
+     "related": ["example:author-robot-from-dh-table"], "emitted_by": ["rdsa.operations.session"]},
+    # Workflow plans (#473, #474, #477) ----------------------------------------------------------
+    {"code": "SPEC_DUPLICATE_INSTANCE", "version": 1, "title": "Two instances have one id",
+     "summary": "Each instance of an AssemblySpec needs its own id, because parents and frames "
+     "name instances by id. A workflow plan with such a spec is refused before any step runs.",
+     "recovery": ["Give each instance its own id, and name the right one as the parent."],
+     "related": ["example:plan-and-resume-a-workflow"],
+     "emitted_by": ["rdsa.contracts.spec"]},
+    {"code": "APPROVAL_NOT_CURRENT", "version": 1,
+     "title": "The draft changed a component after it was approved",
+     "summary": "run_workflow took up an approval from an earlier run, but the draft changed "
+     "that component since. The plan does not approve the new revision on its own: approving is "
+     "the user's decision.",
+     "recovery": ["Show the user what changed (open_draft, list_approvals).",
+                  "If the user approves the newest revision, call run_workflow again with "
+                  "confirm naming the finalize step. The model and the exports after it run "
+                  "again."],
+     "related": ["example:plan-and-resume-a-workflow"], "emitted_by": ["rdsa.workflow"]},
+    {"code": "WORKFLOW_UNCERTAIN_WRITE", "version": 1,
+     "title": "A step was running when the last run stopped",
+     "summary": "The process stopped during a step that writes, so it may have written. "
+     "Edits, drafts, approvals and exports are checked and taken up without a second write. "
+     "Other steps wait, so they never run twice without you knowing.",
+     "recovery": ["Look at what the step writes in the output folder.",
+                  "Call run_workflow again with confirm naming the step to run it once more."],
+     "related": ["example:plan-and-resume-a-workflow"], "emitted_by": ["rdsa.workflow"]},
+    {"code": "WORKFLOW_PREFLIGHT_REFUSED", "version": 1,
+     "title": "A target was refused before anything was exported",
+     "summary": "Under the policy all, every target's check_export must pass before any export "
+     "is written. The diagnostics after this one name each refusal: a loss the user did not "
+     "agree to, an exporter that is not installed, or an output name that is taken.",
+     "recovery": ["Fix each refusal: ask the user about a loss and add it to "
+                  "allow_approximations, choose another output_name, or drop the target.",
+                  "Or plan again with the policy subset, to export the targets that pass."],
+     "related": ["example:plan-and-resume-a-workflow"], "emitted_by": ["rdsa.workflow"]},
     # Drafts and the authoring route (#492) ---------------------------------------------------
     {"code": "DH_MISSING_BASE", "version": 1, "title": "A DH table does not say where frame 0 "
      "is", "summary": "draft_generate with generator dh_table needs the base transform: where "
@@ -397,6 +431,37 @@ QUESTIONS: list[dict[str, Any]] = [
                          payload_kg=10.0, payload_meaning="rated_payload")],
      "related": ["diagnostic:PAYLOAD_TERMS_MISSING", "diagnostic:TASK_CONFLICT"],
      "emitted_by": ["rdsa.rules.payload"]},
+    {"name": "mesh_frame", "version": 2,
+     "title": "Which frame are my meshes and masses drawn in?",
+     "summary": "A mesh file or a centre of mass carries no frame, and RDSA does not guess one. "
+     "Every geometry origin and centre of mass in a draft is given in its link's frame, and "
+     "draft_generate lists where each link frame is. From a standard DH table, link_i's frame "
+     "is DH frame i-1 turned by joint i (its z is joint i's axis), and DH frame i is the named "
+     "frame dh_i on link_i; from a modified table, link_i's frame is DH frame i itself. "
+     "base_link is the mount, with DH frame 0, the named frame dh_0, at the table's base "
+     "transform. From "
+     "parallel_jaws, palm is the mount turned by the adapter, and each finger frame is "
+     "pad_height_m up and half the closed gap out from the palm, with the pads facing.",
+     "units": ["m", "rad"],
+     "recovery": ["If the files or the user say which frame the data is in, and it is a frame "
+                  "of the same link (such as dh_3, flange or pad_left), add in_frame with that "
+                  "frame to the geometry entry or the inertial: RDSA writes the origin in the "
+                  "link frame.",
+                  "If it is a frame or link of another link of the same component, such as "
+                  "fingers drawn in the palm frame with the jaws closed, add at_zero: true as "
+                  "well: the data was drawn with every joint at zero.",
+                  "If the data is in the link frame, give the origin as it is, or leave it at "
+                  "zero.",
+                  "If nothing says which frame it is, ask the user; do not search for the "
+                  "program that wrote the files."],
+     "next_calls": [call(EDIT_DRAFT, "The mesh of link_3 is drawn in DH frame 3.",
+                         project="robot", expected_revision=3, edits=[
+                             {"op": "set", "path": "arm/links/link_3/geometry", "value": [
+                                 {"id": "body", "role": "both", "shape": "mesh",
+                                  "mesh": {"path": "meshes/link_3.stl", "unit": "mm"},
+                                  "in_frame": "dh_3"}]}])],
+     "related": ["example:author-robot-from-dh-table", "diagnostic:DH_MISSING_BASE"],
+     "emitted_by": ["rdsa.authoring.dh", "rdsa.authoring.gripper"]},
 ]
 
 # What each execution profile of Robot Doctor proves, and what it does not.

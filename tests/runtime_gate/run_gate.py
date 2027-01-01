@@ -2,7 +2,7 @@
 """Run the paired-runtime gate (#316) on an authored fixture, with or without a planted fault.
 
     python3 tests/runtime_gate/run_gate.py OUT --fixture demo_cell|analytic_arm
-        [--fault NAME] [--without tf|mujoco] [--history DIR] [--label TEXT]
+        [--fault NAME] [--without tf|mujoco] [--history DIR] [--label TEXT] [--build]
 
 OUT must not exist. The steps:
 
@@ -17,6 +17,11 @@ OUT must not exist. The steps:
    ROS 2). MuJoCo: rdsa.verify.mujoco_observe loads the MJCF from a fresh folder.
 5. Compare both with the frozen oracle (tests/runtime_gate/oracles/<fixture>.json) and write
    OUT/gate.json; with --history, also add it to the history there.
+6. Write the engineering handover of the workflow (#475) to OUT/handover: the approvals, the
+   two artifacts and their producers, the static reports of verify_artifact (generated, and
+   compile for the MJCF; with --build also the ROS build level), a physical audit of the masses
+   for MuJoCo, the gate, the stages and every
+   finding with its sample and tolerance. Inputs are redacted: the bundle names no path here.
 
 Exits 0 when the gate passes, 1 when it fails, 2 when a required runtime did not run. --without
 withholds one runtime on purpose, to show that the gate is then not_run.
@@ -52,6 +57,10 @@ FAULTS: dict[str, tuple[str, list[dict[str, Any]] | str]] = {
     "adapter_shift_15mm": ("source", [{
         "op": "set", "path": "demo_jaws/joints/adapter_joint/origin",
         "value": {"translation_m": [0.0, 0.0, 0.035], "rpy_rad": [0.0, 0.0, 0.0]}}]),
+    # The opening direction of the second finger reversed: its coupling still says "follow
+    # the first", so every exporter writes the same mistake and only the oracle sees it.
+    "gripper_sign_reversed": ("source", [{"op": "set", "value": [0.0, 1.0, 0.0],
+                                          "path": "demo_jaws/joints/finger_right_joint/axis"}]),
     "mjcf_axis_reversed": ("mjcf", "demo_arm_j2"),
     "analytic_mjcf_axis_reversed": ("mjcf", "analytic_arm_j2"),
 }
@@ -143,14 +152,81 @@ def author(fixture: str, source: Path, work: Path, edits: list[dict[str, Any]]
                           "transform": ZERO})
     resolved = call("resolve_assembly", {"spec": {"id": fixture, "instances": instances}})
     model = resolved["result"]
-    out: dict[str, Any] = {"model_revision": model.get("revision"), "draft_revision": revision}
+    context = client.context
+    out: dict[str, Any] = {"model_revision": model.get("revision"), "draft_revision": revision,
+                           "client": client, "steps": [], "approvals": call(
+                               "list_approvals", {"project": "gate"})["result"]["approvals"],
+                           "model": context.resolution(model["handle"]).model}
     for target in ("ros2_description", "mjcf"):
         exported = call("export_model", {
             "model": model["handle"], "target": target,
             "allow_approximations": ["geometry.mesh.collision"]})["result"]
         out[target] = work / exported["path"]
         out[f"{target}_digest"] = exported["digest"]
+        out[f"{target}_handle"] = exported["artifact"]
+        out[f"{target}_producer"] = context.handles.resolve(
+            exported["artifact"], "artifact", session=context.session,
+            workspace=context.workspace).made_by
     return out
+
+
+def static_reports(made: dict[str, Any], build: bool) -> list[tuple[str, Any]]:
+    """verify_artifact on each export: the level that reads files, and with build the ROS
+    build level. Run before any fault is planted in an export, as a user would have."""
+    client = made["client"]
+    levels = [("ros2_description", "generated"), ("mjcf", "compile")]
+    if build:  # as an operator would start rdsa with --allow-network --allow-build
+        client.context.privacy.network = client.context.privacy.execution = True
+        levels.append(("ros2_description", "build"))
+    from rdsa.readiness import physical_report
+    from rdsa.rules.physical import audit
+
+    # The masses and inertias as MuJoCo needs them: the physical stage. Not measured values.
+    found: list[tuple[str, Any]] = [("physical-mjcf.json", physical_report(
+        audit(made["model"], "mjcf"), made["model_revision"]))]
+    for target, level in levels:
+        answer = client.call("verify_artifact", {
+            "artifact": made[f"{target}_handle"], "level": level,
+            "allow_network": level == "build"}).model_dump(mode="json", by_alias=True)
+        if answer.get("result") is not None:
+            found.append((f"verify-{target}-{level}.json", answer["result"]))
+        else:  # refused: say why, the handover then shows the stage as not run
+            print(f"verify_artifact {target} {level}: {answer.get('summary')}",
+                  file=sys.stderr)
+    return found
+
+
+def write_handover(out: Path, options: Any, made: dict[str, Any], reports: list[Any],
+                   oracle: Any, gate_report: dict[str, Any]) -> Any:
+    from rdsa.contracts.evidence import digest_of, identify
+    from rdsa.handover.engineering import Made, Workflow, bind, write_evidence
+    from rdsa.handover.render import write
+
+    artifacts = [Made(target=t, artifact=identify(made[t]), producer=made[f"{t}_producer"],
+                      model_revision=made["model_revision"], location=f"work/{made[t].name}")
+                 for t in ("ros2_description", "mjcf")]
+    arguments = {"fixture": options.fixture, "fault": options.fault,
+                 "without": sorted(options.without), "build": options.build}
+    steps = (f"python3 tests/runtime_gate/run_gate.py OUT --fixture {options.fixture}"
+             + (f" --fault {options.fault}" if options.fault else "")
+             + "".join(f" --without {w}" for w in options.without)
+             + (" --build" if options.build else ""),
+             "python3 tests/runtime_gate/oracles.py --check",
+             "source /opt/ros/jazzy/setup.bash  # for tf; without it tf is not_run")
+    reports = [*reports, ("gate.json", gate_report)]
+    bundle = bind(made["model"], artifacts=artifacts, reports=reports,
+                  approvals=made["approvals"], oracles=[oracle.data],
+                  workflow=Workflow(id=f"runtime-gate/{options.fixture}",
+                                    kind="export and verify", plan_sha256=digest_of(arguments),
+                                    steps=("author", "approve", "export ros2_description",
+                                           "export mjcf", "verify", "runtime gate")),
+                  approved_losses=["geometry.mesh.collision"],
+                  reproduce=steps, title=f"{options.fixture} handover", mode="redacted",
+                  private=(str(out),))
+    folder = out / "handover"
+    write(bundle, folder, private=(str(out),))
+    write_evidence(bundle, folder, reports, private=(str(out),))
+    return bundle
 
 
 def reverse_mjcf_axis(folder: Path, joint: str) -> None:
@@ -192,6 +268,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--without", choices=("tf", "mujoco"), action="append", default=[])
     parser.add_argument("--history", type=Path)
     parser.add_argument("--label")
+    parser.add_argument("--build", action="store_true",
+                        help="Also verify the ROS package at the build level (needs ROS 2)")
     options = parser.parse_args(argv)
     from rdsa.contracts.evidence import identify
     from rdsa.verify import mujoco_observe
@@ -212,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     inputs = {p.relative_to(source).as_posix(): identify(p).digest
               for p in sorted(source.rglob("*")) if p.is_file()}
     made = author(options.fixture, source, work, what if where == "source" else [])  # type: ignore[arg-type]
+    reports = static_reports(made, options.build and bool(os.environ.get("ROS_DISTRO")))
     if where == "mjcf":
         reverse_mjcf_axis(made["mjcf"], str(what))
     package = next(p for p in made["ros2_description"].iterdir() if p.is_dir())
@@ -233,6 +312,8 @@ def main(argv: list[str] | None = None) -> int:
     (out / "gate.json").write_text(gate.as_json(report))
     if options.history:
         gate.History(options.history).record(report, options.label or options.fault or "input")
+    bundle = write_handover(out, options, made, reports, oracle, report)
+    (out / "handover.json").write_text(bundle.model_dump_json(by_alias=True, indent=1))
     worst = report["worst_failing"]
     print(json.dumps({"status": report["status"], "failing": {
         k: sorted(v) for k, v in gate.named_failures(report).items()},

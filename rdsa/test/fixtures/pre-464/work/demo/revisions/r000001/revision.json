@@ -1,0 +1,17 @@
+{
+  "schema": "rdsa.project-revision",
+  "version": "1.0",
+  "number": 1,
+  "parent": null,
+  "op": "create",
+  "created": "2027-01-01T00:54:21+00:00",
+  "message": "new draft",
+  "content": {
+    "components": {},
+    "assembly": null,
+    "assets": {}
+  },
+  "digest": "sha256:2642a6a7a8760c2976ca673766cb698136339c6fb27c323d51f30679042c6c81",
+  "locations": {},
+  "files": {}
+}

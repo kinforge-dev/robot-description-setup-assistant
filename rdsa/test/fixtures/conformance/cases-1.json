@@ -1,0 +1,1146 @@
+{
+ "schema": "rdsa.conformance-cases",
+ "version": "1.0",
+ "about": "The same engineering questions asked of every interface (#476). test_conformance.py runs each case through the interfaces it names and compares what they answer with expect, field by field. An interface that does not offer the operation says so in a sentence: that is a gap, not a failure. docs/conformance.md shows the matrix.",
+ "interfaces": {
+  "python": "rdsa.api.Client in the test's own process",
+  "mcp": "rdsa-mcp over stdio, through the MCP SDK's client, one server process per case",
+  "cli": "the rdsa command, one process per call; its JSON on stdout and its exit code",
+  "http": "the web server's routes (rdsa.server.app) through FastAPI's test client",
+  "browser": "the TypeScript the website and the offline Designer run, in vitest (frontend/src/__tests__/conformance.test.ts)"
+ },
+ "sessions": {
+  "workspace": {
+   "catalog": "conformance",
+   "inputs": true,
+   "outputs": true
+  },
+  "read_only": {
+   "catalog": "conformance",
+   "inputs": true,
+   "outputs": false
+  },
+  "no_catalog": {
+   "catalog": "missing",
+   "inputs": false,
+   "outputs": false
+  },
+  "repository": {
+   "catalog": "repository",
+   "inputs": false,
+   "outputs": true
+  },
+  "no_outputs_repository": {
+   "catalog": "repository",
+   "inputs": false,
+   "outputs": false
+  }
+ },
+ "steps": {
+  "draft": [
+   {
+    "op": "create_draft",
+    "args": {
+     "project": "cell",
+     "id": "cell"
+    }
+   },
+   {
+    "op": "edit_draft",
+    "args": {
+     "project": "cell",
+     "expected_revision": 1,
+     "edits": [
+      {
+       "op": "create",
+       "path": "two_link_arm",
+       "value": "$definition:two_link_arm"
+      }
+     ]
+    }
+   }
+  ],
+  "unit_mm": [
+   {
+    "op": "edit_draft",
+    "args": {
+     "project": "cell",
+     "expected_revision": 2,
+     "edits": [
+      {
+       "op": "set",
+       "path": "two_link_arm/links/link1/geometry/body/mesh/unit",
+       "value": "mm"
+      }
+     ]
+    }
+   }
+  ],
+  "flange_deleted": [
+   {
+    "op": "edit_draft",
+    "args": {
+     "project": "cell",
+     "expected_revision": 2,
+     "edits": [
+      {
+       "op": "remove",
+       "path": "two_link_arm/frames/flange"
+      }
+     ]
+    }
+   }
+  ],
+  "finalized": [
+   {
+    "op": "finalize_draft",
+    "args": {
+     "project": "cell",
+     "component": "two_link_arm",
+     "folder": "arm",
+     "expected_revision": 3
+    }
+   }
+  ],
+  "resolved": [
+   {
+    "op": "resolve_assembly",
+    "args": {
+     "spec": {
+      "id": "cell",
+      "instances": [
+       {
+        "id": "arm",
+        "source": {
+         "kind": "local",
+         "handle": "$last.result.handle"
+        },
+        "transform": {
+         "translation_m": [
+          0,
+          0,
+          0
+         ],
+         "rpy_rad": [
+          0,
+          0,
+          0
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "cases": [
+  {
+   "id": "catalog_search",
+   "summary": "A valid read: arms that carry 10 kg or more, from a catalog file",
+   "source": "catalog",
+   "session": "workspace",
+   "op": "search_parts",
+   "args": {
+    "type": "arm",
+    "min_rated_payload_kg": 10
+   },
+   "expect": {
+    "status": "ok",
+    "outcome": "ok",
+    "diagnostics": [],
+    "facts": {
+     "result.total": 2,
+     "result.items[].id": [
+      "a12",
+      "a20c"
+     ],
+     "result.items[].rated_payload_kg": [
+      12.0,
+      20.0
+     ]
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "run",
+    "http": {
+     "method": "POST",
+     "path": "/api/robots/filter",
+     "body": {
+      "type": "arm",
+      "min_payload": 10
+     },
+     "status_code": 200,
+     "facts": {
+      "result.total": "header:x-total-count",
+      "result.items[].id": "[].id",
+      "result.items[].rated_payload_kg": "[].specifications.payload_kg"
+     }
+    },
+    "browser": {
+     "kind": "filter",
+     "filter": {
+      "type": "arm",
+      "min_payload": 10
+     },
+     "facts": [
+      "result.total",
+      "result.items[].id",
+      "result.items[].rated_payload_kg"
+     ]
+    }
+   }
+  },
+  {
+   "id": "catalog_unknown_part",
+   "summary": "A part that is not in the catalog is bad input, named by its id",
+   "source": "catalog",
+   "session": "workspace",
+   "op": "describe_part",
+   "args": {
+    "id": "ur99"
+   },
+   "expect": {
+    "status": "blocked",
+    "outcome": "bad_input",
+    "diagnostics": [
+     {
+      "code": "PART_NOT_FOUND",
+      "category": "input",
+      "path": "id",
+      "entity": "ur99",
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result": null
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "run",
+    "http": {
+     "method": "GET",
+     "path": "/api/robots/ur99",
+     "status_code": 404,
+     "facts": {},
+     "difference": "The page's route answers 404 with a message and no diagnostic code: it is an address for the page, not an operation envelope."
+    },
+    "browser": "unsupported: the website and the Designer list parts; neither describes one by id"
+   }
+  },
+  {
+   "id": "catalog_unreadable",
+   "summary": "An explicit environment failure: the catalog file cannot be read",
+   "source": "catalog",
+   "session": "no_catalog",
+   "op": "search_parts",
+   "args": {
+    "type": "arm",
+    "min_rated_payload_kg": 10
+   },
+   "keep_environment": true,
+   "expect": {
+    "status": "error",
+    "outcome": "toolchain_unavailable",
+    "diagnostics": [
+     {
+      "code": "RUNTIME_CATALOG_UNAVAILABLE",
+      "category": "environment",
+      "path": null,
+      "entity": null,
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result": null
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "run",
+    "http": "unsupported: the web server reads its catalog when it starts and does not start without one",
+    "browser": "unsupported: the website ships its catalog as files"
+   }
+  },
+  {
+   "id": "assembly_unknown_parent",
+   "summary": "An invalid assembly graph: an instance hangs from an instance that is not there",
+   "source": "catalog",
+   "session": "workspace",
+   "op": "resolve_assembly",
+   "args": {
+    "spec": {
+     "id": "cell",
+     "instances": [
+      {
+       "id": "arm",
+       "source": {
+        "kind": "catalog",
+        "part": "a12"
+       },
+       "transform": {
+        "translation_m": [
+         0,
+         0,
+         0
+        ],
+        "rpy_rad": [
+         0,
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "hand",
+       "source": {
+        "kind": "catalog",
+        "part": "hand"
+       },
+       "parent": {
+        "instance": "ghost",
+        "frame": "tcp"
+       },
+       "transform": {
+        "translation_m": [
+         0,
+         0,
+         0
+        ],
+        "rpy_rad": [
+         0,
+         0,
+         0
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "status": "blocked",
+    "outcome": "bad_input",
+    "diagnostics": [
+     {
+      "code": "SPEC_UNKNOWN_PARENT",
+      "category": "input",
+      "path": "instances[1].parent.instance",
+      "entity": "ghost",
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result": null
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "run",
+    "http": "unsupported: the page's assembly routes take one arm, gripper and base by kind, not a graph",
+    "browser": {
+     "kind": "spec",
+     "compare": [
+      "code",
+      "path"
+     ]
+    }
+   }
+  },
+  {
+   "id": "assembly_duplicate_instance",
+   "summary": "An invalid assembly graph: two instances with one id",
+   "source": "catalog",
+   "session": "workspace",
+   "op": "resolve_assembly",
+   "args": {
+    "spec": {
+     "id": "cell",
+     "instances": [
+      {
+       "id": "arm",
+       "source": {
+        "kind": "catalog",
+        "part": "a12"
+       },
+       "transform": {
+        "translation_m": [
+         0,
+         0,
+         0
+        ],
+        "rpy_rad": [
+         0,
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "arm",
+       "source": {
+        "kind": "catalog",
+        "part": "a5"
+       },
+       "parent": {
+        "instance": "arm",
+        "frame": "flange"
+       },
+       "transform": {
+        "translation_m": [
+         0,
+         0,
+         0
+        ],
+        "rpy_rad": [
+         0,
+         0,
+         0
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "status": "blocked",
+    "outcome": "bad_input",
+    "diagnostics": [
+     {
+      "code": "SPEC_DUPLICATE_INSTANCE",
+      "category": "input",
+      "path": "instances[1].id",
+      "entity": "arm",
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result": null
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "run",
+    "http": "unsupported: the page's assembly routes take one arm, gripper and base by kind, not a graph",
+    "browser": {
+     "kind": "spec",
+     "compare": [
+      "code",
+      "path"
+     ]
+    }
+   }
+  },
+  {
+   "id": "missing_unit",
+   "summary": "A missing engineering fact: link1.stl has no length unit, so the draft asks for it",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft"
+   ],
+   "op": "draft_questions",
+   "args": {
+    "project": "cell",
+    "component": "two_link_arm"
+   },
+   "expect": {
+    "status": "needs_input",
+    "outcome": "needs_input",
+    "needs": "two_link_arm/links/link1/geometry/body/mesh/unit",
+    "diagnostics": [
+     {
+      "code": "DEFINITION_MISSING_UNIT",
+      "category": "input",
+      "path": "two_link_arm/links/link1/geometry/body/mesh/unit",
+      "entity": "link1.body",
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result.revision": 2,
+     "result.open": 1,
+     "result.profile": "urdf"
+    },
+    "effects": {
+     "outputs": "unchanged"
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: drafts reach the CLI only as the draft steps of a recipe (rdsa replay)",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": {
+     "kind": "questions",
+     "profile": "urdf",
+     "compare": [
+      "code",
+      "path"
+     ]
+    }
+   }
+  },
+  {
+   "id": "incomplete_mass",
+   "summary": "Incomplete mass facts: for a dynamic model link1 needs a mass, a centre of mass and an inertia",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft"
+   ],
+   "op": "draft_questions",
+   "args": {
+    "project": "cell",
+    "component": "two_link_arm",
+    "profile": "dynamic"
+   },
+   "expect": {
+    "status": "needs_input",
+    "outcome": "needs_input",
+    "needs": "two_link_arm/links/link1/geometry/body/mesh/unit",
+    "diagnostics": [
+     {
+      "code": "DEFINITION_MISSING_UNIT",
+      "category": "input",
+      "path": "two_link_arm/links/link1/geometry/body/mesh/unit",
+      "entity": "link1.body",
+      "unit": null
+     },
+     {
+      "code": "DEFINITION_MISSING_MASS",
+      "category": "input",
+      "path": "two_link_arm/links/link1/inertial/mass_kg",
+      "entity": "link1",
+      "unit": "kg"
+     },
+     {
+      "code": "DEFINITION_MISSING_CENTER_OF_MASS",
+      "category": "input",
+      "path": "two_link_arm/links/link1/inertial/center_of_mass",
+      "entity": "link1",
+      "unit": null
+     },
+     {
+      "code": "DEFINITION_MISSING_INERTIA",
+      "category": "input",
+      "path": "two_link_arm/links/link1/inertial/inertia",
+      "entity": "link1",
+      "unit": "kg m^2"
+     }
+    ],
+    "facts": {
+     "result.open": 4,
+     "result.profile": "dynamic"
+    },
+    "effects": {
+     "outputs": "unchanged"
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: drafts reach the CLI only as the draft steps of a recipe (rdsa replay)",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": {
+     "kind": "questions",
+     "profile": "dynamic",
+     "compare": [
+      "code",
+      "path"
+     ]
+    }
+   }
+  },
+  {
+   "id": "stale_revision",
+   "summary": "An edit from a revision that is no longer the newest is refused and writes nothing",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft",
+    "unit_mm"
+   ],
+   "op": "edit_draft",
+   "args": {
+    "project": "cell",
+    "expected_revision": 2,
+    "edits": [
+     {
+      "op": "set",
+      "path": "two_link_arm/name",
+      "value": "Edited from revision 2"
+     }
+    ]
+   },
+   "expect": {
+    "status": "blocked",
+    "outcome": "bad_input",
+    "diagnostics": [
+     {
+      "code": "PROJECT_REVISION_CONFLICT",
+      "category": "input",
+      "path": null,
+      "entity": "cell",
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result": null
+    },
+    "effects": {
+     "outputs": "unchanged"
+    },
+    "then": {
+     "op": "open_draft",
+     "args": {
+      "project": "cell"
+     },
+     "facts": {
+      "result.revision": 3
+     }
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: drafts reach the CLI only as the draft steps of a recipe (rdsa replay)",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": "unsupported: the Designer keeps no project store; an older file is caught when it is opened and when its change is applied (test_conformance_handoff.py)"
+   }
+  },
+  {
+   "id": "deleted_frame_questions",
+   "summary": "A deleted frame: without its flange the arm cannot be finalized, and the draft says which frame is missing",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft",
+    "flange_deleted"
+   ],
+   "op": "draft_questions",
+   "args": {
+    "project": "cell",
+    "component": "two_link_arm"
+   },
+   "expect": {
+    "status": "needs_input",
+    "outcome": "needs_input",
+    "needs": "two_link_arm/frames",
+    "diagnostics": [
+     {
+      "code": "DEFINITION_MISSING_FRAME",
+      "category": "input",
+      "path": "two_link_arm/frames",
+      "entity": null,
+      "unit": null
+     },
+     {
+      "code": "DEFINITION_MISSING_UNIT",
+      "category": "input",
+      "path": "two_link_arm/links/link1/geometry/body/mesh/unit",
+      "entity": "link1.body",
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result.revision": 3,
+     "result.open": 2
+    },
+    "effects": {
+     "outputs": "unchanged"
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: drafts reach the CLI only as the draft steps of a recipe (rdsa replay)",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": {
+     "kind": "questions",
+     "profile": "urdf",
+     "compare": [
+      "code",
+      "path"
+     ]
+    }
+   }
+  },
+  {
+   "id": "edit_deleted_frame",
+   "summary": "An edit of a frame that was deleted is refused, names the frame and writes nothing",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft",
+    "flange_deleted"
+   ],
+   "op": "edit_draft",
+   "args": {
+    "project": "cell",
+    "expected_revision": 3,
+    "edits": [
+     {
+      "op": "set",
+      "path": "two_link_arm/frames/flange/name",
+      "value": "Flange"
+     }
+    ]
+   },
+   "expect": {
+    "status": "blocked",
+    "outcome": "bad_input",
+    "diagnostics": [
+     {
+      "code": "DRAFT_UNKNOWN_ENTITY",
+      "category": "input",
+      "path": "edits[0]",
+      "entity": "flange",
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result": null
+    },
+    "effects": {
+     "outputs": "unchanged"
+    },
+    "then": {
+     "op": "open_draft",
+     "args": {
+      "project": "cell"
+     },
+     "facts": {
+      "result.revision": 3
+     }
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: drafts reach the CLI only as the draft steps of a recipe (rdsa replay)",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": {
+     "kind": "edit",
+     "compare": [
+      "code"
+     ],
+     "difference": "The page names the edit by its entity path (two_link_arm/frames/flange/name), the server by its place in the request (edits[0]); both name the code."
+    }
+   }
+  },
+  {
+   "id": "stale_edit_of_deleted_frame",
+   "summary": "An edit made on an older revision, of a frame a newer revision deleted, is a revision conflict, not an unknown frame",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft",
+    "flange_deleted"
+   ],
+   "op": "edit_draft",
+   "args": {
+    "project": "cell",
+    "expected_revision": 2,
+    "edits": [
+     {
+      "op": "set",
+      "path": "two_link_arm/frames/flange/name",
+      "value": "Flange"
+     }
+    ]
+   },
+   "expect": {
+    "status": "blocked",
+    "outcome": "bad_input",
+    "diagnostics": [
+     {
+      "code": "PROJECT_REVISION_CONFLICT",
+      "category": "input",
+      "path": null,
+      "entity": "cell",
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result": null
+    },
+    "effects": {
+     "outputs": "unchanged"
+    },
+    "then": {
+     "op": "open_draft",
+     "args": {
+      "project": "cell"
+     },
+     "facts": {
+      "result.revision": 3
+     }
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: drafts reach the CLI only as the draft steps of a recipe (rdsa replay)",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": "unsupported: the Designer keeps no project store; an older file is caught when it is opened and when its change is applied (test_conformance_handoff.py)"
+   }
+  },
+  {
+   "id": "finalized_identity",
+   "summary": "Millimetres are given and the arm is finalized: the same component identity through every interface",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft",
+    "unit_mm"
+   ],
+   "op": "finalize_draft",
+   "args": {
+    "project": "cell",
+    "component": "two_link_arm",
+    "folder": "arm",
+    "expected_revision": 3
+   },
+   "expect": {
+    "status": "ok",
+    "outcome": "ok",
+    "diagnostics": [],
+    "facts": {
+     "result.identity": "sha256:ca7d990fa375698b5e4110ae724c9ced1fc4458ff036cdc7b5cf75ceff2f5c34",
+     "result.revision": 3,
+     "result.profile": "urdf",
+     "result.current": true,
+     "result.handle": "<handle:local>"
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: drafts reach the CLI only as the draft steps of a recipe (rdsa replay)",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": "unsupported: the page has no identity function; the handoff test checks that the identity survives the Designer (test_conformance_handoff.py)"
+   }
+  },
+  {
+   "id": "millimetres_to_metres",
+   "summary": "A joint 100 mm above the mount and a mesh in millimetres: every frame is placed in metres",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft",
+    "unit_mm",
+    "finalized"
+   ],
+   "op": "resolve_assembly",
+   "args": {
+    "spec": {
+     "id": "cell",
+     "instances": [
+      {
+       "id": "arm",
+       "source": {
+        "kind": "local",
+        "handle": "$last.result.handle"
+       },
+       "transform": {
+        "translation_m": [
+         0,
+         0,
+         0
+        ],
+        "rpy_rad": [
+         0,
+         0,
+         0
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "status": "ok",
+    "outcome": "ok",
+    "diagnostics": [],
+    "facts": {
+     "result.frames[name=arm.flange].xyz_m": [
+      0.2,
+      0.0,
+      0.1
+     ],
+     "result.frames[name=arm.flange].rpy_rad": [
+      0.0,
+      1.5707963267948966,
+      0.0
+     ],
+     "result.frames[name=arm.tcp].xyz_m": [
+      0.2,
+      0.03,
+      0.15
+     ],
+     "result.frames[name=arm.tcp].rpy_rad": [
+      0.0,
+      1.5707963267948966,
+      0.0
+     ],
+     "result.counts.meshes": 2,
+     "result.counts.movable_joints": 1,
+     "result.unknowns[].code": [
+      "INERTIAL_UNKNOWN"
+     ]
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: a part's handle lives as long as its process, so the CLI resolves only catalog parts and recipes",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": {
+     "kind": "poses",
+     "frames": {
+      "arm.flange": "flange",
+      "arm.tcp": "tool"
+     },
+     "facts": [
+      "result.frames[name=arm.flange].xyz_m",
+      "result.frames[name=arm.flange].rpy_rad",
+      "result.frames[name=arm.tcp].xyz_m",
+      "result.frames[name=arm.tcp].rpy_rad"
+     ]
+    }
+   }
+  },
+  {
+   "id": "target_refuses_source",
+   "summary": "An unsupported target: the urdf target writes catalog parts only, so an authored arm is refused before anything is written",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft",
+    "unit_mm",
+    "finalized",
+    "resolved"
+   ],
+   "op": "check_export",
+   "args": {
+    "model": "$last.result.handle",
+    "target": "urdf"
+   },
+   "expect": {
+    "status": "ok",
+    "outcome": "ok",
+    "diagnostics": [],
+    "facts": {
+     "result.target": "urdf",
+     "result.source": "authored",
+     "result.exportable": false,
+     "result.blocked[].code": [
+      "TARGET_LOCAL_PARTS"
+     ]
+    },
+    "effects": {
+     "outputs": "unchanged"
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: a part's handle lives as long as its process, so the CLI resolves only catalog parts and recipes",
+    "http": "unsupported: the web server's export routes take catalog parts only",
+    "browser": "unsupported: the website downloads packages the server or the release built"
+   }
+  },
+  {
+   "id": "target_unknown",
+   "summary": "A target that no exporter declares is bad input",
+   "source": "local",
+   "session": "workspace",
+   "setup": [
+    "draft",
+    "unit_mm",
+    "finalized",
+    "resolved"
+   ],
+   "op": "check_export",
+   "args": {
+    "model": "$last.result.handle",
+    "target": "no_such_target"
+   },
+   "expect": {
+    "status": "blocked",
+    "outcome": "bad_input",
+    "diagnostics": [
+     {
+      "code": "TARGET_UNKNOWN",
+      "category": "input",
+      "path": null,
+      "entity": "no_such_target",
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result": null
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: a part's handle lives as long as its process, so the CLI resolves only catalog parts and recipes",
+    "http": "unsupported: the web server's export routes take catalog parts only",
+    "browser": "unsupported: the website downloads packages the server or the release built"
+   }
+  },
+  {
+   "id": "policy_denied",
+   "summary": "Execution policy, denied: a session without an output folder may not start a draft",
+   "source": "local",
+   "session": "read_only",
+   "op": "create_draft",
+   "args": {
+    "project": "cell",
+    "id": "cell"
+   },
+   "expect": {
+    "status": "blocked",
+    "outcome": "policy_refused",
+    "diagnostics": [
+     {
+      "code": "WORKSPACE_READ_ONLY",
+      "category": "policy",
+      "path": null,
+      "entity": null,
+      "unit": null
+     }
+    ],
+    "facts": {
+     "result": null
+    },
+    "effects": {
+     "outputs": "none"
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: drafts reach the CLI only as the draft steps of a recipe (rdsa replay)",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": "unsupported: the Designer writes only the files the engineer downloads"
+   }
+  },
+  {
+   "id": "policy_permitted",
+   "summary": "Execution policy, permitted: with an output folder the same request starts the project, and only there",
+   "source": "local",
+   "session": "workspace",
+   "op": "create_draft",
+   "args": {
+    "project": "cell",
+    "id": "cell"
+   },
+   "expect": {
+    "status": "ok",
+    "outcome": "ok",
+    "diagnostics": [],
+    "facts": {
+     "result.project": "cell",
+     "result.revision": 1,
+     "result.components": []
+    },
+    "effects": {
+     "outputs": "changed",
+     "inputs": "unchanged"
+    },
+    "then": {
+     "op": "open_draft",
+     "args": {
+      "project": "cell"
+     },
+     "facts": {
+      "result.revision": 1
+     }
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "mcp": "run",
+    "cli": "unsupported: drafts reach the CLI only as the draft steps of a recipe (rdsa replay)",
+    "http": "unsupported: the web server has no drafts; the Designer works on files",
+    "browser": "unsupported: the Designer writes only the files the engineer downloads"
+   }
+  },
+  {
+   "id": "recipe_dry_run",
+   "summary": "A dry run checks a recipe and leaves the output folder untouched",
+   "source": "catalog",
+   "session": "repository",
+   "op": "replay",
+   "args": {
+    "recipe": "$repository:schemas/examples/recipe/ur10e-2f85-pedestal.yaml",
+    "dry_run": true
+   },
+   "expect": {
+    "outcome": "ok",
+    "facts": {
+     "dry_run": true,
+     "steps[].tool": [
+      "validate"
+     ],
+     "steps[].status": [
+      "ok"
+     ]
+    },
+    "effects": {
+     "outputs": "unchanged"
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "cli": "run",
+    "mcp": "unsupported: an agent's calls are recorded as a recipe; the recipe is replayed by the Python API and the CLI",
+    "http": "unsupported: the web server does not replay recipes",
+    "browser": "unsupported: the website does not replay recipes"
+   }
+  },
+  {
+   "id": "recipe_dry_run_read_only",
+   "summary": "Execution policy, denied, for a dry run: a recipe that exports needs an output folder, and says so before anything runs",
+   "source": "catalog",
+   "session": "no_outputs_repository",
+   "op": "replay",
+   "args": {
+    "recipe": "$repository:schemas/examples/recipe/ur10e-2f85-pedestal.yaml",
+    "dry_run": true
+   },
+   "expect": {
+    "outcome": "policy_refused",
+    "facts": {
+     "steps[].tool": [
+      "validate"
+     ],
+     "steps[].status": [
+      "blocked"
+     ],
+     "steps[].diagnostics[].code": [
+      [
+       "WORKSPACE_READ_ONLY"
+      ]
+     ]
+    }
+   },
+   "interfaces": {
+    "python": "run",
+    "cli": "run",
+    "mcp": "unsupported: an agent's calls are recorded as a recipe; the recipe is replayed by the Python API and the CLI",
+    "http": "unsupported: the web server does not replay recipes",
+    "browser": "unsupported: the website does not replay recipes"
+   }
+  }
+ ]
+}

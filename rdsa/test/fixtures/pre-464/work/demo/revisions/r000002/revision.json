@@ -1,0 +1,21 @@
+{
+  "schema": "rdsa.project-revision",
+  "version": "1.0",
+  "number": 2,
+  "parent": 1,
+  "op": "edit",
+  "created": "2027-01-01T00:54:21+00:00",
+  "message": "dh_table arm/dh.csv",
+  "content": {
+    "components": {
+      "demo_arm": "sha256:798665ac8d2716f658c76777b8d41a6695d4cea21c0500aa1f78cb1c60939b1c"
+    },
+    "assembly": null,
+    "assets": {}
+  },
+  "digest": "sha256:6846de4e49e18bf3ad2887851118815ed89c797dc3eb2794c814fe25b17ffc19",
+  "locations": {},
+  "files": {
+    "components/demo_arm.json": "43efb51eef623cb773e2d90469ae334bb3ed56a7de0285cc870d8b5f53fac8ce"
+  }
+}

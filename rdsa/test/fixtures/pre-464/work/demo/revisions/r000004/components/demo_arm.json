@@ -1,0 +1,960 @@
+{
+  "schema": "rdsa.robot-definition",
+  "version": "1.0",
+  "id": "demo_arm",
+  "name": "",
+  "kind": "arm",
+  "root": "base_link",
+  "links": [
+    {
+      "id": "base_link",
+      "name": "",
+      "geometry": [
+        {
+          "id": "body",
+          "role": "both",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/base.stl",
+            "unit": "mm"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "inertial": {
+        "mass_kg": 10.8,
+        "center_of_mass": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.05
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "inertia": {
+          "ixx": 0.045,
+          "ixy": 0.0,
+          "ixz": 0.0,
+          "iyy": 0.045,
+          "iyz": 0.0,
+          "izz": 0.072
+        }
+      },
+      "extensions": {}
+    },
+    {
+      "id": "link_1",
+      "name": "",
+      "geometry": [
+        {
+          "id": "body",
+          "role": "both",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/link_1.stl"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "inertial": {
+        "mass_kg": 11.664,
+        "center_of_mass": {
+          "translation_m": [
+            0.0,
+            -0.15,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "inertia": {
+          "ixx": 0.1014768,
+          "ixy": 0.0,
+          "ixz": 0.0,
+          "iyy": 0.0279936,
+          "iyz": 0.0,
+          "izz": 0.1014768
+        }
+      },
+      "extensions": {}
+    },
+    {
+      "id": "link_2",
+      "name": "",
+      "geometry": [
+        {
+          "id": "body",
+          "role": "both",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/link_2.stl",
+            "unit": "mm"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "inertial": {
+        "mass_kg": 10.8,
+        "center_of_mass": {
+          "translation_m": [
+            -0.2,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "inertia": {
+          "ixx": 0.018,
+          "ixy": 0.0,
+          "ixz": 0.0,
+          "iyy": 0.153,
+          "iyz": 0.0,
+          "izz": 0.153
+        }
+      },
+      "extensions": {}
+    },
+    {
+      "id": "link_3",
+      "name": "",
+      "geometry": [
+        {
+          "id": "body",
+          "role": "both",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/link_3.obj",
+            "unit": "mm"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "inertial": {
+        "mass_kg": 2.7,
+        "center_of_mass": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "inertia": {
+          "ixx": 0.0045,
+          "ixy": 0.0,
+          "ixz": 0.0,
+          "iyy": 0.0045,
+          "iyz": 0.0,
+          "izz": 0.0045
+        }
+      },
+      "extensions": {}
+    },
+    {
+      "id": "link_4",
+      "name": "",
+      "geometry": [
+        {
+          "id": "body",
+          "role": "both",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/link_4.obj",
+            "unit": "mm"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "inertial": {
+        "mass_kg": 6.048,
+        "center_of_mass": {
+          "translation_m": [
+            0.0,
+            0.175,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "inertia": {
+          "ixx": 0.0649656,
+          "ixy": 0.0,
+          "ixz": 0.0,
+          "iyy": 0.0649656,
+          "iyz": 0.0,
+          "izz": 0.0064512
+        }
+      },
+      "extensions": {}
+    },
+    {
+      "id": "link_5",
+      "name": "",
+      "geometry": [
+        {
+          "id": "body",
+          "role": "both",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/link_5.dae",
+            "unit": "m"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "inertial": {
+        "mass_kg": 0.9261,
+        "center_of_mass": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "inertia": {
+          "ixx": 0.000756315,
+          "ixy": 0.0,
+          "ixz": 0.0,
+          "iyy": 0.000756315,
+          "iyz": 0.0,
+          "izz": 0.000756315
+        }
+      },
+      "extensions": {}
+    },
+    {
+      "id": "link_6",
+      "name": "",
+      "geometry": [
+        {
+          "id": "body",
+          "role": "both",
+          "shape": "mesh",
+          "mesh": {
+            "path": "meshes/link_6.dae",
+            "unit": "m"
+          },
+          "origin": {
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rpy_rad": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "inertial": {
+        "mass_kg": 0.1944,
+        "center_of_mass": {
+          "translation_m": [
+            0.0,
+            0.0,
+            -0.01
+          ],
+          "rpy_rad": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "inertia": {
+          "ixx": 6.48e-05,
+          "ixy": 0.0,
+          "ixz": 0.0,
+          "iyy": 6.48e-05,
+          "iyz": 0.0,
+          "izz": 0.00011664
+        }
+      },
+      "extensions": {}
+    }
+  ],
+  "joints": [
+    {
+      "id": "j1",
+      "name": "",
+      "type": "revolute",
+      "parent": "base_link",
+      "child": "link_1",
+      "origin": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.3
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limit": {
+        "lower": -2.9670597283903604,
+        "upper": 2.9670597283903604,
+        "effort": 150.0,
+        "velocity": 3.141592653589793
+      },
+      "extensions": {
+        "rdsa.dh": {
+          "row": 1,
+          "joint": "j1",
+          "type": "revolute",
+          "a": 0.0,
+          "alpha": 90.0,
+          "d": 300.0,
+          "theta": 0.0,
+          "lower": -170.0,
+          "upper": 170.0,
+          "effort": 150.0,
+          "velocity": 180.0,
+          "sign": 1
+        }
+      }
+    },
+    {
+      "id": "j2",
+      "name": "",
+      "type": "revolute",
+      "parent": "link_1",
+      "child": "link_2",
+      "origin": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          -1.5707963267948966,
+          1.5707963267948966
+        ]
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limit": {
+        "lower": -2.0943951023931953,
+        "upper": 2.0943951023931953,
+        "effort": 150.0,
+        "velocity": 3.141592653589793
+      },
+      "extensions": {
+        "rdsa.dh": {
+          "row": 2,
+          "joint": "j2",
+          "type": "revolute",
+          "a": 400.0,
+          "alpha": 0.0,
+          "d": 0.0,
+          "theta": 90.0,
+          "lower": -120.0,
+          "upper": 120.0,
+          "effort": 150.0,
+          "velocity": 180.0,
+          "sign": 1
+        }
+      }
+    },
+    {
+      "id": "j3",
+      "name": "",
+      "type": "revolute",
+      "parent": "link_2",
+      "child": "link_3",
+      "origin": {
+        "translation_m": [
+          0.4,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limit": {
+        "lower": -2.6179938779914944,
+        "upper": 2.6179938779914944,
+        "effort": 80.0,
+        "velocity": 3.141592653589793
+      },
+      "extensions": {
+        "rdsa.dh": {
+          "row": 3,
+          "joint": "j3",
+          "type": "revolute",
+          "a": 50.0,
+          "alpha": 90.0,
+          "d": 0.0,
+          "theta": 0.0,
+          "lower": -150.0,
+          "upper": 150.0,
+          "effort": 80.0,
+          "velocity": 180.0,
+          "sign": 1
+        }
+      }
+    },
+    {
+      "id": "j4",
+      "name": "",
+      "type": "revolute",
+      "parent": "link_3",
+      "child": "link_4",
+      "origin": {
+        "translation_m": [
+          0.05,
+          -0.35,
+          0.0
+        ],
+        "rpy_rad": [
+          1.5707963267948963,
+          0.0,
+          0.0
+        ]
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limit": {
+        "lower": -3.141592653589793,
+        "upper": 3.141592653589793,
+        "effort": 30.0,
+        "velocity": 4.1887902047863905
+      },
+      "extensions": {
+        "rdsa.dh": {
+          "row": 4,
+          "joint": "j4",
+          "type": "revolute",
+          "a": 0.0,
+          "alpha": -90.0,
+          "d": 350.0,
+          "theta": 0.0,
+          "lower": -180.0,
+          "upper": 180.0,
+          "effort": 30.0,
+          "velocity": 240.0,
+          "sign": 1
+        }
+      }
+    },
+    {
+      "id": "j5",
+      "name": "",
+      "type": "revolute",
+      "parent": "link_4",
+      "child": "link_5",
+      "origin": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          -1.5707963267948963,
+          0.0,
+          0.0
+        ]
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limit": {
+        "lower": -2.0943951023931953,
+        "upper": 2.0943951023931953,
+        "effort": 30.0,
+        "velocity": 4.1887902047863905
+      },
+      "extensions": {
+        "rdsa.dh": {
+          "row": 5,
+          "joint": "j5",
+          "type": "revolute",
+          "a": 0.0,
+          "alpha": 90.0,
+          "d": 0.0,
+          "theta": 0.0,
+          "lower": -120.0,
+          "upper": 120.0,
+          "effort": 30.0,
+          "velocity": 240.0,
+          "sign": 1
+        }
+      }
+    },
+    {
+      "id": "j6",
+      "name": "",
+      "type": "revolute",
+      "parent": "link_5",
+      "child": "link_6",
+      "origin": {
+        "translation_m": [
+          0.0,
+          -0.1,
+          0.0
+        ],
+        "rpy_rad": [
+          1.5707963267948963,
+          0.0,
+          0.0
+        ]
+      },
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limit": {
+        "lower": -6.283185307179586,
+        "upper": 6.283185307179586,
+        "effort": 20.0,
+        "velocity": 6.283185307179586
+      },
+      "extensions": {
+        "rdsa.dh": {
+          "row": 6,
+          "joint": "j6",
+          "type": "revolute",
+          "a": 0.0,
+          "alpha": 0.0,
+          "d": 100.0,
+          "theta": 0.0,
+          "lower": -360.0,
+          "upper": 360.0,
+          "effort": 20.0,
+          "velocity": 360.0,
+          "sign": 1
+        }
+      }
+    }
+  ],
+  "frames": [
+    {
+      "id": "mount",
+      "name": "",
+      "role": "mount",
+      "link": "base_link",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "dh_1",
+      "name": "DH frame 1",
+      "role": "reference",
+      "link": "link_1",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          1.5707963267948963,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "dh_2",
+      "name": "DH frame 2",
+      "role": "reference",
+      "link": "link_2",
+      "transform": {
+        "translation_m": [
+          0.4,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "dh_3",
+      "name": "DH frame 3",
+      "role": "reference",
+      "link": "link_3",
+      "transform": {
+        "translation_m": [
+          0.05,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          1.5707963267948963,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "dh_4",
+      "name": "DH frame 4",
+      "role": "reference",
+      "link": "link_4",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          -1.5707963267948963,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "dh_5",
+      "name": "DH frame 5",
+      "role": "reference",
+      "link": "link_5",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          1.5707963267948963,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "dh_6",
+      "name": "DH frame 6",
+      "role": "reference",
+      "link": "link_6",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "flange",
+      "name": "",
+      "role": "flange",
+      "link": "link_6",
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "dh_table",
+      "kind": "drawing",
+      "ref": "arm/dh.csv"
+    }
+  ],
+  "provenance": {
+    "joints.j1.origin": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "standard DH row 1: Rz(theta=0) Tz(d=0.3) after the base"
+    },
+    "joints.j1.axis": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "+z of standard DH row 1"
+    },
+    "joints.j2.origin": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "standard DH row 2: Rz(theta=1.57079632679) Tz(d=0) after Tx(a) Rx(alpha) of row 1"
+    },
+    "joints.j2.axis": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "+z of standard DH row 2"
+    },
+    "joints.j3.origin": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "standard DH row 3: Rz(theta=0) Tz(d=0) after Tx(a) Rx(alpha) of row 2"
+    },
+    "joints.j3.axis": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "+z of standard DH row 3"
+    },
+    "joints.j4.origin": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "standard DH row 4: Rz(theta=0) Tz(d=0.35) after Tx(a) Rx(alpha) of row 3"
+    },
+    "joints.j4.axis": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "+z of standard DH row 4"
+    },
+    "joints.j5.origin": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "standard DH row 5: Rz(theta=0) Tz(d=0) after Tx(a) Rx(alpha) of row 4"
+    },
+    "joints.j5.axis": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "+z of standard DH row 5"
+    },
+    "joints.j6.origin": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "standard DH row 6: Rz(theta=0) Tz(d=0.1) after Tx(a) Rx(alpha) of row 5"
+    },
+    "joints.j6.axis": {
+      "provenance": "derived",
+      "source": "source:dh_table",
+      "formula": "+z of standard DH row 6"
+    }
+  },
+  "extensions": {
+    "rdsa.dh_table": {
+      "convention": "standard",
+      "length_unit": "mm",
+      "angle_unit": "deg",
+      "rows": [
+        {
+          "joint": "j1",
+          "type": "revolute",
+          "a": 0.0,
+          "alpha": 90.0,
+          "d": 300.0,
+          "theta": 0.0,
+          "lower": -170.0,
+          "upper": 170.0,
+          "effort": 150.0,
+          "velocity": 180.0,
+          "sign": 1
+        },
+        {
+          "joint": "j2",
+          "type": "revolute",
+          "a": 400.0,
+          "alpha": 0.0,
+          "d": 0.0,
+          "theta": 90.0,
+          "lower": -120.0,
+          "upper": 120.0,
+          "effort": 150.0,
+          "velocity": 180.0,
+          "sign": 1
+        },
+        {
+          "joint": "j3",
+          "type": "revolute",
+          "a": 50.0,
+          "alpha": 90.0,
+          "d": 0.0,
+          "theta": 0.0,
+          "lower": -150.0,
+          "upper": 150.0,
+          "effort": 80.0,
+          "velocity": 180.0,
+          "sign": 1
+        },
+        {
+          "joint": "j4",
+          "type": "revolute",
+          "a": 0.0,
+          "alpha": -90.0,
+          "d": 350.0,
+          "theta": 0.0,
+          "lower": -180.0,
+          "upper": 180.0,
+          "effort": 30.0,
+          "velocity": 240.0,
+          "sign": 1
+        },
+        {
+          "joint": "j5",
+          "type": "revolute",
+          "a": 0.0,
+          "alpha": 90.0,
+          "d": 0.0,
+          "theta": 0.0,
+          "lower": -120.0,
+          "upper": 120.0,
+          "effort": 30.0,
+          "velocity": 240.0,
+          "sign": 1
+        },
+        {
+          "joint": "j6",
+          "type": "revolute",
+          "a": 0.0,
+          "alpha": 0.0,
+          "d": 100.0,
+          "theta": 0.0,
+          "lower": -360.0,
+          "upper": 360.0,
+          "effort": 20.0,
+          "velocity": 360.0,
+          "sign": 1
+        }
+      ],
+      "base": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rpy_rad": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "source": "arm/dh.csv"
+    }
+  },
+  "notes": ""
+}

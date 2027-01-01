@@ -1,11 +1,12 @@
 """The targets RDSA has itself. Each imports what it needs only when it runs."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any, Literal
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 
-from . import ExportJob, ExportOutput, Options, Registry, Support, Target
+from . import CATALOG_OR_AUTHORED, ExportJob, ExportOutput, Options, Registry, Support, Target
 from .isaac import isaac_sim_usd
 from .isaac_lab import isaac_lab_cfg
 from .planning import moveit_config, ros2_control_mock
@@ -84,11 +85,13 @@ def ros2_description(offline: Any = None) -> Target:
         id="ros2_description", format="ROS 2 package", title="ROS 2 description package",
         version="rdsa.export/1", target_version="jazzy", options=Ros2Options,
         support=URDF_SUPPORT, export=export_ros2, verifier=ros_verifier(offline),
-        notes={"kinematic.closed_loop": "URDF is a tree"})
+        notes={"kinematic.closed_loop": "URDF is a tree"}, sources=CATALOG_OR_AUTHORED)
 
 
-def default_registry(offline: Any = None) -> Registry:
-    """offline: rdsa.verify.Offline, when build and runtime use a bundle (#322)."""
+def default_registry(offline: Any = None, plugins: Iterable[str] = ()) -> Registry:
+    """offline: rdsa.verify.Offline, when build and runtime use a bundle (#322). plugins: the
+    adapter targets the operator enabled, by id (#478, rdsa.targets.plugins); each installed
+    adapter is listed in registry.adapters, enabled or not."""
     registry = Registry()
     registry.register(ros2_description(offline))
     registry.register(urdf())
@@ -103,4 +106,7 @@ def default_registry(offline: Any = None) -> Registry:
     registry.register(ros2_control_mock())
     registry.register(isaac_sim_usd())
     registry.register(isaac_lab_cfg())
+    from rdsa.targets.plugins import load
+
+    registry.adapters = load(registry, plugins)
     return registry

@@ -2,6 +2,7 @@
 client give the same normalized definition and diagnostics."""
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -417,6 +418,101 @@ def test_build_robot_runs_the_authoring_route_and_continues_after_a_question(tmp
     assert all((work / e.path).is_dir() for e in built.result.exports)
 
 
+def _bodies_call(source):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+
+    zero = {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}
+    bodies = []
+    for component, link, path, unit, _size, _centre in demo_robot.PIECES:
+        body = {"link": f"{component}/{link}", "mesh": path.split("/", 1)[1], "unit": unit}
+        if link.startswith("link_"):
+            body["in_frame"] = f"dh_{link[5:]}"
+        if link.startswith("finger"):  # drawn in the palm frame, closed: the pad is 0.1 up
+            body["origin"] = {"translation_m": [0, 0, -0.1], "rpy_rad": [0, 0, 0]}
+        bodies.append(body)
+    return {"project": "demo", "id": "demo", "targets": ["ros2_description", "urdf_bundle"],
+            "bodies": bodies, "masses_file": "masses.yaml", "profile": "dynamic",
+            "components": [
+                {"id": "demo_arm", "generator": "dh_table", "file": "arm/dh.csv",
+                 "folder": "arm", "base": zero, "transform": zero},
+                {"id": "demo_jaws", "generator": "parallel_jaws", "file": "gripper/jaws.yaml",
+                 "folder": "gripper", "parent": {"component": "demo_arm"}, "transform": zero}]}
+
+
+def test_build_robot_reads_bodies_and_masses_and_delivers_where_asked(tmp_path):
+    """#519 (benchmark #437, pair 6): the MCP agent spent about 30 s typing every mesh binding and
+    mass into two build_robot calls and 19 s copying the exports into the folders asked for.
+    Now bodies and masses_file say it in a few lines, and deliver writes the package and one
+    URDF there. The result is scored by the benchmark's own scorer against case set v2."""
+    import json
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    sys.path.insert(0, str(ROOT / "benchmarks" / "mcp-agents"))
+    import demo_robot
+    from agentbench import cases, score, urdf
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    args = {**_bodies_call(source), "deliver": {"package": "package", "urdf": "robot.urdf"}}
+    assert len(json.dumps(args)) < 3000  # pair 6's second call was 5.7 KB
+    built = server.call(context, TOOLS["build_robot"], args)
+    assert built.status == "ok", built.diagnostics
+    assert built.result.delivered == {"package": "package", "urdf": "robot.urdf"}
+    assert (work / "package" / "package.xml").is_file()
+    robot = urdf.parse((work / "robot.urdf").read_text())
+    _digest, found = cases.load(2)
+    status, notes = score.compare_bodies(robot, found["custom-arm-valid"].bodies())
+    assert status == "PASS", notes
+    assert score.compare_frames(robot, found["custom-arm-valid"].frames())[0] == "PASS"
+    meshes = urdf.collisions(robot, work / "robot.urdf", work)
+    assert meshes and not [g.problem for g in meshes if g.problem]  # into the package
+    # #437 pair 7: the agent moved the draft's exports out of output/ (7 s) and wrote its own
+    # check of the frames against dh.csv (16 s). The exports now stay inside the draft's folder,
+    # and the check is RDSA's, against the delivered file.
+    assert sorted(p.name for p in work.iterdir() if p.name != ".rdsa-staging") == [
+        "demo", "package", "robot.urdf"]
+    assert all(e.path.startswith("demo/outputs/") for e in built.result.exports)
+    checked = built.result.checks[0]
+    assert [c.id for c in built.result.checks] == ["kinematics.dh_table", "delivery.urdf"]
+    assert (checked.id, checked.status) == ("kinematics.dh_table", "pass"), checked
+    assert checked.summary.startswith("robot.urdf: DH frames 1-6 and the flange of demo_arm")
+    assert "51 joint vectors: 0 differences" in checked.summary
+    again = server.call(context, TOOLS["build_robot"], args)
+    assert [d.code for d in again.diagnostics] == ["OUTPUT_EXISTS"]  # never over anything
+
+
+@pytest.mark.parametrize("change,code", [
+    ({"masses_file": "arm/dh.csv"}, "ARGUMENT_INVALID"),
+    ({"bodies": [{"link": "nobody/link_1", "mesh": "x.stl", "unit": "mm"}]},
+     "ARGUMENT_INVALID"),
+    ({"deliver": {"package": "package"}, "targets": ["urdf_bundle"]}, "ARGUMENT_CONFLICT")])
+def test_build_robot_refuses_bodies_masses_or_deliveries_it_cannot_use(tmp_path, change, code):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    answer = server.call(context, TOOLS["build_robot"], {**_bodies_call(source), **change})
+    assert answer.status != "ok"
+    assert [d.code for d in answer.diagnostics][:1] == [code], answer.diagnostics
+
+
 def test_build_robot_refuses_a_parent_outside_the_call(tmp_path):
     from rdsa.mcp import server
     from rdsa.mcp.tools import TOOLS
@@ -510,3 +606,263 @@ def test_edit_draft_shows_the_shapes_of_a_geometry_and_an_inertial():
     for word in ("links/<link>/geometry", "links/<link>/inertial", "mass_kg", "center_of_mass",
                  "ixx", "translation_m", "rpy_rad", "role"):
         assert word in VALUE_SHAPES and word in text
+
+
+def _demo_draft(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    server.call(context, TOOLS["create_draft"], {"project": "p", "id": "p"})
+    server.call(context, TOOLS["draft_generate"], {
+        "project": "p", "expected_revision": 1, "id": "demo_arm", "generator": "dh_table",
+        "file": "arm/dh.csv", "base": {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 0]}})
+    server.call(context, TOOLS["draft_generate"], {
+        "project": "p", "expected_revision": 2, "id": "demo_jaws",
+        "generator": "parallel_jaws", "file": "gripper/jaws.yaml"})
+    return context
+
+
+def test_an_origin_given_in_a_frame_of_its_link_is_written_in_the_link_frame(tmp_path):
+    """#505: data drawn in DH frame 3 or at a pad needs no rotation math from the agent."""
+    from rdsa.authoring import frames as F
+    from rdsa.mcp import server
+    from rdsa.mcp.authoring_tools import _store
+    from rdsa.mcp.tools import TOOLS
+
+    context = _demo_draft(tmp_path)
+    given = {"translation_m": [0.01, 0.02, 0.03], "rpy_rad": [0.1, 0.2, 0.3]}
+    edited = server.call(context, TOOLS["edit_draft"], {
+        "project": "p", "expected_revision": 3, "edits": [
+            {"op": "set", "path": "demo_arm/links/link_3/geometry", "value": [
+                {"id": "body", "role": "both", "shape": "mesh", "in_frame": "dh_3",
+                 "mesh": {"path": "arm/meshes/link_3.obj", "unit": "mm"}, "origin": given}]},
+            {"op": "set", "path": "demo_arm/links/link_3/inertial", "value": {
+                "mass_kg": 2.7, "in_frame": "dh_3", "center_of_mass": given,
+                "inertia": {"ixx": 1e-3, "ixy": 0, "ixz": 0, "iyy": 1e-3, "iyz": 0,
+                            "izz": 1e-3}}},
+            {"op": "set", "path": "demo_jaws/links/finger_right/geometry", "value": [
+                {"id": "body", "role": "both", "shape": "mesh", "in_frame": "pad_right",
+                 "mesh": {"path": "gripper/meshes/finger.obj", "unit": "mm"}}]}]})
+    assert edited.status == "ok", edited.diagnostics
+    head = _store(context, write=False).open("p").head.components
+    arm, jaws = head["demo_arm"], head["demo_jaws"]
+    link_3 = next(link for link in arm.links if link.id == "link_3")
+    dh_3 = next(f for f in arm.frames if f.id == "dh_3")
+    want = F.to_transform(F.times(F.from_transform(dh_3.transform),
+                                  F.from_transform(F.Transform(**given))))
+    for got in (link_3.geometry[0].origin, link_3.inertial.center_of_mass):
+        assert got.translation_m == pytest.approx(want.translation_m, abs=1e-12)
+        assert got.rpy_rad == pytest.approx(want.rpy_rad, abs=1e-12)
+    finger = next(link for link in jaws.links if link.id == "finger_right")
+    assert finger.geometry[0].origin.rpy_rad[2] == pytest.approx(3.141592653589793)
+
+
+@pytest.mark.parametrize("frame,code", [("dh_4", "FRAME_ON_OTHER_LINK"),
+                                        ("nowhere", "ARGUMENT_UNKNOWN_FRAME")])
+def test_an_origin_in_a_frame_of_another_link_or_none_is_refused(tmp_path, frame, code):
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    context = _demo_draft(tmp_path)
+    refused = server.call(context, TOOLS["edit_draft"], {
+        "project": "p", "expected_revision": 3, "edits": [
+            {"op": "set", "path": "demo_arm/links/link_3/inertial", "value": {
+                "mass_kg": 2.7, "in_frame": frame}}]})
+    assert refused.status != "ok"
+    assert refused.diagnostics[0].code == code
+
+
+def _pair8(source, *, base=True, at_zero=True):
+    """The arguments of #437 pair 8, written the way the prompt words them: the base in DH
+    frame 0, each arm link in its DH frame, the palm and the fingers in the palm frame, closed."""
+    args = _bodies_call(source)
+    for body in args["bodies"]:
+        component, link = body["link"].split("/")
+        if link == "base_link":
+            body["in_frame"] = "dh_0"
+        if component == "demo_jaws":
+            body.pop("origin", None)
+            body["in_frame"] = "palm"
+            if at_zero and link != "palm":
+                body["at_zero"] = True
+    if not base:
+        del args["components"][0]["base"]
+    return args
+
+
+def _pair8_context(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    return source, work, server.context_of(server.arguments(["--input", str(source),
+                                                             "--output", str(work)]))
+
+
+def test_build_robot_reports_every_argument_problem_before_writing(tmp_path):
+    """#530 (benchmark #437, pair 8): three calls in a row were refused, one problem each, and
+    the agent read the draft's files to find the frames. Now the arguments are checked against
+    the components made in memory first, and every problem comes back in one answer."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _pair8_context(tmp_path)
+    answer = server.call(context, TOOLS["build_robot"], _pair8(source, base=False,
+                                                              at_zero=False))
+    assert answer.status == "blocked"
+    codes = sorted(d.code for d in answer.diagnostics)
+    # the base, and each finger's mesh and its mass: one answer where pair 8 needed three
+    assert codes == ["DH_MISSING_BASE", *["FRAME_ON_OTHER_LINK"] * 4], codes
+    assert "at_zero" in next(d.next_action for d in answer.diagnostics
+                             if d.code == "FRAME_ON_OTHER_LINK")
+    assert answer.result.stopped_at == "build_robot" and not answer.result.steps
+    assert {f.id for f in answer.result.frames["demo_jaws"]} >= {"palm", "pad_left"}
+    assert [p.name for p in work.iterdir() if p.name != ".rdsa-staging"] == []  # nothing written
+
+
+def test_build_robot_takes_dh_0_and_frames_drawn_at_zero(tmp_path):
+    """#530: the base drawn in DH frame 0 and the fingers drawn in the palm frame with the jaws
+    closed, as the case says it, give the same robot the scorer expects, in one call, and the
+    answer says where every mesh and mass is in world."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "benchmarks" / "mcp-agents"))
+    from agentbench import cases, score, urdf
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _pair8_context(tmp_path)
+    args = {**_pair8(source), "deliver": {"package": "package", "urdf": "robot.urdf"}}
+    built = server.call(context, TOOLS["build_robot"], args)
+    assert built.status == "ok", built.diagnostics
+    robot = urdf.parse((work / "robot.urdf").read_text())
+    _digest, found = cases.load(2)
+    status, notes = score.compare_bodies(robot, found["custom-arm-valid"].bodies())
+    assert status == "PASS", notes
+    placed = {p.link: p for p in built.result.bodies}
+    assert set(placed) == {b["link"] for b in args["bodies"]}
+    assert placed["demo_arm/base_link"].mesh_xyz_m == pytest.approx((0, 0, 0))
+    # the fingers' meshes sit where the palm frame is: the case draws them there, closed
+    palm = placed["demo_jaws/palm"].mesh_xyz_m
+    assert placed["demo_jaws/finger_left"].mesh_xyz_m == pytest.approx(palm)
+    assert all(p.com_xyz_m is not None for p in placed.values())
+    # #533 (pair 9): the names and mesh files of the delivered URDF, which the agent listed
+    # with its own script
+    delivery = next(c for c in built.result.checks if c.id == "delivery.urdf")
+    assert delivery.status == "pass", delivery.summary
+    assert "demo_arm_link_6" in delivery.summary and "demo_jaws_finger_left_joint (prismatic)" \
+        in delivery.summary and "all 20 mesh files it names are there" in delivery.summary
+    from rdsa.operations.build import _delivery
+
+    # pair 10: the agent computed every link's box in world to ask about link_4 (350 mm wide)
+    # and the closed fingers overlapping: the answer now carries both
+    boxes = {b.link: b for b in built.result.boxes}
+    assert len(boxes) == 10
+    assert {b.watertight for b in boxes.values()} == {"pass"}  # 3 of 5 agents inspected them
+    assert boxes["demo_arm_link_4"].min_m[1] == pytest.approx(-0.175)
+    assert boxes["demo_arm_link_4"].max_m[1] == pytest.approx(0.175)
+    met = {(n.a, n.b): n for n in built.result.neighbours}
+    fingers = met[("demo_jaws_finger_left", "demo_jaws_finger_right")]
+    assert fingers.relation == "siblings" and fingers.overlap_m == pytest.approx(0.01)
+    assert met[("demo_arm_link_6", "demo_jaws_palm")].gap_m == pytest.approx(0.02)  # via flange
+    assert met[("demo_arm_link_4", "demo_arm_link_5")].gap_m == pytest.approx(0.1)
+    (work / "package" / "meshes" / "demo_jaws" / "meshes" / "finger.obj").unlink()
+    [broken] = _delivery(context, built.result)
+    assert broken.status == "fail" and "4 of 20 mesh files missing" in broken.summary
+
+
+def test_in_link_frame_knows_dh_0_and_needs_at_zero_across_links():
+    from rdsa.authoring import dh, gripper
+    from rdsa.authoring import frames as F
+    from rdsa.contracts.diagnostics import DiagnosticError
+    from rdsa.contracts.spec import Transform
+
+    text = ("# convention: standard\n# length_unit: m\n# angle_unit: rad\n"
+            "joint,type,a,alpha,d,theta,lower,upper\nj1,revolute,0.1,0,0.3,0,-3,3\n")
+    table, _ = dh.read_csv(text)
+    base = Transform(translation_m=(0.0, 0.0, 0.5), rpy_rad=(0.0, 0.0, 0.0))
+    arm, _ = dh.build(table.model_copy(update={"base": base}), id="arm")
+    zero = Transform(translation_m=(0.0, 0.0, 0.0), rpy_rad=(0.0, 0.0, 0.0))
+    assert F.in_link_frame(arm, "base_link", "dh_0", zero).translation_m == pytest.approx(
+        (0, 0, 0.5))
+    assert "dh_0" in F.frame_names(arm)
+    with pytest.raises(DiagnosticError) as refused:
+        F.in_link_frame(arm, "base_link", "dh_9", zero)
+    assert refused.value.diagnostics[0].code == "ARGUMENT_UNKNOWN_FRAME"
+    assert "dh_0" in refused.value.diagnostics[0].expected
+    jaws, _ = gripper.parallel_jaws("jaws", closed_gap_m=0.02, open_gap_m=0.08,
+                                    pad_height_m=0.1, palm_to_tcp=Transform(
+                                        translation_m=(0, 0, 0.15), rpy_rad=(0, 0, 0)))
+    with pytest.raises(DiagnosticError) as refused:
+        F.in_link_frame(jaws, "finger_left", "palm", zero)
+    assert refused.value.diagnostics[0].code == "FRAME_ON_OTHER_LINK"
+    placed = F.in_link_frame(jaws, "finger_left", "palm", zero, at_zero=True)
+    finger = F.link_poses(jaws)["finger_left"]
+    assert placed.translation_m == pytest.approx(tuple(-finger[i][3] for i in range(3)))
+
+
+def test_edit_draft_reports_every_in_frame_problem_at_once(tmp_path):
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _pair8_context(tmp_path)
+    call = lambda tool, args: server.call(context, TOOLS[tool], args)  # noqa: E731
+    call("create_draft", {"project": "p", "id": "p"})
+    made = call("draft_generate", {"project": "p", "expected_revision": 1, "id": "jaws",
+                                   "generator": "parallel_jaws", "file": "gripper/jaws.yaml"})
+    assert made.status == "ok", made.diagnostics
+    box = {"id": "b", "role": "both", "shape": "box", "size_m": [0.01, 0.01, 0.01]}
+    answer = call("edit_draft", {"project": "p", "expected_revision": made.result.revision,
+                                 "edits": [
+        {"op": "set", "path": "jaws/links/finger_left/geometry",
+         "value": [{**box, "in_frame": "palm"}]},
+        {"op": "set", "path": "jaws/links/finger_right/geometry",
+         "value": [{**box, "in_frame": "nowhere"}]}]})
+    assert answer.status == "blocked"
+    assert [d.code for d in answer.diagnostics] == ["FRAME_ON_OTHER_LINK",
+                                                    "ARGUMENT_UNKNOWN_FRAME"]
+
+
+def test_build_robot_takes_the_unit_a_collada_file_states(tmp_path):
+    """#548 (benchmark #437, pairs 16-20): every MCP agent left out the unit of the two COLLADA
+    meshes, which state it in <asset><unit meter>, and every first call stopped at
+    DEFINITION_MISSING_UNIT. The unit the file states is now taken, and the robot is the same
+    as with the unit given; a file that states none is still a question."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    results = []
+    for drop in (False, True):
+        source, work, context = _pair8_context(tmp_path / str(drop))
+        args = {**_pair8(source), "deliver": {"package": "package", "urdf": "robot.urdf"}}
+        for body in args["bodies"]:
+            if drop and body["mesh"].endswith(".dae"):
+                body.pop("unit")
+        built = server.call(context, TOOLS["build_robot"], args)
+        assert built.status == "ok", built.diagnostics
+        results.append((built.result.model_revision, (work / "robot.urdf").read_text()))
+    assert results[0] == results[1]
+    source, work, context = _pair8_context(tmp_path / "plain")
+    dae = source / "arm" / "meshes" / "link_5.dae"
+    dae.write_text(re.sub(r"<unit[^>]*/>", "", dae.read_text()))
+    args = _pair8(source)
+    for body in args["bodies"]:
+        if body["mesh"].endswith(".dae"):
+            body.pop("unit")
+    asked = server.call(context, TOOLS["build_robot"], args)
+    assert asked.status == "needs_input"
+    assert [d.path for d in asked.diagnostics] == ["demo_arm/links/link_5/geometry/body/mesh/unit"]

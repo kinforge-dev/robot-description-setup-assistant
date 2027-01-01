@@ -5,7 +5,8 @@ from rdsa.readiness.matrix import Matrix
 
 LABEL = {"pass": "PASS", "fail": "FAIL", "unknown": "UNKNOWN", "not_run": "NOT_RUN",
          "inapplicable": "N/A"}
-FRESH = {"current": "current", "stale": "STALE", "unchecked": "not checked", "none": "-"}
+FRESH = {"current": "current", "stale": "STALE", "unconfirmed": "UNCONFIRMED",
+         "unchecked": "not checked", "none": "-"}
 
 
 def text(matrix: Matrix) -> str:

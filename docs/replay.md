@@ -2,7 +2,7 @@
 
 An agent's result is worth as much as an engineer's ability to run it again. RDSA's MCP tools
 ([mcp.md](mcp.md)) are also a Python API (`rdsa.api`) and a command line (`rdsa`, or
-`python3 -m rdsa.cli`). All three call the same functions of `rdsa.mcp.tools` with the same
+`python3 -m rdsa.cli`). All three call the same operations of `rdsa.operations` with the same
 arguments, so the same request gives the same answer, diagnostic codes and entities included.
 
 ```mermaid
@@ -10,11 +10,15 @@ flowchart TD
     A["Saved recipe"] --> B["CLI"]
     A --> C["Python API"]
     A --> D["MCP client"]
-    B --> E["rdsa.mcp.tools and rdsa.service"]
+    B --> E["rdsa.operations and rdsa.service"]
     C --> E
     D --> E
     E --> F["The same JSON answers"]
 ```
+
+A recipe runs from the start each time. To stop at a question, a cancellation or a restart and
+go on later without repeating a write, run it, or a plan of your own, as a workflow
+([workflows.md](workflows.md)): `rdsa workflow cell.recipe.yaml`.
 
 ## Recipes
 

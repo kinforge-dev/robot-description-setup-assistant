@@ -21,6 +21,7 @@ from typing import Any
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.model import (
+    Dynamics,
     Extension,
     Frame,
     Geometry,
@@ -32,6 +33,7 @@ from rdsa.contracts.model import (
     Mimic,
     Origin,
     Quantity,
+    Relation,
     ResolvedModel,
     Trace,
 )
@@ -123,6 +125,14 @@ def _limit(node: ET.Element | None, kind: str, where: str) -> Limit | None:
     return Limit(lower=lower, upper=upper, effort=value("effort"), velocity=value("velocity"))
 
 
+def _dynamics(node: ET.Element | None, where: str) -> Dynamics | None:
+    if node is None:
+        return None
+    return Dynamics(**{key: None if node.get(key) is None else
+                       _floats(node.get(key), 1, 0.0, f"{where} dynamics {key}")[0]
+                       for key in ("damping", "friction")})
+
+
 def _pose(origin: Origin) -> Matrix:
     r, p, y = origin.rpy
     cr, sr, cp, sp, cy, sy = (math.cos(r), math.sin(r), math.cos(p), math.sin(p), math.cos(y),
@@ -185,13 +195,24 @@ def read_urdf(urdf: str, *, name: str | None = None,
             mass = inertial.find("mass")
             inertia = inertial.find("inertia")
             keys = ("ixx", "ixy", "ixz", "iyy", "iyz", "izz")
+            # A number that is not there is unknown, not a measured zero (#471).
+            missing = (["mass_kg"] if mass is None or not (mass.get("value") or "").strip()
+                       else []) + [f"inertia.{k}" for k in keys
+                                   if inertia is None or not (inertia.get(k) or "").strip()]
             out = InertialOut(
                 mass_kg=_floats(mass.get("value") if mass is not None else None, 1, 0.0,
                                 where)[0],
                 origin=_origin(inertial, where),
                 inertia=tuple(_floats(inertia.get(k) if inertia is not None else None, 1, 0.0,
                                       where)[0] for k in keys),  # type: ignore[arg-type]
-                trace=inertial_trace(link))
+                trace=inertial_trace(link), unknown=tuple(missing))
+            if missing:
+                unknowns.append(Diagnostic(
+                    code="INERTIAL_INCOMPLETE", severity="warning", entity=link, role="inertial",
+                    observed=missing, path=f"links.{link}.inertial",
+                    message=f"link {link} has an <inertial> without {', '.join(missing)}: "
+                            "each is unknown, and its 0 is only a placeholder",
+                    next_action="Give the missing values; a physics target needs them."))
         geometry = tuple(_geometry(part, link, digests) for part in node
                          if part.tag in ("visual", "collision"))
         if out is None and geometry:
@@ -213,11 +234,17 @@ def read_urdf(urdf: str, *, name: str | None = None,
                                           message=f"{where} is of the unknown type {kind}"))
             continue
         axis = None
+        defaults = []
         if kind not in ("fixed", "floating"):
             axis_node = node.find("axis")
             axis = _floats(axis_node.get("xyz") if axis_node is not None else None, 3, 0.0,
                            where) if axis_node is not None else (1.0, 0.0, 0.0)
+            if axis_node is None:
+                defaults.append("axis")
         mimic = node.find("mimic")
+        if mimic is not None:
+            defaults += [f"mimic.{key}" for key in ("multiplier", "offset")
+                         if mimic.get(key) is None]
         joints.append(Joint(
             name=joint, type=kind,  # type: ignore[arg-type]
             parent=parent.get("link", "") if parent is not None else "",
@@ -228,8 +255,10 @@ def read_urdf(urdf: str, *, name: str | None = None,
                         multiplier=_floats(mimic.get("multiplier"), 1, 1.0, where)[0],
                         offset=_floats(mimic.get("offset"), 1, 0.0, where)[0])
             if mimic is not None else None,
-            trace=joint_trace(joint)))
+            trace=joint_trace(joint), defaults=tuple(defaults),
+            dynamics=_dynamics(node.find("dynamics"), where)))
     unsupported += _tree_problems(links, joints)
+    relations = _closures(joints, name or "the URDF")
     extensions = tuple(Extension(tag=node.tag, name=node.get("name") or node.get("reference"),
                                  xml=ET.tostring(node, encoding="unicode").strip())
                        for node in robot if node.tag in EXTENSIONS)
@@ -249,9 +278,27 @@ def read_urdf(urdf: str, *, name: str | None = None,
         identity=Identity(model_revision=model_revision, recipe_sha256=recipe,
                           urdf_sha256=sha256(urdf), assets_sha256=assets, resolver=RESOLVER),
         links=tuple(links), joints=tuple(joints),
-        frames=(),
+        frames=(), relations=relations,
         extensions=extensions, unsupported=tuple(unsupported), unknowns=tuple(unknowns),
         snapshot={uri: digest for uri, digest in sorted(digests.items())})
+
+
+def _closures(joints: list[Joint], source: str) -> tuple[Relation, ...]:
+    """Each joint that gives a link a second parent, as a loop closure (#471). The first joint
+    to a link, in the order of the file, is the tree's; every later one closes a loop, as
+    rdsa.authoring.explicit.retain_closed_chain decides for a definition."""
+    first: dict[str, str] = {}
+    found = []
+    for joint in joints:
+        if joint.child in first:
+            found.append(Relation(
+                id=f"loop_closure:{joint.name}", kind="loop_closure", joint=joint.name,
+                parent=joint.parent, child=joint.child, tree_joint=first[joint.child],
+                trace=Trace(provenance="derived", source=source,
+                            formula="a later joint to a link that has a parent already")))
+        else:
+            first[joint.child] = joint.name
+    return tuple(found)
 
 
 def _root(links: list[Link], joints: list[Joint]) -> str:
@@ -294,7 +341,7 @@ def place_frames(model: ResolvedModel, named: Iterable[tuple[str, str | None, st
     """Each named frame (name, instance, link, trace) with its pose in the root frame, every joint
     at zero."""
     below: dict[str, list[Joint]] = {}
-    for joint in model.joints:
+    for joint in model.tree_joints():  # a joint that closes a loop places nothing
         below.setdefault(joint.parent, []).append(joint)
     where: dict[str, Matrix] = {model.root: _pose(Origin())}
     todo = [model.root]
@@ -470,7 +517,7 @@ def _owners(model: ResolvedModel, parts: list[Any], instances: list[Any]) -> dic
     where the next part is held. A gripper's tool point hangs on the flange below it, and so is
     the gripper's."""
     below: dict[str, list[Joint]] = {}
-    for joint in model.joints:
+    for joint in model.tree_joints():  # a joint that closes a loop places nothing
         below.setdefault(joint.parent, []).append(joint)
 
     def descendants(link: str) -> set[str]:

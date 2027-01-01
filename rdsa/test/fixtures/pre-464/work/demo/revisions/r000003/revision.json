@@ -1,0 +1,23 @@
+{
+  "schema": "rdsa.project-revision",
+  "version": "1.0",
+  "number": 3,
+  "parent": 2,
+  "op": "edit",
+  "created": "2027-01-01T00:54:21+00:00",
+  "message": "parallel_jaws gripper/jaws.yaml",
+  "content": {
+    "components": {
+      "demo_arm": "sha256:798665ac8d2716f658c76777b8d41a6695d4cea21c0500aa1f78cb1c60939b1c",
+      "demo_jaws": "sha256:69aa2f51a78636ccd9295c1a24f99f6e1493072a53e296ce87230a6808a36c85"
+    },
+    "assembly": null,
+    "assets": {}
+  },
+  "digest": "sha256:f59d90e9d3ffec3a867d975389a88b0cdd7a5cd9fac8dbfb2b221b5cb0bf83dc",
+  "locations": {},
+  "files": {
+    "components/demo_arm.json": "43efb51eef623cb773e2d90469ae334bb3ed56a7de0285cc870d8b5f53fac8ce",
+    "components/demo_jaws.json": "5548f9bac70ddb4676b60a58ce847ae60c4029515650e834c3d3e085789e2b8a"
+  }
+}

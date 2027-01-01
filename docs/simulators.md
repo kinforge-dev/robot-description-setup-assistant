@@ -25,6 +25,27 @@ Over MCP: `export_model` with `target` `mjcf` or `usd_stage`, then `verify_artif
 below. Collision meshes are collided as convex hulls by both MuJoCo and PhysX, so the export
 needs `allow_approximations: ["geometry.mesh.collision"]`; the loss is in the report.
 
+## What the writers read (#472)
+
+The MJCF, USD, SDF and Webots writers take `rdsa.export.inputs.ExportInputs`. It holds the
+resolved model, whose mesh addresses point at the staged copies, and the manifest of those
+copies. Each entry names its original address, the package that owns it (or `local`), the
+sha256 of the bytes read, its staged path, the license files that go with it, its scale and,
+for COLLADA, its unit. It also holds the colours of the named materials and the reference URDF.
+`staged()` makes these inputs. It writes the portable bundle into a scratch folder, so only
+files whose terms allow it are copied. It then checks every staged copy against the manifest:
+a copy that is not the bytes read is `ASSET_STAGED_CHANGED` for that address alone, and nothing
+is published. Two packages can each hold a `meshes/base.stl`, since every copy is staged under
+its own package. A bundle that would leave an asset out is refused
+(`ASSET_NOT_REDISTRIBUTABLE`). It is never written without that asset.
+
+A model without a source document, such as one built in code, reaches these writers when it
+names no mesh, and its export has no reference URDF (`reference` is null in its manifest). A
+mesh such a model names is `TARGET_ASSETS_UNAVAILABLE`, one diagnostic per address. The ROS 2
+package, URDF, Xacro and URDF bundle targets still write the source document, since that is
+their format. `rdsa/test/test_export_inputs.py` keeps the digest of each simulator export of a
+fixture. A writer change that alters bytes updates its exporter version and that digest.
+
 ## MuJoCo: `mjcf`
 
 Options: `root` `fixed` (default) or `floating`.

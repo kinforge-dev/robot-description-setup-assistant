@@ -128,7 +128,7 @@ def test_a_target_that_cannot_keep_a_coupling_says_so_and_offers_the_calls():
 def test_the_shipped_guidance_is_current():
     index = build(here())
     assert check(index) == []
-    assert len(index.examples) == 4
+    assert len(index.examples) == 5
     for entry in index.entries.values():
         for call in entry.next_calls:
             assert call.tool in TOOLS
@@ -213,6 +213,8 @@ def test_the_shipped_examples_give_their_answers():
     outcomes = {o.example: o for o in run(build(here()), REPO)}
     assert outcomes["inspect-missing-collision-mesh"].status == "pass"
     assert outcomes["payload-meaning-question"].status == "pass"
+    assert outcomes["plan-and-resume-a-workflow"].status == "pass", \
+        outcomes["plan-and-resume-a-workflow"].detail
     compiled = outcomes["doctor-mujoco-profile"]
     if importlib.util.find_spec("mujoco") is None:
         assert compiled.status == "not_run"

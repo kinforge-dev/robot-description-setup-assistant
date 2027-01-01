@@ -56,6 +56,10 @@ class ExportInput(Out):
     strict: bool = Field(default=True, description="Refuse a feature the target cannot hold")
     allow_approximations: list[str] = Field(
         default_factory=list, description="Features the user agreed to approximate")
+    adopt: bool = Field(default=False, description="When output_name is taken: if what is "
+                        "there is exactly what this request writes, answer with it (reused "
+                        "true), as after a run that stopped once it had published; other bytes "
+                        "are ARTIFACT_CHANGED. Nothing is ever replaced")
 
 
 class FileOut(Out):
@@ -82,6 +86,9 @@ class ArtifactOut(Out):
     inventory: list[FileOut]
     model_revision: str | None
     reused: bool = Field(description="The same request had already written this artifact")
+    producer: dict[str, Any] | None = Field(default=None, description="What made it: the "
+                                            "target and its version, the exporter's version "
+                                            "and the options (#474)")
     assumptions: list[str]
     losses: list[LossOut]
     unresolved: list[str] = Field(description="What this artifact does not show")
@@ -132,9 +139,22 @@ def _error(code: str, message: str, **extra: Any) -> DiagnosticError:
     return DiagnosticError([Diagnostic(code=code, message=message, **extra)])
 
 
-def request_key(resolution: Any, args: ExportInput, name: str) -> str:
+def request_key(resolution: Any, args: ExportInput, name: str, registry: Any = None) -> str:
+    """What makes two export requests the same (#468): the resolved model's identity, the
+    target with its version and its exporter, the options as the target normalizes them, the
+    output name, strictness and the approved losses. Only this session's cache uses it."""
+    target: Any = None
+    options: Any = args.options
+    if registry is not None:
+        try:
+            target = registry.get(args.target)
+            options = registry.options(args.target, args.options).model_dump(mode="json")
+        except DiagnosticError:  # export() refuses the request with the same reason
+            target = None
     return digest_of({"model": resolution.model.identity.model_dump(mode="json"),
-                      "target": args.target, "options": args.options, "name": name,
+                      "target": args.target, "options": options, "name": name,
+                      "exporter": getattr(target, "version", None),
+                      "target_version": getattr(target, "target_version", None),
                       "strict": args.strict, "allow": sorted(args.allow_approximations)})
 
 
@@ -214,11 +234,38 @@ def staged_meshes(root: Path, snapshot: dict[str, Any],
     return found
 
 
+def output_problems(target: str, output: Any, folder: Path) -> list[Diagnostic]:
+    """TARGET_OUTPUT_MALFORMED when an exporter did not answer with an ExportOutput whose
+    files are inside its folder and there (#478): a target of an installed adapter is held to
+    the same contract as a built-in one."""
+    from rdsa.targets import ExportOutput
+
+    def bad(message: str, **extra: Any) -> list[Diagnostic]:
+        return [Diagnostic(code="TARGET_OUTPUT_MALFORMED", entity=target, category="internal",
+                           message=message, next_action="Report this to the target's "
+                           "author; nothing was published.", **extra)]
+
+    if not isinstance(output, ExportOutput):
+        return bad(f"the exporter answered {type(output).__name__}, not an ExportOutput")
+    root = folder.resolve()
+    for name in output.files:
+        path = (folder / name)
+        if Path(name).is_absolute() or ".." in Path(name).parts or \
+                root not in (path.resolve(), *path.resolve().parents):
+            return bad(f"the exporter listed {name}, which is not inside its folder",
+                       observed=name)
+        if not path.exists():
+            return bad(f"the exporter listed {name} but did not write it", observed=name)
+    if output.entry is not None and not (folder / output.entry).exists():
+        return bad(f"the exporter's entry {output.entry} is not there", observed=output.entry)
+    return []
+
+
 def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
            stop: threading.Event | None = None) -> tuple[Artifact, Any, Any]:
     """Write one artifact. Returns it, the exporter's output and the preflight."""
     from rdsa.targets import ExportJob
-    from rdsa.workspace.staging import publish_directory
+    from rdsa.workspace.staging import adopt_directory, publish_directory
 
     registry = service.targets
     model = resolution.model
@@ -227,13 +274,21 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
     if resolution.task.blocking:  # a handle is only made without them; checked anyway
         raise DiagnosticError(resolution.task.blocking)
     target = registry.get(args.target)
-    from .mixed import authored_parts, is_mixed, target_allowed
+    from .mixed import source_kind
 
-    if is_mixed(resolution.spec):
-        refused = target_allowed(target.id, authored_parts(service, resolution.spec) is not None)
-        if refused:
-            raise DiagnosticError(refused)
+    # What the target is written from, declared by the target (#470): the same check as
+    # Registry.compatibility, which the recipe dry run and check_export use.
+    refused = registry.source_check(target.id, source_kind(service, resolution.spec))
+    if refused:
+        raise DiagnosticError(list(refused))
     options = registry.options(args.target, args.options)
+    if target.id in {a.id for a in getattr(registry, "adapters", ()) if a.state == "enabled"}:
+        probe = target.probe()  # an adapter says what it needs to export here (#478)
+        if not probe.available:
+            raise DiagnosticError(list(probe.missing) or [Diagnostic(
+                code="TARGET_RUNTIME_UNAVAILABLE", entity=target.id, category="environment",
+                message=f"the exporter of {target.id} cannot run here",
+                next_action="Install what the adapter needs, or choose another target.")])
     preflight = registry.preflight(model, args.target, strict=args.strict,
                                    allow=tuple(args.allow_approximations))
     if not preflight.ok:
@@ -251,6 +306,9 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
             raise _error("JOB_CANCELLED", "the export was cancelled before it wrote anything")
         holder["output"] = target.export(ExportJob(model=model, options=options,
                                                    destination=folder, source=source))
+        malformed = output_problems(target.id, holder["output"], folder)
+        if malformed:  # an exporter's answer is checked before anything is published (#478)
+            raise DiagnosticError(malformed)
         if stop is not None and stop.is_set():
             raise _error("JOB_CANCELLED", "the export was cancelled; nothing was published")
         staged = getattr(holder["output"], "staged", None)
@@ -259,7 +317,8 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
         if during:
             raise DiagnosticError(during)
 
-    published = publish_directory(workspace, name, build)
+    published = adopt_directory(workspace, name, build) if args.adopt else None
+    published = published or publish_directory(workspace, name, build)
     output = holder["output"]
     made_by = producer(target.id, getattr(options, "ros_distro", None) or target.target_version,
                        target.version, options.model_dump(mode="json"))
@@ -268,7 +327,7 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
         made_by=made_by, identity=identify(published.path), model_revision=revision,
         recipe_sha256=model.identity.recipe_sha256,
         assets_sha256=model.identity.assets_sha256,
-        request=request_key(resolution, args, name))
+        request=request_key(resolution, args, name, registry))
     if artifact.identity.digest != published.digest:
         raise _error("INTERNAL_DIGEST_MISMATCH", "the published inventory and its digest differ",
                      expected=published.digest, observed=artifact.identity.digest)
@@ -291,6 +350,7 @@ def answer(artifact: Artifact, handle: str, output: Any, preflight: Any, resolut
         inventory=[FileOut(path=e.path, size=e.size, sha256=e.sha256)
                    for e in entries[:SHOWN_FILES]],
         model_revision=artifact.model_revision, reused=reused,
+        producer=artifact.made_by.model_dump(mode="json") if artifact.made_by else None,
         assumptions=list(getattr(output, "assumptions", ())),
         losses=[LossOut(kind=loss.kind, feature=loss.feature, count=loss.count,
                         detail=loss.detail)

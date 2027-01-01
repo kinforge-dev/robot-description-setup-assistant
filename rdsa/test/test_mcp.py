@@ -344,3 +344,43 @@ def test_capabilities_are_short_unless_detail_is_asked(tmp_path):
         assert set(target["verify"]) == set(whole[target_id]["verify"] or {})
     assert all("operations" not in reader for reader in short_answer.result.geometry)
     assert all("operations" in reader for reader in full.result.geometry)
+
+
+@pytest.mark.parametrize("hidden,named", [
+    ((), "build_robot runs the whole route"),
+    (("build_robot",), "plan_workflow plans the whole route"),
+    (("build_robot", "plan_workflow", "run_workflow", "workflow_status", "list_workflows",
+      "cancel_workflow"), "one tool at a time")])
+def test_hidden_tools_are_neither_listed_nor_called_nor_named(hidden, named):
+    """#477: to compare routes, the benchmark's operator can keep tools from the agent. A hidden
+    tool is not listed, not callable, not in get_capabilities, and the instructions name only
+    tools the client has."""
+    flags = [arg for tool in hidden for arg in ("--hide-tool", tool)]
+
+    async def main():
+        async with Client(server("--catalog-file", str(CATALOG), *flags)) as client:
+            names = [t.name for t in (await client.list_tools()).tools]
+            refused = []
+            for tool in hidden:
+                with pytest.raises(MCPError) as error:
+                    await client.call_tool(tool, {})
+                refused.append(str(error.value))
+            capabilities = await client.call_tool("get_capabilities", {})
+            return names, refused, capabilities, client.instructions
+
+    names, refused, capabilities, instructions = run(main)
+    assert not set(hidden) & set(names)
+    assert "edit_draft" in names and "get_capabilities" in names
+    assert all("there is no tool" in r for r in refused)
+    assert set(capabilities.structured_content["result"]["tools"]) == set(names)
+    assert named in instructions
+    assert not [t for t in hidden if t in instructions]
+
+
+@pytest.mark.parametrize("name", ["no_such_tool", "get_capabilities"])
+def test_hiding_an_unknown_tool_or_get_capabilities_is_refused_at_start(name):
+    done = subprocess.run([sys.executable, "-m", "rdsa.mcp", "--hide-tool", name], cwd=ROOT,
+                          env=with_path(ROOT), capture_output=True, text=True, timeout=60,
+                          stdin=subprocess.DEVNULL, check=False)
+    assert done.returncode == 2
+    assert "--hide-tool" in done.stderr
