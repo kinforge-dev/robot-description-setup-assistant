@@ -104,12 +104,17 @@ fi
 # Lab 3.0's AppLauncher imports every physics backend (isaaclab_newton, isaaclab_ov, ...), so
 # the core alone does not start: install the whole checkout with Lab's own installer, into the
 # Isaac venv (isaaclab.sh uses $VIRTUAL_ENV), then take usd-core out again.
-if step lab_full; then
-  (cd "$HOME/isaac/IsaacLab" && VIRTUAL_ENV=$VENV PATH=$VENV/bin:$PATH ./isaaclab.sh --install \
-     > "$OUT/lab_full.log" 2>&1) || echo "isaaclab.sh --install exited $?" >> "$OUT/lab_full.log"
-  "$VENV/bin/pip" uninstall -y usd-core >> "$OUT/lab_full.log" 2>&1 || true
+if step lab_install; then
+  sudo dpkg --configure -a > "$OUT/lab_install.log" 2>&1 || true  # after a preempted apt run
+  if (cd "$HOME/isaac/IsaacLab" && VIRTUAL_ENV=$VENV PATH=$VENV/bin:$PATH \
+        ./isaaclab.sh --install >> "$OUT/lab_install.log" 2>&1); then
+    "$VENV/bin/pip" uninstall -y usd-core >> "$OUT/lab_install.log" 2>&1 || true
+    done_ lab_install
+  else
+    echo "isaaclab.sh --install exited $?" >> "$OUT/lab_install.log"
+    "$VENV/bin/pip" uninstall -y usd-core >> "$OUT/lab_install.log" 2>&1 || true
+  fi
   "$VENV/bin/pip" freeze > "$OUT/pip-freeze-lab.txt"
-  done_ lab_full
 fi
 [ "${ONLY:-}" = catalog ] || run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
 # A catalog assembly as well, when CATALOG_BUNDLE names its URDF bundle (see
