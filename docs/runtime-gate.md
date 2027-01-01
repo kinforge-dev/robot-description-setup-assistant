@@ -94,14 +94,35 @@ robot_state_publisher 3.3.4, xacro 2.2.0, tf2_ros 0.36.23 and MuJoCo 4.2.0.
 | 2 | `wrong_yaw` (adapter turned 90°) | source | `frames` FRAME_ORIENTATION_MISMATCH in both, though every position up to the pads is right | FAIL as named. `mujoco.export_parity` passes |
 | 3 | `missing_mimic` (second finger uncoupled) | source | `limits` MIMIC_MISSING in both. MuJoCo: JAW_OPENING_MISMATCH. TF has no state for the finger, so no right pad: FRAME_MISSING, JAW_NOT_MEASURED | FAIL as named |
 | 4 | `adapter_shift_15mm` | source | `frames` FRAME_POSITION_MISMATCH at `palm`, 15.000 mm, in both | FAIL as named |
-| 5 | `mjcf_axis_reversed` (j2 in the MJCF only) | MuJoCo export | `mujoco.joint_direction` JOINT_DIRECTION_REVERSED, and every TF check passes | FAIL as named |
-| 6 | `without_mujoco` | — | gate `not_run`, with TF passing | NOT_RUN |
-| 7 | `restored` | demo_cell | pass, the same verdict as case 1, history 1 to 7 still lists cases 2 to 6 | PASS |
-| 8 | `analytic_input` | analytic_arm | pass in both | PASS |
-| 9 | `analytic_mjcf_axis_reversed` | MuJoCo export | `mujoco.joint_direction` JOINT_DIRECTION_REVERSED, and TF passes | FAIL as named |
+| 5 | `gripper_sign_reversed` (second finger's axis flipped, coupling unchanged; #475) | source | `jaw_opening` JAW_OPENING_MISMATCH and `frames` FRAME_POSITION_MISMATCH at `pad_right` in both; limits and `mujoco.export_parity` pass | FAIL as named: 32.000 mm at the full stroke |
+| 6 | `mjcf_axis_reversed` (j2 in the MJCF only) | MuJoCo export | `mujoco.joint_direction` JOINT_DIRECTION_REVERSED, and every TF check passes | FAIL as named |
+| 7 | `without_mujoco` | — | gate `not_run`, with TF passing | NOT_RUN |
+| 8 | `restored` | demo_cell | pass, the same verdict as case 1, history 1 to 8 still lists cases 2 to 7 | PASS |
+| 9 | `analytic_input` | analytic_arm | pass in both | PASS |
+| 10 | `analytic_mjcf_axis_reversed` | MuJoCo export | `mujoco.joint_direction` JOINT_DIRECTION_REVERSED, and TF passes | FAIL as named |
 
-Cases 2 to 4 are mistakes in the common source. Both runtimes load them and agree with each
+Cases 2 to 5 are mistakes in the common source. Both runtimes load them and agree with each
 other and with their own URDF, and only the oracle catches them.
+
+## Handover
+
+Since #475 every run also writes the engineering handover of the workflow to `OUT/handover` (see
+[handover.md](handover.md#bound-to-one-workflow-475)): the approvals of both components, the two
+artifacts with their producers, `verify_artifact` at `generated` (ROS) and `compile` (MJCF), with
+`--build` also the ROS `build` level, a physical audit of the masses for MuJoCo, and the gate. The
+report's `conventions` (outside the verdict) state the frames, units, joint mapping, couplings,
+tolerances and sampled vectors, all from the frozen oracle. `ci_matrix.py` checks each bundle:
+
+- the runtime stage is the gate's status, and the static stage passes;
+- cases 1 and 8 (run with `--build`) pass every stage: static, build, launch, runtime and physical;
+- `without_mujoco` is `not_run`, never pass, though its static checks passed;
+- each planted fault is a finding naming the joint or frame, the sample, the deviation and the
+  tolerance: for example `demo_arm_j2`, `only demo_arm_j2 + against only demo_arm_j2 -`, 2.0
+  against 0.5 (1 - cosine of the motions); `palm` at `neutral`, 0.015 m against 1e-6 m;
+  `pad_left and pad_right` at `only demo_jaws_finger_left_joint +`, 0.032 m against 1e-6 m;
+- in the two `mjcf_axis_reversed` cases the MJCF compile report, made before the export was
+  changed, is listed as not applicable (`REPORT_STALE_BYTES`) and not counted;
+- no file of any bundle names a path of the run.
 
 Not covered yet: Humble (MuJoCo 4.2 has no Python 3.10 wheel), Gazebo and Isaac Sim (#254,
 #256), and contact, dynamics or a real robot.

@@ -485,6 +485,9 @@ def evaluate(oracle: Oracle, observations: Iterable[Observation], *,
         "schema": SCHEMA, "version": VERSION, "scope": SCOPE,
         "oracle": {"fixture": oracle.fixture, "digest": oracle.digest,
                    "source": oracle.data.get("source")},
+        # How the comparison was set up, from the frozen oracle alone (#475). Outside the
+        # verdict: it follows from the oracle's digest, which the verdict names.
+        "conventions": conventions(oracle, required),
         "subject": dict(subject or {}),
         "runtimes": sections, "paired": paired.model_dump(mode="json"),
         "status": paired.status, "worst_failing": worst,
@@ -492,6 +495,39 @@ def evaluate(oracle: Oracle, observations: Iterable[Observation], *,
     }
     report["verdict_sha256"] = verdict_digest(report)
     return report
+
+
+def conventions(oracle: Oracle, required: Iterable[str] = REQUIRED_RUNTIMES
+                ) -> dict[str, Any]:
+    """What the comparison is, fixed before any runtime ran (#475): frames and their names in
+    each runtime, units and conventions, the joints and which one each coupled joint follows,
+    the tolerances and every sampled vector. Read from the frozen oracle only."""
+    runtimes = sorted({*required, *(r for names in oracle.frames.values() for r in names)})
+    cases = oracle.cases
+    moving = [j for j, d in oracle.joints.items() if not d.get("mimic")]
+    asymmetric = [c.label for c in cases
+                  if sum(abs(v) > 0 for v in c.joints.values()) >= 2 and
+                  len({round(abs(v), 12) for v in c.joints.values() if v}) >= 2]
+    jaw = oracle.data.get("jaw") or None
+    return {
+        "oracle": oracle.digest, "fixture": oracle.fixture, "root": oracle.data["root"],
+        "root_frame": oracle.data.get("root_frame"),
+        "units": {"length": "m", "angle": "rad", "orientation": "quaternion x y z w, in the "
+                  "root frame", "position": "translation norm", "turn": "shortest angle "
+                  "between orientations (q and -q are the same)"},
+        "frames": {key: {r: oracle.frame_name(key, r) for r in runtimes}
+                   for key in oracle.data.get("order") or oracle.frames},
+        "joints": {name: {"type": d["type"], "lower": d.get("lower"), "upper": d.get("upper"),
+                          "follows": d.get("mimic")} for name, d in oracle.joints.items()},
+        "driven": moving,
+        "coupled": sorted(j for j, d in oracle.joints.items() if d.get("mimic")),
+        "tolerance": {r: dict(zip(("position_m", "angle_rad"), oracle.tolerance(r),
+                                  strict=True)) for r in runtimes},
+        "limit_tolerance": LIMIT_TOLERANCE, "direction_cosine_min": REVERSED,
+        "jaw": {"pads": list(jaw["pads"]), "tolerance_m": jaw["tolerance_m"]} if jaw else None,
+        "samples": [c.label for c in cases], "asymmetric": asymmetric,
+        "required": list(required),
+    }
 
 
 def verdict_digest(report: Mapping[str, Any]) -> str:
