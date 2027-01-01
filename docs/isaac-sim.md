@@ -1,9 +1,9 @@
 # Isaac Sim target and runner (#256) — EXPERIMENTAL
 
-Status: the code is written and its CPU side is tested. **No run on a real Isaac Sim has
-happened yet**, so nothing here says that Isaac Sim loads or moves these robots. Until a
-headless transcript from a supported machine is attached to #256, the target stays
-experimental and every runtime result from the cloud or CI is `not_run`.
+Status: the code is written and its CPU side is tested. It ran once on a real Isaac Sim 6.2.0
+(Google Cloud g2-standard-8, NVIDIA L4 24 GB, driver 595, Ubuntu 24.04, 2026-12-31) on the test
+arm with a mimic gripper; see "Measured on a GPU" below. That run is one machine and one arm,
+so the target stays experimental. In the cloud and in CI every runtime result is `not_run`.
 
 ## What the target writes
 
@@ -67,8 +67,9 @@ fails with `JOB_RESULT_MISMATCH`.
 | --- | --- |
 | Isaac Sim | 6.2.0 exactly; another version is `not_run` with `RUNTIME_ISAAC_SIM_VERSION` |
 | Device | Ubuntu 22.04/24.04 or Windows, NVIDIA RTX GPU with 16 GB VRAM or more (NVIDIA's minimum is an RTX 4080), 32 GB RAM |
-| Python | `RDSA_ISAAC_SIM_PYTHON=/path/to/isaac-sim/python.sh`, or a Python with `pip install isaacsim==6.2.0`; else `$ISAAC_PATH/python.sh` |
-| Wall time | first start 2-10 min (shader cache), later runs about 1-2 min for one arm (estimate, not measured yet) |
+| Python | `RDSA_ISAAC_SIM_PYTHON=/path/to/isaac-sim/python.sh`, or a venv with `pip install "isaacsim[all,extscache]==6.2.0" --extra-index-url https://pypi.nvidia.com`; else `$ISAAC_PATH/python.sh`. Keep RDSA and usd-core out of that venv: usd-core shadows Isaac's OpenUSD and Isaac logs an `[Error]`, which fails the check. RDSA runs in its own venv and starts Isaac's Python |
+| System | Ubuntu cloud images lack `libgomp1` (Isaac's USD libraries do not load without it) and `python3.12-venv` |
+| Wall time | measured on an L4: the Isaac Sim install about 10 min, one check about 2-3 min including the start |
 | Timeout | `timeout_s`, 600 s by default, at most 3600 s |
 | Cleanup | the stage is copied into a private temporary job folder that is deleted afterwards, also on timeout. `RDSA_ISAAC_EVIDENCE=<folder>` keeps `request.json`, `result.json` and `transcript.txt` |
 | Network | none: the runner reads only the copied stage |
@@ -99,11 +100,28 @@ for the job interface of #269 and needs the user's approval for each artifact.
   `naturalFrequency` and `dampingRatio` are left unauthored.
 - Drive stiffness and damping of angular UsdPhysics drives are per degree; RDSA converts from SI.
 
-## Not verified yet (needs the RTX machine)
+## Measured on a GPU (Isaac Sim 6.2.0, kit 110.4.0, NVIDIA L4)
 
-- Any run in Isaac Sim: the runner has never executed.
+Script: `tools/isaac_gpu_run.sh` on the test branch. The test arm has 4 DOF, one of them a mimic finger.
+
+| | fixed root | floating root |
+| --- | --- | --- |
+| load | 4 DOF, every link prim found | the same 4 DOF, in another order (RDSA matches them by name) |
+| kinematics, 3 joint vectors, gravity off | largest error 2.4e-7 m and 3.5e-7 rad | 2.0e-7 m and 2.3e-7 rad |
+| tolerance | 1 mm, 1 mrad | 1 mm, 1 mrad |
+| 240 steps with gravity | root moved 0 m, joints held (max speed 0) | root fell 20.0 m in 2.0 s, free fall (19.6 m plus the start offset) |
+| mimic | follower -0.0250 for source 0.0250, multiplier -1 | the same |
+
+- The isaacsim wheel reports its version as `6.2.0.0`; RDSA treats trailing zero parts as equal.
+- `isaacsim.core.prims.Articulation` and `update_articulations_kinematic` exist in 6.2.
+- On that run each check was still `fail`, with a single `[Error]` line: usd-core was installed
+  in the Isaac venv. The recipe above now keeps it out; a clean rerun is pending. Isaac Lab did
+  not run, because it waits for Isaac Sim to pass.
+
+## Not verified yet
+
+- A run without the usd-core `[Error]`, and any Isaac Lab run (#259).
 - The offset sign: the importer writes `+offset`, which by the schema formula gives
   `q = multiplier q_ref - offset`. RDSA copies the importer; the runtime mimic check measures it.
-- Whether `update_articulations_kinematic` exists in 6.2; the runner falls back to one step.
 - Whether Isaac Sim 6.2 with PhysX also authors `NewtonMimicAPI` (6.0's importer does), which
   would put two constraints on a follower.
