@@ -83,4 +83,19 @@ if step install_lab; then
   done_ install_lab
 fi
 run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
+echo "checks done"  # the caller copies the check results off before the pictures start
+
+# Pictures for the PRs, last and optional (RENDER=0 skips them): the fixed arm at each
+# reference pose, and a short sweep through them as an MP4.
+if [ "${RENDER:-1}" != 0 ]; then
+  echo "== render"
+  rm -rf "${OUT:?}/render"
+  command -v ffmpeg > /dev/null || sudo apt-get install -y -q ffmpeg > "$OUT/ffmpeg.log" 2>&1 || true
+  timeout 420 "$VENV/bin/python" "$REPO/tools/isaac_render.py" "$OUT/isaac_sim_fixed/artifact" \
+    "$OUT/render" > "$OUT/render.log" 2>&1 || echo "render exited $?" >> "$OUT/render.log"
+  if [ -d "$OUT/render/sweep" ] && command -v ffmpeg > /dev/null; then
+    ffmpeg -y -loglevel error -framerate 30 -i "$OUT/render/sweep/frame_%04d.png" \
+      -c:v libx264 -pix_fmt yuv420p -crf 23 "$OUT/render/sweep.mp4" >> "$OUT/render.log" 2>&1 || true
+  fi
+fi
 echo "evidence in $OUT"
