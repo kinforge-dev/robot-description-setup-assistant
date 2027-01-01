@@ -7,7 +7,7 @@ per target (docs/target-adapters.md):
     fixture_text = "rdsa_fixture_target:target"       # a callable that returns a Target
 
     [project.entry-points."rdsa.target_protocols"]
-    fixture_text = "1"                                 # the adapter protocol it implements
+    fixture_text = "rdsa.targets.protocol:v1"          # the adapter protocol it implements
 
 Nothing is loaded unless the operator names the target (rdsa-mcp --target-plugin fixture_text,
 rdsa --target-plugin ..., Client(target_plugins=...)). Before the module is imported, its
@@ -19,6 +19,7 @@ it or take it from a project file.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from importlib import metadata
@@ -65,10 +66,17 @@ def installed() -> dict[str, list[metadata.EntryPoint]]:
     return found
 
 
+def protocol_of(value: str) -> str:
+    """The protocol an entry point declares: rdsa.targets.protocol:v1 is "1". Anything else is
+    kept as written, so a refusal can show it; no version is ever imported to read it."""
+    found = re.fullmatch(r"\s*rdsa\.targets\.protocol\s*:\s*v(\d+)\s*", value)
+    return found.group(1) if found else value.strip()
+
+
 def _protocols() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for entry in metadata.entry_points(group=PROTOCOL_GROUP):
-        found.setdefault(entry.name, []).append(entry.value.strip())
+        found.setdefault(entry.name, []).append(protocol_of(entry.value))
     return found
 
 

@@ -49,8 +49,12 @@ An adapter declares two entry points for each target in its package metadata:
 fixture_text = "rdsa_fixture_target:text_target"   # a callable that returns the Target
 
 [project.entry-points."rdsa.target_protocols"]
-fixture_text = "1"                                  # the adapter protocol it implements
+fixture_text = "rdsa.targets.protocol:v1"           # the adapter protocol it implements
 ```
+
+An entry point has to name an object, so the protocol is named as an attribute of
+`rdsa.targets.protocol` (`v1` is protocol 1). RDSA reads that name from the metadata; it does
+not import anything to learn the protocol.
 
 RDSA reads both from metadata before it imports anything. It then refuses the adapter, and
 registers none of its targets, in these cases, always in this order:

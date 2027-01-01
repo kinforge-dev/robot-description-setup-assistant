@@ -22,8 +22,8 @@ fixture_text = "rdsa_fixture_target:text_target"
 fixture_sdk = "rdsa_fixture_target:sdk_target"
 
 [project.entry-points."rdsa.target_protocols"]
-fixture_text = "1"
-fixture_sdk = "1"
+fixture_text = "rdsa.targets.protocol:v1"
+fixture_sdk = "rdsa.targets.protocol:v1"
 
 [tool.setuptools]
 packages = ["rdsa_fixture_target"]

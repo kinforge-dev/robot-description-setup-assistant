@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ from test_drafts import ARM, CATALOG, UNIT, ZERO
 ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = ROOT / "examples" / "target-adapter"
 BUILTIN = default_registry().ids()
+V1 = "rdsa.targets.protocol:v1"
 
 
 def install(site: Path, dist: str, targets: dict[str, str], protocols: dict[str, str],
@@ -40,7 +42,7 @@ def site(tmp_path, monkeypatch):
     install(folder, "rdsa-fixture-target",
             {"fixture_text": "rdsa_fixture_target:text_target",
              "fixture_sdk": "rdsa_fixture_target:sdk_target"},
-            {"fixture_text": "1", "fixture_sdk": "1"})
+            {"fixture_text": V1, "fixture_sdk": V1})
     monkeypatch.syspath_prepend(str(folder))
     monkeypatch.syspath_prepend(str(ADAPTER))
     importlib.invalidate_caches()
@@ -144,17 +146,18 @@ def test_an_unsupported_feature_is_refused_before_writing(site, tmp_path):
 
 @pytest.mark.parametrize("make,names,code", [
     (lambda site: install(site, "second-copy", {"fixture_text": "rdsa_fixture_target:"
-                                                "text_target"}, {"fixture_text": "1"}),
+                                                "text_target"}, {"fixture_text": V1}),
      ["fixture_text"], "PLUGIN_DUPLICATE_ID"),
     (lambda site: install(site, "shadow", {"urdf": "rdsa_fixture_target:text_target"},
-                          {"urdf": "1"}), ["urdf"], "PLUGIN_DUPLICATE_ID"),
+                          {"urdf": V1}), ["urdf"], "PLUGIN_DUPLICATE_ID"),
     (lambda site: install(site, "future", {"fixture_future": "rdsa_fixture_target:"
-                                           "text_target"}, {"fixture_future": "9"}),
+                                           "text_target"},
+                          {"fixture_future": "rdsa.targets.protocol:v9"}),
      ["fixture_future"], "PLUGIN_VERSION_MISMATCH"),
     (lambda site: install(site, "broken", {"fixture_broken": "rdsa_fixture_missing:target"},
-                          {"fixture_broken": "1"}), ["fixture_broken"], "PLUGIN_LOAD_FAILED"),
+                          {"fixture_broken": V1}), ["fixture_broken"], "PLUGIN_LOAD_FAILED"),
     (lambda site: install(site, "wrong", {"fixture_wrong": "rdsa_fixture_target:text_target"},
-                          {"fixture_wrong": "1"}), ["fixture_wrong"], "PLUGIN_INVALID"),
+                          {"fixture_wrong": V1}), ["fixture_wrong"], "PLUGIN_INVALID"),
     (lambda site: None, ["fixture_nowhere"], "PLUGIN_NOT_INSTALLED"),
 ])
 def test_a_bad_adapter_is_refused_and_the_built_ins_stay(site, make, names, code):
@@ -253,3 +256,18 @@ def test_the_cli_and_the_mcp_server_take_the_flag(site, tmp_path):
     found = anyio.run(main)
     assert "fixture_text" in [t["id"] for t in found["result"]["targets"]]
     assert plugins.PROTOCOL in [a["protocol"] for a in found["result"]["adapters"]]
+
+
+def test_the_reference_adapter_declares_valid_entry_points():
+    """pip refuses an entry point that names no object (module:attribute), so the reference
+    adapter's metadata must pass the same check it would meet when installed."""
+    tomllib = pytest.importorskip("tomllib")  # Python 3.11 and newer
+
+    project = tomllib.loads((ADAPTER / "pyproject.toml").read_text())["project"]
+    reference = re.compile(r"[\w.]+\s*:\s*[\w.]+")
+    for group in (plugins.GROUP, plugins.PROTOCOL_GROUP):
+        for name, value in project["entry-points"][group].items():
+            assert reference.fullmatch(value), (group, name, value)
+    declared = project["entry-points"][plugins.PROTOCOL_GROUP]
+    assert {plugins.protocol_of(v) for v in declared.values()} == {plugins.PROTOCOL}
+    assert plugins.protocol_of("1") == "1" and plugins.protocol_of("x:v2") == "x:v2"
