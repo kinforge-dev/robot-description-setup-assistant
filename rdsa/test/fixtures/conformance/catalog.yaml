@@ -1,0 +1,22 @@
+# The catalog of the conformance cases (#476): a few parts with known numbers, so that every
+# interface can be asked the same question without a sourced ROS 2 workspace. No package of
+# these brands is installed anywhere; a search reads only this file.
+catalog_version: 1
+brands:
+  acme:
+    name: Acme
+    website: https://acme.example
+    repository: https://example.com/acme_descriptions
+    parts:
+      a5: {name: Acme A5, axes: 6, payload_kg: 5, reach_mm: 900}
+      a12: {name: Acme A12, axes: 6, payload_kg: 12, reach_mm: 1400}
+      a20c: {name: Acme A20C, axes: 6, payload_kg: 20, reach_mm: 1700, collaborative: true}
+  tools:
+    name: Tools & More
+    package: other_tools
+    xacro: urdf/all_tools.xacro
+    macro: tool
+    prefix: tf_prefix
+    args: {model: "{id}"}
+    parts:
+      hand: {name: Hand, type: end_effector, payload_kg: 5, args: {fingers: 2}}

@@ -582,6 +582,52 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # The same engineering questions through Python, MCP stdio, the CLI, HTTP and the browser's
+  # TypeScript (#476, docs/conformance.md). No ROS and no runtimes: a few minutes, so a pull
+  # request learns early when two interfaces disagree. build-and-test runs the Python side too.
+  conformance:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.docs_only != 'true'
+      && (inputs.ros || 'jazzy') == 'jazzy' && github.event_name != 'merge_group' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Ask every interface the conformance cases
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rdsa"
+          "$RUNNER_TEMP/rdsa/bin/pip" install -c rdsa/requirements-image.txt "./rdsa[mcp,web]" \
+            "httpx>=0.27" "pytest>=8.0"
+          if "$RUNNER_TEMP/rdsa/bin/python" -c "import ament_index_python" 2> /dev/null; then
+            echo "::error::this environment has ROS"; exit 1
+          fi
+          cd rdsa
+          RDSA_CONFORMANCE_REPORT="$RUNNER_TEMP/conformance-report.json" \
+            "$RUNNER_TEMP/rdsa/bin/python" -m pytest -p no:cacheprovider \
+            test/test_conformance.py test/test_conformance_handoff.py
+          cd ../frontend
+          npm ci
+          npx vitest run src/__tests__/conformance.test.ts src/__tests__/DesignerHandoff.test.tsx
+          # Browser-only mode: both builds of the page, without Python.
+          npm run build
+          npm run build:hosted
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: conformance-report
+          path: ${{ runner.temp }}/conformance-report.json
+          retention-days: 14
+          overwrite: true
+
   # The reusable robot-check workflow of #315, on its sample consumer repository, as a
   # consumer runs it: static, then the trusted runtime job (the sample has no profiles).
   robot-checks:
