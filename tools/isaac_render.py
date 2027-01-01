@@ -3,8 +3,9 @@
     <isaac python> tools/isaac_render.py <artifact folder> <out folder> [seconds]
 
 Runs in Isaac Sim's own Python, after the checks. Opens <artifact>/**/*.isaac.usda headless with
-RTX rendering, adds a camera, a dome light and a grey floor in memory (the files are not
-changed), and writes:
+RTX rendering, adds a camera, lights, a grey floor and, because the test arm has no visual
+meshes, a stick figure of it (a sphere at each link, a rod from each link to its children, taken
+from the URDF copy in reference/), all in memory: the files are not changed. Writes:
 - pose_<i>.png: the arm at each reference joint vector of reference_poses.json;
 - sweep/frame_<n>.png: the arm moving smoothly through those vectors, at 30 frames a second,
   for the caller to turn into an MP4 with ffmpeg.
@@ -55,6 +56,8 @@ def main(artifact: str, out: str, seconds: float = 4.0) -> int:
         xf.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, -0.011))
         xf.AddScaleOp().Set(Gf.Vec3f(1.5, 1.5, 0.01))
 
+        add_figure(stage, folder, record["links"], Gf, UsdGeom)
+
         world = World(stage_units_in_meters=1.0, physics_dt=1 / 60, rendering_dt=1 / 60)
         art = Articulation(prim_paths_expr=record["articulation_root"], name="rdsa_render")
         world.scene.add(art)
@@ -62,7 +65,7 @@ def main(artifact: str, out: str, seconds: float = 4.0) -> int:
         world.get_physics_context().set_gravity(0.0)
         dofs = list(art.dof_names)
 
-        camera = rep.create.camera(position=(1.9, -1.9, 1.5), look_at=(0.0, 0.0, 0.6))
+        camera = rep.create.camera(position=(2.6, -2.6, 1.6), look_at=(0.0, 0.0, 0.6))
         product = rep.create.render_product(camera, (1280, 720))
         rgb = rep.AnnotatorRegistry.get_annotator("rgb")
         rgb.attach([product])
@@ -104,6 +107,38 @@ def main(artifact: str, out: str, seconds: float = 4.0) -> int:
     finally:
         app.close()
     return 0
+
+
+def add_figure(stage, folder: Path, links: dict, Gf, UsdGeom) -> None:
+    """Visual-only spheres and rods under each link prim (no collision, no mass)."""
+    import xml.etree.ElementTree as ET
+
+    urdf = ET.parse(next(folder.rglob("reference/*.urdf"))).getroot()
+    prims = {name: (value["prim"] if isinstance(value, dict) else value)
+             for name, value in links.items()}
+    colour = [Gf.Vec3f(0.95, 0.45, 0.1)]
+    for name, prim in prims.items():
+        ball = UsdGeom.Sphere.Define(stage, f"{prim}/rdsa_figure_ball")
+        ball.CreateRadiusAttr(0.045 if "finger" not in name else 0.015)
+        ball.CreateDisplayColorAttr(colour)
+    for joint in urdf.findall("joint"):
+        parent = joint.find("parent").get("link")
+        origin = joint.find("origin")
+        xyz = [float(v) for v in (origin.get("xyz", "0 0 0") if origin is not None
+                                  else "0 0 0").split()]
+        vector = Gf.Vec3d(*xyz)
+        length = vector.GetLength()
+        if parent not in prims or length < 1e-6:
+            continue
+        rod = UsdGeom.Cylinder.Define(stage, f"{prims[parent]}/rdsa_figure_{joint.get('name')}")
+        rod.CreateHeightAttr(length)
+        rod.CreateRadiusAttr(0.025 if length > 0.1 else 0.008)
+        rod.CreateAxisAttr("Z")
+        rod.CreateDisplayColorAttr([Gf.Vec3f(0.2, 0.35, 0.8)])
+        rotation = Gf.Rotation(Gf.Vec3d(0, 0, 1), vector / length)
+        xf = UsdGeom.Xformable(rod)
+        xf.AddTranslateOp().Set(vector / 2)
+        xf.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(rotation.GetQuat())
 
 
 if __name__ == "__main__":
