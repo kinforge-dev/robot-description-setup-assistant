@@ -134,7 +134,7 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 
 Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels with only `available` and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
 
-Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema. Since #505, a geometry entry or an inertial may name `in_frame`.
+Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema. Since #505, a geometry entry or an inertial may name `in_frame`. Since #519, `build_robot` also takes `bodies`, `masses_file` and `deliver`; its `frames` no longer tell agents to call once without edits to read them.
 
 New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
@@ -366,9 +366,20 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 
 - Input: `project`, `id`, `components` (each with `id`, `generator` `dh_table` or
   `parallel_jaws`, `file`, `folder`, optional `base` and `tool`, `parent` (`component` and
-  `frame`, default `flange`) and a required `transform`), `edits` (one `edit_draft` batch:
-  mesh bindings with their units and mass properties), `targets` (default `urdf_bundle`),
-  `profile` and `verify`.
+  `frame`, default `flange`) and a required `transform`), `bodies`, `masses_file`, `edits`
+  (more `edit_draft` edits, in the same batch), `targets` (default `urdf_bundle`), `profile`,
+  `verify` and `deliver`.
+- `bodies` binds each link's mesh in one line: `link` (`<component>/<link>`), `mesh` (relative
+  to the component's folder), `unit`, and `in_frame`, the named frame of that link the mesh and
+  its mass are drawn in (such as `dh_3`). `origin` places the drawing frame in that frame, for
+  data drawn in a frame of another link, such as fingers drawn in the palm frame.
+- `masses_file` is an input-relative YAML or JSON file mapping `<component>/<link>` to
+  `{mass_kg, center_of_mass, inertia}`. RDSA reads it, so the agent copies no number. Each
+  entry is in the drawing frame of its link's body, else in the link frame.
+- `deliver` copies the exports where the user asked for them, under the output folder and
+  never over anything: `package` (the `ros2_description` package) and `urdf` (one expanded
+  URDF whose meshes are those of the delivered package, else a `meshes` folder beside it).
+  `delivered` in the answer names what was written.
 - It runs the tools of `example:author-robot-from-dh-table` in that order, with their own
   checks, and verifies each export at the cheapest level its target has (`static`, else
   `generated`).
@@ -379,10 +390,13 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 - It guesses nothing: a mesh without a unit is the same question as in `draft_questions`.
 - `frames` gives, for each component it generated, where each link frame and named frame
   (`tcp`, `pad_left`, ...) is in that component's root link frame, with every joint at zero.
-  This is the same list `draft_generate` returns. Mesh and inertial origins are given in the
-  link frame, so call it once without `edits` to read the frames, then again with them.
+  This is the same list `draft_generate` returns. Data drawn in one of those frames needs no
+  reading first: name the frame as the body's `in_frame`.
 - Why (#500): in benchmark #437 an agent took eleven calls in a row for this route, each a
-  model turn. With `build_robot` it is one call, two with one question.
+  model turn. With `build_robot` it is one call, two with one question. Why `bodies`,
+  `masses_file` and `deliver` (#519): in pair 6 the agent's two `build_robot` calls held every
+  mesh binding and mass, 6 KB that took the model about 30 s to write, and it spent 19 s more
+  copying the exports into the folders it was asked for. RDSA itself took 3 s.
 
 ### plan_workflow, run_workflow, workflow_status, list_workflows, cancel_workflow
 
