@@ -234,6 +234,33 @@ def staged_meshes(root: Path, snapshot: dict[str, Any],
     return found
 
 
+def output_problems(target: str, output: Any, folder: Path) -> list[Diagnostic]:
+    """TARGET_OUTPUT_MALFORMED when an exporter did not answer with an ExportOutput whose
+    files are inside its folder and there (#478): a target of an installed adapter is held to
+    the same contract as a built-in one."""
+    from rdsa.targets import ExportOutput
+
+    def bad(message: str, **extra: Any) -> list[Diagnostic]:
+        return [Diagnostic(code="TARGET_OUTPUT_MALFORMED", entity=target, category="internal",
+                           message=message, next_action="Report this to the target's "
+                           "author; nothing was published.", **extra)]
+
+    if not isinstance(output, ExportOutput):
+        return bad(f"the exporter answered {type(output).__name__}, not an ExportOutput")
+    root = folder.resolve()
+    for name in output.files:
+        path = (folder / name)
+        if Path(name).is_absolute() or ".." in Path(name).parts or \
+                root not in (path.resolve(), *path.resolve().parents):
+            return bad(f"the exporter listed {name}, which is not inside its folder",
+                       observed=name)
+        if not path.exists():
+            return bad(f"the exporter listed {name} but did not write it", observed=name)
+    if output.entry is not None and not (folder / output.entry).exists():
+        return bad(f"the exporter's entry {output.entry} is not there", observed=output.entry)
+    return []
+
+
 def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
            stop: threading.Event | None = None) -> tuple[Artifact, Any, Any]:
     """Write one artifact. Returns it, the exporter's output and the preflight."""
@@ -255,6 +282,13 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
     if refused:
         raise DiagnosticError(list(refused))
     options = registry.options(args.target, args.options)
+    if target.id in {a.id for a in getattr(registry, "adapters", ()) if a.state == "enabled"}:
+        probe = target.probe()  # an adapter says what it needs to export here (#478)
+        if not probe.available:
+            raise DiagnosticError(list(probe.missing) or [Diagnostic(
+                code="TARGET_RUNTIME_UNAVAILABLE", entity=target.id, category="environment",
+                message=f"the exporter of {target.id} cannot run here",
+                next_action="Install what the adapter needs, or choose another target.")])
     preflight = registry.preflight(model, args.target, strict=args.strict,
                                    allow=tuple(args.allow_approximations))
     if not preflight.ok:
@@ -272,6 +306,9 @@ def export(service: Any, workspace: Any, resolution: Any, args: ExportInput,
             raise _error("JOB_CANCELLED", "the export was cancelled before it wrote anything")
         holder["output"] = target.export(ExportJob(model=model, options=options,
                                                    destination=folder, source=source))
+        malformed = output_problems(target.id, holder["output"], folder)
+        if malformed:  # an exporter's answer is checked before anything is published (#478)
+            raise DiagnosticError(malformed)
         if stop is not None and stop.is_set():
             raise _error("JOB_CANCELLED", "the export was cancelled; nothing was published")
         staged = getattr(holder["output"], "staged", None)

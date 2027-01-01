@@ -526,6 +526,31 @@ jobs:
             --transcript "$RUNNER_TEMP/mcp-transcript.jsonl" \
             -- /opt/rdsa/bin/rdsa-mcp --input '{input}' --output '{output}'
 
+      - name: Install the reference target adapter and check it, then remove it (#478)
+        working-directory: /tmp
+        shell: bash
+        run: |
+          /opt/rdsa/bin/pip install --no-deps "$GITHUB_WORKSPACE/examples/target-adapter"
+          # Off until named: the built-in targets only, the adapter listed as disabled.
+          /opt/rdsa/bin/rdsa capabilities > off.json
+          # Named: the same commands, with its targets, and the conformance suite passes.
+          /opt/rdsa/bin/rdsa --target-plugin fixture_text capabilities > on.json
+          /opt/rdsa/bin/python -m rdsa.targets.conformance --target-plugin fixture_text \
+            --target-plugin fixture_sdk fixture_text fixture_sdk > conformance.json
+          /opt/rdsa/bin/pip uninstall -y rdsa-fixture-target
+          /opt/rdsa/bin/rdsa --target-plugin fixture_text capabilities > removed.json
+          /opt/rdsa/bin/python - <<'PY'
+          import json
+          ids = lambda f: [t["id"] for t in json.load(open(f))["result"]["targets"]]
+          adapters = lambda f: {a["id"]: a["state"] for a in json.load(open(f))["result"]["adapters"]}
+          assert "fixture_text" not in ids("off.json") and adapters("off.json")["fixture_text"] == "disabled"
+          assert "fixture_text" in ids("on.json") and adapters("on.json")["fixture_text"] == "enabled"
+          assert all(r["status"] == "pass" for r in json.load(open("conformance.json"))["reports"])
+          assert "fixture_text" not in ids("removed.json"), "removed, but still listed"
+          assert adapters("removed.json") == {"fixture_text": "refused"}
+          assert set(ids("removed.json")) == set(ids("off.json"))
+          PY
+
       - name: Run the two first-time demos through the installed server (#332)
         working-directory: /tmp
         run: |

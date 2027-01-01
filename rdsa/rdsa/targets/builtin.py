@@ -1,6 +1,7 @@
 """The targets RDSA has itself. Each imports what it needs only when it runs."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any, Literal
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
@@ -85,8 +86,10 @@ def ros2_description(offline: Any = None) -> Target:
         notes={"kinematic.closed_loop": "URDF is a tree"}, sources=CATALOG_OR_AUTHORED)
 
 
-def default_registry(offline: Any = None) -> Registry:
-    """offline: rdsa.verify.Offline, when build and runtime use a bundle (#322)."""
+def default_registry(offline: Any = None, plugins: Iterable[str] = ()) -> Registry:
+    """offline: rdsa.verify.Offline, when build and runtime use a bundle (#322). plugins: the
+    adapter targets the operator enabled, by id (#478, rdsa.targets.plugins); each installed
+    adapter is listed in registry.adapters, enabled or not."""
     registry = Registry()
     registry.register(ros2_description(offline))
     registry.register(urdf())
@@ -99,4 +102,7 @@ def default_registry(offline: Any = None) -> Registry:
     registry.register(gltf_scene())
     registry.register(moveit_config())
     registry.register(ros2_control_mock())
+    from rdsa.targets.plugins import load
+
+    registry.adapters = load(registry, plugins)
     return registry
