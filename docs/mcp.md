@@ -134,7 +134,7 @@ Since #319, which comes after release 1.0.0, rdsa-mcp releases less by default. 
 
 Since #499, `get_capabilities` answers in short by default: each target keeps its id, title, export state with what it lacks, its verification levels with only `available` and its option names, and geometry readers leave out their operations. `get_capabilities` with `detail: true` gives the whole answer as before. `finalize_draft` of an unchanged component that this session approved already gives the same handle instead of `LOCAL_PART_NAME_CONFLICT`.
 
-Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema. Since #505, a geometry entry or an inertial may name `in_frame`. Since #519, `build_robot` also takes `bodies`, `masses_file` and `deliver`; its `frames` no longer tell agents to call once without edits to read them.
+Since #501, `verify_artifact` at `generated` passes on the ROS 2 package of an authored robot; before, it always failed with `VERIFIER_FAILED`. That package's README now names `rosdep install` and `colcon build --packages-up-to`, the commands the verifier runs, instead of `--packages-select`. Since #502, `draft_generate` and `build_robot` also return the frames of the links they made. Since #503, `inspect_geometry` also returns each mesh's bounds in the file's own numbers, its triangles, bodies and whether it is watertight; `edit_draft`'s `value` and `render_preview`'s `spec` describe their shapes in the input schema. Since #505, a geometry entry or an inertial may name `in_frame`. Since #519, `build_robot` also takes `bodies`, `masses_file` and `deliver`; its `frames` no longer tell agents to call once without edits to read them. Since #523, `build_robot` with `deliver` writes its exports in `<project>/outputs/` instead of beside the delivered files, and its answer has `checks`, with each DH table compared with the written URDF.
 
 New tools: `get_disclosure_policy`, `revoke_disclosure` and `preflight_offline` ([offline.md](offline.md)). New optional fields in `get_capabilities`: `execution` and
 `privacy`. See [privacy.md](privacy.md).
@@ -375,7 +375,14 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 - `deliver` copies the exports where the user asked for them, under the output folder and
   never over anything: `package` (the `ros2_description` package) and `urdf` (one expanded
   URDF whose meshes are those of the delivered package, else a `meshes` folder beside it).
-  `delivered` in the answer names what was written.
+  `delivered` in the answer names what was written. With `deliver`, the exports themselves
+  are written in `<project>/outputs/`, so the output folder holds only the draft and what was
+  asked for.
+- `checks` holds checks of what was written against the inputs. For each `dh_table`
+  component, `kinematics.dh_table` compares every DH frame and the flange of the written URDF
+  (the delivered one, else an export's) with the DH product of the table file's rows, at all
+  joints zero and at 50 seeded joint vectors inside the limits, and says where DH frame 0 is.
+  The table side does not go through the draft, so a wrong joint sign, offset or order shows.
 - It runs the tools of `example:author-robot-from-dh-table` in that order, with their own
   checks, and verifies each export at the cheapest level its target has (`static`, else
   `generated`).
@@ -392,7 +399,10 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   model turn. With `build_robot` it is one call, two with one question. Why `bodies`,
   `masses_file` and `deliver` (#519): in pair 6 the agent's two `build_robot` calls held every
   mesh binding and mass, 6 KB that took the model about 30 s to write, and it spent 19 s more
-  copying the exports into the folders it was asked for. RDSA itself took 3 s.
+  copying the exports into the folders it was asked for. RDSA itself took 3 s. Why `checks`
+  and `<project>/outputs/` (#523): in pair 7 RDSA was done 26 s into a 56 s run; the agent
+  then spent 16 s writing its own check of the frames against `dh.csv` and 7 s moving the
+  draft's exports out of the output folder.
 
 ### draft_generate
 

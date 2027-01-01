@@ -86,7 +86,9 @@ class BuildInput(Model):
         default_factory=list, max_length=200, description="More edit_draft edits, after those "
         "of bodies and masses_file, in the same batch. Paths <component>/links/<link>/...")
     deliver: Deliver | None = Field(default=None, description="Also copy the exports to the "
-                                    "paths the user asked for, under the output folder")
+                                    "paths the user asked for, under the output folder. The "
+                                    "exports themselves then go in <project>/outputs/, so the "
+                                    "output folder holds the draft and what was asked for")
     targets: list[str] = Field(
         default=["urdf_bundle"], min_length=1, max_length=4,
         description="Target ids from get_capabilities, such as urdf_bundle and "
@@ -110,6 +112,12 @@ class Exported(Model):
     verified: str | None = Field(description="<level>: <status>, or None if not verified")
 
 
+class Checked(Model):
+    id: str
+    status: str = Field(description="pass, fail, unknown or not_run")
+    summary: str
+
+
 class BuildOut(Model):
     project: str
     revision: int | None = Field(description="Of the draft, after the last edit")
@@ -126,6 +134,9 @@ class BuildOut(Model):
     delivered: dict[str, str] = Field(default_factory=dict, description="package, urdf -> "
                                       "the output-relative path written")
     steps: list[Step] = Field(default_factory=list)
+    checks: list[Checked] = Field(default_factory=list, description=(
+        "Checks of what was written against the inputs, such as each DH table against the "
+        "URDF's frames at many joint values"))
 
 
 def _level(context: Context, target: str) -> str | None:
@@ -356,8 +367,10 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
     tcp = next((f for f in summary.frames if f.name.endswith(".tcp")), None)
     out.tcp_xyz_m = tuple(tcp.xyz_m) if tcp else None  # type: ignore[assignment]
     for target in args.targets:
+        named = {"output_name": f"{args.project}/outputs/{args.id}-{target}-"
+                                f"{(out.model_revision or 'unpinned')[:8]}"} if args.deliver else {}
         exported = step("export_model", {"model": out.model, "target": target,
-                                         "expected_revision": out.model_revision})
+                                         "expected_revision": out.model_revision, **named})
         if exported.status != "ok":
             return stop(exported)
         artifact: Any = exported.result
@@ -373,12 +386,60 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
                                     verified=verified))
     if args.deliver is not None:
         out.delivered = _deliver(context, args.deliver, out.exports)
+    found = _check_tables(context, args, out)
     done = "; ".join(f"{e.target} at {e.path}" + (f" ({e.verified})" if e.verified else
                                                     " (not verified)") for e in out.exports)
     return Envelope[BuildOut](status="ok", summary=short(
         f"{args.id}: {len(out.handles)} components, {len(out.steps)} steps; {done}"
-        + "".join(f"; {k} at {v}" for k, v in out.delivered.items())),
-        result=out)
+        + "".join(f"; {k} at {v}" for k, v in out.delivered.items())
+        + "".join(f"; {c.id} {c.status}" for c in out.checks)),
+        diagnostics=found, result=out)
+
+
+def _urdf_text(context: Context, out: BuildOut) -> tuple[str, str] | None:
+    """The URDF to check, with its output-relative path: the delivered one, else an export's."""
+    root = context.folders().output_root
+    if "urdf" in out.delivered:
+        return out.delivered["urdf"], (root / out.delivered["urdf"]).read_text(encoding="utf-8")
+    for wanted, pattern in (("urdf_bundle", "*.urdf"), ("ros2_description", "urdf/*.urdf")):
+        for export in out.exports:
+            if export.target == wanted:
+                found = sorted((root / export.path).rglob(pattern))
+                if found:
+                    return (os.path.relpath(found[0], root).replace(os.sep, "/"),
+                            found[0].read_text(encoding="utf-8"))
+    return None
+
+
+def _check_tables(context: Context, args: BuildInput, out: BuildOut) -> list[Any]:
+    """Each dh_table component's DH frames in the written URDF, against the table file itself
+    (rdsa.verify.dh_urdf): the evidence a caller would otherwise compute on its own."""
+    from rdsa.authoring.dh import read_csv
+    from rdsa.contracts.spec import Transform
+    from rdsa.verify import dh_urdf
+
+    tables = [c for c in args.components if c.generator == "dh_table"]
+    written = _urdf_text(context, out) if tables else None
+    found: list[Any] = []
+    for component in tables:
+        if written is None:
+            out.checks.append(Checked(id=dh_urdf.CHECK, status="not_run",
+                                      summary="no URDF was written to check"))
+            continue
+        text = context.folders(write=False).input_path(component.file).read_text(
+            encoding="utf-8")
+        table, problems = read_csv(text)
+        if table is None:
+            out.checks.append(Checked(id=dh_urdf.CHECK, status="unknown", summary=(
+                f"{component.file} cannot be read again: {problems[0].message}")))
+            continue
+        table = table.model_copy(update={"base": Transform(**component.base.model_dump())
+                                         if component.base else None})
+        report = dh_urdf.check(written[1], table, f"{component.id}_", component.file)
+        out.checks.append(Checked(id=report.id, status=report.status,
+                                  summary=f"{written[0]}: {report.summary}"))
+        found += report.diagnostics
+    return found
 
 
 register(Tool(
