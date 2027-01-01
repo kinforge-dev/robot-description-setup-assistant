@@ -71,6 +71,27 @@ run() {  # run <step> <python file>: one verification, its evidence kept under $
   RDSA_ISAAC_EVIDENCE=$OUT/$name "$RVENV/bin/python" "$@" > "$OUT/$name.json" \
     2> "$OUT/$name.stderr" || echo "$name exited $?" >> "$OUT/$name.stderr"
 }
+# Pictures for the PRs, last and optional (RENDER=0 skips them): the fixed arm at each
+# reference pose, and a short sweep through them as an MP4.
+render() {
+  echo "== render"
+  rm -rf "${OUT:?}/render"
+  command -v ffmpeg > /dev/null || sudo apt-get install -y -q ffmpeg > "$OUT/ffmpeg.log" 2>&1 || true
+  ROBOT=$OUT/isaac_sim_fixed/artifact
+  MOTION=()
+  if [ -n "${CATALOG_BUNDLE:-}" ]; then
+    ROBOT=$OUT/catalog/artifact
+    # The motion MoveIt planned for this robot, when there is one (tools/motions/).
+    [ ! -f "${RENDER_MOTION:-}" ] || MOTION=("$RENDER_MOTION")
+  fi
+  timeout 420 "$VENV/bin/python" "$REPO/tools/isaac_render.py" "$ROBOT" \
+    "$OUT/render" "${MOTION[@]}" > "$OUT/render.log" 2>&1 || echo "render exited $?" >> "$OUT/render.log"
+  if [ -d "$OUT/render/sweep" ] && command -v ffmpeg > /dev/null; then
+    ffmpeg -y -loglevel error -framerate 30 -i "$OUT/render/sweep/frame_%04d.png" \
+      -c:v libx264 -pix_fmt yuv420p -crf 23 "$OUT/render/sweep.mp4" >> "$OUT/render.log" 2>&1 || true
+  fi
+}
+
 # ONLY=lab runs just Isaac Lab. ONLY=catalog runs just the catalog check and its pictures, then
 # Isaac Lab: on a spot VM that
 # may be preempted within minutes, the wanted result comes first.
@@ -104,7 +125,7 @@ fi
 # Lab 3.0's AppLauncher imports every physics backend (isaaclab_newton, isaaclab_ov, ...), so
 # the core alone does not start: install the whole checkout with Lab's own installer, into the
 # Isaac venv (isaaclab.sh uses $VIRTUAL_ENV), then take usd-core out again.
-if step lab_install; then
+if [ "${SKIP_LAB_INSTALL:-0}" != 1 ] && step lab_install; then
   sudo dpkg --configure -a > "$OUT/lab_install.log" 2>&1 || true  # after a preempted apt run
   if (cd "$HOME/isaac/IsaacLab" && VIRTUAL_ENV=$VENV PATH=$VENV/bin:$PATH \
         ./isaaclab.sh --install >> "$OUT/lab_install.log" 2>&1); then
@@ -116,6 +137,7 @@ if step lab_install; then
   fi
   "$VENV/bin/pip" freeze > "$OUT/pip-freeze-lab.txt"
 fi
+if [ "${ONLY:-}" = lab ] && [ "${RENDER:-}" = 1 ]; then render; fi  # pictures first: short
 [ "${ONLY:-}" = catalog ] || run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
 # A catalog assembly as well, when CATALOG_BUNDLE names its URDF bundle (see
 # tools/isaac_catalog_check.py): the real UR10e + Robotiq 2F-85 with its meshes.
@@ -123,26 +145,7 @@ if [ -n "${CATALOG_BUNDLE:-}" ] && [ -z "${ONLY:-}" ]; then
   run catalog "$REPO/tools/isaac_catalog_check.py" "$CATALOG_BUNDLE" "$OUT/catalog/artifact"
 fi
 echo "checks done"  # the caller copies the check results off before the pictures start
+if [ "${RENDER:-1}" != 0 ] && [ "${ONLY:-}" != lab ]; then render; fi
 
-# Pictures for the PRs, last and optional (RENDER=0 skips them): the fixed arm at each
-# reference pose, and a short sweep through them as an MP4.
-if [ "${RENDER:-1}" != 0 ] && { [ "${ONLY:-}" != lab ] || [ "${RENDER:-}" = 1 ]; }; then
-  echo "== render"
-  rm -rf "${OUT:?}/render"
-  command -v ffmpeg > /dev/null || sudo apt-get install -y -q ffmpeg > "$OUT/ffmpeg.log" 2>&1 || true
-  ROBOT=$OUT/isaac_sim_fixed/artifact
-  MOTION=()
-  if [ -n "${CATALOG_BUNDLE:-}" ]; then
-    ROBOT=$OUT/catalog/artifact
-    # The motion MoveIt planned for this robot, when there is one (tools/motions/).
-    [ ! -f "${RENDER_MOTION:-}" ] || MOTION=("$RENDER_MOTION")
-  fi
-  timeout 420 "$VENV/bin/python" "$REPO/tools/isaac_render.py" "$ROBOT" \
-    "$OUT/render" "${MOTION[@]}" > "$OUT/render.log" 2>&1 || echo "render exited $?" >> "$OUT/render.log"
-  if [ -d "$OUT/render/sweep" ] && command -v ffmpeg > /dev/null; then
-    ffmpeg -y -loglevel error -framerate 30 -i "$OUT/render/sweep/frame_%04d.png" \
-      -c:v libx264 -pix_fmt yuv420p -crf 23 "$OUT/render/sweep.mp4" >> "$OUT/render.log" 2>&1 || true
-  fi
-fi
 [ "${ONLY:-}" != catalog ] || run isaac_lab "$REPO/tools/isaac_gpu_check.py" lab fixed
 echo "evidence in $OUT"
