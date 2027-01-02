@@ -5,15 +5,17 @@ Results carry ids, revisions, paths and questions, never model contents or file 
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import Field
 
-from rdsa.contracts.diagnostics import Diagnostic
+from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.operations import Envelope, Model, Needs, register, short
 from rdsa.operations import Operation as Tool
 from rdsa.operations.session import Context
 
+MEMORY_RETRIES = 8  # meshes left out before the inspection itself is refused (#333)
 PROFILE = Literal["kinematic", "geometry", "urdf", "planning", "dynamic"]
 
 
@@ -75,9 +77,32 @@ def _mesh(found: Any) -> MeshOut | None:
 
 
 def inspect_geometry(context: Context, args: GeometryInput) -> Envelope:
+    from rdsa import memory_guard
     from rdsa.geometry.ingest import inventory
 
-    found = inventory(context.folders(write=False), args.folder)
+    workspace = context.folders(write=False)
+    # In a watched worker (#333): a mesh that does not fit in memory is left out with
+    # MEMORY_LIMIT_REACHED and the rest is read again without it, so the answer lists every
+    # file and the service and its open drafts carry on.
+    skipped: list[Diagnostic] = []
+    while True:
+        left_out = [d.entity or "" for d in skipped]
+
+        def work(progress: Callable[[str], None], skip: list[str] = left_out) -> Any:
+            return inventory(workspace, args.folder, progress=progress, skip=skip)
+
+        try:
+            found = memory_guard.run(work, what=f"inspecting {args.folder}")
+            break
+        except DiagnosticError as error:
+            first = error.diagnostics[0]
+            if first.code != "MEMORY_LIMIT_REACHED" or first.entity in left_out or \
+                    len(skipped) >= MEMORY_RETRIES or first.entity == f"inspecting {args.folder}":
+                raise
+            skipped.append(first.model_copy(update={
+                "severity": "warning", "message": f"{first.entity} was left out: reading it "
+                f"needed more than the memory RDSA may use here "
+                f"({(first.expected or 0) / 2**20:.0f} MB). The other files were read."}))
     out = GeometryOut(folder=found.folder, digest=found.digest, assets=[
         AssetOut(path=a.path, size=a.size, sha256=a.sha256, kind=a.kind,
                  metres_per_unit=a.file_metres_per_unit, mesh=_mesh(a.measurement))
@@ -85,7 +110,7 @@ def inspect_geometry(context: Context, args: GeometryInput) -> Envelope:
     meshes = [a for a in found.assets if a.kind == "mesh"]
     return Envelope[GeometryOut](status="ok", summary=short(
         f"{len(meshes)} meshes in {found.folder}: " + ", ".join(a.path for a in meshes[:8])),
-        diagnostics=list(found.diagnostics), result=out)
+        diagnostics=[*skipped, *found.diagnostics], result=out)
 
 
 register(Tool(

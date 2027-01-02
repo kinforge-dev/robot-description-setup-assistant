@@ -929,6 +929,15 @@ jobs:
             --out /tmp/gazebo --report "$GITHUB_WORKSPACE/reports/gazebo.json")
           cp /tmp/gazebo/*/gazebo.json reports/gazebo-model.json
 
+      # The runtime gate (#316) with Gazebo as a third runtime (#495): every planted fault, and
+      # one in the SDF alone that only Gazebo may see. TF is withheld here (no ROS in this job;
+      # the job runtime-gate covers it).
+      - name: Run the runtime gate's failure modes in Gazebo
+        run: |
+          RDSA_GAZEBO_PYTHON=/usr/bin/python3 /tmp/gz/bin/python \
+            app/tests/runtime_gate/gazebo_matrix.py /tmp/gazebo-gate
+          cp /tmp/gazebo-gate/matrix.json reports/gazebo-gate-matrix.json
+
       - name: Load the acceptance bundle in PyBullet
         run: |
           (cd / && env -i PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/app/rdsa" \

@@ -10,8 +10,12 @@ without either exporter, and passes only when both agree with them.
 | `tf` | The delivered `ros2_description` package, built with `colcon build --parallel-workers 1` in a fresh workspace, its xacro expanded from the install space, `robot_state_publisher` on it | `rdsa/rdsa/verify/tf_capture.py` (the Python of ROS, no rdsa) |
 | `mujoco` | The exported MJCF, copied to a fresh folder and compiled by the pinned MuJoCo (`rdsa/requirements-sim.txt`) | `rdsa.verify.mujoco_observe`, using the pose function of #253 |
 
-Gazebo (#254) and Isaac Sim (#256) join as further runtimes when their profiles land. Isaac Sim
-needs an RTX GPU and is not part of this gate yet: it is never reported as passing.
+| `gazebo` (optional, `--with gazebo`, #495) | The exported SDF model, copied to a fresh folder and loaded in a headless Gazebo Harmonic world (gz-sim 8, DART), joints set to each vector | `rdsa.verify.gazebo_observe`, using the run and pose function of #254 |
+
+Gazebo joins only when asked for. It is then a required runtime like the other two: a Gazebo
+failure fails the gate, and where Gazebo is not installed the gate is `not_run`, never a pass.
+Isaac Sim (#256) needs an RTX GPU and is not part of this gate yet: it is never reported as
+passing.
 
 ## The oracle
 
@@ -75,6 +79,7 @@ pip install -r rdsa/requirements-sim.txt
 source /opt/ros/jazzy/setup.bash   # without it, tf is not_run and so is the gate
 python3 tests/runtime_gate/run_gate.py OUT --fixture demo_cell [--fault NAME] [--history DIR]
 python3 tests/runtime_gate/ci_matrix.py OUT   # every case below
+python3 tests/runtime_gate/gazebo_matrix.py OUT   # with Gazebo Harmonic, TF withheld
 ```
 
 `run_gate.py` writes the fixture, authors it in process through the MCP tools of #300 (draft,
@@ -124,5 +129,30 @@ tolerances and sampled vectors, all from the frozen oracle. `ci_matrix.py` check
   changed, is listed as not applicable (`REPORT_STALE_BYTES`) and not counted;
 - no file of any bundle names a path of the run.
 
-Not covered yet: Humble (MuJoCo 4.2 has no Python 3.10 wheel), Gazebo and Isaac Sim (#254,
-#256), and contact, dynamics or a real robot.
+## With Gazebo (#495)
+
+`gazebo_matrix.py` runs the same faults with `--without tf --with gazebo`, plus one in the SDF
+alone. CI runs it in the job `gazebo-models` (no ROS there; TF is covered by the job above) and
+uploads `gazebo-gate-matrix.json` with `reports-gazebo`. Results of 2027-01-02, gz-sim 8.16.0,
+gz-physics 7.9.0 (dartsim), MuJoCo 4.2.0:
+
+| Case | Must give in Gazebo | Result |
+|---|---|---|
+| `input` | every Gazebo check passes, and `gazebo.export_parity` | PASS: 204 frame rows, as in MuJoCo |
+| `wrong_yaw` | `gazebo.frames` FRAME_ORIENTATION_MISMATCH; export parity passes | FAIL as named |
+| `missing_mimic` | `gazebo.limits` MIMIC_MISSING, `gazebo.jaw_opening` JAW_OPENING_MISMATCH | FAIL as named |
+| `adapter_shift_15mm` | `gazebo.frames` FRAME_POSITION_MISMATCH | FAIL as named |
+| `gripper_sign_reversed` | `gazebo.jaw_opening` JAW_OPENING_MISMATCH and `gazebo.frames` FRAME_POSITION_MISMATCH; limits pass | FAIL as named |
+| `mjcf_axis_reversed` | every Gazebo check passes: the fault is in the MJCF only | MuJoCo fails, Gazebo passes |
+| `sdf_axis_reversed` (j2 in the SDF only) | `gazebo.joint_direction` JOINT_DIRECTION_REVERSED, `gazebo.export_parity` KINEMATIC_DIVERGENCE; MuJoCo passes | FAIL as named |
+| `without_gazebo` | `gazebo.ran` not_run, the gate not_run | NOT_RUN |
+
+Gazebo sets each joint from the oracle's independent values; a mimic joint takes its value
+from the `<mimic>` of the model Gazebo loaded, so a lost coupling shows. DART does not hold
+mimic constraints while simulating, which the export records as an approximation. The first
+run found #568: Gazebo's OBJ and COLLADA readers give no normals for the demo's OBJ and DAE
+meshes, DART drops those collision meshes, and links that touch abort the simulator. The SDF
+export now writes a collision copy with normals (see [simulators.md](simulators.md)).
+
+Not covered yet: Humble (MuJoCo 4.2 has no Python 3.10 wheel), Isaac Sim (#256), and contact,
+dynamics or a real robot.

@@ -5,7 +5,9 @@ Layout, in a folder of its own that can be moved anywhere:
 
     model.config     name, SDFormat version and the file to open; the source revision
     model.sdf        the model; every mesh URI is relative to this file
-    meshes/...       the meshes of the bundle, byte for byte (Gazebo reads STL, DAE and OBJ)
+    meshes/...       the meshes of the bundle, byte for byte (Gazebo reads STL, DAE and OBJ),
+                     and for collisions a <stem>.collision.obj beside each OBJ or DAE that
+                     has no normals (see below)
     gazebo.json      rdsa.gazebo/1: what each link and joint became, losses, assumptions
     physical.json    rdsa.physical-record: where each inertial came from (#251), written by
                      the target (rdsa.targets.simulators) beside every simulator export
@@ -27,10 +29,23 @@ written as the ``<mimic>`` of SDFormat 1.11; the DART engine of Gazebo Harmonic 
 so it is reported as approximated. A moving link without an inertial is refused
 (``INERTIAL_MISSING``): Gazebo would give it a mass of 1 kg that nobody chose. No plugin, sensor,
 controller, damping or friction is written.
+
+Collision meshes need normals in Gazebo Harmonic: its own OBJ and COLLADA readers give none for
+an OBJ without ``vn`` lines or a DAE without a NORMAL input (its STL reader makes them), and the
+DART engine then drops that mesh ("does not have a normal count that matches its vertex
+count"); two such links that touch abort the simulator in ODE's trimesh collider (#568). So a
+collision geometry with such a mesh points at a copy written beside it,
+``<stem>.collision.obj``: the same points and triangles with one normal per triangle, in the
+same unit (a DAE's in metres, its ``<unit>`` applied as Gazebo applies it, read with the
+optional mesh reader). Without the mesh reader such a DAE is copied as it is and an assumption
+says so. Visual geometry keeps the file byte for byte. The copy is listed in gazebo.json's
+meshes with ``derived_from`` and ``role: collision``.
 """
 from __future__ import annotations
 
 import json
+import math
+import re
 import shutil
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -106,6 +121,108 @@ class _Meshes:
         self.copied[uri] = target
         return target
 
+    def collision_uri(self, uri: str) -> str:
+        """The file a collision geometry points at: the copy, or one with normals (#568)."""
+        target = self.uri(uri)
+        key = "collision:" + uri
+        if key in self.copied:
+            return self.copied[key]
+        triangles = _triangles_without_normals(self.out / target)
+        if triangles is None:
+            self.copied[key] = target
+            if target.lower().endswith(".dae") and b'semantic="NORMAL"' not in (
+                    self.out / target).read_bytes():
+                self.result.assumptions.append(
+                    f"{target} has no normals and the mesh reader (trimesh) is not installed: "
+                    "Gazebo may drop it as a collision mesh")
+            return target
+        derived = str(Path(target).with_suffix("")) + ".collision.obj"
+        (self.out / derived).write_text(_obj_with_normals(triangles, target), encoding="utf-8")
+        self.result.files.append(derived)
+        self.result.meshes.append({"source": uri.removeprefix("file://"), "file": derived,
+                                   "format": "obj", "role": "collision",
+                                   "derived_from": target,
+                                   "reason": "Gazebo drops collision meshes without normals"})
+        self.copied[key] = derived
+        return derived
+
+
+Triangle = tuple[tuple[float, float, float], tuple[float, float, float],
+                 tuple[float, float, float]]
+OBJ_FACE_INDEX = re.compile(r"^-?\d+")
+
+
+def _triangles_without_normals(path: Path) -> list[Triangle] | None:
+    """The triangles of an OBJ with no vn line or a DAE with no NORMAL input; None when
+    Gazebo has normals for the file (STL, glTF, OBJ or DAE with normals), or the file is not
+    understood here."""
+    suffix = path.suffix.lower()
+    data = path.read_bytes()
+    if suffix == ".obj":
+        text = data.decode("utf-8", errors="replace")
+        if re.search(r"^\s*vn\s", text, re.M):
+            return None
+        try:
+            return _obj_triangles(text)
+        except (IndexError, ValueError):  # not an OBJ Gazebo reads either: leave it as it is
+            return None
+    if suffix == ".dae" and b'semantic="NORMAL"' not in data:
+        return _dae_triangles(path)
+    return None
+
+
+def _dae_triangles(path: Path) -> list[Triangle] | None:
+    """A DAE's triangles in metres (its <unit> applied, as Gazebo applies it), read with the
+    optional mesh reader; None without it."""
+    try:
+        from rdsa.export import meshload
+
+        mesh = meshload.load(path.parent, path.name)
+    except (ImportError, DiagnosticError):
+        return None
+    return [(part.points[a], part.points[b], part.points[c])
+            for part in mesh.parts for a, b, c in part.faces]
+
+
+def _obj_triangles(text: str) -> list[Triangle] | None:
+    points: list[tuple[float, float, float]] = []
+    out: list[Triangle] = []
+    for line in text.splitlines():
+        words = line.split()
+        if not words:
+            continue
+        if words[0] == "v" and len(words) >= 4:
+            points.append((float(words[1]), float(words[2]), float(words[3])))
+        elif words[0] == "f":
+            corners = []
+            for word in words[1:]:
+                found = OBJ_FACE_INDEX.match(word)
+                if found is None:
+                    return None
+                index = int(found.group())
+                corners.append(points[index - 1 if index > 0 else len(points) + index])
+            out.extend((corners[0], corners[i], corners[i + 1])
+                       for i in range(1, len(corners) - 1))
+    return out or None
+
+
+def _obj_with_normals(triangles: list[Triangle], source: str) -> str:
+    lines = [f"# {source} with one normal per triangle, for Gazebo's collision (rdsa, #568)"]
+    for a, b, c in triangles:
+        lines.extend(f"v {p[0]:.9g} {p[1]:.9g} {p[2]:.9g}" for p in (a, b, c))
+    for a, b, c in triangles:
+        u = [b[i] - a[i] for i in range(3)]
+        w = [c[i] - a[i] for i in range(3)]
+        cross = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2],
+                 u[0] * w[1] - u[1] * w[0]]
+        length = math.sqrt(sum(x * x for x in cross))
+        n = [x / length for x in cross] if length > 0 else [0.0, 0.0, 1.0]
+        lines.append(f"vn {n[0]:.9g} {n[1]:.9g} {n[2]:.9g}")
+    for i in range(len(triangles)):
+        k = 3 * i
+        lines.append(f"f {k + 1}//{i + 1} {k + 2}//{i + 1} {k + 3}//{i + 1}")
+    return "\n".join(lines) + "\n"
+
 
 def _geometry(parent: ET.Element, geometry: Geometry, meshes: _Meshes, result: Result,
               link: str) -> bool:
@@ -113,7 +230,9 @@ def _geometry(parent: ET.Element, geometry: Geometry, meshes: _Meshes, result: R
     node = ET.SubElement(parent, "geometry")
     if shape == "mesh":
         mesh = _el(node, "mesh")
-        _el(mesh, "uri", meshes.uri(geometry.uri or ""))
+        uri = geometry.uri or ""
+        _el(mesh, "uri", meshes.collision_uri(uri) if geometry.role == "collision"
+            else meshes.uri(uri))
         if geometry.scale is not None:
             _el(mesh, "scale", fmt(geometry.scale))
     elif shape == "box":

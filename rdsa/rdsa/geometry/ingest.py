@@ -25,7 +25,8 @@ from __future__ import annotations
 
 import hashlib
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import Literal
 from urllib.parse import unquote, urlsplit
@@ -334,11 +335,20 @@ def _role_hint(path: str) -> str | None:
 def inventory(workspace: Workspace, folder: str = ".",
               definition: RobotDefinition | None = None, definition_path: str | None = None,
               up_axis: Mapping[str, UpAxis] | None = None,
-              max_triangles: int | None = None) -> AssetInventory:
+              max_triangles: int | None = None, *, low_memory: bool = False,
+              progress: Callable[[str], None] | None = None,
+              skip: Collection[str] = ()) -> AssetInventory:
     """Read every file under folder and the definition's mesh bindings. Writes nothing.
 
     Mesh paths of the definition are relative to definition_path's folder (or to folder).
     up_axis answers MESH_UP_AXIS_UNCONFIRMED per mesh path under the input root.
+
+    Memory (#333): files with the same bytes are decoded once. A mesh's points and triangles
+    are dropped once it is measured, unless a definition will bind it; with low_memory they
+    are dropped too and a bound mesh is decoded again when it is bound, one at a time. The
+    answer is the same either way. progress, if given, is called with each file's path before
+    it is decoded. Meshes in skip are listed with their size and SHA-256 but not decoded (the
+    caller says why: MEMORY_LIMIT_REACHED).
     """
     limits = workspace.limits
     files, escaping = workspace.files(folder)
@@ -361,6 +371,9 @@ def inventory(workspace: Workspace, folder: str = ".",
     decoded: dict[str, Decoded] = {}
     references: dict[str, list[ReferenceState]] = {}
     measured: dict[str, Measurement] = {}
+    same_bytes: dict[str, tuple[Decoded, Measurement]] = {}  # by SHA-256
+    keep_points = definition is not None and not low_memory
+    left_out = {entries[p][2]: p for p in sorted(skip, reverse=True) if p in entries}
     for shown, (file, _size, _digest) in entries.items():
         suffix = file.suffix.lower()
         base = PurePosixPath(shown).parent.as_posix()
@@ -376,16 +389,35 @@ def inventory(workspace: Workspace, folder: str = ".",
                     observed=shown_as, evidence="the file's first bytes",
                     next_action="Rename the file to its real format, or export it again."))
                 continue
-            try:
-                mesh = decode(file, shown, limits, root=workspace.input_root, **(
-                    {"max_triangles": max_triangles} if max_triangles else {}))
-            except WorkspaceError as error:
-                if error.code == "JOB_CANCELLED":
-                    raise
-                problems += error.diagnostics
+            known = same_bytes.get(_digest)
+            if shown in skip:
                 continue
-            decoded[shown] = mesh
-            measured[shown] = measure(mesh)
+            twin = left_out.get(_digest)
+            if twin is not None:
+                problems.append(_diag(
+                    "MESH_NOT_READ", f"this file has the same bytes as {twin}, which was left "
+                    "out", "environment", severity="warning", entity=shown, observed=twin,
+                    next_action=f"See the diagnostic of {twin}."))
+                continue
+            if known is not None:
+                decoded[shown], measured[shown] = known
+                mesh = known[0]
+            else:
+                if progress is not None:
+                    progress(shown)
+                try:
+                    mesh = decode(file, shown, limits, root=workspace.input_root, **(
+                        {"max_triangles": max_triangles} if max_triangles else {}))
+                except WorkspaceError as error:
+                    if error.code == "JOB_CANCELLED":
+                        raise
+                    problems += error.diagnostics
+                    continue
+                found = measure(mesh)
+                if not keep_points:
+                    mesh = replace(mesh, points=[], triangles=[])
+                decoded[shown], measured[shown] = mesh, found
+                same_bytes[_digest] = (mesh, found)
             problems += observations(measured[shown], shown)
             refs = mesh.references
         elif suffix == ".mtl":
@@ -413,7 +445,17 @@ def inventory(workspace: Workspace, folder: str = ".",
                                 "is shown without it."))
         references[shown] = states
 
-    bindings, uses = _bind(workspace, definition, definition_path, folder, decoded, entries,
+    def load(shown: str) -> Decoded | None:
+        """A bound mesh with its points: kept, or decoded again (low_memory)."""
+        mesh = decoded.get(shown)
+        if mesh is None or keep_points:
+            return mesh
+        if progress is not None:
+            progress(shown)
+        return decode(entries[shown][0], shown, limits, root=workspace.input_root, **(
+            {"max_triangles": max_triangles} if max_triangles else {}))
+
+    bindings, uses = _bind(workspace, definition, definition_path, folder, load, entries,
                            up_axis or {}, problems)
 
     by_content: dict[str, list[str]] = {}
@@ -456,7 +498,7 @@ def inventory(workspace: Workspace, folder: str = ".",
 
 
 def _bind(workspace: Workspace, definition: RobotDefinition | None, definition_path: str | None,
-          folder: str, decoded: dict[str, Decoded], entries: Mapping[str, object],
+          folder: str, load: Callable[[str], Decoded | None], entries: Mapping[str, object],
           up_axis: Mapping[str, UpAxis], problems: list[Diagnostic]
           ) -> tuple[list[Binding], dict[str, list[tuple[str, str, Role]]]]:
     bindings: list[Binding] = []
@@ -505,7 +547,7 @@ def _bind(workspace: Workspace, definition: RobotDefinition | None, definition_p
                     f"a {hint} folder", "input", severity="warning", path=f"{where}.path",
                     entity=entity, observed=resolved, expected=geometry.role,
                     next_action="Check that this is the file you meant."))
-            found = decoded.get(resolved)
+            found = load(resolved)
             if found is None:  # unreadable: its diagnostic is already listed
                 bindings.append(binding)
                 continue
