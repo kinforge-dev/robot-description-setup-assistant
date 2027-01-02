@@ -487,7 +487,10 @@ def test_build_robot_reads_bodies_and_masses_and_delivers_where_asked(tmp_path):
     assert checked.summary.startswith("robot.urdf: DH frames 1-6 and the flange of demo_arm")
     assert "51 joint vectors: 0 differences" in checked.summary
     again = server.call(context, TOOLS["build_robot"], args)
-    assert [d.code for d in again.diagnostics] == ["OUTPUT_EXISTS"]  # never over anything
+    assert [(d.code, d.path) for d in again.diagnostics] == [  # never over anything, and
+        ("OUTPUT_EXISTS", "deliver.package"), ("OUTPUT_EXISTS", "deliver.urdf")]  # both named
+    assert again.result.stopped_at == "build_robot" and not again.result.steps  # before writing
+    assert built.result.status == "pass"
 
 
 @pytest.mark.parametrize("change,code", [
@@ -511,6 +514,186 @@ def test_build_robot_refuses_bodies_masses_or_deliveries_it_cannot_use(tmp_path,
     answer = server.call(context, TOOLS["build_robot"], {**_bodies_call(source), **change})
     assert answer.status != "ok"
     assert [d.code for d in answer.diagnostics][:1] == [code], answer.diagnostics
+
+
+def _demo(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    return source, work, server.context_of(server.arguments(
+        ["--input", str(source), "--output", str(work)]))
+
+
+def _paused(context, source):
+    """#535 step 1: the first call stops at draft_questions with both components generated."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    args = {**_bodies_call(source), "deliver": {"package": "package", "urdf": "robot.urdf"}}
+    asked = server.call(context, TOOLS["build_robot"], {**args, "bodies": [],
+                                                        "masses_file": None})
+    assert asked.status == "needs_input" and asked.result.stopped_at == "draft_questions"
+    return args
+
+
+@pytest.mark.parametrize("change", ["base", "tool", "csv"])
+def test_build_robot_refuses_a_draft_generated_from_other_inputs(tmp_path, change):
+    """#535: resumed with the arm's base moved by a metre, build_robot kept the generated arm
+    and exported the old geometry; the DH check saw it only after delivery. Now a changed base,
+    tool or table at the same path is refused before anything is written, and the same inputs
+    again still continue (user edits stay)."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _demo(tmp_path)
+    args = _paused(context, source)
+    arm = args["components"][0]
+    if change == "base":
+        arm["base"] = {"translation_m": [1, 0, 0], "rpy_rad": [0, 0, 0]}
+    elif change == "tool":
+        arm["tool"] = {"translation_m": [0, 0, 0.1], "rpy_rad": [0, 0, 0]}
+    else:
+        table = source / "arm" / "dh.csv"
+        lines = table.read_text().splitlines()
+        row = lines[-1].split(",")
+        row[4] = str(float(row[4]) + 10)  # j6: d 10 mm longer
+        table.write_text("\n".join([*lines[:-1], ",".join(row)]) + "\n")
+    before = sorted(p.relative_to(work) for p in work.rglob("*"))
+    answer = server.call(context, TOOLS["build_robot"], args)
+    assert answer.status == "blocked"
+    assert [(d.code, d.entity) for d in answer.diagnostics] == [
+        ("DRAFT_INPUTS_CHANGED", "demo_arm")], answer.diagnostics
+    assert "new project" in answer.diagnostics[0].next_action
+    assert not answer.result.steps
+    assert sorted(p.relative_to(work) for p in work.rglob("*")) == before
+    fresh = server.call(context, TOOLS["build_robot"], {**args, "project": "moved"})
+    assert fresh.status == "ok", fresh.diagnostics  # a new project takes the new inputs
+    assert fresh.result.status == "pass"
+
+
+def test_build_robot_continues_a_draft_with_the_same_inputs_and_keeps_its_edits(tmp_path):
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _demo(tmp_path)
+    args = _paused(context, source)
+    built = server.call(context, TOOLS["build_robot"], args)
+    assert built.status == "ok", built.diagnostics
+    assert not [d for d in built.diagnostics if d.code.startswith("DRAFT_INPUTS")]
+    assert "draft_generate" not in [s.tool for s in built.result.steps]
+    assert built.result.status == "pass"
+
+
+def test_build_robot_result_fails_when_a_check_fails(tmp_path, monkeypatch):
+    """#536: 10 pose diagnostics and kinematics.dh_table fail came back as status ok and
+    outcome ok. The answer is still a report (status ok), but result.status is fail, the summary
+    leads with it, and rdsa.api.outcome says verification_failed."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+    from rdsa.operations import build
+
+    from rdsa import api
+
+    source, work, context = _demo(tmp_path)
+    passing = server.call(context, TOOLS["build_robot"], _bodies_call(source))
+    assert passing.result.status == "pass" and api.outcome(passing) == "ok"
+    real = build._check_tables
+
+    def failing(context, args, out):
+        found = real(context, args, out)
+        out.checks[0] = out.checks[0].model_copy(update={"status": "fail"})
+        return found
+
+    monkeypatch.setattr(build, "_check_tables", failing)
+    answer = server.call(context, TOOLS["build_robot"], {**_bodies_call(source), "project": "b"})
+    assert answer.status == "ok"
+    assert answer.result.status == "fail"
+    assert answer.summary.startswith("CHECKS FAIL: kinematics.dh_table")
+    assert api.outcome(answer) == "verification_failed"
+    reply = server._result(answer)
+    assert reply.structured_content["result"]["status"] == "fail"
+
+
+@pytest.mark.parametrize("deliver,taken", [
+    ({"package": "partial", "urdf": "occupied.urdf"}, "occupied.urdf"),
+    ({"package": "partial", "urdf": "occupied.urdf"}, "partial"),
+    ({"urdf": "occupied.urdf"}, "meshes")])
+def test_build_robot_checks_every_delivery_path_before_writing(tmp_path, deliver, taken):
+    """#537: with occupied.urdf taken, build_robot published the package, then refused the URDF,
+    and a retry with a free URDF name was refused for the package it had left. Now every path is
+    checked first, before the draft is written; a free retry then succeeds."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _demo(tmp_path)
+    (work / taken).write_text("original")
+    args = {**_bodies_call(source), "deliver": deliver}
+    if "package" not in deliver:
+        args["targets"] = ["urdf_bundle"]
+    answer = server.call(context, TOOLS["build_robot"], args)
+    assert answer.status == "blocked"
+    assert [d.code for d in answer.diagnostics] == ["OUTPUT_EXISTS"], answer.diagnostics
+    assert (work / taken).read_text() == "original"
+    assert sorted(p.name for p in work.iterdir() if p.name != ".rdsa-staging") in (
+        [taken], ["demo", taken])
+    assert not (work / "partial").is_dir()
+    if taken == "meshes":  # found only once the export names its folders: nothing delivered
+        assert answer.result.stopped_at == "deliver" and answer.result.exports
+    else:
+        assert answer.result.stopped_at == "build_robot" and not (work / "demo").exists()
+    free = {k: ("free.urdf" if k == "urdf" else "package2") for k in deliver}
+    if taken == "meshes":
+        free = {"urdf": "robot/free.urdf"}
+    retry = server.call(context, TOOLS["build_robot"], {**args, "deliver": free})
+    assert retry.status == "ok", retry.diagnostics
+    assert set(retry.result.delivered.values()) >= set(free.values())
+
+
+def test_build_robot_refuses_a_urdf_inside_the_package(tmp_path):
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _demo(tmp_path)
+    answer = server.call(context, TOOLS["build_robot"], {
+        **_bodies_call(source), "deliver": {"package": "pkg", "urdf": "pkg/robot.urdf"}})
+    assert [d.code for d in answer.diagnostics] == ["ARGUMENT_CONFLICT"]
+    assert not any(p.name != ".rdsa-staging" for p in work.iterdir())
+
+
+def test_build_robot_names_what_a_late_delivery_conflict_left(tmp_path, monkeypatch):
+    """#537: a path taken between the check and its write stops the delivery; nothing that was
+    there is removed and the answer lists what was written."""
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+    from rdsa.workspace import roots
+
+    source, work, context = _demo(tmp_path)
+    real = roots.Workspace.output_path
+    seen = []
+
+    def racing(self, name):
+        path = real(self, name)
+        if name == "late.urdf":
+            seen.append(name)
+            if len(seen) == 2:  # the write's own check: another program took it
+                path.write_text("theirs")
+        return path
+
+    monkeypatch.setattr(roots.Workspace, "output_path", racing)
+    answer = server.call(context, TOOLS["build_robot"], {
+        **_bodies_call(source), "deliver": {"package": "pkg", "urdf": "late.urdf"}})
+    assert answer.status == "blocked"
+    codes = [d.code for d in answer.diagnostics]
+    assert codes[-1] == "OUTPUT_PARTIAL", answer.diagnostics
+    assert answer.result.delivered == {"package": "pkg"}
+    assert (work / "late.urdf").read_text() == "theirs"
+    assert (work / "pkg" / "package.xml").is_file()
 
 
 def test_build_robot_refuses_a_parent_outside_the_call(tmp_path):
