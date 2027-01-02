@@ -134,4 +134,4 @@ def test_xacro_expands_to_the_expanded_urdf(tmp_path, prefix):
 def test_the_macro_has_one_parameter_set():
     root = ET.fromstring(emit.xacro_macro(jaws()))
     macro = root[1] if root[0].tag is ET.Comment else root[0]
-    assert macro.get("params") == "parent *origin prefix:=''"
+    assert macro.get("params") == "parent *origin prefix:='' mount_prefix:=''"

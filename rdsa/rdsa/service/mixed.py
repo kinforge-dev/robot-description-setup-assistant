@@ -31,8 +31,16 @@ def local_parts(service: Any, spec: AssemblySpec) -> dict[str, LocalPart]:
     """The local part of each local instance, or why there is none."""
     found: dict[str, LocalPart] = {}
     problems = []
+    from rdsa.local.authored import named
+
     for index, instance in enumerate(spec.instances):
         if instance.source.kind != "local":
+            if instance.prefix is not None:
+                problems.append(Diagnostic(
+                    code="SPEC_PREFIX_UNSUPPORTED", path=f"instances[{index}].prefix",
+                    entity=instance.id, observed=instance.prefix,
+                    message=f"{instance.id} is a catalog part: it keeps its own names",
+                    next_action="Leave prefix out for catalog parts."))
             continue
         if service.local is None:
             problems.append(Diagnostic(
@@ -52,6 +60,12 @@ def local_parts(service: Any, spec: AssemblySpec) -> dict[str, LocalPart]:
         if stale:
             problems += [d.model_copy(update={"path": f"instances[{index}].source.handle"})
                          for d in stale]
+            continue
+        try:
+            part = named(part, instance.prefix)
+        except DiagnosticError as error:
+            problems += [d.model_copy(update={"path": f"instances[{index}].prefix"})
+                         for d in error.diagnostics]
             continue
         found[instance.id] = part
     if problems:

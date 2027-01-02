@@ -100,6 +100,11 @@ components, the definition says what one of them is.
 - **Frames.** Every part has `mount`, where it is held. A catalog part with a flange has `flange`
   (with its `flange_rpy`), a gripper with a tool point has `tcp`. `frames` declares more, from the
   mount frame. An instance without `parent` is placed in `world`.
+- **Prefix** (#581), for an authored component only: every link, joint and frame name is
+  `<prefix><id>`, so an empty prefix gives the definition's own names, such as `j1` and
+  `link_1`. Without it the names are `<component>_<id>`. The mount link and its joints keep
+  `<component>_` after the prefix. A catalog or imported part keeps its own names and refuses a
+  prefix with `SPEC_PREFIX_UNSUPPORTED`.
 - **Transform** is the pose of the child's mount frame in the parent's frame: `translation_m` in
   metres, and `rpy_rad`, roll, pitch, yaw in radians about the fixed X, then Y, then Z axes, as
   URDF has them, or `quaternion_xyzw`, x, y, z, w of unit length. Both may be given if they are

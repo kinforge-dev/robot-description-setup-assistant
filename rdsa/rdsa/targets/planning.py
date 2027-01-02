@@ -32,7 +32,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -83,7 +83,11 @@ class MoveItOptions(Options):
     tcp: str | None = Field(default=None, description="The named frame of pose goals, such as "
                             "gripper.tcp; default the TCP of the tool on the flange")
     home: dict[str, float] = Field(default_factory=dict, description="Home of the arm joints, "
-                                   "rad or m; checked against the limits")
+                                   "rad or m; checked against the limits. A gripper joint's "
+                                   "value goes in the gripper group's home state")
+    tip: Literal["tcp", "flange"] = Field(default="tcp", description="Where the arm group's "
+                                         "chain ends: the TCP, so pose goals need no tip "
+                                         "change, or the flange")
     accept_collision_exclusions: tuple[str, ...] = Field(
         default=(), description="Proposed exclusions to apply: keys link1|link2 of "
         "collisions_proposed.yaml, or a whole reason, Coupled or Rigid")
@@ -132,7 +136,8 @@ def export_moveit(job: ExportJob) -> ExportOutput:
                        accept=tuple(options.accept_collision_exclusions),
                        declared=tuple((p.link1, p.link2, p.why)
                                       for p in options.disable_collisions),
-                       accelerations=dict(options.acceleration_limits))
+                       accelerations=dict(options.acceleration_limits), tip=options.tip,
+                       gripper_states=_gripper_states(job.source))
     written = list(description.files)
     execution = None
     if options.execution == "mock":
@@ -158,6 +163,22 @@ def export_moveit(job: ExportJob) -> ExportOutput:
     )
     return ExportOutput(files=tuple(sorted(written)), entry=setup.package,
                         assumptions=assumptions)
+
+
+def _gripper_states(source: Any) -> dict[str, dict[str, float]]:
+    """Named states of each authored gripper, such as open and closed from parallel_jaws'
+    stroke, by the joint names of the model (#584). A catalog gripper's are not known."""
+    found: dict[str, dict[str, float]] = {}
+    for part in (getattr(source, "parts", None) or {}).values():
+        authored = getattr(part, "authored", None)
+        effector = authored.component.definition.end_effector if authored else None
+        if authored is None or effector is None:
+            continue
+        names = {id_: name for name, (kind, id_) in authored.ids.items() if kind == "joint"}
+        for state, values in effector.states.items():
+            found.setdefault(state, {}).update(
+                {names[joint]: value for joint, value in values.items() if joint in names})
+    return found
 
 
 def _write(package: Path, contents: dict[str, str], written: list[str]) -> None:
@@ -227,7 +248,7 @@ def cases_for(urdf: str, manifest: dict) -> dict:
     for name in manifest.get("groups", {}).get("gripper", {}).get("joints", []):
         limit = manifest["limits"][name]
         start[name] = goal[name] = 0.5 * ((limit["lower"] or 0.0) + (limit["upper"] or 0.0))
-    tcp, flange = manifest["tcp"]["link"], manifest["groups"]["arm"]["chain"]["tip_link"]
+    tcp, flange = manifest["tcp"]["link"], manifest["tcp"]["rigid_to"]
 
     def poses(values: dict) -> dict:
         return {link: {"xyz": list(p.xyz), "quat": list(p.quat)} for link in {tcp, flange}
@@ -237,6 +258,7 @@ def cases_for(urdf: str, manifest: dict) -> dict:
     target = poses(goal)[tcp]
     return {
         "prefixes": ["", "rdsa_"], "tcp_link": tcp, "flange_link": flange,
+        "tip_link": manifest["groups"]["arm"]["chain"]["tip_link"],
         "base_link": manifest["groups"]["arm"]["chain"]["base_link"],
         "gripper": "gripper" in manifest["groups"], "root": next(iter(_roots(joints))),
         "tolerance": {"position_m": 1e-6, "angle_rad": 1e-6, "goal_position_m": 1e-3,

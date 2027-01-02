@@ -27,7 +27,9 @@ q = 0 and s, the row's ``sign``, is +1 when q turns or slides along +z of the co
 Joint limits are of q, not of theta or d.
 
 ``base`` places DH frame 0 in the root link frame (the mount). ``tool`` places the tool point in
-DH frame n. Both are Transforms in SI, written out: an identity too.
+DH frame n. ``flange``, where given, places the flange in DH frame n, such as a flange turned by
+90 degrees about z (#584 pilot); without it the flange is DH frame n. All are Transforms in SI,
+written out: an identity too.
 """
 from __future__ import annotations
 
@@ -76,6 +78,7 @@ class Table(Spec):
     rows: tuple[Row, ...] = Field(min_length=1)
     base: Transform | None = None
     tool: Transform | None = None
+    flange: Transform | None = None  # DH frame n to the flange, where it is not DH frame n
     source: str = "DH table"
 
 
@@ -246,13 +249,16 @@ def build(t: Table, *, id: str, kind: D.Kind = "arm", name: str = ""
         frames.append({"id": f"dh_{k}", "role": "reference", "link": links[k],
                        "name": f"DH frame {k}",
                        "transform": to_transform(dh).model_dump(exclude_none=True)})
-    flange = frames[-1]["transform"]
+    last = frames[-1]["transform"]
+    flange = last if t.flange is None else to_transform(chain(
+        from_transform(Transform.model_validate(last)), from_transform(t.flange))).model_dump(
+        exclude_none=True)
     frames = [{"id": "mount", "role": "mount", "link": "base_link",
                "transform": to_transform(IDENTITY).model_dump(exclude_none=True)},
               *frames, {"id": "flange", "role": "flange", "link": links[-1],
                         "transform": flange}]
     if t.tool is not None:
-        tcp = chain(from_transform(Transform.model_validate(flange)), from_transform(t.tool))
+        tcp = chain(from_transform(Transform.model_validate(last)), from_transform(t.tool))
         frames.append({"id": "tcp", "role": "tcp", "link": links[-1],
                        "transform": to_transform(tcp).model_dump(exclude_none=True)})
     document = {

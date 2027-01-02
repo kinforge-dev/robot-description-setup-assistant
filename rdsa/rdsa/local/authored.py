@@ -40,6 +40,7 @@ class Authored:
     traces: dict[str, Trace] = field(default_factory=dict)  # joint or link name -> trace
     # (link id, geometry id) -> <mesh scale>, read from the files (#422)
     scales: dict[tuple[str, str], float] = field(default_factory=dict)
+    prefix: str = ""  # of every name of its URDF: <component>_ unless an instance chose one
 
     def scale(self, _definition: Any, link: str, geometry: Any) -> float:
         """emit.MeshScale: what the files said when the part was added."""
@@ -127,15 +128,43 @@ def add_component(workspace: Any, component: Component, folder: str, store: Loca
     except BaseException:
         shutil.rmtree(target, ignore_errors=True)
         raise
-    prefix = f"{definition.id}_"
-    names = emit.names(definition, prefix)
+    urdf, roles, ids, traces, notes = _named(component, scales, *emit.prefixes(definition.id, None))
+    masses = [link.inertial.mass_kg if link.inertial else None for link in definition.links]
+    whole = hashlib.sha256((component.identity + "".join(
+        f"\0{p}\0{d}" for p, d in sources)).encode()).hexdigest()
+    part = LocalPart(
+        id=definition.id, kind=kind, name=definition.name or definition.id, urdf=urdf,
+        root=roles["mount"], flange=roles.get("flange"), tcp=roles.get("tcp"),
+        mass_kg=sum(masses) if masses and None not in masses else None,  # type: ignore[arg-type]
+        input=folder, entry="robot-definition", input_digest=f"sha256:{whole}",
+        files=tuple(files), copied=tuple(copied), folder=target,
+        notes=tuple(Diagnostic(code="LOCAL_PART_NOTE", severity="info", message=n)
+                    for n in notes),
+        frame_sources={role: "the definition" for role in roles},
+        authored=Authored(component, workspace, tuple(sources), ids, traces, scales,
+                          f"{definition.id}_"))
+    try:
+        store.add(handle, part)
+    except DiagnosticError:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
+    return part
+
+
+def _named(component: Component, scales: dict[tuple[str, str], float], prefix: str,
+           helper: str) -> tuple[str, dict[Any, str], dict, dict[str, Trace], list[str]]:
+    """The URDF of a component for one prefix, with the link of each frame role, every name's
+    authoring id and each joint's and link's trace."""
+    from rdsa.authoring import emit
+
+    definition = component.definition
+    names = emit.names(definition, prefix, helper)
     notes: list[str] = []
     urdf = emit.expanded_urdf(
-        component, prefix=prefix, notes=notes, robot=definition.id,
+        component, prefix=prefix, helper=helper, notes=notes, robot=definition.id,
         mesh_scale=lambda _d, link, g: scales[(link, g.id)],
         mesh_uri=lambda d, _link, g: f"{PREFIX}{d.id}/{g.mesh.path}")  # type: ignore[union-attr]
     roles = {frame.role: names.frames[frame.id] for frame in reversed(definition.frames)}
-    masses = [link.inertial.mass_kg if link.inertial else None for link in definition.links]
     ids = {**{v: ("link", k) for k, v in names.links.items()},
            **{v: ("frame", k) for k, v in names.frames.items()},
            **{v: ("joint", k.removeprefix("frame:")) for k, v in names.joints.items()},
@@ -152,24 +181,35 @@ def add_component(workspace: Any, component: Component, folder: str, store: Loca
         traces[names.links[link.id]] = given.model_copy(update={
             "source": given.source or where}) if given else Trace(
             provenance="user", source=f"{where} links.{link.id}.inertial")
-    whole = hashlib.sha256((component.identity + "".join(
-        f"\0{p}\0{d}" for p, d in sources)).encode()).hexdigest()
-    part = LocalPart(
-        id=definition.id, kind=kind, name=definition.name or definition.id, urdf=urdf,
-        root=roles["mount"], flange=roles.get("flange"), tcp=roles.get("tcp"),
-        mass_kg=sum(masses) if masses and None not in masses else None,  # type: ignore[arg-type]
-        input=folder, entry="robot-definition", input_digest=f"sha256:{whole}",
-        files=tuple(files), copied=tuple(copied), folder=target,
-        notes=tuple(Diagnostic(code="LOCAL_PART_NOTE", severity="info", message=n)
-                    for n in notes),
-        frame_sources={role: "the definition" for role in roles},
-        authored=Authored(component, workspace, tuple(sources), ids, traces, scales))
-    try:
-        store.add(handle, part)
-    except DiagnosticError:
-        shutil.rmtree(target, ignore_errors=True)
-        raise
-    return part
+    return urdf, roles, ids, traces, notes
+
+
+def named(part: LocalPart, prefix: str | None) -> LocalPart:
+    """``part`` with the names of another prefix (an instance's, #581); itself for the default.
+    An imported part keeps the names of its file and refuses one."""
+    import dataclasses
+
+    authored: Authored | None = getattr(part, "authored", None)
+    if prefix is None:
+        return part
+    if authored is None:
+        raise DiagnosticError([Diagnostic(
+            code="SPEC_PREFIX_UNSUPPORTED", entity=part.id, observed=prefix,
+            message=f"{part.id} keeps the link and joint names of its file",
+            next_action="Leave prefix out, or rename the links and joints in the file.")])
+    definition = authored.component.definition
+    from rdsa.authoring import emit
+
+    own, helper = emit.prefixes(definition.id, prefix)
+    if own == authored.prefix:
+        return part
+    found = emit.check(authored.component, own, helper)
+    if found:
+        raise DiagnosticError(found)
+    urdf, roles, ids, traces, _notes = _named(authored.component, authored.scales, own, helper)
+    return dataclasses.replace(
+        part, urdf=urdf, root=roles["mount"], flange=roles.get("flange"), tcp=roles.get("tcp"),
+        authored=dataclasses.replace(authored, ids=ids, traces=traces, prefix=own))
 
 
 def recheck(part: LocalPart, workspace: Any | None = None) -> list[Diagnostic]:

@@ -216,9 +216,10 @@ def _entry(spec: AssemblySpec, parts: Mapping[str, Any], package: str,
         part = parts[instance.id]
         definition = part.authored.component.definition
         parent = _parent_link(spec, parts, instance)
+        own, helper = emit.prefixes(definition.id, instance.prefix)
         use = ET.SubElement(root, f"{x}{definition.id}", {
             "parent": parent if parent == "world" else f"$(arg prefix){parent}",
-            "prefix": f"$(arg prefix){definition.id}_"})
+            "prefix": f"$(arg prefix){own}", **({"mount_prefix": helper} if helper else {})})
         ET.SubElement(use, "origin", xyz=_vec(instance.transform.translation_m),
                       rpy=_vec(_rpy(instance.transform)))
     return emit._text(root)
@@ -234,10 +235,11 @@ def expanded(spec: AssemblySpec, parts: Mapping[str, Any], mesh_uri: emit.MeshUr
         part = parts[instance.id]
         component = part.authored.component
         parent = _parent_link(spec, parts, instance)
+        own, helper = emit.prefixes(component.definition.id, instance.prefix)
         for element in emit._elements(
-                component, f"{prefix}{component.definition.id}_",
+                component, f"{prefix}{own}",
                 parent if parent == "world" else prefix + parent,
-                instance.transform, mesh_uri, [], part.authored.scale):
+                instance.transform, mesh_uri, [], part.authored.scale, helper):
             root.append(element)
     return emit._text(root)
 

@@ -30,7 +30,7 @@ EXAMPLES: list[dict[str, Any]] = [
      "shows": ["question:payload_meaning"],
      "requires": {"tools": ["resolve_assembly"]},
      "schema_digest":
-         "sha256:27412cee88ae4e911abcc7317e5ecbab52de5576e123526781e0cc90b67950dd"},
+         "sha256:58431c2f28020e592e9b310f4897ba1ba8da7aefb1e4b5993ad869fad8ae4fda"},
     {"id": "doctor-mujoco-profile", "version": 1,
      "title": "Diagnose a clean package and compile it with MuJoCo",
      "tool": "diagnose_description",
@@ -60,7 +60,7 @@ EXAMPLES: list[dict[str, Any]] = [
      "shows": ["diagnostic:SPEC_DUPLICATE_INSTANCE"],
      "requires": {"tools": ["plan_workflow", "run_workflow", "workflow_status"]},
      "schema_digest":
-         "sha256:abb2b6adafec6cd791dd039469b8ea429c4944876368805403bf18ce77a0045f"},
+         "sha256:d08585d2af40474e3279b06dbdba0acab1db6814e1e0c6e23f9c30e46f713221"},
     {"id": "author-robot-from-dh-table", "version": 2,
      "title": "Build a custom robot arm and gripper from a DH table and meshes",
      "summary": "The authoring route for a robot without an existing URDF: inspect_geometry of "

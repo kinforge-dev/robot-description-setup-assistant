@@ -73,26 +73,41 @@ def _origin(parent: ET.Element, transform: Transform) -> None:
     ET.SubElement(parent, "origin", xyz=_vec(transform.translation_m), rpy=_vec(transform.rpy()))
 
 
-def names(definition: RobotDefinition, prefix: str) -> Names:
+def names(definition: RobotDefinition, prefix: str, helper: str = "") -> Names:
+    """``helper`` goes after the prefix in the names of the mount link and its two joints,
+    which RDSA adds itself: with a prefix that is not the component's own, such as none (#581),
+    they stay ``<component>_mount`` so that two components never share them."""
     mount = _mount(definition)
     links = {link.id: prefix + link.id for link in definition.links}
     frames = {frame.id: prefix + frame.id for frame in definition.frames}
+    frames[mount] = prefix + helper + mount
     joints = {joint.id: prefix + joint.id for joint in definition.joints}
     for frame in definition.frames:
         if frame.id != mount:
             joints[f"frame:{frame.id}"] = f"{prefix}{frame.id}_joint"
-    return Names(links, joints, frames, f"{prefix}{mount}_to_{definition.root}")
+    return Names(links, joints, frames, f"{prefix}{helper}{mount}_to_{definition.root}")
+
+
+def prefixes(component_id: str, prefix: str | None) -> tuple[str, str]:
+    """The prefix of every name of a component's URDF, and the one that goes after it in the
+    names of its mount link and joints. By default every name is <component>_<id>; with
+    another prefix, such as none for names fixed by a datasheet (#581), the mount keeps
+    <component>_ so that two components never both have a link ``mount``."""
+    own = f"{component_id}_"
+    if prefix is None or prefix == own:
+        return own, ""
+    return prefix, own
 
 
 def _mount(definition: RobotDefinition) -> str:
     return next(f.id for f in definition.frames if f.role == "mount")
 
 
-def check(component: Component, prefix: str = "") -> list[Diagnostic]:
+def check(component: Component, prefix: str = "", helper: str = "") -> list[Diagnostic]:
     """What stops writing: an unsafe prefix or mesh path, two outputs of one name."""
     definition = component.definition
     found = []
-    if not PREFIX.fullmatch(prefix):
+    if not PREFIX.fullmatch(prefix) or not PREFIX.fullmatch(helper):
         found.append(Diagnostic(code="ARGUMENT_INVALID_PREFIX", path="prefix", observed=prefix,
                                 message="a prefix is lower case letters, digits and _",
                                 next_action="Give a prefix such as left_."))
@@ -105,7 +120,7 @@ def check(component: Component, prefix: str = "") -> list[Diagnostic]:
                     observed=path, entity=f"{link.id}.{geometry.id}",
                     message="a mesh path is letters, digits, _ . - and / without ..",
                     next_action="Rename the file or its folder."))
-    n = names(definition, prefix)
+    n = names(definition, prefix, helper)
     every = [*n.links.values(), *(v for k, v in n.frames.items())]
     joints = [*n.joints.values(), n.mount_joint]
     for kind, items in (("link", every), ("joint", joints)):
@@ -122,16 +137,16 @@ def check(component: Component, prefix: str = "") -> list[Diagnostic]:
 
 def _elements(component: Component, prefix: str, parent: str, origin: Transform | None,
               mesh_uri: MeshUri, notes: list[str],
-              mesh_scale: MeshScale = unit_scale) -> list[ET.Element]:
+              mesh_scale: MeshScale = unit_scale, helper: str = "") -> list[ET.Element]:
     """The links and joints, in order. ``origin`` None leaves the mount joint's origin out,
     for the macro's ``*origin`` block."""
     definition = component.definition
-    n = names(definition, prefix)
+    n = names(definition, prefix, helper)
     mount = _mount(definition)
     mount_frame = next(f for f in definition.frames if f.id == mount)
     assert mount_frame.transform is not None and definition.root is not None
     out: list[ET.Element] = []
-    attach = ET.Element("joint", name=f"{prefix}{mount}_attach", type="fixed")
+    attach = ET.Element("joint", name=f"{prefix}{helper}{mount}_attach", type="fixed")
     if origin is not None:
         _origin(attach, origin)
     else:
@@ -217,13 +232,13 @@ def _text(root: ET.Element) -> str:
     return '<?xml version="1.0"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
 
-def _ready(component: Component, prefix: str) -> None:
+def _ready(component: Component, prefix: str, helper: str = "") -> None:
     if component.profile not in ("urdf", "planning", "dynamic"):
         raise DiagnosticError([Diagnostic(
             code="TARGET_PROFILE_NOT_MET", observed=component.profile, expected="urdf",
             message="a URDF needs a component approved for the urdf profile or more",
             next_action="approve(definition, 'urdf') and answer its questions.")])
-    found = check(component, prefix)
+    found = check(component, prefix, helper)
     if found:
         raise DiagnosticError(found)
 
@@ -231,23 +246,25 @@ def _ready(component: Component, prefix: str) -> None:
 def expanded_urdf(component: Component, *, prefix: str = "", parent: str = "world",
                   origin: Transform = IDENTITY, mesh_uri: MeshUri | None = None,
                   robot: str | None = None, notes: list[str] | None = None,
-                  mesh_scale: MeshScale = unit_scale) -> str:
+                  mesh_scale: MeshScale = unit_scale, helper: str = "") -> str:
     """A whole URDF with one link ``parent`` and the component hung from it."""
-    _ready(component, prefix)
+    _ready(component, prefix, helper)
     notes = notes if notes is not None else []
     root = ET.Element("robot", name=robot or component.definition.id)
     root.append(ET.Comment(f" rdsa RobotDefinition {component.definition.id} "
                            f"{component.identity} "))
     ET.SubElement(root, "link", name=parent)
     for element in _elements(component, prefix, parent, origin,
-                             mesh_uri or default_mesh_uri("rdsa_custom"), notes, mesh_scale):
+                             mesh_uri or default_mesh_uri("rdsa_custom"), notes, mesh_scale,
+                             helper):
         root.append(element)
     return _text(root)
 
 
 def xacro_macro(component: Component, *, mesh_uri: MeshUri | None = None,
                 notes: list[str] | None = None, mesh_scale: MeshScale = unit_scale) -> str:
-    """One macro ``<id>`` with params ``parent *origin prefix:=''``."""
+    """One macro ``<id>`` with params ``parent *origin prefix:='' mount_prefix:=''``:
+    mount_prefix goes after prefix in the names of the mount link and its joints (#581)."""
     _ready(component, "")
     notes = notes if notes is not None else []
     ET.register_namespace("xacro", XACRO_NS)
@@ -255,9 +272,10 @@ def xacro_macro(component: Component, *, mesh_uri: MeshUri | None = None,
     root.append(ET.Comment(f" rdsa RobotDefinition {component.definition.id} "
                            f"{component.identity}: generated, edit the definition "))
     macro = ET.SubElement(root, f"{{{XACRO_NS}}}macro", name=component.definition.id,
-                          params="parent *origin prefix:=''")
+                          params="parent *origin prefix:='' mount_prefix:=''")
     for element in _elements(component, "${prefix}", "${parent}", None,
-                             mesh_uri or default_mesh_uri("rdsa_custom"), notes, mesh_scale):
+                             mesh_uri or default_mesh_uri("rdsa_custom"), notes, mesh_scale,
+                             "${mount_prefix}"):
         macro.append(element)
     return _text(root)
 

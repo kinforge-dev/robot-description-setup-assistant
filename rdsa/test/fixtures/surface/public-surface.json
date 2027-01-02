@@ -293,6 +293,7 @@
       "bodies",
       "boxes",
       "checks",
+      "collision_from_visual",
       "delivered",
       "exports",
       "frames",
@@ -728,15 +729,16 @@
       "base",
       "expected_revision",
       "file",
+      "flange",
       "generator",
       "id",
       "idempotency_key",
       "project",
-      "tool"
+      "tool",
+      "top"
      ],
      "required": [
       "expected_revision",
-      "file",
       "generator",
       "id",
       "project"
