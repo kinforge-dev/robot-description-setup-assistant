@@ -44,6 +44,11 @@ is a table of median, 95th percentile and maximum.
 | `decode` | every mesh decoded, then the interrupted one | wall time, peak memory, refusal code (`MESH_MALFORMED`) |
 | `author` | the #300 authoring and delivery through `rdsa.api.Client` | wall time, peak memory, time to the first resolved model |
 | `cycles` | rounds of `open_draft` and `edit_draft` | memory retained after each round, its median growth, the first and last round's time |
+| `cancel` | `inspect_geometry` of the whole project, cancelled 0.5 s in | time from the cancel to the refusal (`JOB_CANCELLED`), workers left (must be 0), memory after |
+
+`inspect_geometry` decodes in a worker process (below), so `peak_rss_kib` is the larger of the
+service's peak and its largest worker's, and both are reported (`service_peak_rss_kib`,
+`worker_peak_rss_kib`).
 
 `--budget FILE` takes JSON such as `{"author": {"peak_rss_kib": 400000}}` and exits 1 when a
 median is over it. No budget file is in the repository.
@@ -59,6 +64,28 @@ below) is reported as `largest_step_bytes` and does not fail the run. A least-sq
 would have counted it as a leak. `--inject-leak` keeps 256 KiB per round on purpose.
 `rdsa/test/test_perf_harness.py` checks that the injected leak fails and the clean run passes.
 That test asserts no times, so it is not flaky on shared runners.
+
+## Memory limits
+
+`rdsa.memory_guard` runs `inspect_geometry` in a forked worker and watches it (Linux):
+
+- The budget is `RDSA_MEMORY_LIMIT_MB` if set, else the control group's limit (cgroup v2
+  `memory.max`, or v1 `memory.limit_in_bytes`, as Docker `--memory` sets it) less what the
+  service holds and 128 MB of headroom, else none.
+- A worker that grows past the budget, or is killed by the kernel's out-of-memory killer, or
+  raises `MemoryError`, is stopped. The mesh it was reading is left out with a
+  `MEMORY_LIMIT_REACHED` warning and a recovery action (simplify that mesh, split the folder,
+  or give RDSA more memory), and the rest is read again without it, so the answer still lists
+  every file. Byte-identical copies of a left-out mesh get `MESH_NOT_READ`. After 8 left-out
+  meshes the inspection is refused with the same code. The service, its open drafts and its
+  other jobs are untouched: before this, the kernel killed the whole service.
+- A cancelled inspection kills the worker at once, which frees everything it held.
+- Without fork (macOS, Windows) the step runs in the service as before.
+
+The inventory also holds less: byte-identical files are decoded once, and a mesh's points and
+triangles are dropped once it is measured, unless a definition will bind it.
+`rdsa.geometry.inventory(..., low_memory=True)` drops those too and decodes a bound mesh again
+when it binds it, one at a time. The answer is identical (`test_geometry.py` compares them).
 
 ## First measurements
 
@@ -144,9 +171,10 @@ buffers on each rebuild. Reusing parsed geometry by content is part of #333.
 These stay NOT_RUN until there is a harness for them:
 
 - the catalog's 3D viewer, and memory on a real graphics card;
-- shared geometry between instances;
-- cancelling an import and the cleanup after it;
-- stale workers.
+- shared geometry between instances in the browser;
+- cancelling an import in the browser and the cleanup after it (the service side is the
+  `cancel` scenario);
+- stale workers in the browser.
 
 The numbers above belong to the cloud container, not to the reference low-memory machine. No CI
 job enforces a budget yet.

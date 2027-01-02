@@ -15,6 +15,13 @@ cache is not dropped, so "cold" means a new process, not a cold disk. Scenarios:
   resolved model, and each call.
 - `cycles`: `--cycles` rounds of `open_draft` and `edit_draft` after authoring; the memory
   retained after each round, its median growth, and the time of each round.
+- `cancel`: `inspect_geometry` of the whole fixture, cancelled 0.5 s after it starts;
+  `cancel_s` from the cancel to the refusal (JOB_CANCELLED), whether the worker is gone, and
+  the service's resident memory after it. An inspection done before 0.5 s (the small level)
+  records `cancelled: false` and no time.
+
+`inspect_geometry` decodes in a worker process (rdsa.memory_guard), so `peak_rss_kib` is the
+larger of this process's peak and its largest child's (`worker_peak_rss_kib`).
 
 OUT/perf-report.json holds the machine profile, every sample and the median, 95th percentile and
 maximum of each measure. OUT/perf-report.md is the same as a table. Large inputs stay in a
@@ -46,13 +53,15 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SCENARIOS = ("inventory", "decode", "author", "cycles")
+SCENARIOS = ("inventory", "decode", "author", "cycles", "cancel")
+CANCEL_AFTER_S = 0.5  # into an inspection that takes seconds at every level but small
 LEAK_TOLERANCE = 16 * 1024  # bytes per cycle; a harness default, not a budget
 
 
-def rss_kib() -> int:
-    """Peak resident memory of this process, in KiB (Linux reports KiB, macOS bytes)."""
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+def rss_kib(who: int = resource.RUSAGE_SELF) -> int:
+    """Peak resident memory of this process (or of its largest finished child, with
+    RUSAGE_CHILDREN), in KiB (Linux reports KiB, macOS bytes)."""
+    peak = resource.getrusage(who).ru_maxrss
     return peak // 1024 if sys.platform == "darwin" else peak
 
 
@@ -176,10 +185,38 @@ def scenario(name: str, fixture: Path, work: Path, cycles: int, inject_leak: boo
                "growth_bytes_per_cycle": growth(retained[len(retained) // 2:]),
                "largest_step_bytes": max(
                    (b - a for a, b in zip(retained, retained[1:], strict=False)), default=0)}
+    elif name == "cancel":
+        import multiprocessing
+        import threading
+
+        from rdsa.cancel import run_with_stop
+
+        from rdsa import memory_guard
+
+        client = _client(fixture, work)
+        stop = threading.Event()
+        answer: list[Any] = []
+        thread = threading.Thread(target=lambda: answer.append(run_with_stop(
+            stop, lambda: client.call("inspect_geometry", {"folder": "."}))))
+        thread.start()
+        time.sleep(CANCEL_AFTER_S)
+        cancelled = time.perf_counter()
+        stop.set()
+        thread.join(timeout=60)
+        out = {"cancel_s": time.perf_counter() - cancelled,
+               "code": answer[0].diagnostics[0].code if answer and answer[0].diagnostics
+               else None, "workers_left": len(multiprocessing.active_children()),
+               "rss_after_kib": memory_guard.own_rss() // 1024}
+        out["cancelled"] = out["code"] == "JOB_CANCELLED"
+        if not out["cancelled"]:
+            out["cancel_s"] = None  # it was done first
+        assert not out["workers_left"], out
     else:
         raise SystemExit(f"unknown scenario {name}")
+    worker = rss_kib(resource.RUSAGE_CHILDREN)
     out.update(scenario=name, wall_s=time.perf_counter() - start, baseline_rss_kib=baseline,
-               peak_rss_kib=rss_kib())
+               peak_rss_kib=max(rss_kib(), worker), service_peak_rss_kib=rss_kib(),
+               worker_peak_rss_kib=worker)
     return out
 
 
@@ -232,6 +269,12 @@ def run(level: str, samples: int, cycles: int, inject_leak: bool, out: Path,
                 runs.append(sample)
             measures = {key: summary([float(r[key]) for r in runs])
                         for key in ("wall_s", "peak_rss_kib")}
+            if name == "cancel":
+                timed = [r["cancel_s"] for r in runs if r["cancel_s"] is not None]
+                if timed:
+                    measures["cancel_s"] = summary(timed)
+            measures["worker_peak_rss_kib"] = summary([float(r["worker_peak_rss_kib"])
+                                                       for r in runs])
             if name == "author":
                 measures["first_model_s"] = summary([r["first_model_s"] for r in runs])
             if name == "cycles":

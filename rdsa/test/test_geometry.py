@@ -514,3 +514,48 @@ def test_rigid_transforms_round_trip():
                    for a, b in zip(r, s, strict=True))
         one = multiply(m, invert(m))
         assert all(abs(one[i][j] - (i == j)) < 1e-12 for i in range(4) for j in range(4))
+
+
+# #333: memory ------------------------------------------------------------------------------
+
+
+def test_low_memory_and_shared_bytes_give_the_same_inventory(roots, monkeypatch):
+    """Same bytes are decoded once; low_memory decodes a bound mesh again when it binds it.
+    The answer is identical either way."""
+    import rdsa.geometry.ingest as ingest
+
+    source, output = roots
+    (source / "visual").mkdir()
+    (source / "visual" / "tip.stl").write_text(stl(cube(100.0)))
+    (source / "copy.stl").write_text(stl(cube(100.0)))  # the same bytes
+    defn = definition({"tip": [mesh_geometry("look", "visual", "visual/tip.stl", "mm")]})
+    real, calls = ingest.decode, []
+
+    def counting(path, *args, **kwargs):
+        calls.append(Path(path).name)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(ingest, "decode", counting)
+    normal = inventory(Workspace(source, output), definition=defn)
+    decoded_normal = list(calls)
+    calls.clear()
+    seen: list[str] = []
+    low = inventory(Workspace(source, output), definition=defn, low_memory=True,
+                    progress=seen.append)
+    assert low == normal
+    assert decoded_normal.count("tip.stl") + decoded_normal.count("copy.stl") == 1
+    assert calls.count("tip.stl") + calls.count("copy.stl") == 2  # once, and again to bind it
+    assert seen and set(seen) <= {a.path for a in normal.assets}
+    assert normal.asset("copy.stl").measurement == normal.asset("visual/tip.stl").measurement
+
+
+def test_a_skipped_mesh_and_its_copies_are_listed_unread(roots):
+    source, output = roots
+    (source / "big.stl").write_text(stl(cube(100.0)))
+    (source / "big_copy.stl").write_text(stl(cube(100.0)))
+    found = inventory(Workspace(source, output), skip=["big.stl"])
+    assert found.asset("big.stl").measurement is None and found.asset("big.stl").sha256
+    assert found.asset("big_copy.stl").measurement is None
+    twin = [d for d in found.diagnostics if d.code == "MESH_NOT_READ"]
+    assert [(d.entity, d.observed) for d in twin] == [("big_copy.stl", "big.stl")]
+    assert found.asset("cube_100mm.stl").measurement.triangles == 12
