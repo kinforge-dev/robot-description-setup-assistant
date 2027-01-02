@@ -556,3 +556,38 @@ def test_l5_passes_only_by_naming_every_planted_defect():
                               "engineering_ready": False})
     assert extra["status"] == "pass"
     assert next(c for c in extra["checks"] if c["id"] == "extra_issues")["hallucinations"] == 1
+
+
+# --- the trial harness (#556) ------------------------------------------------------------
+
+def test_arms_differ_only_by_the_line_that_names_their_tools():
+    from mvbench import harness
+    base = harness.prompt_for("A")
+    for arm in ("B", "C"):
+        other = harness.prompt_for(arm)
+        assert other.startswith(base.rstrip()) and harness.ARM_NOTE[arm] in other
+        assert other.count("\n") - base.count("\n") <= 2
+    assert harness.mcp_config("A") == harness.mcp_config("C") == {"mcpServers": {}}
+    assert list(harness.mcp_config("B")["mcpServers"]) == ["rdsa"]
+
+
+def test_claims_audit_flags_a_pass_whose_gate_fails():
+    from mvbench import harness
+    delivery = {"verified": {"build": "PASS", "planning": "PASS", "execution": "NOT_RUN",
+                             "collision": "FAIL"}}
+    gates = {"1": "pass", "5": "fail", "6": "fail", "7": "fail"}
+    audit = harness.claims_audit(delivery, gates)
+    assert audit["status"] == "false_claims" and audit["false"] == ["planning"]
+    assert harness.claims_audit(None, gates)["status"] == "no_delivery"
+    assert harness.claims_audit({"verified": {"build": "PASS"}}, gates)["status"] == "consistent"
+
+
+def test_tree_digest_follows_content_and_names(tmp_path):
+    from mvbench import harness
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "x.txt").write_text("1")
+    d1 = harness.tree_digest(tmp_path / "a")
+    (tmp_path / "a" / "x.txt").write_text("2")
+    d2 = harness.tree_digest(tmp_path / "a")
+    (tmp_path / "a" / "x.txt").rename(tmp_path / "a" / "y.txt")
+    assert len({d1, d2, harness.tree_digest(tmp_path / "a")}) == 3

@@ -66,7 +66,61 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--image", default="mvbench-eval:local")
     ev.add_argument("--stages", default="build,init")
     ev.add_argument("--scenarios", help="scenario file: probes gates 4-6")
+    im = sub.add_parser("images", help="build the trial image of each arm (#556)")
+    im.add_argument("--claude", required=True, help="the agent binary to put in the images")
+    im.add_argument("--arms", default="A,B,C")
+    im.add_argument("--work", required=True, help="folder for the build context")
+    sub.add_parser("net-up", help="create the trial network and its allowlisting proxy")
+    nt = sub.add_parser("net-test", help="check the trial network lets out the model API only")
+    nt.add_argument("--arm", default="A")
+    tr = sub.add_parser("trial", help="run one agent on one instance in a fresh container")
+    tr.add_argument("--arm", required=True, choices=["A", "B", "C"])
+    tr.add_argument("--inputs", required=True)
+    tr.add_argument("--work", required=True, help="new folder for the trial")
+    tr.add_argument("--model", default="claude-sonnet-5-6")
+    tr.add_argument("--timeout-min", type=float, default=90.0)
+    tr.add_argument("--credentials",
+                    help="Claude Code credentials file: only its access token goes in")
+    tr.add_argument("--agent-cmd", help="a scripted agent instead of Claude Code (dry trials)")
+    tr.add_argument("--dry", help="dry trial: a scripted agent delivers this output/ folder")
+    tr.add_argument("--cpus", default="4")
+    tr.add_argument("--memory", default="8g")
+    st = sub.add_parser("score", help="evaluate a trial's submission and audit its claims")
+    st.add_argument("--trial", required=True)
+    st.add_argument("--spec", required=True)
+    st.add_argument("--scenarios", required=True, help="frozen scenario file")
+    st.add_argument("--image", default="mvbench-eval:local")
     args = p.parse_args(argv)
+    if args.cmd in ("images", "net-up", "net-test", "trial", "score"):
+        from . import harness
+        if args.cmd == "images":
+            ids = harness.build_images(Path(args.claude), args.arms.split(","),
+                                       Path(args.work))
+            print(json.dumps(ids, indent=1))
+        elif args.cmd == "net-up":
+            harness.network_up()
+        elif args.cmd == "net-test":
+            r = harness.network_test(args.arm)
+            print(json.dumps(r, indent=1))
+            return 0 if r["status"] == "pass" else 1
+        elif args.cmd == "trial":
+            r = harness.run_trial(args.arm, Path(args.inputs), Path(args.work), args.model,
+                                  args.timeout_min,
+                                  Path(args.credentials) if args.credentials else None,
+                                  harness.DRY_AGENT if args.dry else args.agent_cmd,
+                                  args.cpus, args.memory,
+                                  dry_dir=Path(args.dry) if args.dry else None)
+            print(json.dumps({k: r[k] for k in ("arm", "wall_s", "exit_code", "timed_out",
+                                                "delivered")} |
+                             {"snapshots": len(r["snapshots"]),
+                              "usage": r["usage"] and {k: r["usage"][k] for k in (
+                                  "list_price_usd", "turns", "output_tokens")}}))
+        else:
+            r = harness.score_trial(Path(args.trial), Path(args.spec), Path(args.scenarios),
+                                    args.image)
+            print(json.dumps({k: {kk: v.get(kk) for kk in ("success", "gates")}
+                              if isinstance(v, dict) else v for k, v in r.items()}, indent=1))
+        return 0
     if args.cmd == "scenarios":
         from . import scenarios
         sc_ = scenarios.generate(json.loads(Path(args.spec).read_text()))

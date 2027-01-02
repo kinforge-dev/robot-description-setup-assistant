@@ -415,6 +415,46 @@ def _candidate(level: str, instance: int, key: bytes, attempt: int) -> dict[str,
     return spec
 
 
+def pick_place_poses(wc: dict[str, Any]) -> dict[str, np.ndarray]:
+    """The TCP poses of the pick and place in world: top-down, jaws across the part's x."""
+    out = {}
+    for key in ("pick", "place"):
+        yaw = math.radians(wc[key]["yaw_deg"])
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        for name, dz in (("", 0.0), ("_approach", wc["approach_m"]), ("_lift", wc["lift_m"])):
+            m = np.eye(4)
+            m[:3, 0], m[:3, 1], m[:3, 2] = [-s_, c, 0.0], [c, s_, 0.0], [0.0, 0.0, -1.0]
+            m[:3, 3] = [*wc[key]["xyz_m"][:2], wc[key]["xyz_m"][2] + dz]
+            out[key + name] = m
+    return out
+
+
+def unreachable_poses(spec: dict[str, Any], first: bool = False) -> list[str]:
+    """The pick-and-place poses the ground truth finds no collision-free joints for (first:
+    stop at the first one)."""
+    t = Truth(spec)
+    wc = spec["workcell"]
+    world = [g.Box(o["size_m"], g.pose(o["xyz_m"], [math.radians(v) for v in o["rpy_deg"]]),
+                   o["name"]) for o in wc["obstacles"]]
+    home_pairs = t.colliding_pairs(t.home()) | t.adjacent()
+
+    def ok(q: dict[str, float]) -> bool:
+        boxes = t.boxes(q)
+        if any(g.boxes_overlap(b, o, -0.003) for _l, b in boxes for o in world):
+            return False
+        return not (t.colliding_pairs(q) - home_pairs)
+
+    out = []
+    # the poses nearest the table first: they fail most often
+    for k, (name, m) in enumerate(sorted(pick_place_poses(wc).items(),
+                                         key=lambda kv: kv[1][2, 3])):
+        if t.ik(m, seed=k, tries=20, ok=ok) is None:
+            out.append(name)
+            if first:
+                break
+    return out
+
+
 def _workcell_l1(rng: Rng, truth: Truth) -> dict[str, Any]:
     fake = {"arm": {"joints": [{}, {"a_m": 0.6127}, {}, {"d_m": 0.57155}]},
             "mount": truth.spec["mount"]}

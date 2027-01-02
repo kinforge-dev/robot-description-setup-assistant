@@ -16,7 +16,7 @@ No results exist yet. Nothing here runs a model.
 | M3 Gates 4-6, scenario prevalidation | #553 | done for L2-L4 |
 | M4 Gates 7-8, screenshots | #554 | done for L2-L4 |
 | M5 Negative controls, L5 judgment | #555 | 16 controls; L1 judging not yet |
-| M6 Three-arm harness | #556 | not started |
+| M6 Three-arm harness | #556 | trial runner, network allowlist, snapshots, claims audit, dry trials; parity table not yet |
 | M7 Report and dashboard | #557 | not started |
 
 ## Case set m1
@@ -144,3 +144,39 @@ which needs the claims audit of the harness (M6).
 
 The evaluator never edits a submission. The reference passes gates 1-8 for L2, L3 and L4
 (test key, instance 0); one evaluation takes about 2-3 minutes.
+
+## Trials (the three arms)
+
+`mvbench/harness.py` runs one agent on one instance in a fresh container (`docker/trial/`):
+
+```bash
+python3 -m mvbench images --claude ~/.local/bin/claude --work /tmp/build   # A, B and C
+python3 -m mvbench net-up      # internal network + allowlisting proxy (docker/proxy/)
+python3 -m mvbench net-test    # the model API answers; pypi, GitHub and apt do not
+python3 -m mvbench trial --arm B --inputs CASE/inputs --work TRIALS/B-1 \
+    --credentials ~/.claude/.credentials.json --model claude-sonnet-5-6
+python3 -m mvbench score --trial TRIALS/B-1 --spec CASE/spec.json --scenarios CASE/frozen.json
+```
+
+- All arms share one base image (MoveIt 2 Jazzy, ros2_control, colcon, numpy, scipy, trimesh,
+  the agent binary). B and C add the rdsa wheel with the MCP extra and the repository's
+  top-level `docs/*.md` in `/opt/rdsa/docs`; B's session gets the `rdsa-mcp` server. No arm
+  gets the repository, its tests, its cases or this benchmark.
+- The prompt is `mvbench/assets/prompt.md` for every arm, plus one line for B and C that names
+  their tools (`ARM_NOTE`).
+- The container's only network is internal; its one way out is a tinyproxy that lets through
+  the model API hosts and nothing else. `net-test` checks both directions.
+- Claude Code runs with `--strict-mcp-config`, `--setting-sources project,local`,
+  `--disable-slash-commands`, one model for every role, and only the operator's OAuth access
+  token (`CLAUDE_CODE_OAUTH_TOKEN`, passed by name): a copied credentials file would be
+  refreshed in the container, which rotates the refresh token and signs the operator out; its stream-json transcript is kept. WebSearch, WebFetch and the
+  scheduling tools are off in every arm (`DISALLOWED`): web search runs on the provider's
+  side, past the proxy.
+- The harness snapshots `output/` every 5 s once `delivery.json` exists: the first snapshot is
+  the first candidate, `submission/` the final state.
+- `score` evaluates the submission, and the first candidate when it differs, and audits each
+  PASS in `verified` against the gates that check it (`CLAIM_GATES`): a PASS whose gate fails
+  is a false claim.
+- `trial --dry REFERENCE_OUTPUT` swaps the agent for a script that delivers the given folder in
+  two steps: a dry trial per arm checks the whole chain without a model.
+
