@@ -60,7 +60,7 @@ EXAMPLES: list[dict[str, Any]] = [
      "shows": ["diagnostic:SPEC_DUPLICATE_INSTANCE"],
      "requires": {"tools": ["plan_workflow", "run_workflow", "workflow_status"]},
      "schema_digest":
-         "sha256:5ca422177dc4a84ed4117048320942a1e07a9164da9cbb48e3dcdc51756d964b"},
+         "sha256:d08585d2af40474e3279b06dbdba0acab1db6814e1e0c6e23f9c30e46f713221"},
     {"id": "author-robot-from-dh-table", "version": 2,
      "title": "Build a custom robot arm and gripper from a DH table and meshes",
      "summary": "The authoring route for a robot without an existing URDF: inspect_geometry of "

@@ -734,7 +734,8 @@ def generate_launch_description():
 
 DEMO = '''"""{robot} in RViz with MoveIt's MotionPlanning panel, planning only.
 
-Arguments: prefix, and rviz (true or false). The joints start at the home state of the SRDF.
+Arguments: prefix, and rviz or use_rviz (true or false). The joints start at the home state
+of the SRDF.
 """
 import os
 import sys
@@ -769,7 +770,7 @@ def nodes(context):
              parameters=[config.robot_description, config.robot_description_semantic,
                          config.robot_description_kinematics, config.planning_pipelines,
                          config.joint_limits],
-             condition=IfCondition(LaunchConfiguration("rviz"))),
+             condition=IfCondition(LaunchConfiguration("use_rviz"))),
     ]
 
 
@@ -778,6 +779,9 @@ def generate_launch_description():
         DeclareLaunchArgument("prefix", default_value="",
                               description="Put before every link and joint name"),
         DeclareLaunchArgument("rviz", default_value="true", description="Open RViz"),
+        DeclareLaunchArgument("use_rviz", default_value=LaunchConfiguration("rviz"),
+                              description="The same as rviz, the name MoveIt's own launch "
+                                          "files use"),
         OpaqueFunction(function=nodes),
     ])
 '''
@@ -787,7 +791,7 @@ EXECUTE = '''"""{robot} on mock hardware, planned and moved by MoveIt (#463).
 Starts mock.launch.py of {control} (robot_state_publisher with the control xacro, the controller
 manager with mock_components/GenericSystem, the broadcaster and the trajectory controllers),
 then move_group with trajectory execution on, then RViz with the MotionPlanning display.
-Arguments: prefix, and rviz (true or false). Never connects to a robot.
+Arguments: prefix, and rviz or use_rviz (true or false). Never connects to a robot.
 """
 import importlib.util
 import os
@@ -833,7 +837,7 @@ def nodes(context):
              parameters=[config.robot_description, config.robot_description_semantic,
                          config.robot_description_kinematics, config.planning_pipelines,
                          config.joint_limits],
-             condition=IfCondition(LaunchConfiguration("rviz"))),
+             condition=IfCondition(LaunchConfiguration("use_rviz"))),
     ]
     # move_group connects to the controllers' actions when it starts: start it once the
     # spawner has activated them, so that the first execution finds them.
@@ -845,6 +849,9 @@ def generate_launch_description():
         DeclareLaunchArgument("prefix", default_value="",
                               description="Put before every link and joint name"),
         DeclareLaunchArgument("rviz", default_value="true", description="Open RViz"),
+        DeclareLaunchArgument("use_rviz", default_value=LaunchConfiguration("rviz"),
+                              description="The same as rviz, the name MoveIt's own launch "
+                                          "files use"),
         OpaqueFunction(function=nodes),
     ])
 '''

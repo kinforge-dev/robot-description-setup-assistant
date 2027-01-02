@@ -540,6 +540,9 @@ class GenerateInput(Model):
                              "pad_height_m, palm_to_tcp, ...); None for fixed_body")
     base: Placement | None = Field(default=None, description="dh_table: mount to joint 1's frame")
     tool: Placement | None = Field(default=None, description="dh_table: flange to tool point")
+    flange: Placement | None = Field(default=None, description="dh_table: where the flange is "
+                                     "in the last DH frame, such as turned about z; None: the "
+                                     "flange is the last DH frame")
     top: Placement | None = Field(default=None, description="fixed_body: where the next "
                                   "component mounts (its frame top, role flange), in the body's "
                                   "frame, such as [0, 0, height] for a pedestal's top face")
@@ -548,7 +551,8 @@ class GenerateInput(Model):
 
 def generated(context: Context, generator: str, file: str | None, id: str,
               base: Placement | None = None, tool: Placement | None = None,
-              top: Placement | None = None) -> tuple[Any, list[Diagnostic]]:
+              top: Placement | None = None, flange: Placement | None = None
+              ) -> tuple[Any, list[Diagnostic]]:
     """The definition draft_generate writes, made in memory only: build_robot checks every
     argument against it before anything is written (#530). Raises DiagnosticError."""
     import yaml
@@ -583,6 +587,7 @@ def generated(context: Context, generator: str, file: str | None, id: str,
         table = table.model_copy(update={
             "base": Transform(**base.model_dump()) if base else None,
             "tool": Transform(**tool.model_dump()) if tool else None,
+            "flange": Transform(**flange.model_dump()) if flange else None,
             "source": file})
         definition, found = dh_.build(table, id=id)
     else:
@@ -609,7 +614,7 @@ def draft_generate(context: Context, args: GenerateInput) -> Envelope:
     from rdsa.authoring import drafts
 
     definition, found = generated(context, args.generator, args.file, args.id, args.base,
-                                  args.tool, args.top)
+                                  args.tool, args.top, args.flange)
     store = _store(context, write=True)
     applied = drafts.edit(store, args.project, args.expected_revision, [
         drafts.Edit("create", args.id, definition.dump())], key=args.idempotency_key,

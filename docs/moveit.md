@@ -70,7 +70,7 @@ verify_artifact(artifact=<handle>, level="execution")   # needs Jazzy, MoveIt an
 - MoveIt loads the control xacro as its description: the description plus its `ros2_control` tag.
   `launch/execute.launch.py` starts robot_state_publisher, the controller manager and the
   spawner of the mock. Once the spawner has activated the controllers, it starts move_group with
-  execution on and without publishing a second description, then RViz (`rviz:=false` leaves it
+  execution on and without publishing a second description, then RViz (`rviz:=false`, or `use_rviz:=false` as MoveIt's own launch files name it, leaves it
   out). So a single description, with its tag, reaches the controller manager.
 - `demo.launch.py` and `move_group.launch.py` stay planning only.
 

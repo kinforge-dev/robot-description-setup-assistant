@@ -47,6 +47,9 @@ class ComponentIn(Model):
                                    "frame 0 is in the component's own frame (its mount). "
                                    "Give it even when it is zero: RDSA never assumes it")
     tool: Placement | None = Field(default=None, description="dh_table: flange to tool point")
+    flange: Placement | None = Field(default=None, description="dh_table: where the flange is "
+                                     "in the last DH frame, such as a datasheet's flange turned "
+                                     "about z; None: the flange is the last DH frame")
     top: Placement | None = Field(default=None, description="fixed_body, required: where the "
                                   "next component mounts in the body's frame (its frame top), "
                                   "such as [0, 0, 0.75] on a pedestal 0.75 m high")
@@ -408,7 +411,7 @@ def _drift(context: Context, args: BuildInput, existing: dict[str, Any]) -> list
         message, before = made
         try:
             definition, _ = generated(context, c.generator, c.file, c.id, c.base, c.tool,
-                                       c.top)
+                                       c.top, c.flange)
             now, _ = D.validate(definition.dump())
         except DiagnosticError:
             now = None  # the preflight of this call reports what is wrong with the inputs
@@ -484,7 +487,7 @@ def _preflight(context: Context, args: BuildInput, existing: dict[str, Any]
             continue
         try:
             definitions[c.id], _ = generated(context, c.generator, c.file, c.id, c.base, c.tool,
-                                       c.top)
+                                       c.top, c.flange)
         except DiagnosticError as error:
             problems += [d.model_copy(update={"path": f"components.{c.id}"
                                               + (f".{d.path}" if d.path else "")})
@@ -644,7 +647,8 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
             "generator": component.generator, "file": component.file,
             **({"base": component.base.model_dump()} if component.base else {}),
             **({"tool": component.tool.model_dump()} if component.tool else {}),
-            **({"top": component.top.model_dump()} if component.top else {})})
+            **({"top": component.top.model_dump()} if component.top else {}),
+            **({"flange": component.flange.model_dump()} if component.flange else {})})
         if made.status != "ok":
             out.revision = revision
             return stop(made)
@@ -1015,7 +1019,9 @@ def _check_tables(context: Context, args: BuildInput, out: BuildOut) -> list[Any
                 f"{component.file} cannot be read again: {problems[0].message}")))
             continue
         table = table.model_copy(update={"base": Transform(**component.base.model_dump())
-                                         if component.base else None})
+                                         if component.base else None,
+                                         "flange": Transform(**component.flange.model_dump())
+                                         if component.flange else None})
         report = dh_urdf.check(written[1], table, _prefix(args, component.id), component.file)
         out.checks.append(Checked(id=report.id, status=report.status,
                                   summary=f"{written[0]}: {report.summary}"))
@@ -1104,7 +1110,8 @@ def build_plan(context: Context, name: str, args: BuildInput) -> Any:
             "id": component.id, "generator": component.generator, "file": component.file,
             **({"base": component.base.model_dump()} if component.base else {}),
             **({"tool": component.tool.model_dump()} if component.tool else {}),
-            **({"top": component.top.model_dump()} if component.top else {})})
+            **({"top": component.top.model_dump()} if component.top else {}),
+            **({"flange": component.flange.model_dump()} if component.flange else {})})
     edits = [*_body_edits(context, args), *(e.model_dump() for e in args.edits)]
     if edits:
         last = add("edit_bodies", "edit_draft", {

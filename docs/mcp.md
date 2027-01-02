@@ -372,8 +372,8 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 ### build_robot
 
 - Input: `project`, `id`, `components` (each with `id`, `generator` `dh_table`,
-  `parallel_jaws` or `fixed_body`, `file`, `folder`, optional `base`, `tool`, `top` and
-  `prefix`, `parent` (`component` and `frame`, default `flange`) and a required `transform`),
+  `parallel_jaws` or `fixed_body`, `file`, `folder`, optional `base`, `tool`, `flange`,
+  `top` and `prefix`, `parent` (`component` and `frame`, default `flange`) and a required `transform`),
   `bodies`, `masses_file`, `edits`
   (more `edit_draft` edits, in the same batch), `targets` (default `urdf_bundle`), `profile`,
   `verify` and `deliver`.
@@ -386,6 +386,9 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   `collision_mesh` (with `collision_unit`) is a separate mesh for `<collision>` in the same
   frame (#583). Without one the visual mesh is also the collision geometry, and the answer's
   `collision_from_visual` lists those links.
+- `flange` places a `dh_table` arm's flange in its last DH frame, such as a datasheet's flange
+  turned by 90 degrees about z; without it the flange is the last DH frame. The DH check
+  compares the flange with it too.
 - `fixed_body` (#582) is one link named as the component, with no joint and no file, such as
   a pedestal under the arm. `top` is where the next component mounts, in the body's frame; it
   is the body's flange, so the arm takes the pedestal as `parent` with the default frame. Its

@@ -68,6 +68,8 @@ def test_build_robot_takes_names_a_pedestal_and_collision_meshes(tmp_path):
     for component in args["components"]:
         if component["id"] != "pedestal":
             component["prefix"] = ""
+    turn = {"translation_m": [0, 0, 0], "rpy_rad": [0, 0, 1.5707963267948966]}
+    args["components"][1]["flange"] = turn  # the pilot's flange: DH frame 6 turned about z
     built = server.call(context, TOOLS["build_robot"], args)
     assert built.status == "ok", built.diagnostics
     bundle = next(e for e in built.result.exports if e.target == "urdf_bundle")
@@ -93,6 +95,8 @@ def test_build_robot_takes_names_a_pedestal_and_collision_meshes(tmp_path):
     package = next(e for e in built.result.exports if e.target == "ros2_description")
     xacro = next((work / package.path).rglob("*.urdf.xacro")).read_text()
     assert 'mount_prefix="demo_arm_"' in xacro
+    joint = robot.find("joint[@name='flange_joint']/origin")
+    assert [float(v) for v in joint.get("rpy").split()][2] == pytest.approx(1.5707963, abs=1e-6)
     checks = {c.id: c.status for c in built.result.checks}
     assert checks["kinematics.dh_table"] == "pass", built.result.checks
 
