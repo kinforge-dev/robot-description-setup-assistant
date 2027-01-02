@@ -91,6 +91,47 @@ of 6.2 shows up as `JOB_RUNNER_ERROR` with the traceback.
 Only local runs exist. A remote runner, which would send user files to another machine, waits
 for the job interface of #269 and needs the user's approval for each artifact.
 
+## Isaac Lab configuration (#259)
+
+`isaac_lab_cfg` writes the `isaac_sim_usd` stage unchanged, and a folder `<name>_isaac_lab/`
+beside it, so that the stage keeps its digest:
+
+| File | What |
+| --- | --- |
+| `<name>_cfg.py` | `ROBOT_CFG`, an `ArticulationCfg` with prim path `{ENV_REGEX_NS}/Robot`, the USD by a path relative to the module, the initial root and joint state, one `ImplicitActuatorCfg` per group. On import it reads the digest of the stage folder again and raises if the bytes differ |
+| `isaac_lab.json` | `rdsa.isaac-lab/1`: USD digest, runtime pair, joints with limits and mimics, bodies, initial state, groups with the DOFs each one drives, and for every value its source: `caller`, `model` or `rdsa` |
+
+```json
+{
+  "isaac": {"drives": {"...": "the isaac_sim_usd options"}},
+  "actuators": {
+    "arm": {"joints": ["shoulder_.*", "elbow_joint", "wrist_[123]_joint"], "policy": "actuated",
+            "stiffness": 800, "damping": 40},
+    "gripper": {"joints": ["finger_joint"], "policy": "passive"}
+  },
+  "init_state": {"joint_pos": {"elbow_joint": 1.2}}
+}
+```
+
+Refused before writing: an expression that matches no joint, a joint in two groups, a moving
+joint (not a mimic follower) in none, an actuated group without stiffness and damping, an
+actuated joint without an effort limit in the model or the group, and an initial value outside
+the limits, including the default zero. `passive` means stiffness and damping 0, chosen.
+
+Levels:
+
+| Level | Checks | Needs |
+| --- | --- | --- |
+| `config` | `isaac_lab_config`: the stage beside it has the recorded digest, the runtime pair is 6.2.0 / 3.0, the groups cover every DOF once, gains are known, the joints are in `names.json`, the module compiles and names the digest | CPU |
+| `runtime` | `isaac_lab_config`, then `isaac_stage` and `isaac_runtime` of #256 on the same stage, then `isaac_lab_runtime` | Isaac Sim 6.2.0 with Isaac Lab 3.0.x in the same Python, NVIDIA RTX GPU |
+
+`isaac_lab_runtime` runs only after the Isaac Sim run passed on those bytes. Its runner
+(`isaac_lab_runner.py`) builds a scene with two clones, resets twice, gives clone 1 alone a
+target a quarter into each joint's range, and steps. The check passes when the clones have
+distinct prim paths, the joint names are the model's, both resets give the same state at the
+configured initial values, every state is finite, the untouched clone moves at most 1e-4, and
+the driven one moves. Another Isaac Lab version is `not_run` (`RUNTIME_ISAAC_PAIR_MISMATCH`).
+
 ## Settled from NVIDIA's source, without a GPU
 
 - Mimic joints are written as the Isaac Sim URDF importer writes them
@@ -131,3 +172,8 @@ Script: `tools/isaac_gpu_run.sh` on the test branch. The test arm has 4 DOF, one
   `q = multiplier q_ref - offset`. RDSA copies the importer; the runtime mimic check measures it.
 - Whether Isaac Sim 6.2 with PhysX also authors `NewtonMimicAPI` (6.0's importer does), which
   would put two constraints on a follower.
+- Isaac Lab beyond this one arm and 2 clones (one run passed on an L4, above). Its API is checked against the source of the v3.0.0 tag, whose README
+  pairs it with Isaac Sim 6.2: `ImplicitActuatorCfg` with `stiffness`, `damping`,
+  `effort_limit_sim`, `velocity_limit_sim`; `InitialStateCfg` `pos`, `rot`, `joint_pos`,
+  `joint_vel`; data as ProxyArray (`.torch`); `write_joint_*_to_sim_index`;
+  `set_joint_position_target_index` (deprecated in 3.0, still there); `root_view.prim_paths`.

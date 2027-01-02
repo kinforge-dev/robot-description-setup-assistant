@@ -33,7 +33,7 @@ EVERY = {"catalog", "imported", "authored", "mixed"}
 PACKAGE = {"catalog", "authored"}
 EXPECTED = {
     "gltf_scene": EVERY, "mjcf": EVERY, "sdf": EVERY, "urdf_bundle": EVERY,
-    "usd_stage": EVERY, "webots_proto": EVERY, "isaac_sim_usd": EVERY,
+    "usd_stage": EVERY, "webots_proto": EVERY, "isaac_sim_usd": EVERY, "isaac_lab_cfg": EVERY,
     "moveit_config": PACKAGE, "ros2_control_mock": PACKAGE, "ros2_description": PACKAGE,
     "urdf": {"catalog"}, "xacro": {"catalog"},
 }
