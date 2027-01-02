@@ -752,10 +752,15 @@ PROFILES: dict[str, tuple[str, ...]] = {
     "planning": ("kinematic", "geometry", "drive", "collision"),
     "dynamic": ("kinematic", "geometry", "drive", "inertial"),
 }
+# Every target of the registry has one (#495): webots_proto and isaac_lab_cfg simulate, so
+# they need what the other simulators need; ros2_control_mock needs each joint's effort and
+# velocity; gltf_scene draws the parts at their places, so it needs only their geometry (the
+# kinematic structure itself is checked by validation, at every profile).
 TARGET_PROFILES = {
     "ros2_description": "urdf", "urdf": "urdf", "urdf_bundle": "urdf", "xacro": "urdf",
     "moveit_config": "planning", "mjcf": "dynamic", "sdf": "dynamic", "usd_stage": "dynamic",
-    "isaac_sim_usd": "dynamic",
+    "isaac_sim_usd": "dynamic", "isaac_lab_cfg": "dynamic", "webots_proto": "dynamic",
+    "ros2_control_mock": "urdf", "gltf_scene": "geometry",
 }
 REQUIRED_FRAMES: dict[str, tuple[str, ...]] = {
     "arm": ("mount", "flange"), "end_effector": ("mount", "tcp"), "tool": ("mount", "tcp"),

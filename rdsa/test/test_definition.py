@@ -370,3 +370,21 @@ def test_the_shared_files_are_current(path, make):
         path.write_text(text, encoding="utf-8")
     assert path.read_text(encoding="utf-8") == text, \
         f"run RDSA_WRITE_CASES=1 pytest {Path(__file__).name} to write {path.name}"
+
+
+def test_every_registered_target_has_a_readiness_profile():
+    """#495: readiness for webots_proto failed with DEFINITION_UNKNOWN_PROFILE. Every target
+    of the registry now names one, and a simulator's needs a moving link's mass."""
+    from rdsa.targets.builtin import default_registry
+
+    ids = {found["id"] for found in default_registry().capabilities()} - {"registered"}
+    assert ids <= set(D.TARGET_PROFILES), ids - set(D.TARGET_PROFILES)
+    definition = arm()  # link 1 moves and has no inertial
+    for target in ("webots_proto", "isaac_lab_cfg"):
+        ready = readiness(definition, target)
+        assert ready.profile == "dynamic"
+        assert ["DEFINITION_MISSING_MASS", "links[1].inertial.mass_kg"] in codes(ready.questions)
+    assert readiness(definition, "ros2_control_mock").profile == "urdf"
+    scene = readiness(definition, "gltf_scene")
+    assert scene.profile == "geometry"
+    assert not [c for c in codes(scene.questions) if "INERTIA" in c[0] or "MASS" in c[0]]

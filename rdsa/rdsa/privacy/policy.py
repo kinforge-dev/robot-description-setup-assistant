@@ -290,10 +290,13 @@ class DisclosurePolicy:
     # Redaction --------------------------------------------------------------------------------
 
     def text(self, value: str) -> str:
-        """Always applied: local folders, private terms and secrets."""
+        """Always applied: local folders, private terms and secrets. An absolute path that is
+        under none of the folders RDSA was given becomes <local> too (#514): before, only a
+        field of category path was, and a diagnostic's message kept it."""
         original = value
         for folder, label in self._folders:
             value = value.replace(folder, label)
+        value = LOCAL_PATH.sub(lambda m: m.group(1) + "<local>", value)
         value = redact_environment(value)
         for pattern in SECRETS:
             value = pattern.sub(_secret, value)
@@ -358,6 +361,17 @@ class DisclosurePolicy:
             "external_endpoints": [],
             "boundaries": dict(BOUNDARIES),
         }
+
+
+# An absolute path in free text (#514): POSIX with two segments or more, such as /home/x (one
+# segment, such as /2 or /s, is too often not a path), a drive path such as C:\x, a UNC path
+# \\host\share, or a file:// URI. It starts the text, or follows a space, a quote, a bracket,
+# = or a comma, so that package://, https://host/path, a/b, m/s and <output>/x stay as they are.
+LOCAL_PATH = re.compile(
+    r"""(^|[\s"'(\[{=,;]|file://)"""
+    r"""((?:/[^\s/"'`<>|;,)\]}]+){2,}/?"""
+    r"""|[A-Za-z]:[\\/][^\s"'`<>|;,)\]}]*"""
+    r"""|\\\\[^\s\\"'`<>|]+\\[^\s"'`<>|;,)\]}]*)""")
 
 
 def _secret(match: re.Match[str]) -> str:
