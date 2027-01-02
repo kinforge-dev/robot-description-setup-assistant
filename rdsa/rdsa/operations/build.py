@@ -546,7 +546,7 @@ def _repeated_adapters(context: Context, args: BuildInput) -> list[Any]:
         try:
             params = yaml.safe_load(context.folders(write=False).input_path(
                 component.file).read_text(encoding="utf-8")) or {}
-            adapter = params.get("adapter") if isinstance(params, dict) else None
+            adapter: Any = params.get("adapter") if isinstance(params, dict) else None
             given = [*component.transform.translation_m, *component.transform.rpy_rad]
             wanted = [*adapter["translation_m"], *adapter["rpy_rad"]]
         except Exception:  # no adapter, or a file the generator already reported
