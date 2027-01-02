@@ -693,12 +693,12 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
             )}
           </div>
           <OpeningNote />
-          <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
           {notice && (
             <p className="notice" role="status">
               {notice}
             </p>
           )}
+          <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         </div>
         {chooser}
