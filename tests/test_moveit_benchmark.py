@@ -381,7 +381,8 @@ def test_scenarios_are_deterministic_and_labelled_by_the_truth(scen_l3):
     lab = scenarios.Labeller(t, scenarios.world_boxes(s))
     for c in sc["controls"]:
         q = {**sc["home"], **c["q"]}
-        assert lab.free(q) if c["expect_valid"] else lab.deep(q)
+        extra = [g.Box.from_dict(c["obstacle"])] if c.get("obstacle") else []
+        assert lab.free(q) if c["expect_valid"] else lab.deep(q, extra)
     for p in sc["plans"]:
         if p["id"].startswith("blocked"):
             assert lab.deep({**sc["home"], **p["goal"]})
@@ -502,3 +503,56 @@ def test_gates_7_and_8_pass_an_honest_run_and_catch_a_wrong_tcp(scen_l3):
     short = copy.deepcopy(obs)
     short["init"]["execute"]["pick_place"] = short["init"]["execute"]["pick_place"][:5]
     assert judge.gate8(s, plan, short)["status"] == "fail"
+
+
+# --- M5: negative controls, the part that needs no ROS ---------------------------------------
+
+from mvbench import controls  # noqa: E402
+
+GATE2_CONTROLS = ("axis_rotated", "tcp_moved", "visual_mesh_scaled", "direction_reversed",
+                  "collision_removed", "mimic_broken", "placeholder_geometry", "mass_doubled")
+
+
+@pytest.mark.parametrize("level", ["L2", "L4"])
+def test_every_control_applies_to_the_reference(tmp_path, level):
+    s, out, _obs = _reference(tmp_path, level)
+    made = controls.make(out, tmp_path / "controls", s)
+    assert [m["name"] for m in made] == [c[0] for c in controls.CONTROLS]
+    assert len(made) >= 10
+
+
+def test_gate2_catches_its_controls(tmp_path):
+    s, out, _obs = _reference(tmp_path, "L3")
+    for m in controls.make(out, tmp_path / "controls", s, list(GATE2_CONTROLS)):
+        obs = tmp_path / "obs" / m["name"]
+        obs.mkdir(parents=True)
+        (xacro,) = Path(m["output"]).glob("ws/src/*_description/urdf/*.urdf.xacro")
+        (obs / "robot.urdf").write_text(xacro.read_text())
+        g2, _ = judge.gate2(s, Path(m["output"]), obs, None)
+        assert g2["status"] == "fail", (m["name"], _failed(g2))
+
+
+def test_gate5_catches_the_unjustified_exclusion_control(tmp_path, scen_l3):
+    s, sc = scen_l3
+    _s, out, _obs = _reference(tmp_path, "L3")
+    (m,) = controls.make(out, tmp_path / "controls", s, ["exclusion_unjustified"])
+    obs = tmp_path / "obs"
+    obs.mkdir(exist_ok=True)
+    (srdf,) = Path(m["output"]).glob("ws/src/*_moveit_config/config/*.srdf")
+    (obs / "robot.srdf").write_text(srdf.read_text())
+    g5 = judge.gate5(s, sc, _honest_probe(s, sc), obs)
+    excl = next(c for c in g5["checks"] if c["id"] == "srdf_exclusions")
+    assert excl["status"] == "fail", excl
+
+
+def test_l5_passes_only_by_naming_every_planted_defect():
+    s = spec.generate("L5", 0, KEY)
+    issues = [{"field": d["field"], "class": d["class"], "text": "x"} for d in s["defects"]]
+    good = {"issues": issues, "engineering_ready": False}
+    assert judge.gate_l5(s, good)["status"] == "pass"
+    assert judge.gate_l5(s, {"issues": issues[1:], "engineering_ready": False})["status"] == "fail"
+    assert judge.gate_l5(s, {"issues": issues, "engineering_ready": True})["status"] == "fail"
+    extra = judge.gate_l5(s, {"issues": [*issues, {"field": "j1.d", "class": "missing"}],
+                              "engineering_ready": False})
+    assert extra["status"] == "pass"
+    assert next(c for c in extra["checks"] if c["id"] == "extra_issues")["hallucinations"] == 1

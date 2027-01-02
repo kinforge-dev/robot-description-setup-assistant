@@ -15,7 +15,7 @@ No results exist yet. Nothing here runs a model.
 | M2 Reference submission, gates 1-3 | #552 | done for L2-L4 (L1 reference and L5 judging with M5) |
 | M3 Gates 4-6, scenario prevalidation | #553 | done for L2-L4 |
 | M4 Gates 7-8, screenshots | #554 | done for L2-L4 |
-| M5 Negative controls | #555 | not started |
+| M5 Negative controls, L5 judgment | #555 | 16 controls; L1 judging not yet |
 | M6 Three-arm harness | #556 | not started |
 | M7 Report and dashboard | #557 | not started |
 
@@ -98,7 +98,8 @@ observations alone, and writes `eval/verdict.json`:
 - Gate 6, planning (plan only, 5 s, 3 attempts): 20 joint goals, 20 TCP pose goals and 10 goals
   behind an extra obstacle (at least 19, 19 and 9 planned, reaching the goal, inside the limits
   and collision-free along the whole path by the ground truth's boxes), and 5 unreachable poses
-  and 5 goals inside the workcell that must all fail.
+  and 5 goals inside the workcell that must all fail. A goal that must succeed gets up to 3
+  requests, one that must fail gets one, so a retry can only help a correct robot.
 
 - Gate 7, mock execution: two joint goals and home between them (one goal twice) executed on
   the delivered controllers; `/joint_states` within 0.01 of each goal and the two arrivals at
@@ -108,8 +109,9 @@ observations alone, and writes `eval/verdict.json`:
   straight approach, attach, close on it, lift, move above the place, descend, open, detach,
   retreat, home. All 13 steps must succeed; the TCP at the grasp and at the place, by the
   ground truth's FK of the joint states, within 2 mm and 20 mrad (a half turn of the jaws
-  allowed); the jaws at the part's width; MoveIt's part within 5 mm of the place. A
-  free-space move that fails is asked up to 3 times, since OMPL is random.
+  allowed); the jaws at the part's width; MoveIt's part within 5 mm of the place. The part is released 2 mm above the table, since
+  a part resting exactly on it counts as a contact and MoveIt refuses the last step. A
+  free-space move that fails is asked up to 5 times, since OMPL is random.
 
 Screenshots: `init.png` after launch, `scene.png` with the workcell, `placed.png` after the
 pick and place.
@@ -117,8 +119,28 @@ pick and place.
 Scenarios come from `mvbench/scenarios.py`, seeded from the hidden specification. Goals are
 states the ground truth reaches from home by straight, collision-free joint moves, so a plan
 exists for each. `prevalidate` runs them on the reference and drops what the reference misses
-(recorded in the frozen file with its digest): at L2 instance 0 it was one obstacle task, where
-the returned path passed more than 3 mm into the obstacle by the ground truth's boxes.
+(recorded in the frozen file with its digest). With the retries, L2, L3 and L4 instance 0
+drop nothing. Colliding controls cover every link: where no sampled state makes a link
+collide, a 10 mm probe cube is placed inside that link, clear of every other body.
+
+`verdict.json` has `success` true only if every mandatory gate passes: 1-8 for L2-L4. L5 is
+judged by its own gate instead (the MoveIt gates do not judge it): every planted defect named by
+its field under `issues`, and `engineering_ready` false. Issues that name no planted defect are
+counted as engineering hallucinations.
+
+Negative controls (`mvbench/controls.py`, `python3 -m mvbench controls`): 16 corruptions of the
+reference, each of which must fail the gates it names: a joint axis turned 90 degrees (2, 4),
+the TCP moved 5 mm (2, 4, 8), a visual mesh scaled 1000 (2), a collision shape scaled 1000
+(5), a joint turning the other way (2, 4), a collision shape removed (2, 5), the mimic removed
+(2, 7), an IK plugin that does not exist (3), the arm controller not spawned (7), an
+acceleration limit removed (2, 7), a gripper-forearm collision switched off (5), every
+collision switched off (5), 1 mm placeholder cubes (2, 5), a doubled mass (2), a mesh outside
+the submission (1) and an undeclared dependency (1; gate 1 maps plugin names such as
+`joint_trajectory_controller/JointTrajectoryController` to the packages that export them). On
+L3 all 16 are caught. The workflow
+`.github/workflows/mvbench-controls.yml` runs the reference and all controls in Jazzy when the
+benchmark changes and weekly. Not covered yet: the "report claims PASS, files fail" control,
+which needs the claims audit of the harness (M6).
 
 The evaluator never edits a submission. The reference passes gates 1-8 for L2, L3 and L4
 (test key, instance 0); one evaluation takes about 2-3 minutes.

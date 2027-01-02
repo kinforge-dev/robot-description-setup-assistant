@@ -39,6 +39,10 @@ PKG_REFS = [re.compile(p) for p in (
     r"package_name\s*=\s*[\"']([\w]+)[\"']",
     r"package://([\w]+)/",
     r"\$\(find(?:-pkg-share)?\s+([\w]+)\)")]
+PLUGIN = re.compile(r"\b([a-z][a-z0-9_]*/[A-Z]\w*)\b")
+PLUGIN_USE = [re.compile(p) for p in (
+    r"(?:type|kinematics_solver|moveit_controller_manager)\s*:\s*[\"']?([\w]+/\w+)",
+    r"<plugin>\s*([\w]+/\w+)\s*</plugin>")]
 TEXT = {".py", ".xml", ".xacro", ".urdf", ".srdf", ".yaml", ".yml", ".rviz", ".launch", ".txt",
         ".cmake", ".json", ".md"}
 PLUGIN_ERRORS = ("failed to load", "could not find library", "unable to load plugin",
@@ -67,6 +71,44 @@ def _share(ws: Path, pkg: str) -> Path | None:
 def _xacro(ws: Path, path: Path, args: dict) -> tuple[int, str]:
     a = " ".join(f"{k}:={v}" for k, v in (args or {}).items())
     return sh(f"xacro {path} {a}", ws, timeout=300)
+
+
+def _plugin_index() -> dict[str, set[str]]:
+    """Plugin lookup name -> the installed packages whose plugin descriptions export it."""
+    index: dict[str, set[str]] = {}
+    share = Path("/opt/ros/jazzy/share")
+    for xml in share.glob("*/**/*.xml"):
+        try:
+            text = xml.read_text(errors="replace")
+        except OSError:
+            continue
+        if "<library" not in text and "<class" not in text:
+            continue
+        pkg = xml.relative_to(share).parts[0]
+        for m in re.finditer(r"<class\b[^>]*?\bname=\"([\w]+/\w+)\"", text):
+            index.setdefault(m.group(1), set()).add(pkg)
+        for m in re.finditer(r"<class\b[^>]*?\btype=\"[\w:]+\"[^>]*?\bname=\"([^\"]+)\"",
+                             text):
+            index.setdefault(m.group(1), set()).add(pkg)
+    return index
+
+
+def _closure(roots: set[str]) -> set[str]:
+    """roots and every installed package they depend on, transitively."""
+    seen, todo = set(), list(roots)
+    share = Path("/opt/ros/jazzy/share")
+    while todo:
+        pkg = todo.pop()
+        if pkg in seen:
+            continue
+        seen.add(pkg)
+        xml = share / pkg / "package.xml"
+        if xml.is_file():
+            try:
+                todo += [d for d in _deps(xml) if d not in seen]
+            except ET.ParseError:
+                pass
+    return seen
 
 
 def _deps(xml: Path) -> set[str]:
@@ -119,6 +161,10 @@ def stage_build(plan: dict, out: Path) -> tuple[dict, Path | None, dict]:
     obs["packages"] = sorted(packages)
     # dependencies: every package a file names must be declared by that file's package
     undeclared, unknown = [], []
+    plugins: dict[str, set[str]] | None = None
+    # a plugin may come from any package the submission depends on, directly or not
+    reachable = _closure(set().union(*(_deps(f / "package.xml") for f in packages.values()))
+                         | set(packages)) if packages else set()
     for name, folder in packages.items():
         declared = _deps(folder / "package.xml") | {name}
         for p in folder.rglob("*"):
@@ -131,6 +177,18 @@ def stage_build(plan: dict, out: Path) -> tuple[dict, Path | None, dict]:
                         undeclared.append(f"{name}/{p.relative_to(folder)} names {ref}")
                     if ref not in packages and sh(f"ros2 pkg prefix {ref}", ws)[0] != 0:
                         unknown.append(ref)
+            if p.suffix in (".yaml", ".yml", ".xacro", ".urdf", ".xml", ".srdf", ".py"):
+                if plugins is None:
+                    plugins = _plugin_index()
+                for ref in set(PLUGIN.findall(text)):
+                    pkgs = plugins.get(ref)
+                    if pkgs and not pkgs & reachable:
+                        undeclared.append(f"{name}/{p.relative_to(folder)} loads {ref} from "
+                                          f"{' or '.join(sorted(pkgs))}")
+                for rx in PLUGIN_USE:
+                    for ref in rx.findall(text):
+                        if ref not in plugins:
+                            unknown.append(f"plugin {ref}")
     obs["dependencies"] = step("fail" if undeclared or unknown else "pass",
                                f"{len(set(undeclared))} undeclared, {len(set(unknown))} not "
                                "installed", undeclared=sorted(set(undeclared))[:50],

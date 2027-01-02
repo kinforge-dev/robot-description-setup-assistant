@@ -10,6 +10,7 @@ import math
 import time
 
 PLAN_TIME_S = 5.0
+PLAN_TRIES = 3
 PLAN_ATTEMPTS = 3
 
 
@@ -158,10 +159,14 @@ def run(node, scen: dict, manifest: dict, log) -> dict:
     time.sleep(1.0)
     controls = []
     for c in scen["controls"]:
+        if c.get("obstacle"):
+            _apply(node, scene_c, [_box_object(c["obstacle"], frame)])
         req = GetStateValidity.Request()
         req.robot_state = _state({**home, **c["q"]})
         req.group_name = ""
         res = _call(node, val_c, req) if val_c.service_is_ready() else None
+        if c.get("obstacle"):
+            _apply(node, scene_c, [_box_object(c["obstacle"], frame, remove=True)])
         controls.append({"valid": bool(res.valid) if res else None,
                          "contacts": sorted({f"{x.contact_body_1}|{x.contact_body_2}"
                                              for x in (res.contacts if res else [])})})
@@ -219,26 +224,34 @@ def run(node, scen: dict, manifest: dict, log) -> dict:
         r.goal_constraints = [cons]
         goal.planning_options.plan_only = True
         t0 = time.time()
-        send = act.send_goal_async(goal)
-        rclpy.spin_until_future_complete(node, send, timeout_sec=10)
-        handle = send.result()
-        if handle is None or not handle.accepted:
-            rec["error"] = "goal not accepted"
-        else:
+        # OMPL and IK sampling are random: a goal that must succeed gets PLAN_TRIES requests,
+        # one that must fail gets one, so a retry can only help a correct robot
+        tries = PLAN_TRIES if task.get("must_succeed", True) else 1
+        for n_try in range(1, tries + 1):
+            rec["tries"] = n_try
+            send = act.send_goal_async(goal)
+            rclpy.spin_until_future_complete(node, send, timeout_sec=10)
+            handle = send.result()
+            if handle is None or not handle.accepted:
+                rec["error"] = "goal not accepted"
+                break
             fut = handle.get_result_async()
             rclpy.spin_until_future_complete(node, fut, timeout_sec=PLAN_TIME_S * 3 + 20)
             res = fut.result()
             if res is None:
                 rec["error"] = "no result in time"
-            else:
-                result = res.result
-                jt = result.planned_trajectory.joint_trajectory
-                rec["code"] = result.error_code.val
-                rec["planning_time"] = result.planning_time
-                rec["joint_names"] = list(jt.joint_names)
-                rec["points"] = [[float(v) for v in p.positions] for p in jt.points]
-                rec["times"] = [p.time_from_start.sec + p.time_from_start.nanosec * 1e-9
-                                for p in jt.points]
+                continue
+            rec.pop("error", None)
+            result = res.result
+            jt = result.planned_trajectory.joint_trajectory
+            rec["code"] = result.error_code.val
+            rec["planning_time"] = result.planning_time
+            rec["joint_names"] = list(jt.joint_names)
+            rec["points"] = [[float(v) for v in p.positions] for p in jt.points]
+            rec["times"] = [p.time_from_start.sec + p.time_from_start.nanosec * 1e-9
+                            for p in jt.points]
+            if rec["code"] == 1:
+                break
         rec["wall_s"] = round(time.time() - t0, 2)
         if extra:
             _apply(node, scene_c, [_box_object(extra, frame, remove=True)])

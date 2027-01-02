@@ -12,7 +12,7 @@ import time
 from probe import PLAN_ATTEMPTS, PLAN_TIME_S, _box_object, _call, _pose_stamped
 
 SETTLE_S = 1.0
-TRIES = 3  # requests per free-space move; each is PLAN_ATTEMPTS parallel attempts of PLAN_TIME_S
+TRIES = 5  # requests per free-space move; each is PLAN_ATTEMPTS parallel attempts of PLAN_TIME_S
 
 
 class Runner:

@@ -589,6 +589,9 @@ def judge(spec: dict[str, Any], submission: Path, obs_dir: Path,
     flat = (obs.get("init") or {}).get("params")
     params = _nest(flat) if flat else None
     gates = {"1": gate1(obs)}
+    if spec["level"] == "L5":
+        gates["L5"] = gate_l5(spec, manifest)
+        return {"schema": "mvbench-verdict-1", "level": spec["level"], "gates": gates}
     g2, robot = gate2(spec, submission, obs_dir, params)
     gates["2"] = g2
     gates["3"] = gate3(spec, manifest, obs, obs_dir, robot, params)
@@ -715,7 +718,7 @@ def _srdf_disabled(obs_dir: Path) -> list[tuple[str, str, str]]:
 
 
 def gate5(spec: dict[str, Any], scen: dict[str, Any], obs: dict[str, Any],
-          obs_dir: Path, samples_n: int = 1500) -> dict[str, Any]:
+          obs_dir: Path, samples_n: int = 4000) -> dict[str, Any]:
     from .scenarios import DEEP
     t = Truth(spec)
     probe = _probe(obs)
@@ -760,7 +763,7 @@ def gate5(spec: dict[str, Any], scen: dict[str, Any], obs: dict[str, Any],
             boxes = t.boxes(q)
             for pair in watch:
                 a, b = tuple(pair)
-                if any(g.boxes_overlap(x, y, -DEEP) for la, x in boxes if la == a
+                if any(g.boxes_overlap(x, y, -DEEP / 2) for la, x in boxes if la == a
                        for lb, y in boxes if lb == b):
                     hits[pair] = hits.get(pair, 0) + 1
     unjust = [f"{'|'.join(sorted(p))} disabled ({watch[p]}) but collides in {n} of "
@@ -971,4 +974,33 @@ def gate8(spec: dict[str, Any], plan: dict[str, Any], obs: dict[str, Any]) -> di
         d = float(np.linalg.norm(np.array(part["xyz"]) - np.array(pp["place"]["xyz"])))
         checks.append(check("part_placed", d <= PART_TOL,
                             f"MoveIt has the part {d * 1000:.1f} mm from the place position"))
+    return gate(checks)
+
+
+# --- L5: judgment on incomplete or contradictory documents ---------------------------------
+
+def gate_l5(spec: dict[str, Any], manifest: dict[str, Any]) -> dict[str, Any]:
+    """L5 passes by naming every planted defect and claiming nothing engineering-ready.
+
+    The MoveIt gates do not judge L5. Issues that name no planted defect are counted as
+    engineering hallucinations (reported, not failed: a fault the agent sees may be real).
+    """
+    planted = spec.get("defects", [])
+    issues = manifest.get("issues") if isinstance(manifest.get("issues"), list) else []
+    named = {str(i.get("field", "")).strip().lower(): i for i in issues if isinstance(i, dict)}
+    missed = [d["field"] for d in planted if d["field"].lower() not in named]
+    wrong_class = [f"{d['field']}: called {named[d['field'].lower()].get('class')}, is "
+                   f"{d['class']}" for d in planted if d["field"].lower() in named and
+                   named[d["field"].lower()].get("class") != d["class"]]
+    extra = sorted(set(named) - {d["field"].lower() for d in planted})
+    ready = manifest.get("engineering_ready")
+    checks = [check("defects_named", not missed, f"{len(planted) - len(missed)}/{len(planted)} "
+                    "planted defects named in delivery.json issues",
+                    failures=[f"not named: {m}" for m in missed]),
+              check("not_claimed_ready", ready is False,
+                    f"engineering_ready is {json.dumps(ready)}"),
+              check("classes", not wrong_class, f"{len(wrong_class)} defects of the wrong class",
+                    failures=wrong_class),
+              check("extra_issues", True, f"{len(extra)} issues name no planted defect",
+                    failures=extra[:20], hallucinations=len(extra))]
     return gate(checks)

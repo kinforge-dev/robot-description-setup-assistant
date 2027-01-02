@@ -75,5 +75,9 @@ def evaluate(spec: dict[str, Any], submission: Path, out: Path, image: str = IMA
     verdict["observe_seconds"] = round(time.time() - t0, 1)
     gates = verdict.get("gates", {})
     verdict["passed_gates"] = sorted(k for k, v in gates.items() if v["status"] == "pass")
+    # success: every mandatory gate passes; a weighted score never stands in for one
+    need = ["L5"] if spec["level"] == "L5" else [str(k) for k in range(1, 9)]
+    verdict["mandatory_gates"] = need
+    verdict["success"] = all(gates.get(k, {}).get("status") == "pass" for k in need)
     (out / "verdict.json").write_text(json.dumps(verdict, indent=1, default=str))
     return verdict

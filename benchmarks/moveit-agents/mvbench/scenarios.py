@@ -116,6 +116,25 @@ def _pose(m: np.ndarray) -> dict[str, list[float]]:
             "quat": [round(float(v), 12) for v in g.quat(m)]}
 
 
+def _probe_cube(t: Truth, lab: Labeller, home: dict[str, float], link: str) -> g.Box | None:
+    """A 10 mm cube inside one of link's boxes at home, at least 5 mm from everything else."""
+    mine = [b for lk, b in t.boxes(home) if lk == link]
+    others = [b for lk, b in t.boxes(home) if lk != link] + lab.world
+    grid = np.linspace(-0.4, 0.4, 5)
+    for b in mine:
+        if min(b.size) <= 0.015:
+            continue
+        for fx in grid:
+            for fy in grid:
+                for fz in grid:
+                    local = np.array([fx * b.size[0], fy * b.size[1], fz * b.size[2]])
+                    centre = b.pose[:3, :3] @ local + b.pose[:3, 3]
+                    cube = g.Box([0.01, 0.01, 0.01], g.trans(*centre), f"probe_{link}")
+                    if not any(g.boxes_overlap(cube, o, 0.0025) for o in others):
+                        return cube
+    return None
+
+
 def generate(spec: dict[str, Any], counts: dict[str, int] | None = None) -> dict[str, Any]:
     if spec["level"] not in ("L2", "L3", "L4", "L5"):
         raise ValueError("scenarios cover the generated robots, L2-L5")
@@ -167,9 +186,30 @@ def generate(spec: dict[str, Any], counts: dict[str, int] | None = None) -> dict
         q = draw_free()
         out["ik"].append({"pose": _pose(t.link_frames(q)["tcp"]), "from": _vec(q)})
     controls = [{"q": _vec(draw_free()), "expect_valid": True} for _ in range(n["free"])]
+    # colliding states: first one for every link that can collide at all, so that a link
+    # without collision geometry is seen, then random ones
     hits = 0
+    for link in sorted(spec.get("bodies", {})):
+        if hits >= n["colliding"]:
+            break
+        for _ in range(20000):
+            q = draw()
+            deep = [p for p in lab.deep(q) if link in p]
+            if deep:
+                controls.append({"q": _vec(q), "expect_valid": False, "link": link,
+                                 "pairs": sorted({"|".join(sorted(p)) for p in lab.deep(q)})})
+                hits += 1
+                break
+        else:
+            # no state brings this link into deep contact: put a small box inside it at home
+            cube = _probe_cube(t, lab, home, link)
+            if cube is None:
+                continue
+            controls.append({"q": _vec(home), "expect_valid": False, "link": link,
+                             "obstacle": cube.to_dict(), "pairs": [f"{link}|{cube.name}"]})
+            hits += 1
     for _ in range(50000):
-        if hits == n["colliding"]:
+        if hits >= n["colliding"]:
             break
         q = draw()
         deep = lab.deep(q)
@@ -264,6 +304,9 @@ def freeze(scen: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# the part is released this far above the table: resting on it exactly is a contact that makes
+# MoveIt refuse the last step of the descent
+RELEASE_M = 0.002
 TOUCH_LINKS = ["palm", "finger_left", "finger_right", "pad_left", "pad_right"]
 
 
@@ -294,7 +337,7 @@ def execution(spec: dict[str, Any], scen: dict[str, Any]) -> dict[str, Any]:
         return {"xyz": [p["xyz"][0], p["xyz"][1], p["xyz"][2] + dz], "quat": p["quat"]}
 
     grasp = _grasp_pose(pick["xyz_m"], yaw_pick)
-    put = _grasp_pose(place["xyz_m"], yaw_place)
+    put = _grasp_pose([*place["xyz_m"][:2], place["xyz_m"][2] + RELEASE_M], yaw_place)
     grip = obj["size_m"][0] / 2 - gr["closed_gap_m"] / 2
     part = {"name": obj["name"], "size_m": obj["size_m"], "xyz_m": pick["xyz_m"],
             "rpy_rad": [0.0, 0.0, yaw_pick]}

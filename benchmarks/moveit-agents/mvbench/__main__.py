@@ -52,6 +52,13 @@ def main(argv: list[str] | None = None) -> int:
     pv.add_argument("--work", required=True, help="folder to create for the reference run")
     pv.add_argument("--out", required=True, help="frozen scenario file to write")
     pv.add_argument("--image", default="mvbench-eval:local")
+    nc = sub.add_parser("controls", help="negative controls: corrupt the reference, must fail")
+    nc.add_argument("--spec", required=True)
+    nc.add_argument("--scenarios", required=True, help="frozen scenario file")
+    nc.add_argument("--reference", required=True, help="the reference output/ folder")
+    nc.add_argument("--work", required=True)
+    nc.add_argument("--only", help="comma-separated control names")
+    nc.add_argument("--image", default="mvbench-eval:local")
     ev = sub.add_parser("evaluate", help="freeze, observe in Jazzy and judge a submission")
     ev.add_argument("--spec", required=True)
     ev.add_argument("--submission", required=True, help="the output/ folder")
@@ -82,6 +89,16 @@ def main(argv: list[str] | None = None) -> int:
               f"{frozen['digest'][:16]}")
         return 1 if ref["blocking"] or any(st != "pass" for k, st in ref["gates"].items()
                                            if k in ("1", "2", "3", "5", "7", "8")) else 0
+    if args.cmd == "controls":
+        from . import controls
+        s = json.loads(Path(args.spec).read_text())
+        scen = json.loads(Path(args.scenarios).read_text())
+        rep = controls.run(s, scen, Path(args.reference), Path(args.work), args.image,
+                           args.only.split(",") if args.only else None)
+        for r in rep["controls"]:
+            print(f"{'caught' if r['caught'] else 'MISSED':7} {r['name']:22} must fail "
+                  f"{','.join(r['must_fail']):6} gates {r['gates']}")
+        return 0 if rep["all_caught"] else 1
     if args.cmd == "reference":
         from . import reference
         s = json.loads(Path(args.spec).read_text())

@@ -1,0 +1,70 @@
+name: MoveIt benchmark evaluator
+
+# The evaluator of benchmarks/moveit-agents (#550) in ROS 2 Jazzy: the reference delivery must
+# pass all eight gates, and every negative control must fail the gates it names (#555).
+# About an hour, so it runs only when the benchmark changes, weekly, and by hand.
+on:
+  pull_request:
+    paths:
+      - benchmarks/moveit-agents/**
+      - benchmarks/mcp-agents/agentbench/urdf.py
+      - .github/workflows/mvbench-controls.yml
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      level:
+        description: Level of the test-key instance (L2, L3 or L4)
+        default: L3
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mvbench-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  evaluator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      LEVEL: ${{ inputs.level || 'L3' }}
+      W: /tmp/mvbench
+    defaults:
+      run:
+        working-directory: benchmarks/moveit-agents
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the judge's dependencies
+        run: pip install numpy pyyaml
+      - name: Build the evaluator image
+        run: docker build -t mvbench-eval:local docker
+      - name: Draw the case and its scenarios (public test key)
+        run: |
+          python3 -m mvbench generate --level "$LEVEL" --instance 0 --test-key \
+            --inputs "$W/inputs" --spec "$W/spec.json"
+          python3 -m mvbench scenarios --spec "$W/spec.json" --out "$W/scen.json"
+      - name: Reference passes gates 1-8 (prevalidation)
+        run: |
+          python3 -m mvbench prevalidate --spec "$W/spec.json" --inputs "$W/inputs" \
+            --scenarios "$W/scen.json" --work "$W/ref" --out "$W/frozen.json"
+      - name: Every negative control fails its gates
+        run: |
+          python3 -m mvbench controls --spec "$W/spec.json" --scenarios "$W/frozen.json" \
+            --reference "$W/ref/output" --work "$W/controls"
+      - name: Keep the verdicts and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mvbench-${{ env.LEVEL }}
+          path: |
+            ${{ env.W }}/frozen.json
+            ${{ env.W }}/ref/eval/verdict.json
+            ${{ env.W }}/ref/eval/observations/*.png
+            ${{ env.W }}/controls/controls.json
+            ${{ env.W }}/controls/*/eval/verdict.json
+          retention-days: 14
