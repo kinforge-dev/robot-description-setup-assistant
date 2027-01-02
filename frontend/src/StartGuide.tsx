@@ -1,7 +1,7 @@
 /**
  * The three ways in for a first-time visitor (#332): browse and assemble, author from geometry,
- * inspect a description. Each says what runs in this page and what needs RDSA on your computer,
- * and the page checks what it can see before you start.
+ * inspect a description. Each says what runs in this page and what needs RDSA on your computer.
+ * What the page can see is checked in Capabilities, which the start screen keeps behind an icon.
  */
 import { Check, Copy, RotateCw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -195,7 +195,6 @@ export function StartPaths({ onBrowse, onBuild, onDesign, draft }: StartPathsPro
           </p>
         </li>
       </ol>
-      <Capabilities />
     </div>
   );
 }

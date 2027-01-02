@@ -666,6 +666,14 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .status-fail { background: rgb(220 38 38 / 18%); color: #dc2626; }
 .status-not_run { background: rgb(107 114 128 / 20%); color: var(--ink-2); }
 .status-unknown { background: rgb(217 119 6 / 18%); color: #b45309; }
+/* Information behind icons on the start screen. */
+.start-info { display: grid; gap: 10px; width: 100%; max-width: 640px; }
+.start-info-icons { display: flex; gap: 8px; }
+.start-text .start-info-icon { width: 40px; min-height: 40px; padding: 0; border-radius: 999px; color: var(--ink-2); }
+.start-text .start-info-icon[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.start-info-icon svg { width: 20px; height: 20px; }
+.start-info-panel { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md, 10px); background: var(--surface, #fff); }
+.start-info-panel .start-source { margin: 0; }
 .start-text .capability-actions .button { min-height: 28px; padding: 0 8px; font-size: 0.8rem; }
 .designer-samples { display: grid; gap: 8px; width: 100%; max-width: 560px; text-align: left; }
 .designer-samples h3 { margin: 0; font-size: 1rem; }
