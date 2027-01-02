@@ -203,6 +203,44 @@ class Truth:
                     out.add(frozenset((la, lb)))
         return out
 
+    def ik(self, target: np.ndarray, seed: int = 0, tries: int = 40,
+           ok=None) -> dict[str, float] | None:
+        """Joints of the arm (and rail) that put the TCP at target, inside the limits, by
+        damped least squares from random starts; ok(q) may reject a solution (collisions)."""
+        names = [j for j in self.joints() if j not in ("finger_left_joint", "finger_joint")]
+        lim = self.limits()
+        lo = np.array([lim[j]["lower"] for j in names])
+        hi = np.array([lim[j]["upper"] for j in names])
+        rng = np.random.default_rng(seed)
+        base = self.home()
+
+        def err(x: np.ndarray) -> np.ndarray:
+            m = self.link_frames({**base, **dict(zip(names, x, strict=True))})["tcp"]
+            dp = target[:3, 3] - m[:3, 3]
+            r = target[:3, :3] @ m[:3, :3].T
+            ang = 0.5 * np.array([r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]])
+            return np.concatenate([dp, ang])
+
+        for k in range(tries):
+            x = np.array([base[j] for j in names]) if k == 0 else rng.uniform(lo, hi)
+            for _ in range(150):
+                e = err(x)
+                if np.linalg.norm(e[:3]) < 1e-5 and np.linalg.norm(e[3:]) < 1e-4:
+                    break
+                jac = np.empty((6, len(names)))
+                for i in range(len(names)):
+                    d = np.zeros(len(names))
+                    d[i] = 1e-6
+                    jac[:, i] = (err(x + d) - e) / -1e-6
+                step = jac.T @ np.linalg.solve(jac @ jac.T + 1e-4 * np.eye(6), e)
+                x = np.clip(x + step, lo, hi)
+            else:
+                continue
+            q = {**base, **dict(zip(names, (float(v) for v in x), strict=True))}
+            if ok is None or ok(q):
+                return q
+        return None
+
     def sanity(self) -> list[str]:
         """Why a generated candidate cannot be used, or nothing."""
         if self.l1:
