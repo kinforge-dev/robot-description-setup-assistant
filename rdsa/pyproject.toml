@@ -25,6 +25,8 @@ mcp = ["mcp>=2.3,<3"]
 web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
 sim = ["mujoco==4.2.0; python_version >= '3.11'", "usd-core==26.11; python_version >= '3.11'",
        "trimesh==5.2.6", "pycollada==0.9.3", "numpy>=1.26"]
+# The USD stage checks of the Isaac Sim target (#256); Isaac Sim itself is never a pip extra.
+isaac = ["usd-core==26.11; python_version >= '3.11'"]
 
 [project.scripts]
 rdsa-mcp = "rdsa.mcp.__main__:run"
