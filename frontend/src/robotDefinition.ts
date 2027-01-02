@@ -857,6 +857,10 @@ export const TARGET_PROFILES: Record<string, string> = {
   sdf: "dynamic",
   usd_stage: "dynamic",
   isaac_sim_usd: "dynamic",
+  isaac_lab_cfg: "dynamic",
+  webots_proto: "dynamic",
+  ros2_control_mock: "urdf",
+  gltf_scene: "geometry",
 };
 
 /** The facts a profile (or target id) still needs: ready when the list is empty. */

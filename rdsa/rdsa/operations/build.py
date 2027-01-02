@@ -163,6 +163,11 @@ class Neighbours(Model):
 
 class BuildOut(Model):
     project: str
+    status: Literal["pass", "fail", "unknown", "not_run"] = Field(default="not_run", description=(
+        "All the checks together, and the verification of each export: fail if one failed, "
+        "else unknown if one could not decide, else pass if one passed; not_run when nothing "
+        "was checked or the build stopped first. A report was made either way: fail means the "
+        "files written are wrong (#536)"))
     revision: int | None = Field(description="Of the draft, after the last edit")
     stopped_at: str | None = Field(description="The tool whose answer this is, if not ok")
     handles: dict[str, str] = Field(default_factory=dict, description="Component -> local "
@@ -314,16 +319,125 @@ def _in_drawing_frame(inertial: dict[str, Any], body: BodyIn) -> dict[str, Any]:
     return inertial
 
 
+GENERATORS = ("dh_table", "parallel_jaws")
+
+
+def _as_generated(context: Context, project: str, component: str) -> tuple[str, Any] | None:
+    """The message and the definition of the revision that last created ``component`` in the
+    draft, if draft_generate made it (its message is "<generator> <file>"): what the generator
+    gave, before any edit. None for a component created by hand or whose revision is gone."""
+    from rdsa.operations.authoring import _store
+
+    store = _store(context, write=False)
+    made = None
+    present = False
+    for number in store.open(project).history:
+        revision = store.revision(project, number)
+        now = component in revision.components
+        if now and not present:
+            made = revision
+        present = now
+    if made is None or made.message.split(" ", 1)[0] not in GENERATORS:
+        return None
+    return made.message, made.components[component]
+
+
+def _drift(context: Context, args: BuildInput, existing: dict[str, Any]) -> list[Any]:
+    """A component the draft has already, whose generator, file, file contents, base or tool
+    differ from this call's (#535). build_robot does not generate a component twice, so it
+    would export the old one: it refuses instead, before writing anything. The edits made since
+    are not compared, so they stay the caller's; the same inputs again continue as before."""
+    from rdsa.contracts import definition as D
+    from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
+    from rdsa.operations.authoring import generated
+
+    found: list[Any] = []
+    for i, c in enumerate(args.components):
+        if c.id not in existing:
+            continue
+        made = _as_generated(context, args.project, c.id)
+        where = f"components.{i}"
+        if made is None:
+            found.append(Diagnostic(
+                code="DRAFT_INPUTS_UNCHECKED", severity="warning", path=where, entity=c.id,
+                message=f"{c.id} in the draft was not made by draft_generate, or the revision "
+                        "that made it is gone, so it is used as it is, without comparing it "
+                        f"with {c.generator} {c.file}",
+                next_action="Build into a new project to generate it from this call's inputs."))
+            continue
+        message, before = made
+        try:
+            definition, _ = generated(context, c.generator, c.file, c.id, c.base, c.tool)
+            now, _ = D.validate(definition.dump())
+        except DiagnosticError:
+            now = None  # the preflight of this call reports what is wrong with the inputs
+        if now is not None and now.dump() == before.dump():
+            continue
+        found.append(Diagnostic(
+            code="DRAFT_INPUTS_CHANGED", path=where, entity=c.id,
+            expected=message, observed=f"{c.generator} {c.file}",
+            message=f"{c.id} in draft {args.project} was generated from other inputs than "
+                    f"this call's ({message}): the generator, its file, the file's contents, "
+                    "base or tool changed. Its old geometry would be exported",
+            next_action=f"Build into a new project to generate {c.id} from these inputs, or "
+                        "call again with the inputs the draft was made from."))
+    return found
+
+
+def _destinations(context: Context, args: BuildInput) -> list[Any]:
+    """Why the delivery asked for cannot be written, found before the draft is (#537): a path
+    that is taken, a URDF inside the package or the package inside it, or a target missing."""
+    from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
+
+    deliver = args.deliver
+    if deliver is None:
+        return []
+    found: list[Any] = []
+    if deliver.package and "ros2_description" not in args.targets:
+        found.append(Diagnostic(code="ARGUMENT_CONFLICT", path="deliver.package",
+                                message="a package is delivered from the ros2_description "
+                                        "export", next_action="Add ros2_description to "
+                                        "targets, or leave deliver.package out."))
+    if deliver.urdf and not {"ros2_description", "urdf_bundle"} & set(args.targets):
+        found.append(Diagnostic(code="ARGUMENT_CONFLICT", path="deliver.urdf",
+                                message="a URDF is delivered from the ros2_description or "
+                                        "urdf_bundle export", next_action="Add one of them to "
+                                        "targets, or leave deliver.urdf out."))
+    workspace = context.folders(write=False)
+    paths = {}
+    for field in ("package", "urdf"):
+        name = getattr(deliver, field)
+        if not name:
+            continue
+        try:
+            paths[field] = workspace.output_path(name)
+        except DiagnosticError as error:
+            found += [d.model_copy(update={"path": f"deliver.{field}"})
+                      for d in error.diagnostics]
+    if len(paths) == 2 and (paths["urdf"] == paths["package"]
+                            or paths["package"] in paths["urdf"].parents
+                            or paths["urdf"] in paths["package"].parents):
+        found.append(Diagnostic(code="ARGUMENT_CONFLICT", path="deliver.urdf",
+                                observed=deliver.urdf, expected=f"outside {deliver.package}",
+                                message="the URDF would be written inside the package, or the "
+                                        "package inside the URDF's path",
+                                next_action="Give the URDF a path beside the package, such as "
+                                            "robot.urdf."))
+    return found
+
+
 def _preflight(context: Context, args: BuildInput, existing: dict[str, Any]
                ) -> tuple[dict[str, Any], list[Any]]:
     """Every component this call would generate, made in memory, and every body placed in it,
     before anything is written (#530): all the problems of the arguments come back in one
-    answer, where answering them one call at a time cost three round trips (#437, pair 8)."""
+    answer, where answering them one call at a time cost three round trips (#437, pair 8).
+    Also a component of the draft made from other inputs (#535) and a delivery that cannot be
+    written (#537)."""
     from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.operations.authoring import _in_link_frames, generated
 
     definitions = {c.id: existing[c.id] for c in args.components if c.id in existing}
-    problems: list[Any] = []
+    problems: list[Any] = _drift(context, args, existing) + _destinations(context, args)
     for c in args.components:
         if c.id in definitions:
             continue
@@ -346,16 +460,15 @@ def _preflight(context: Context, args: BuildInput, existing: dict[str, Any]
     return definitions, problems
 
 
-def _deliver(context: Context, deliver: Deliver, exports: list[Exported]) -> dict[str, str]:
+def _deliver(context: Context, deliver: Deliver, exports: list[Exported],
+             done: dict[str, str]) -> None:
     """Copies of the exports where the user asked for them; never over anything."""
     import shutil
-
-    from rdsa.workspace import publish_directory, publish_file
 
     workspace = context.folders()
     root = workspace.output_root
     by_target = {e.target: root / e.path for e in exports}
-    done: dict[str, str] = {}
+    writes: list[tuple[str, str, Any]] = []  # (key in delivered, output name, how to write it)
     package_dir = None
     if deliver.package:
         if "ros2_description" not in by_target:
@@ -364,9 +477,8 @@ def _deliver(context: Context, deliver: Deliver, exports: list[Exported]) -> dic
                            "targets, or leave deliver.package out.")
         package_dir = next(p.parent for p in sorted(by_target["ros2_description"].rglob(
             "package.xml")))
-        publish_directory(workspace, deliver.package,
-                          lambda folder: shutil.copytree(package_dir, folder))  # type: ignore[arg-type]
-        done["package"] = deliver.package
+        writes.append(("package", deliver.package, lambda folder, d=package_dir:
+                       shutil.copytree(d, folder)))
     if deliver.urdf:
         target = root / deliver.urdf
         if package_dir is not None:
@@ -385,17 +497,49 @@ def _deliver(context: Context, deliver: Deliver, exports: list[Exported]) -> dic
             source = found[0]
             text = source.read_text(encoding="utf-8")
             for folder in sorted(p for p in source.parent.iterdir() if p.is_dir()):
-                beside = os.path.relpath(target.parent / folder.name, root)
-                publish_directory(workspace, beside,
-                                  lambda into, f=folder: shutil.copytree(f, into))  # type: ignore[misc]
-                done[f"urdf {folder.name}"] = beside
+                beside = os.path.relpath(target.parent / folder.name, root).replace(os.sep, "/")
+                writes.append((f"urdf {folder.name}", beside,
+                               lambda into, f=folder: shutil.copytree(f, into)))
         else:
             raise _refused("ARGUMENT_CONFLICT", "deliver.urdf", "a URDF is delivered from the "
                            "ros2_description or urdf_bundle export", "Add one of them to "
                            "targets, or leave deliver.urdf out.")
-        publish_file(workspace, deliver.urdf, text.encode("utf-8"))
-        done["urdf"] = deliver.urdf
-    return done
+        writes.append(("urdf", deliver.urdf, text.encode("utf-8")))
+    _publish_all(workspace, writes, done)
+
+
+def _publish_all(workspace: Any, writes: list[tuple[str, str, Any]], done: dict[str, str]
+                 ) -> None:
+    """Every destination is checked before the first is written (#537), so a taken path leaves
+    nothing behind. A path taken between that check and its write (another program) stops the
+    delivery; what was written by then stays, since it replaces nothing, and the refusal names
+    it, so that a retry can use other paths or remove it."""
+    from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
+    from rdsa.workspace import publish_directory, publish_file
+
+    found = []
+    for key, name, _ in writes:
+        try:
+            workspace.output_path(name)
+        except DiagnosticError as error:
+            found += [d.model_copy(update={"path": f"deliver.{key.split(' ')[0]}"})
+                      for d in error.diagnostics]
+    if found:
+        raise DiagnosticError(found)
+    for key, name, write in writes:
+        try:
+            if isinstance(write, bytes):
+                publish_file(workspace, name, write)
+            else:
+                publish_directory(workspace, name, write)
+        except DiagnosticError as error:
+            raise DiagnosticError([*error.diagnostics, Diagnostic(
+                code="OUTPUT_PARTIAL", path="deliver", entity=name, observed=done,
+                message="the delivery stopped at " + name + "; written before it: " + (
+                    ", ".join(done.values()) or "nothing"),
+                next_action="Deliver to other paths, or remove those written and call again: "
+                            "the draft and its exports are kept.")]) from error
+        done[key] = name
 
 
 def build_robot(context: Context, args: BuildInput) -> Envelope:
@@ -517,18 +661,45 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
                                     path=artifact.path, digest=artifact.digest,
                                     verified=verified))
     if args.deliver is not None:
-        out.delivered = _deliver(context, args.deliver, out.exports)
+        from rdsa.contracts.diagnostics import DiagnosticError
+
+        try:
+            _deliver(context, args.deliver, out.exports, out.delivered)
+        except DiagnosticError as error:
+            out.stopped_at = "deliver"
+            return Envelope[BuildOut](status="blocked", summary=short(
+                "stopped at deliver: " + "; ".join(f"{d.code}: {d.message}"
+                                                   for d in error.diagnostics)
+                + "; the exports are at " + ", ".join(e.path for e in out.exports)),
+                diagnostics=list(error.diagnostics), result=out)
     found = _check_tables(context, args, out) + _repeated_adapters(context, args)
     out.bodies = _placed(context, args, out)
     out.checks += _delivery(context, out)
     out.boxes, out.neighbours = _boxes(context, out)
+    out.status = _verdict(out)
     done = "; ".join(f"{e.target} at {e.path}" + (f" ({e.verified})" if e.verified else
                                                     " (not verified)") for e in out.exports)
+    failed = [c.id for c in out.checks if c.status in ("fail", "unknown")] + [
+        f"verify {e.target}" for e in out.exports
+        if e.verified and e.verified.split(": ")[-1] in ("fail", "unknown")]
+    lead = (f"CHECKS {out.status.upper()}: {', '.join(failed)}; the files were written but do "
+            "not match the inputs. " if out.status in ("fail", "unknown") else "")
     return Envelope[BuildOut](status="ok", summary=short(
-        f"{args.id}: {len(out.handles)} components, {len(out.steps)} steps; {done}"
+        f"{lead}{args.id}: {len(out.handles)} components, {len(out.steps)} steps; {done}"
         + "".join(f"; {k} at {v}" for k, v in out.delivered.items())
         + "".join(f"; {c.id} {c.status}" for c in out.checks)),
         diagnostics=found, result=out)
+
+
+def _verdict(out: BuildOut) -> Literal["pass", "fail", "unknown", "not_run"]:
+    """result.status (#536): what rdsa.api.outcome and a caller read without going through
+    every check. A check not run does not make it fail, and is still listed in checks."""
+    found = [c.status for c in out.checks] + [e.verified.split(": ")[-1]
+                                             for e in out.exports if e.verified]
+    for status in ("fail", "unknown", "pass"):
+        if status in found:
+            return status  # type: ignore[return-value]
+    return "not_run"
 
 
 def _repeated_adapters(context: Context, args: BuildInput) -> list[Any]:

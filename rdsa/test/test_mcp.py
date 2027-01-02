@@ -384,3 +384,34 @@ def test_hiding_an_unknown_tool_or_get_capabilities_is_refused_at_start(name):
                           stdin=subprocess.DEVNULL, check=False)
     assert done.returncode == 2
     assert "--hide-tool" in done.stderr
+
+
+def test_tool_descriptors_are_built_once_per_server_and_answered_as_copies(monkeypatch):
+    """#543: every tools/list built all 57 descriptors again (0.3-0.4 s). Now a server builds
+    each once, again only for a tool registered anew under its name, and answers copies."""
+    import dataclasses
+
+    from rdsa.mcp import server as S
+
+    built = []
+    real = S._listing
+    monkeypatch.setattr(S, "_listing", lambda tool: built.append(tool.name) or real(tool))
+    context = S.context_of(S.arguments([]))
+    hidden = S.context_of(S.arguments(["--hide-tool", "build_robot"]))
+
+    def listing(built_server):
+        handler = built_server._request_handlers["tools/list"].handler
+        return anyio.run(handler, None, None).tools
+
+    one = S.build(context)
+    first, second = listing(one), listing(one)
+    assert [t.model_dump() for t in first] == [t.model_dump() for t in second]
+    assert len(built) == len(first)  # the second listing built nothing
+    first[0].description = "changed by a caller"
+    assert listing(one)[0].description != "changed by a caller"
+    other = listing(S.build(hidden))  # its own visibility
+    assert "build_robot" in {t.name for t in first} - {t.name for t in other}
+    name = first[0].name
+    replaced = dataclasses.replace(S.TOOLS[name], description="registered anew")
+    monkeypatch.setitem(S.TOOLS, name, replaced)
+    assert listing(one)[0].description == "registered anew"

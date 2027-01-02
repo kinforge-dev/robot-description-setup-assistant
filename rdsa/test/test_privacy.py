@@ -361,3 +361,25 @@ def test_no_socket_is_used_by_the_policy_itself(monkeypatch):
     rules = policy()
     rules.disclose({"summary": PRIVATE})
     rules.state()
+
+
+def test_an_absolute_path_outside_the_folders_is_redacted_in_any_text():
+    """#514: a path under no configured folder stayed in a diagnostic's message and entity,
+    while the same path in a field of category path became <local>."""
+    from rdsa.privacy import DisclosurePolicy
+
+    rules = DisclosurePolicy.configured(roots={})
+    out = rules.disclose({"status": "error", "summary": "x", "diagnostics": [
+        {"code": "C", "message": "cannot read /home/someone/cell/robot.urdf",
+         "entity": "/home/someone/cell/robot.urdf"}]})
+    assert "/home/someone" not in str(out)
+    assert out["diagnostics"][0]["message"] == "cannot read <local>"
+    assert out["diagnostics"][0]["entity"] == "<local>"
+    for kept in ("package://demo/meshes/a.stl", "https://example.org/a/b", "2 m/s", "a/b/c",
+                 "1/2", "<output>/demo/robot.urdf", "#/definitions/Foo",
+                 "link[@name='a']/visual/origin"):
+        assert rules.text(kept) == kept
+    for text, shown in (("file:///tmp/x/y.stl", "file://<local>"),
+                        (r"C:\Users\me\a.stl", "<local>"), (r"\\srv\share\x", "<local>"),
+                        ("(see /opt/ros/jazzy/share)", "(see <local>)")):
+        assert rules.text(text) == shown

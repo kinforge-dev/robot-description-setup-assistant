@@ -143,9 +143,20 @@ def build(context: Context, running: set[threading.Event] | None = None,
     running = set() if running is None else running
 
     shown = sorted(set(TOOLS) - context.hidden)
+    listed: dict[str, tuple[Tool, types.Tool]] = {}  # name -> (tool, its descriptor)
 
     async def list_tools(_ctx: Any, _params: Any) -> types.ListToolsResult:
-        return types.ListToolsResult(tools=[_listing(TOOLS[name]) for name in shown])
+        # The descriptors of 57 tools took 0.3-0.4 s to build and were built on every request
+        # (#543). Each is built once per server, again only when a tool of that name is
+        # registered anew, and every answer gets copies, so no request changes another's.
+        tools = []
+        for name in shown:
+            tool = TOOLS[name]
+            kept = listed.get(name)
+            if kept is None or kept[0] is not tool:
+                kept = listed[name] = (tool, _listing(tool))
+            tools.append(kept[1].model_copy(deep=True))
+        return types.ListToolsResult(tools=tools)
 
     async def call_tool(_ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:
         tool = TOOLS.get(params.name) if params.name in shown else None

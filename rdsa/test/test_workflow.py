@@ -59,7 +59,8 @@ def go(c: Client, p: workflow.WorkflowPlan, **kwargs) -> workflow.Outcome:
 
 
 def journal(folders, name="arm") -> dict:
-    return json.loads((folders[1] / ".rdsa-workflows" / f"{name}.json").read_text())
+    """The journal as a later process reads it: its snapshot and the saves in its log."""
+    return workflow.load_journal(folders[1], name).model_dump(mode="json", by_alias=True)
 
 
 def test_a_missing_unit_pauses_survives_a_restart_and_gives_the_same_robot(folders, tmp_path):
@@ -434,3 +435,249 @@ def test_the_cli_pauses_resumes_and_keeps_its_exit_codes(folders, tmp_path, capf
     refused = json.loads(capfd.readouterr().out)
     assert refused["next"]["action"] == "permission" and refused["deferred"] == ["verify"]
     assert cli.main(["schema", "workflow"]) == 0
+
+
+def _two(name="run"):
+    return workflow.WorkflowPlan(name=name, steps=[
+        {"id": s, "operation": "open_draft", "arguments": {"project": "demo"}}
+        for s in ("first", "second", "third")])
+
+
+def _stub(out, p, cancel_at, calls):
+    from types import SimpleNamespace
+
+    def step(op, args):
+        calls.append(op)
+        if len(calls) == cancel_at:
+            assert workflow.cancel(p, out).state == "cancelled"
+        return SimpleNamespace(status="ok", result={"revision": 1, "project": "demo"},
+                               summary="done", diagnostics=[])
+    return step
+
+
+@pytest.mark.parametrize("cancel_at", [1, 3])
+def test_a_cancellation_during_a_step_is_kept_when_the_step_finishes(tmp_path, cancel_at):
+    """#538: cancel during the first step answered cancelled, then the runner ran step two and
+    wrote completed over it. Now the step that was running stays done, nothing after it runs,
+    and that holds during the last step too."""
+    out, calls = tmp_path, []
+    p = _two()
+    result = workflow.run(p, _stub(out, p, cancel_at, calls), operations(), out)
+    assert (result.state, len(calls)) == ("cancelled", cancel_at)
+    assert result.steps["first"].status == "done"  # its evidence is kept
+    assert result.next.action == "restart"
+    assert workflow.read_journal(out, p).state == "cancelled"
+    held = workflow.run(p, _stub(out, p, 0, calls), operations(), out)
+    assert held.state == "cancelled" and len(calls) == cancel_at
+
+
+def test_a_restart_takes_back_only_the_cancellation_before_it(tmp_path):
+    """#538: restart consumes the earlier cancellation; one asked during the restarted run
+    stops it again."""
+    out, calls = tmp_path, []
+    p = _two()
+    workflow.run(p, _stub(out, p, 1, calls), operations(), out)
+    # read-only steps run again: first (call 2), then second (call 3), cancelled during it
+    again = workflow.run(p, _stub(out, p, 3, calls), operations(), out, restart=True)
+    assert again.state == "cancelled" and calls == ["open_draft"] * 3
+    assert again.steps["second"].status == "done" and "third" not in again.steps
+    done = workflow.run(p, _stub(out, p, 0, calls), operations(), out, restart=True)
+    assert done.state == "completed"
+
+
+def test_status_after_a_cancellation_advertises_restart(tmp_path):
+    out, calls = tmp_path, []
+    p = _two()
+    workflow.run(p, _stub(out, p, 1, calls), operations(), out)
+    before = workflow.journal_path(out, p.name).read_text()
+    shown = workflow.status(p, out)
+    assert shown.state == "cancelled" and shown.next.action == "restart"
+    assert [d.code for d in shown.diagnostics] == ["WORKFLOW_CANCELLED"]
+    assert workflow.journal_path(out, p.name).read_text() == before  # reading writes nothing
+
+
+def test_status_in_a_new_process_keeps_the_blocking_diagnostic(folders):
+    """#541: run said PROJECT_NOT_FOUND at s0 with its recovery step; status, read afterwards,
+    had no diagnostic, no step and no detail, and Python called it internal_error."""
+    from rdsa import api
+
+    p = workflow.WorkflowPlan(name="missing", steps=[
+        {"id": "s0", "operation": "open_draft", "arguments": {"project": "demo"}}])
+    ran = go(process(folders), p)
+    assert ran.state == "blocked"
+    shown = workflow.status(p, folders[1])
+    assert [d.code for d in shown.diagnostics] == [d.code for d in ran.diagnostics] == [
+        "PROJECT_NOT_FOUND"]
+    assert shown.next == ran.next and shown.next.step == "s0" and shown.next.detail
+    assert api.workflow_outcome(shown) == api.workflow_outcome(ran) == "bad_input"
+    c = process(folders)  # a reconnecting agent, through the tools
+    stored = c.call("run_workflow", {"name": "missing", "plan": p.model_dump(
+        mode="json", by_alias=True)})
+    status = c.call("workflow_status", {"name": "missing"})
+    assert [d.code for d in status.diagnostics] == [d.code for d in stored.diagnostics] == [
+        "PROJECT_NOT_FOUND"]
+    assert api.outcome(status) == api.outcome(stored) == "bad_input"
+    assert status.result.next["step"] == "s0"
+
+
+def test_status_in_a_new_process_keeps_the_question(folders):
+    first = go(process(folders), plan())
+    assert first.state == "awaiting_input"
+    shown = workflow.status(plan(), folders[1])
+    assert shown.next == first.next and shown.next.action == "answer"
+
+
+def test_a_misspelled_result_field_is_refused_before_anything_is_written(folders):
+    """#540: {"$from": "make.projecct"} passed planning, create_draft wrote a draft, and the
+    next step failed on a null. Now planning names the reference and the argument that takes
+    it, and nothing runs."""
+    p = workflow.WorkflowPlan(name="bad", steps=[
+        {"id": "make", "operation": "create_draft", "arguments": {"project": "sample",
+                                                                 "id": "sample"}},
+        {"id": "read", "operation": "open_draft",
+         "arguments": {"project": {"$from": "make.projecct"}}},
+        {"id": "again", "operation": "open_draft", "arguments": {"project": "sample"},
+         "expect": {"revison": {"$from": "make.revision"}}}])
+    checked = workflow.validate(p, operations())
+    found = [(d.code, d.path) for d in checked.diagnostics]
+    assert found == [("WORKFLOW_REFERENCE_FIELD_UNKNOWN", "steps[1].arguments.project"),
+                     ("WORKFLOW_REFERENCE_FIELD_UNKNOWN", "steps[2].expect.revison")]
+    assert "project" in checked.diagnostics[0].expected
+    ran = go(process(folders), p)
+    assert ran.state == "planned" and ran.next.action == "fix_plan"
+    assert not any(folders[1].iterdir())
+
+
+def test_a_field_missing_from_a_result_at_run_time_is_refused(tmp_path):
+    """#540: a result without the field (a dynamic output) is refused, not made null."""
+    from types import SimpleNamespace
+
+    ops = dict(operations())
+    p = workflow.WorkflowPlan(name="dyn", steps=[
+        {"id": "a", "operation": "open_draft", "arguments": {"project": "demo"}},
+        {"id": "b", "operation": "open_draft", "arguments": {"project": {"$from": "a.nothere"}}}])
+    ops["open_draft"] = SimpleNamespace(name="open_draft", read_only=True,
+                                        input=operations()["open_draft"].input, output=None)
+
+    def step(op, args):
+        return SimpleNamespace(status="ok", result={"project": "demo"}, summary="ok",
+                               diagnostics=[])
+    found = workflow.run(p, step, ops, tmp_path)
+    assert found.state == "blocked" and found.next.step == "b"
+    assert [d.code for d in found.diagnostics] == ["WORKFLOW_REFERENCE_FIELD_UNKNOWN"]
+
+
+@pytest.mark.parametrize("first", ["arm", "arm.plan"])
+def test_a_dotted_name_has_its_own_plan_and_journal(folders, first):
+    """#539: the plan of arm was stored as arm.plan.json, the journal of a workflow called
+    arm.plan. Plans now have a folder of their own, in either order."""
+    c = process(folders)
+    go(c, _open_plan("seed"))  # a draft to open
+    names = [first, "arm.plan" if first == "arm" else "arm"]
+    for name in names:
+        answer = c.call("run_workflow", {"name": name, "plan": _open_plan(name).model_dump(
+            mode="json", by_alias=True)})
+        assert answer.status == "ok", answer.diagnostics
+    listed = c.call("list_workflows", {})
+    assert {(w.name, w.state) for w in listed.result.workflows} >= {
+        ("arm", "completed"), ("arm.plan", "completed")}
+    for name in names:
+        assert c.call("workflow_status", {"name": name}).result.state == "completed"
+        assert c.call("run_workflow", {"name": name}).status == "ok"  # by name again
+
+
+def test_a_plan_stored_before_539_is_still_read_and_its_collision_named(folders):
+    c = process(folders)
+    go(c, _open_plan("seed"))
+    p = _open_plan("arm")
+    legacy = folders[1] / ".rdsa-workflows" / "arm.plan.json"
+    legacy.write_text(json.dumps(p.model_dump(mode="json", by_alias=True), indent=2) + "\n")
+    assert c.call("run_workflow", {"name": "arm"}).status == "ok"  # found where it was
+    clash = c.call("run_workflow", {"name": "arm.plan", "plan": _open_plan(
+        "arm.plan").model_dump(mode="json", by_alias=True)})
+    assert clash.status == "blocked"
+    assert [d.code for d in clash.diagnostics] == ["WORKFLOW_NAME_COLLISION"]
+    assert json.loads(legacy.read_text())["schema"] == "rdsa.workflow"  # left as it was
+
+
+def _open_plan(name):
+    return workflow.WorkflowPlan(name=name, steps=[
+        {"id": "make", "operation": "create_draft", "arguments": {"project": "cell",
+                                                                 "id": "cell"}}]
+        if name == "seed" else [
+        {"id": "s", "operation": "open_draft", "arguments": {"project": "cell"}}])
+
+
+def _many(n):
+    return workflow.WorkflowPlan(name=f"n{n}", steps=[
+        {"id": f"s{k}", "operation": "open_draft", "arguments": {"project": "demo"}}
+        for k in range(n)])
+
+
+def _bytes_written(tmp_path, n, monkeypatch):
+    """Serialized bytes of every journal write and log append of a run of n steps."""
+    from types import SimpleNamespace
+
+    out = tmp_path / f"o{n}"
+    out.mkdir()
+    total = [0]
+    real_write, real_save = workflow.write_journal, workflow.save
+
+    def counted_write(outputs, journal):
+        real_write(outputs, journal)
+        total[0] += workflow.journal_path(outputs, journal.name).stat().st_size
+
+    def counted_save(outputs, journal, changed):
+        log = workflow.log_path(outputs, journal.name)
+        before = log.stat().st_size if log.is_file() else 0
+        snap = workflow.journal_path(outputs, journal.name)
+        snapped = snap.stat().st_mtime_ns if snap.is_file() else None
+        real_save(outputs, journal, changed)
+        after = log.stat().st_size if log.is_file() else 0
+        total[0] += max(after - before, 0)
+        if snap.is_file() and snap.stat().st_mtime_ns != snapped:
+            total[0] += snap.stat().st_size
+
+    monkeypatch.setattr(workflow, "write_journal", counted_write)
+    monkeypatch.setattr(workflow, "save", counted_save)
+
+    def step(op, args):
+        return SimpleNamespace(status="ok", result={"revision": 1, "project": "demo"},
+                               summary="done", diagnostics=[])
+    assert workflow.run(_many(n), step, operations(), out).state == "completed"
+    return total[0]
+
+
+def test_journal_bytes_grow_with_the_steps_not_their_square(tmp_path, monkeypatch):
+    """#542: 200 -> 400 steps took the journal writes from 13 MB to 51 MB (x4). Now each save
+    appends what changed, and a snapshot comes only once the log is as long as the journal."""
+    small = _bytes_written(tmp_path, 200, monkeypatch)
+    large = _bytes_written(tmp_path, 400, monkeypatch)
+    assert large / small < 2.6, (small, large)
+    assert large < 5_000_000, large  # was 51,492,504
+
+
+def test_a_log_line_cut_short_keeps_every_save_before_it(tmp_path):
+    from types import SimpleNamespace
+
+    p = _many(3)
+    seen = []
+
+    def step(op, args):
+        seen.append(op)
+        if len(seen) == 3:
+            raise KeyboardInterrupt  # in the last step, after two saves of the log
+        return SimpleNamespace(status="ok", result={"revision": 1, "project": "demo"},
+                               summary="done", diagnostics=[])
+    with pytest.raises(KeyboardInterrupt):
+        workflow.run(p, step, operations(), tmp_path)
+    log = workflow.log_path(tmp_path, p.name)
+    log.write_text(log.read_text() + '{"w": 99, "state": "compl')  # a write cut short
+    found = workflow.read_journal(tmp_path, p)
+    assert [found.steps[s].status for s in ("s0", "s1", "s2")] == ["done", "done", "running"]
+    assert found.state == "running"
+    again = workflow.run(p, lambda op, args: SimpleNamespace(
+        status="ok", result={"revision": 1, "project": "demo"}, summary="done",
+        diagnostics=[]), operations(), tmp_path)
+    assert again.state == "completed"
+    assert not log.exists()  # the end of the run is one snapshot

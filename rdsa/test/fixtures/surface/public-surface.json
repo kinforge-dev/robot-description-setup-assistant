@@ -302,6 +302,7 @@
       "neighbours",
       "project",
       "revision",
+      "status",
       "steps",
       "stopped_at",
       "tcp_xyz_m"

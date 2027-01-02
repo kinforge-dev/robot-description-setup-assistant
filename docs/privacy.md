@@ -53,7 +53,10 @@ already.
 
 These redactions always apply, at every level, to replies and to log lines:
 
-- The folders of this computer become `<input>`, `<output>`, `<home>` or `<local>`.
+- The folders of this computer become `<input>`, `<output>`, `<home>` or `<local>`. Any other
+  absolute path in any text, such as a diagnostic's message, becomes `<local>` too (#514): a
+  POSIX path of two segments or more (`/home/x`), a drive path (`C:\x`), a UNC path or a
+  `file://` URI. Relative paths, `package://` and web addresses, and `m/s`, stay as they are.
 - Each `--private-term` (or line of `--private-terms-file`), in any case, becomes `<private>`.
 - Text that looks like a credential becomes `<secret>`: private keys, GitHub, AWS, Slack and
   `sk-` tokens, `password=`, `token:` and similar, and the values of environment variables whose
