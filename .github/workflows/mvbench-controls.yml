@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the judge's dependencies
-        run: python3 -m pip install --user numpy pyyaml
+        run: sudo apt-get update -q && sudo apt-get install -y -q python3-numpy python3-yaml
       - name: Build the evaluator image
         run: docker build -t mvbench-eval:local docker
       - name: Draw the case and its scenarios (public test key)
