@@ -1158,3 +1158,4 @@ svg.lucide { width: 1.1em; height: 1.1em; flex: none; stroke-width: 1.9; }
 .datasheet-reason { color: var(--ink-2); }
 .datasheet-reason.not_measured { color: #8a5a00; }
 @media (max-width: 900px) { .datasheet-body { grid-template-columns: 1fr; } }
+.designer-opening.floating { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; margin: 0; box-shadow: var(--shadow); }

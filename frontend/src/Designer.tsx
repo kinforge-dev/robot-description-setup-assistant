@@ -35,7 +35,7 @@ import {
   Activity,
   BookOpen,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Dialog } from "./DesignerDialog";
 import { AgentQuestions, IncomingDialog, MissingFiles, RelinkDialog, type Incoming } from "./DesignerExchange";
 import { aperture, checkPhysical, gripperOf, keepPrior, revertOverride, withStatus } from "./physical";
@@ -192,8 +192,43 @@ function afterDelete(d: RobotDefinition, id: string): string {
   return (d.joints ?? []).find((j) => j.child === id)?.parent ?? COMPONENT;
 }
 
-/** The reason an opening was stopped by its Cancel button, not by another file. */
+/**
+ * A file being opened (#333): a big project takes seconds to check, and can be cancelled. Kept
+ * outside the Designer's state, so that showing the note does not render the whole page again.
+ */
 const CANCELLED = "cancelled";
+type Opening = { name: string; controller: AbortController } | null;
+let opening: Opening = null;
+const listeners = new Set<() => void>();
+const setOpeningNow = (next: Opening) => {
+  opening = next;
+  for (const listener of listeners) listener();
+};
+function startOpening(name: string): AbortController {
+  opening?.controller.abort(); // another file replaces it, without a message
+  const controller = new AbortController();
+  setOpeningNow({ name, controller });
+  return controller;
+}
+function endOpening(controller: AbortController) {
+  if (opening?.controller === controller) setOpeningNow(null);
+}
+/** Floating over a project, so that it does not move the 3D view (a resize redraws it). */
+function OpeningNote({ floating = false }: { floating?: boolean }) {
+  const now = useSyncExternalStore(
+    (listener) => (listeners.add(listener), () => listeners.delete(listener)),
+    () => opening,
+  );
+  if (!now) return null;
+  return (
+    <p className={`notice designer-opening${floating ? " floating" : ""}`} role="status">
+      Opening {now.name}: reading and checking its files.{" "}
+      <button type="button" className="button small" onClick={() => now.controller.abort(CANCELLED)}>
+        Cancel
+      </button>
+    </p>
+  );
+}
 
 type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string; origin?: ProjectOrigin; review?: DatasheetReview };
 
@@ -348,15 +383,9 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
     );
   };
 
-  // A file being opened (#333): a big project takes seconds to check, and can be cancelled.
-  const [opening, setOpening] = useState<{ name: string; controller: AbortController } | null>(null);
   const onFile = async (file: File | undefined) => {
     if (!file) return;
-    const controller = new AbortController();
-    setOpening((before) => {
-      before?.controller.abort();
-      return { name: file.name, controller };
-    });
+    const controller = startOpening(file.name);
     try {
       const found = await readFile(file, profile, controller.signal);
       controller.signal.throwIfAborted();
@@ -368,17 +397,10 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
         if (controller.signal.reason === CANCELLED) setNotice(`Opening ${file.name} was cancelled. Nothing changed.`);
       } else setNotice(e instanceof ArchiveError ? `The project cannot be opened: ${e.diagnostic.message}.` : (e as Error).message);
     } finally {
-      setOpening((now) => (now?.controller === controller ? null : now));
+      endOpening(controller);
     }
   };
-  const openingNote = opening && (
-    <p className="notice designer-opening" role="status">
-      Opening {opening.name}: reading and checking its files.{" "}
-      <button type="button" className="button small" onClick={() => opening.controller.abort(CANCELLED)}>
-        Cancel
-      </button>
-    </p>
-  );
+
 
   const change = useCallback((label: string, make: (d: RobotDefinition) => { definition: RobotDefinition; selected?: string }) => {
     setHistory((h) => {
@@ -670,7 +692,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
               </button>
             )}
           </div>
-          {openingNote}
+          <OpeningNote />
           <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
           {notice && (
             <p className="notice" role="status">
@@ -944,7 +966,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         </div>
       </div>
-      {openingNote}
+      <OpeningNote floating />
       {notice && (
         <p className="designer-notice" role="status">
           {notice}

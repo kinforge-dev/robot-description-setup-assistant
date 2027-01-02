@@ -107,7 +107,8 @@ export async function unzipFiles(zip: Uint8Array, signal?: AbortSignal): Promise
     const local = view.getUint32(entry + 42, true);
     const name = decoder.decode(zip.subarray(entry + 46, entry + 46 + nameLength));
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-    const data = zip.slice(start, start + packed);
+    // A view, not a copy (#333): a project's meshes stay in the bytes of the ZIP they came in.
+    const data = zip.subarray(start, start + packed);
     if (method === 0) files[name] = data;
     else if (method === 8) files[name] = await inflate(data, signal);
     else throw new Error(`${name} is packed in a way this page cannot read`);
