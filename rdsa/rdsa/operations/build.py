@@ -47,7 +47,10 @@ class ComponentIn(Model):
     tool: Placement | None = Field(default=None, description="dh_table: flange to tool point")
     parent: Parent | None = Field(default=None, description="None: placed in world")
     transform: Placement = Field(description="Its mount in the parent's frame (in world "
-                                 "without a parent). Required, even when it is zero")
+                                 "without a parent). Required, even when it is zero. A "
+                                 "parallel_jaws file's adapter is already inside the "
+                                 "component, between this mount and the palm: do not add it "
+                                 "here too")
 
 
 class BodyIn(Model):
@@ -515,7 +518,7 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
                                     verified=verified))
     if args.deliver is not None:
         out.delivered = _deliver(context, args.deliver, out.exports)
-    found = _check_tables(context, args, out)
+    found = _check_tables(context, args, out) + _repeated_adapters(context, args)
     out.bodies = _placed(context, args, out)
     out.checks += _delivery(context, out)
     out.boxes, out.neighbours = _boxes(context, out)
@@ -526,6 +529,38 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
         + "".join(f"; {k} at {v}" for k, v in out.delivered.items())
         + "".join(f"; {c.id} {c.status}" for c in out.checks)),
         diagnostics=found, result=out)
+
+
+def _repeated_adapters(context: Context, args: BuildInput) -> list[Any]:
+    """A warning for each parallel_jaws component mounted with its own file's adapter again,
+    which places the palm twice the adapter out. Both may be meant, so it only warns. In
+    benchmark #437 pairs 21-25, two agents did this and rebuilt, 12 s each (#561)."""
+    import yaml
+
+    from rdsa.contracts.diagnostics import Diagnostic
+
+    found: list[Any] = []
+    for i, component in enumerate(args.components):
+        if component.generator != "parallel_jaws" or component.parent is None:
+            continue
+        try:
+            params = yaml.safe_load(context.folders(write=False).input_path(
+                component.file).read_text(encoding="utf-8")) or {}
+            adapter = params.get("adapter") if isinstance(params, dict) else None
+            given = [*component.transform.translation_m, *component.transform.rpy_rad]
+            wanted = [*adapter["translation_m"], *adapter["rpy_rad"]]
+        except Exception:  # no adapter, or a file the generator already reported
+            continue
+        if any(abs(v) > 0 for v in wanted) and all(
+                math.isclose(a, b, abs_tol=1e-9) for a, b in zip(given, wanted, strict=True)):
+            found.append(Diagnostic(
+                code="MOUNT_REPEATS_ADAPTER", severity="warning", path=f"components.{i}."
+                "transform", entity=component.id, expected=[0, 0, 0, 0, 0, 0], observed=given,
+                message=f"the mount of {component.id} is its file's adapter again, so the "
+                        "palm sits twice the adapter from the parent frame",
+                next_action="If the adapter is the only spacer, build again with a zero "
+                            "transform: the component already holds it."))
+    return found
 
 
 def _urdf_text(context: Context, out: BuildOut) -> tuple[str, str] | None:
@@ -778,6 +813,8 @@ register(Tool(
     "masses_file bind every mesh and mass in one short call: RDSA reads the masses itself. "
     "Data drawn in DH frame k of a table is in_frame dh_k (dh_0 at the table's base); jaws "
     "drawn closed in their palm frame are in_frame palm, with at_zero on the fingers. "
+    "A parallel_jaws component already holds its file's adapter: mount it with a zero "
+    "transform unless there is another spacer. "
     "The answer checks the DH frames and the delivered files, and gives each link's box in "
     "world at zero with the overlaps and gaps between neighbours. "
     "Checks every argument first and returns all the problems it finds at once, before "
