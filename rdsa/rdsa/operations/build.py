@@ -994,3 +994,89 @@ register(Tool(
     "arguments and the answering edits added. Guesses nothing: every mesh unit, mass and "
     "transform comes from the arguments.",
     input=BuildInput, output=BuildOut, run=build_robot, read_only=False, slow=True))
+
+
+# As a workflow plan (#571) ----------------------------------------------------------------
+
+def build_plan(context: Context, name: str, args: BuildInput) -> Any:
+    """The route build_robot runs, as a workflow plan of the same granular operations: draft,
+    generate, edit, questions, finalize, then resolve, check, export and verify per target
+    (rdsa.workflow.exports). Written nothing: the arguments are checked as build_robot checks
+    them before it writes, and the masses are read now, so the plan holds every value it
+    writes. deliver has no operation of its own (build_robot copies after the exports), so it
+    is refused with where the plan writes instead: <name>-<target> under the output folder."""
+    from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
+    from rdsa.workflow import WorkflowStep
+    from rdsa.workflow.exports import exports_plan
+
+    if args.deliver is not None:
+        raise DiagnosticError([Diagnostic(
+            code="ARGUMENT_UNSUPPORTED", path="build.deliver",
+            observed=args.deliver.model_dump(exclude_none=True),
+            message="a workflow has no step that copies its exports to other paths",
+            next_action=f"Leave deliver out: each target is exported to {name}-<target> under "
+                        "the output folder, and the export step's result names the path. "
+                        "build_robot delivers to the paths asked.")])
+    ids = [c.id for c in args.components]
+    problems: list[Any] = []
+    for component in args.components:
+        if component.parent is not None and component.parent.component not in ids:
+            problems.append(Diagnostic(
+                code="SPEC_UNKNOWN_PARENT", path=f"components.{component.id}.parent",
+                observed=component.parent.component, expected=ids,
+                message=f"{component.parent.component} is not a component of this call",
+                next_action="Name another component of this call as the parent."))
+    opened = call(context, TOOLS["open_draft"], {"project": args.project})
+    existing: dict[str, Any] = {}
+    if opened.status == "ok":
+        from rdsa.operations.authoring import _store
+
+        existing = dict(_store(context, write=False).open(args.project).head.components)
+    _, found = _preflight(context, args, existing)
+    problems += found
+    if problems:
+        raise DiagnosticError([d.model_copy(update={"path": f"build.{d.path}" if d.path
+                                                    else "build"}) for d in problems])
+    steps: list[WorkflowStep] = []
+
+    def add(ident: str, operation: str, arguments: dict[str, Any], **more: Any) -> str:
+        steps.append(WorkflowStep(id=ident, operation=operation, arguments=arguments, **more))
+        return ident
+
+    if opened.status == "ok":
+        last = add("open_draft", "open_draft", {"project": args.project})
+    else:
+        last = add("create_draft", "create_draft", {"project": args.project, "id": args.id})
+    for component in args.components:
+        if component.id in existing:
+            continue  # as build_robot: edits change it, not a new generation
+        last = add(f"generate_{component.id}", "draft_generate", {
+            "project": args.project, "expected_revision": {"$from": f"{last}.revision"},
+            "id": component.id, "generator": component.generator, "file": component.file,
+            **({"base": component.base.model_dump()} if component.base else {}),
+            **({"tool": component.tool.model_dump()} if component.tool else {})})
+    edits = [*_body_edits(context, args), *(e.model_dump() for e in args.edits)]
+    if edits:
+        last = add("edit_bodies", "edit_draft", {
+            "project": args.project, "expected_revision": {"$from": f"{last}.revision"},
+            "edits": edits})
+    revision = {"$from": f"{last}.revision"}
+    for component in args.components:
+        add(f"questions_{component.id}", "draft_questions", {
+            "project": args.project, "component": component.id, "profile": args.profile,
+            "expected_revision": revision})
+    for component in args.components:
+        add(f"finalize_{component.id}", "finalize_draft", {
+            "project": args.project, "component": component.id, "profile": args.profile,
+            "folder": component.folder, "expected_revision": revision},
+            after=[f"questions_{c.id}" for c in args.components])
+    spec = {"id": args.id, "instances": [{
+        "id": c.id, "source": {"kind": "local", "handle": {"$from": f"finalize_{c.id}.handle"}},
+        "transform": c.transform.model_dump(),
+        **({"parent": {"instance": c.parent.component, "frame": c.parent.frame}}
+           if c.parent else {})} for c in args.components]}
+    targets = []
+    for target in args.targets:
+        level = _level(context, target) if args.verify else None
+        targets.append({"target": target, "verify": [level] if level else []})
+    return exports_plan(name, {"spec": spec}, targets, "all", steps)

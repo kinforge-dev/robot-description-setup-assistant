@@ -58,8 +58,10 @@ INSTRUCTIONS = (
 WORKFLOW = (  # in place of the build_robot sentence when the operator hides build_robot
     "To build a robot of your own from a DH table, gripper parameters and meshes, "
     "plan_workflow plans the whole route (draft, edits, approval, assembly, exports and "
-    "verification) without writing, and run_workflow runs it and stops at the first question; "
-    "workflow_status says where a run is, also after a restart.")
+    "verification) without writing: give it build, with the components (dh_table, "
+    "parallel_jaws), bodies, masses_file and targets. run_workflow with the same name and build "
+    "runs it and stops at the first question; workflow_status says where a run is, also "
+    "after a restart.")
 GRANULAR = (  # when the operator hides build_robot and the workflow tools
     "To build a robot of your own from a DH table, gripper parameters and meshes, take the "
     "route of the guidance entry example:author-robot-from-dh-table one tool at a time.")
