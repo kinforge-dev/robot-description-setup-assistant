@@ -91,6 +91,27 @@ def metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _seconds(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.1f} s"
+
+
+def _replies(r: dict[str, Any]) -> str:
+    """Replies that were not ok, of all replies, and of how many trials (#569)."""
+    if not r["of"]:
+        return "not recorded"
+    total = sum(r["by_status"].values())
+    return f"{r['not_ok']} of {total} replies, {r['of']} trials"
+
+
+def _route_pair(name: str, v: dict[str, Any]) -> str:
+    """One line for two routes paired by case, repeat and model (#569)."""
+    if not v["matched"]:
+        return f"{name}: no matched pairs (they pair only on the same case, repeat and model)."
+    p = "n/a, neither route succeeded alone" if v["p_two_sided"] is None else v["p_two_sided"]
+    saved = _seconds(v["median_seconds_saved_by_first"])
+    return f"{name}: {v['matched']} matched pairs, p = {p}, median {saved} saved by the first."
+
+
 def rdsa_replies(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """RDSA's replies by status, summed, and how many were not ok, of the trials whose server
     recorded them (#477)."""
@@ -245,8 +266,9 @@ def markdown(result: dict[str, Any]) -> str:
     lines += [f"| {n.replace('_', ' ')} | {cell(arms['mcp'][n])} | "
               f"{cell(arms['baseline'][n])} |" for n in names]
     t = {a: arms[a]["time_to_accepted_s"] for a in ARMS}
-    lines.append(f"| median time to accepted output | {t['mcp']['median']} s of "
-                 f"{t['mcp']['of']} | {t['baseline']['median']} s of {t['baseline']['of']} |")
+    lines.append(f"| median time to accepted output | {_seconds(t['mcp']['median'])} of "
+                 f"{t['mcp']['of']} | {_seconds(t['baseline']['median'])} of "
+                 f"{t['baseline']['of']} |")
     lines.append(f"| retries, manual edits | {arms['mcp']['retries']}, "
                  f"{arms['mcp']['manual_edits']} | {arms['baseline']['retries']}, "
                  f"{arms['baseline']['manual_edits']} |")
@@ -271,10 +293,8 @@ def markdown(result: dict[str, Any]) -> str:
                   "median | replies not ok | list price |", "|---|---|---|---|---|---|"]
         for name, m in counted.items():
             lines.append(f"| {name} | {cell(m['success'])} | "
-                         f"{m['time_to_accepted_s']['median']} s | {m['rdsa_calls']['median']} | "
-                         f"{m['rdsa_replies']['not_ok']} of {m['rdsa_replies']['of']} trials | "
+                         f"{_seconds(m['time_to_accepted_s']['median'])} | "
+                         f"{m['rdsa_calls']['median']} | {_replies(m['rdsa_replies'])} | "
                          f"{m['usage']['list_price_usd']} USD |")
-        lines += ["", *(f"{k}: {v['matched']} matched pairs, p = {v['p_two_sided']}, median "
-                        f"{v['median_seconds_saved_by_first']} s saved by the first."
-                        for k, v in result["routes"]["pairs"].items()), ""]
+        lines += ["", *(_route_pair(k, v) for k, v in result["routes"]["pairs"].items()), ""]
     return "\n".join(lines)
