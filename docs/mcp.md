@@ -235,7 +235,7 @@ or source something), `artifact` (the files themselves), `policy` (a folder or p
 | `propose_collision_proxy` | #268 | Reads one mesh of a draft and **writes** a proposal under the project's outputs; the draft is not changed. See [collision-proxies.md](collision-proxies.md). |
 | `apply_collision_proxy` | #268 | **Writes** one revision of the draft with the reviewed proxy as derived collision geometry. |
 | `discard_collision_proxy` | #268 | Removes a proposal; the draft is not changed. |
-| `plan_workflow` | #477 | Builds a workflow plan, or checks one, and writes nothing: one approved model to several targets (`exports`), a plan of your own of these tools, or a recipe. Refuses before a run what a run would refuse. See [workflows](#plan_workflow-run_workflow-workflow_status-list_workflows-cancel_workflow). |
+| `plan_workflow` | #477, #571 | Builds a workflow plan, or checks one, and writes nothing: a robot from local files with the arguments of `build_robot` (`build`), one approved model to several targets (`exports`), a plan of your own of these tools, or a recipe. Refuses before a run what a run would refuse. See [workflows](#plan_workflow-run_workflow-workflow_status-list_workflows-cancel_workflow). |
 | `run_workflow` | #477 | **Writes** through the granular tools, one step at a time, and keeps the plan and its journal in the output folder. Resumes by name after a question, a cancellation or a restart, and never repeats a write. |
 | `workflow_status`, `list_workflows` | #477 | Read a workflow's state, steps, targets and next action, or the workflows there are. Write nothing. |
 | `cancel_workflow` | #477 | **Writes** the journal only: nothing more of the plan runs until `run_workflow` with `restart`. |
@@ -457,13 +457,22 @@ These tools run a whole route, with each step's own checks, and keep what happen
 folder. A new conversation, or a new server, can pick it up by the plan's name.
 [workflows.md](workflows.md) describes the plan, the journal and the states.
 
-1. `plan_workflow` with `name` and `exports`. `exports` holds the `resolve_assembly` arguments,
+1. `plan_workflow` with `name` and `build` for a robot from local files (#571). `build` takes
+   the arguments of `build_robot`: components, bodies, masses_file, edits, targets, profile
+   and verify. It has no `deliver`, because no step copies exports elsewhere. The arguments are
+   checked as `build_robot` checks them before it writes, and the masses are read at once. The
+   plan is the same tools, one step each: `create_draft` (or `open_draft` for a draft that
+   exists), `draft_generate` per component, one `edit_draft`, `draft_questions` and
+   `finalize_draft` per component, `resolve_assembly`, then per target `check_export`,
+   `export_model` to `<name>-<target>` and `verify_artifact` at the cheapest level it has.
+
+   Or use `plan_workflow` with `name` and `exports`. `exports` holds the `resolve_assembly` arguments,
    the steps before them (draft, generate, edit, finalize), and the targets, each with its
    options, the losses the user agreed to and its verification levels. `policy` is `all` or
    `subset`. The answer has the plan (`plan_document`), which you can read or edit. It also has
    `deferred`, the checks that only a run can decide, and anything that would refuse the plan.
    Nothing is written.
-2. `run_workflow` with `name` and `plan`. The first call stores the plan. Later calls give only
+2. `run_workflow` with `name` and `plan` (or the same `build` or `exports`). The first call stores the plan. Later calls give only
    the name.
 3. When the plan stops at a missing fact, such as an STL without a unit, the status is
    `needs_input` and `needs.field` names the fact. Ask the user, then call `run_workflow` with

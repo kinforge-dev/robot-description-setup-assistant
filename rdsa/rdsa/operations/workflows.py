@@ -25,6 +25,7 @@ from pydantic import Field
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.operations import Envelope, Model, Needs, call, register, short
 from rdsa.operations import Operation as Tool
+from rdsa.operations.build import BuildInput
 from rdsa.operations.session import Context
 
 SHOWN = 30  # steps and diagnostics in one answer at most; workflow_status pages the rest
@@ -60,6 +61,11 @@ class PlanInput(Model):
                                         "(rdsa schema workflow), or a recipe")
     exports: ExportsIn | None = Field(default=None, description="Instead of plan: build one "
                                       "that exports one approved model to several targets")
+    build: BuildInput | None = Field(default=None, description="Instead of plan: build one "
+                                     "from local files, with the arguments build_robot takes "
+                                     "(components, bodies, masses_file, edits, targets; not "
+                                     "deliver): the same route, one step per tool. Each "
+                                     "target is exported to <name>-<target>")
 
 
 class StepOut(Model):
@@ -96,14 +102,19 @@ def _folder(context: Context) -> Path:
     return Path(str(context.outputs))
 
 
-def _plan_of(args: PlanInput) -> Any:
+def _plan_of(args: PlanInput, context: Context) -> Any:
     from rdsa import workflow
+    from rdsa.operations.build import build_plan
     from rdsa.workflow.exports import exports_plan
 
-    if (args.plan is None) == (args.exports is None):
+    if sum(x is not None for x in (args.plan, args.exports, args.build)) != 1:
         raise DiagnosticError([Diagnostic(
-            code="ARGUMENT_CONFLICT", path="plan", message="give plan or exports, one of them",
-            next_action="Give a plan document, or exports to build one.")])
+            code="ARGUMENT_CONFLICT", path="plan",
+            message="give plan, exports or build, one of them",
+            next_action="Give a plan document, exports to export an approved model, or build "
+                        "to plan a robot from local files.")])
+    if args.build is not None:
+        return build_plan(context, args.name, args.build)
     if args.exports is not None:
         e = args.exports
         return exports_plan(args.name, e.resolve, [t.model_dump() for t in e.targets], e.policy,
@@ -197,7 +208,7 @@ def plan_workflow(context: Context, args: PlanInput) -> Envelope:
     from rdsa import workflow
     from rdsa.operations import operations
 
-    plan = _plan_of(args)
+    plan = _plan_of(args, context)
     checked = workflow.validate(plan, operations(), context)
     return _answer(workflow.refusal(plan, checked), plan, document=True)
 
@@ -209,6 +220,8 @@ class RunInput(Model):
                                         "leave it out: the stored plan runs")
     exports: ExportsIn | None = Field(default=None, description="Instead of plan, the first "
                                       "time")
+    build: BuildInput | None = Field(default=None, description="Instead of plan, the first "
+                                     "time: plan_workflow's build")
     answers: dict[str, Any] = Field(default_factory=dict, description="Field path -> the "
                                     "value the user gave, for the question asked (needs.field)")
     confirm: list[str] = Field(default_factory=list, description="Steps the user agreed may "
@@ -222,8 +235,9 @@ def run_workflow(context: Context, args: RunInput) -> Envelope:
     from rdsa.operations import OPERATIONS, operations
 
     outputs = _folder(context)
-    if args.plan is not None or args.exports is not None:
-        plan = _plan_of(PlanInput(name=args.name, plan=args.plan, exports=args.exports))
+    if args.plan is not None or args.exports is not None or args.build is not None:
+        plan = _plan_of(PlanInput(name=args.name, plan=args.plan, exports=args.exports,
+                                  build=args.build), context)
         checked = workflow.validate(plan, operations(), context)
         if not checked.ok:  # a refused plan is not stored: nothing is written
             return _answer(workflow.refusal(plan, checked), plan)
@@ -307,13 +321,16 @@ def cancel_workflow(context: Context, args: CancelInput) -> Envelope:
 register(Tool(
     name="plan_workflow", title="Plan a workflow",
     description="Read-only: build a workflow plan, or check one, without writing anything. "
-    "Give exports (one approved model to several targets: resolve arguments, targets with "
-    "their options, losses the user agreed to and verification levels, and the policy all or "
-    "subset), or a plan of your own of existing operations, or a recipe. Steps take values of "
-    "earlier steps as {\"$from\": \"<step>.<field>\"}. The answer has the plan, the checks "
-    "that only a run can decide, and what would refuse it: duplicate instances, missing "
-    "parents, unknown operations, live handles or absolute paths, and verification levels "
-    "the operator does not allow.",
+    "Give build (a robot from local files: components from a DH table or gripper "
+    "parameters, bodies for the meshes, masses_file and targets; the plan is the authoring "
+    "route, one step per tool, each with its own checks), or exports (one approved model "
+    "to several targets: resolve arguments, targets with their options, losses the user "
+    "agreed to and verification levels, and the policy all or subset), or a plan of your "
+    "own of existing operations, or a recipe. Steps take values of earlier steps as "
+    "{\"$from\": \"<step>.<field>\"}. The answer has the plan, the checks that only a run "
+    "can decide, and what would refuse it: duplicate instances, missing parents, unknown "
+    "operations, live handles or absolute paths, and verification levels the operator does "
+    "not allow.",
     input=PlanInput, output=WorkflowOut, run=plan_workflow))
 register(Tool(
     name="run_workflow", title="Run or resume a workflow",

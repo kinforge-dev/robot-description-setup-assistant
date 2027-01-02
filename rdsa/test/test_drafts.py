@@ -1070,3 +1070,68 @@ def test_build_robot_warns_when_the_mount_repeats_the_adapter(tmp_path):
     assert warned.severity == "warning" and warned.path == "components.1.transform"
     again = server.call(context, TOOLS["build_robot"], {**_pair8(source), "project": "zero"})
     assert not [d for d in again.diagnostics if d.code == "MOUNT_REPEATS_ADAPTER"]
+
+
+def test_plan_workflow_plans_the_build_robot_route_from_local_files(tmp_path):
+    """#571: on the workflow route no agent could start from raw files, because plan_workflow
+    took only a written plan, a recipe or an approved model's exports. Now it takes build, the
+    arguments of build_robot, and plans the same tools one step each; run_workflow runs them
+    and delivers the same robot."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    sys.path.insert(0, str(ROOT / "benchmarks" / "mcp-agents"))
+    import demo_robot
+    from agentbench import cases, score, urdf
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    build = _bodies_call(source)
+    planned = server.call(context, TOOLS["plan_workflow"], {"name": "demo", "build": build})
+    assert planned.status == "ok", planned.diagnostics
+    assert not any(work.iterdir())  # planning writes nothing
+    document = planned.result.plan_document
+    assert [s["operation"] for s in document["steps"]][:5] == [
+        "create_draft", "draft_generate", "draft_generate", "edit_draft", "draft_questions"]
+    operations = [s["operation"] for s in document["steps"]]
+    assert operations.count("finalize_draft") == 2 and "resolve_assembly" in operations
+    assert operations.count("export_model") == 2
+    ran = server.call(context, TOOLS["run_workflow"], {"name": "demo", "build": build})
+    assert ran.status == "ok", (ran.summary, ran.diagnostics)
+    assert ran.result.state == "completed"
+    package = work / "demo-ros2_description" / "demo_description"
+    assert (package / "package.xml").is_file()
+    robot = urdf.parse(next((package / "urdf").glob("*.urdf")).read_text())
+    _digest, found = cases.load(2)
+    assert score.compare_bodies(robot, found["custom-arm-valid"].bodies())[0] == "PASS"
+    assert score.compare_frames(robot, found["custom-arm-valid"].frames())[0] == "PASS"
+    verified = ran.result.targets["urdf_bundle"]
+    assert verified["state"] == "verified", verified
+
+
+@pytest.mark.parametrize("change,code", [
+    ({"deliver": {"package": "package"}}, "ARGUMENT_UNSUPPORTED"),
+    ({"masses_file": "arm/dh.csv"}, "ARGUMENT_INVALID")])
+def test_plan_workflow_refuses_build_arguments_it_cannot_use(tmp_path, change, code):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import demo_robot
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work = tmp_path / "source", tmp_path / "work"
+    demo_robot.write(source)
+    work.mkdir()
+    context = server.context_of(server.arguments(["--input", str(source), "--output",
+                                                  str(work)]))
+    answer = server.call(context, TOOLS["plan_workflow"], {
+        "name": "demo", "build": {**_bodies_call(source), **change}})
+    assert answer.status in ("blocked", "error")
+    assert code in [d.code for d in answer.diagnostics], answer.diagnostics
+    assert not any(work.iterdir())

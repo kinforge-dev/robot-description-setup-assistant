@@ -60,7 +60,7 @@ EXAMPLES: list[dict[str, Any]] = [
      "shows": ["diagnostic:SPEC_DUPLICATE_INSTANCE"],
      "requires": {"tools": ["plan_workflow", "run_workflow", "workflow_status"]},
      "schema_digest":
-         "sha256:22ac00d3bb6bc139b4cb9e6dff10438096cfa54c1f9504b0bb15d680fd01c492"},
+         "sha256:abb2b6adafec6cd791dd039469b8ea429c4944876368805403bf18ce77a0045f"},
     {"id": "author-robot-from-dh-table", "version": 2,
      "title": "Build a custom robot arm and gripper from a DH table and meshes",
      "summary": "The authoring route for a robot without an existing URDF: inspect_geometry of "
@@ -72,7 +72,9 @@ EXAMPLES: list[dict[str, Any]] = [
                 "2 description package, and verify_artifact. Needs no catalog and no ROS. "
                 "build_robot runs all of it in one call with the same checks, and stops at "
                 "the first question; its bodies, masses_file and deliver bind every mesh, "
-                "read the masses from their file and copy the exports where asked.",
+                "read the masses from their file and copy the exports where asked. "
+                "plan_workflow with build (the same arguments) plans the same route as a "
+                "workflow, and run_workflow runs it, resumable by name.",
      "tool": "create_draft", "arguments": {"project": "robot", "id": "robot"},
      "expect": {"status": "ok"},
      "shows": ["target:urdf_bundle", "target:ros2_description"],

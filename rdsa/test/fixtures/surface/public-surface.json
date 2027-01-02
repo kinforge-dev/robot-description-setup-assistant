@@ -1475,6 +1475,7 @@
    "plan_workflow": {
     "input": {
      "fields": [
+      "build",
       "exports",
       "name",
       "plan"
@@ -1784,6 +1785,7 @@
     "input": {
      "fields": [
       "answers",
+      "build",
       "confirm",
       "exports",
       "name",
