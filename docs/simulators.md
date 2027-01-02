@@ -122,6 +122,8 @@ sudo apt-get install gz-sim8-cli python3-gz-sim8 python3-sdformat14 libgz-physic
 <name>/model.config         name, SDFormat 1.11, model.sdf, the model revision
 <name>/model.sdf            every mesh URI relative to this file
 <name>/meshes/...           the meshes of the bundle, byte for byte (Gazebo reads STL, DAE, OBJ)
+                            and <stem>.collision.obj for each OBJ or DAE collision mesh
+                            without normals (#568)
 <name>/gazebo.json          rdsa.gazebo/1: what each link and joint became, losses, assumptions
 <name>/physical.json
 <name>/reference/<name>.urdf
@@ -143,6 +145,14 @@ sudo apt-get install gz-sim8-cli python3-gz-sim8 python3-sdformat14 libgz-physic
 - A mimic joint is the `<mimic>` of SDFormat 1.11. Gazebo Harmonic's DART engine says it does
   not hold it, so the coupled joints move apart in simulation: the support is `approximated`
   and MCP needs `allow_approximations: ["joint.mimic"]`.
+- Collision meshes need normals in Gazebo Harmonic. Its own OBJ and COLLADA readers give none
+  for an OBJ without `vn` lines or a DAE without a `NORMAL` input (its STL reader makes them),
+  DART then drops the mesh ("does not have a normal count that matches its vertex count"), and
+  two such links that touch abort the simulator in ODE's trimesh collider (#568). So such a
+  collision points at `<stem>.collision.obj`, written beside the file: the same triangles with
+  one normal each, in the same unit (a DAE's in metres, its `<unit>` applied, read with the
+  optional mesh reader). Visuals keep the file. gazebo.json lists the copy with `derived_from`
+  and `role: collision`; without the mesh reader a bare DAE is kept and an assumption says so.
 - Passive: no plugins, sensors, controllers, damping or friction.
 
 The verifier copies the directory into a scratch folder that holds nothing else and runs

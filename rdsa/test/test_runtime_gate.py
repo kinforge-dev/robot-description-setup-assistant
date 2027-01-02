@@ -311,3 +311,51 @@ def test_without_a_runtime_installed_mujoco_is_not_run(monkeypatch, tmp_path):
                         lambda: (Runtime(name="mujoco", version=None, detail="pip"),))
     seen = mujoco_observe.observe(tmp_path, DEMO)
     assert seen.poses is None and seen.diagnostics[0].code == "RUNTIME_NOT_RUN"
+
+
+# Gazebo (#495): an optional runtime, required once asked for ---------------------------------
+
+
+def test_without_gazebo_installed_gazebo_is_not_run(monkeypatch, tmp_path):
+    from rdsa.contracts.diagnostics import Diagnostic
+    from rdsa.verify import gazebo_model, gazebo_observe
+
+    monkeypatch.setattr(gazebo_model, "missing", lambda: [Diagnostic(
+        code="RUNTIME_MISSING", category="environment", entity="gazebo",
+        message="no gz.sim8", next_action="Install Gazebo Harmonic.")])
+    seen = gazebo_observe.observe(tmp_path, DEMO)
+    assert seen.runtime == "gazebo" and seen.poses is None
+    assert seen.diagnostics[0].code == "RUNTIME_NOT_RUN"
+    report = gate.evaluate(DEMO, [perfect(DEMO), perfect(DEMO, "mujoco"), seen],
+                           required=(*gate.REQUIRED_RUNTIMES, "gazebo"))
+    assert report["status"] == "not_run"  # never a pass without Gazebo
+
+
+def test_a_model_gazebo_cannot_load_fails_the_gazebo_run(monkeypatch, tmp_path):
+    from rdsa.verify import gazebo_model, gazebo_observe
+
+    model = tmp_path / "demo_cell"
+    model.mkdir()
+    (model / "gazebo.json").write_text(json.dumps({"name": "demo_cell"}))
+    (model / "model.sdf").write_text("<sdf/>")
+    monkeypatch.setattr(gazebo_model, "missing", lambda: [])
+    monkeypatch.setattr(gazebo_model, "run", lambda *a, **k: (
+        None, "line one\nODE INTERNAL ERROR 1: assertion\n", "Gazebo stopped with exit code -6"))
+    seen = gazebo_observe.observe(model, DEMO)
+    assert seen.failed and seen.diagnostics[0].code == "SDF_LOAD_FAILED"
+    assert "ODE INTERNAL ERROR" in seen.diagnostics[0].message
+    report = gate.evaluate(DEMO, [perfect(DEMO), perfect(DEMO, "mujoco"), seen],
+                           required=(*gate.REQUIRED_RUNTIMES, "gazebo"))
+    assert report["status"] == "fail" and "gazebo.ran" in failing(report)
+
+
+def test_the_sdf_fault_needs_gazebo(run_gate, tmp_path):
+    with pytest.raises(SystemExit, match="needs --with gazebo"):
+        run_gate.main([str(tmp_path / "out"), "--fault", "sdf_axis_reversed"])
+
+
+@pytest.mark.skipif(not HAS_MUJOCO, reason="needs rdsa/requirements-sim.txt")
+def test_withheld_gazebo_is_a_required_runtime_that_did_not_run(run_gate, tmp_path):
+    code, report = gated(run_gate, tmp_path, "--without", "gazebo")
+    gazebo = next(s for s in report["runtimes"] if s["runtime"] == "gazebo")
+    assert code == 2 and gazebo["required"] and gazebo["status"] == "not_run"

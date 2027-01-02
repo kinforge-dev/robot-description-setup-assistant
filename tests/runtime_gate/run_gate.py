@@ -2,7 +2,8 @@
 """Run the paired-runtime gate (#316) on an authored fixture, with or without a planted fault.
 
     python3 tests/runtime_gate/run_gate.py OUT --fixture demo_cell|analytic_arm
-        [--fault NAME] [--without tf|mujoco] [--history DIR] [--label TEXT] [--build]
+        [--fault NAME] [--without tf|mujoco|gazebo] [--with gazebo] [--history DIR]
+        [--label TEXT] [--build]
 
 OUT must not exist. The steps:
 
@@ -25,6 +26,12 @@ OUT must not exist. The steps:
 
 Exits 0 when the gate passes, 1 when it fails, 2 when a required runtime did not run. --without
 withholds one runtime on purpose, to show that the gate is then not_run.
+
+--with gazebo (#495) also exports the sdf target and runs it in Gazebo Harmonic
+(rdsa.verify.gazebo_observe) against the same oracle, as a third required runtime: a Gazebo
+failure fails the gate, and without Gazebo the gate is not_run, never a pass. --without gazebo
+asks for it and withholds it. Without either, Gazebo is not part of the gate.
+tests/runtime_gate/gazebo_matrix.py runs the failure modes with it.
 """
 from __future__ import annotations
 
@@ -63,6 +70,7 @@ FAULTS: dict[str, tuple[str, list[dict[str, Any]] | str]] = {
                                           "path": "demo_jaws/joints/finger_right_joint/axis"}]),
     "mjcf_axis_reversed": ("mjcf", "demo_arm_j2"),
     "analytic_mjcf_axis_reversed": ("mjcf", "analytic_arm_j2"),
+    "sdf_axis_reversed": ("sdf", "demo_arm_j2"),  # with --with gazebo (#495)
 }
 
 ANALYTIC_PIECES = [  # (link, file, box size m, centre in the link frame)
@@ -107,8 +115,8 @@ def must(answer: dict[str, Any], status: str = "ok") -> dict[str, Any]:
     return answer
 
 
-def author(fixture: str, source: Path, work: Path, edits: list[dict[str, Any]]
-           ) -> dict[str, Any]:
+def author(fixture: str, source: Path, work: Path, edits: list[dict[str, Any]],
+           targets: tuple[str, ...] = ("ros2_description", "mjcf")) -> dict[str, Any]:
     """Steps 2 and 3: the exported ros2_description and mjcf folders and the model revision."""
     from rdsa.api import Client
 
@@ -157,10 +165,11 @@ def author(fixture: str, source: Path, work: Path, edits: list[dict[str, Any]]
                            "client": client, "steps": [], "approvals": call(
                                "list_approvals", {"project": "gate"})["result"]["approvals"],
                            "model": context.resolution(model["handle"]).model}
-    for target in ("ros2_description", "mjcf"):
+    for target in targets:
         exported = call("export_model", {
             "model": model["handle"], "target": target,
-            "allow_approximations": ["geometry.mesh.collision"]})["result"]
+            "allow_approximations": ["geometry.mesh.collision", *(
+                ["joint.mimic"] if target == "sdf" else [])]})["result"]
         out[target] = work / exported["path"]
         out[f"{target}_digest"] = exported["digest"]
         out[f"{target}_handle"] = exported["artifact"]
@@ -245,6 +254,21 @@ def reverse_mjcf_axis(folder: Path, joint: str) -> None:
     tree.write(path, encoding="unicode")
 
 
+def reverse_sdf_axis(folder: Path, joint: str) -> None:
+    """An adapter regression in the Gazebo export only: one hinge turns the other way."""
+    import xml.etree.ElementTree as ET
+
+    model = next(folder.rglob("gazebo.json")).parent
+    path = model / "model.sdf"
+    tree = ET.parse(path)
+    found = [j for j in tree.iter("joint") if j.get("name") == joint]
+    if len(found) != 1 or found[0].find("axis/xyz") is None:
+        raise SystemExit(f"no single joint {joint} with an axis in {path.name}")
+    xyz = found[0].find("axis/xyz")
+    xyz.text = " ".join(repr(-float(v) + 0.0) for v in (xyz.text or "0 0 1").split())
+    tree.write(path, encoding="unicode")
+
+
 def capture_tf(package: Path, workspace: Path, oracle: Path, out: Path) -> dict[str, Any]:
     if not os.environ.get("ROS_DISTRO") or shutil.which("ros2") is None:
         return {"status": "not_run", "reason": "no sourced ROS 2 here: TF was not captured",
@@ -265,14 +289,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("out", type=Path)
     parser.add_argument("--fixture", choices=("demo_cell", "analytic_arm"), default="demo_cell")
     parser.add_argument("--fault", choices=sorted(FAULTS))
-    parser.add_argument("--without", choices=("tf", "mujoco"), action="append", default=[])
+    parser.add_argument("--without", choices=("tf", "mujoco", "gazebo"), action="append",
+                        default=[])
+    parser.add_argument("--with", dest="also", choices=("gazebo",), action="append",
+                        default=[], help="Also run an optional runtime (#495)")
     parser.add_argument("--history", type=Path)
     parser.add_argument("--label")
     parser.add_argument("--build", action="store_true",
                         help="Also verify the ROS package at the build level (needs ROS 2)")
     options = parser.parse_args(argv)
     from rdsa.contracts.evidence import identify
-    from rdsa.verify import mujoco_observe
+    from rdsa.verify import gazebo_observe, mujoco_observe
     from rdsa.verify import runtime_gate as gate
 
     out = options.out.resolve()
@@ -289,10 +316,17 @@ def main(argv: list[str] | None = None) -> int:
     where, what = FAULTS[options.fault] if options.fault else ("none", [])
     inputs = {p.relative_to(source).as_posix(): identify(p).digest
               for p in sorted(source.rglob("*")) if p.is_file()}
-    made = author(options.fixture, source, work, what if where == "source" else [])  # type: ignore[arg-type]
+    gazebo = "gazebo" in options.also or "gazebo" in options.without
+    if where == "sdf" and not gazebo:
+        raise SystemExit(f"--fault {options.fault} needs --with gazebo")
+    targets = ("ros2_description", "mjcf", *(("sdf",) if gazebo else ()))
+    made = author(options.fixture, source, work, what if where == "source" else [],  # type: ignore[arg-type]
+                  targets)
     reports = static_reports(made, options.build and bool(os.environ.get("ROS_DISTRO")))
     if where == "mjcf":
         reverse_mjcf_axis(made["mjcf"], str(what))
+    if where == "sdf":
+        reverse_sdf_axis(made["sdf"], str(what))
     package = next(p for p in made["ros2_description"].iterdir() if p.is_dir())
     observations = []
     if "tf" in options.without:
@@ -305,10 +339,16 @@ def main(argv: list[str] | None = None) -> int:
                                          "MuJoCo was withheld on purpose (--without mujoco)"))
     else:
         observations.append(mujoco_observe.observe(made["mjcf"], oracle))
+    if gazebo and "gazebo" in options.without:
+        observations.append(gate.not_run("gazebo",
+                                         "Gazebo was withheld on purpose (--without gazebo)"))
+    elif gazebo:
+        observations.append(gazebo_observe.observe(made["sdf"], oracle))
     report = gate.evaluate(oracle, observations, subject={
         "fixture": options.fixture, "inputs": inputs, "model_revision": made["model_revision"],
         "fault": {"name": options.fault, "where": where} if options.fault else None,
-        "artifacts": {t: made[f"{t}_digest"] for t in ("ros2_description", "mjcf")}})
+        "artifacts": {t: made[f"{t}_digest"] for t in targets}},
+        required=(*gate.REQUIRED_RUNTIMES, *(("gazebo",) if gazebo else ())))
     (out / "gate.json").write_text(gate.as_json(report))
     if options.history:
         gate.History(options.history).record(report, options.label or options.fault or "input")

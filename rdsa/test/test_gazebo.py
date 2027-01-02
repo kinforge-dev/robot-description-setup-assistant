@@ -138,6 +138,71 @@ def test_without_gazebo_every_runtime_check_is_not_run(bundle, tmp_path, monkeyp
     assert gazebo_model.runtime()[0].version is None
 
 
+def _cube_obj(normals: bool) -> str:
+    h = 50
+    corners = [(x, y, z) for x in (-h, h) for y in (-h, h) for z in (-h, h)]
+    faces = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1),
+             (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]
+    lines = [f"v {x} {y} {z}" for x, y, z in corners]
+    lines += ["vn 0 0 1"] if normals else []
+    # the top as one quad with negative indices and texture slots, as OBJ allows
+    lines += [f"f {a + 1} {b + 1} {c + 1}" for a, b, c in faces[:-2]]
+    lines += ["f -7/1 -3/2 -1/3 -5/4"]
+    return "\n".join(lines) + "\n"
+
+
+def test_collision_meshes_without_normals_get_a_copy_with_them(tmp_path):
+    from sim_fixture import cube_dae
+
+    folder = tmp_path / "m"
+    folder.mkdir()
+    (folder / "plain.obj").write_text(_cube_obj(False))
+    (folder / "normals.obj").write_text(_cube_obj(True))
+    (folder / "cube.stl").write_bytes(cube_stl())  # Gazebo's STL reader makes normals
+    (folder / "broken.obj").write_text("v 0 0 0\nf 1 x 2\n")
+    (folder / "outside.obj").write_text("v 0 0 0\nf 1 2 3\n")
+    (folder / "shaded.dae").write_text(cube_dae().replace(
+        '<input semantic="VERTEX"', '<input semantic="NORMAL" source="#n" offset="0"/>'
+        '<input semantic="VERTEX"'))
+    plain = sdf._triangles_without_normals(folder / "plain.obj")
+    assert len(plain) == 12 and plain[-2:] == [
+        ((-50.0, -50.0, 50.0), (50.0, -50.0, 50.0), (50.0, 50.0, 50.0)),
+        ((-50.0, -50.0, 50.0), (50.0, 50.0, 50.0), (-50.0, 50.0, 50.0))]
+    assert sdf._triangles_without_normals(folder / "normals.obj") is None
+    for name in ("cube.stl", "broken.obj", "outside.obj", "shaded.dae"):
+        assert sdf._triangles_without_normals(folder / name) is None, name
+    text = sdf._obj_with_normals([((0, 0, 0), (1, 0, 0), (0, 1, 0))], "a")
+    assert "vn 0 0 1" in text and "f 1//1 2//1 3//1" in text
+    degenerate = sdf._obj_with_normals([((0, 0, 0), (0, 0, 0), (0, 0, 0))], "a")
+    assert "vn 0 0 1" in degenerate
+
+
+def test_a_dae_without_normals_is_copied_in_metres(tmp_path):
+    pytest.importorskip("trimesh")
+    pytest.importorskip("collada")
+    from sim_fixture import cube_dae
+
+    (tmp_path / "bare.dae").write_text(cube_dae())  # 100 mm, unit 0.001, no NORMAL input
+    triangles = sdf._triangles_without_normals(tmp_path / "bare.dae")
+    assert len(triangles) == 12
+    assert max(abs(v) for t in triangles for p in t for v in p) == pytest.approx(0.05)
+
+
+def test_without_the_mesh_reader_a_bare_dae_is_kept_with_an_assumption(bundle, tmp_path,
+                                                                       monkeypatch):
+    from sim_fixture import cube_dae
+
+    (bundle / "meshes" / "cube.dae").write_text(cube_dae())
+    monkeypatch.setattr(sdf, "_dae_triangles", lambda path: None)
+    urdf = FIXTURE.replace('<collision><geometry><mesh filename="meshes/cube_mm.stl"',
+                           '<collision><geometry><mesh filename="meshes/cube.dae"', 1)
+    folder = export(bundle, tmp_path, urdf)
+    root = ET.parse(folder / "model.sdf").getroot()
+    assert "meshes/cube.dae" in [m.text for m in root.iter("uri")]
+    manifest = json.loads((folder / "gazebo.json").read_text())
+    assert any("cube.dae has no normals" in a for a in manifest["assumptions"])
+
+
 # In Gazebo Harmonic ---------------------------------------------------------------------------
 
 
@@ -282,3 +347,60 @@ def test_primitives_and_a_missing_reference(bundle, tmp_path):
     checks = gazebo_model.verify(folder, "kinematics")
     assert statuses(checks)["gz_poses"] == "fail"
     assert "REFERENCE_MISSING" in codes(checks, "gz_poses")
+
+
+TOUCHING = """<robot name="touching">
+  <link name="world"/>
+  <joint name="mount" type="fixed"><parent link="world"/><child link="a"/></joint>
+  <link name="a"><inertial><mass value="1"/>
+    <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial>
+    <collision><geometry><mesh filename="meshes/cube.obj" scale="0.001 0.001 0.001"/>
+    </geometry></collision></link>
+  <joint name="j" type="revolute"><parent link="a"/><child link="b"/><origin xyz="0 0 0.05"/>
+    <axis xyz="0 0 1"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+  <link name="b"><inertial><mass value="1"/>
+    <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial>
+    <collision><geometry><mesh filename="meshes/cube.obj" scale="0.001 0.001 0.001"/>
+    </geometry></collision></link>
+  <joint name="k" type="revolute"><parent link="b"/><child link="c"/><origin xyz="0 0 0.05"/>
+    <axis xyz="0 0 1"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+  <link name="c"><inertial><mass value="1"/>
+    <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial>
+    <collision><geometry><mesh filename="meshes/cube.obj" scale="0.001 0.001 0.001"/>
+    </geometry></collision></link>
+</robot>
+"""
+
+
+@gazebo
+def test_links_whose_obj_collisions_touch_step_in_gazebo(bundle, tmp_path):
+    """#568: Gazebo's own OBJ reader gives no normals for an OBJ without vn lines, DART drops
+    such a collision mesh, and two of them that touch abort the simulator. The copy with
+    normals is used instead."""
+    (bundle / "meshes" / "cube.obj").write_text(_cube_obj(False))
+    sdf.write(read_urdf(TOUCHING), bundle, tmp_path / "touching", "touching",
+              reference=TOUCHING)
+    result, log, problem = gazebo_model.run(
+        tmp_path / "touching", "touching", [{"label": "zero", "values": {"j": 0.0, "k": 0.0}}],
+        None, steps=5)
+    assert result is not None and not problem, log[-2000:]
+    assert "does not have a normal count" not in log
+    assert set(result["kinematics"]["boxes"]) == {"a", "b", "c"}
+    assert "meshes/cube.collision.obj" in (tmp_path / "touching" / "model.sdf").read_text()
+
+
+def test_an_obj_collision_without_normals_points_at_the_copy(bundle, tmp_path):
+    (bundle / "meshes" / "cube.obj").write_text(_cube_obj(False))
+    urdf = FIXTURE.replace('<collision><geometry><mesh filename="meshes/cube_mm.stl"',
+                           '<collision><geometry><mesh filename="meshes/cube.obj"', 1)
+    folder = export(bundle, tmp_path, urdf)
+    uris = [m.text for m in ET.parse(folder / "model.sdf").getroot().iter("uri")]
+    assert "meshes/cube.collision.obj" in uris and "meshes/cube.obj" not in uris
+    assert (folder / "meshes" / "cube.obj").read_text() == _cube_obj(False)  # kept as it was
+    derived = (folder / "meshes" / "cube.collision.obj").read_text().splitlines()
+    assert sum(line.startswith("v ") for line in derived) == 36
+    assert sum(line.startswith("vn ") for line in derived) == 12
+    manifest = json.loads((folder / "gazebo.json").read_text())
+    assert {"source": "meshes/cube.obj", "file": "meshes/cube.collision.obj", "format": "obj",
+            "role": "collision", "derived_from": "meshes/cube.obj",
+            "reason": "Gazebo drops collision meshes without normals"} in manifest["meshes"]
