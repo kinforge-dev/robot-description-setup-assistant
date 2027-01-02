@@ -579,7 +579,8 @@ def gate3(spec: dict[str, Any], manifest: dict[str, Any], obs: dict[str, Any], o
 
 # --- all ---------------------------------------------------------------------------------
 
-def judge(spec: dict[str, Any], submission: Path, obs_dir: Path) -> dict[str, Any]:
+def judge(spec: dict[str, Any], submission: Path, obs_dir: Path,
+          scen: dict[str, Any] | None = None) -> dict[str, Any]:
     obs = json.loads((obs_dir / "observations.json").read_text())
     try:
         manifest = json.loads((submission / "delivery.json").read_text())
@@ -591,6 +592,10 @@ def judge(spec: dict[str, Any], submission: Path, obs_dir: Path) -> dict[str, An
     g2, robot = gate2(spec, submission, obs_dir, params)
     gates["2"] = g2
     gates["3"] = gate3(spec, manifest, obs, obs_dir, robot, params)
+    if scen is not None:
+        gates["4"] = gate4(spec, scen, obs)
+        gates["5"] = gate5(spec, scen, obs, obs_dir)
+        gates["6"] = gate6(spec, scen, obs)
     return {"schema": "mvbench-verdict-1", "level": spec["level"], "gates": gates}
 
 
@@ -604,3 +609,246 @@ def _nest(flat: dict[str, Any]) -> dict[str, Any]:
             node = node.setdefault(p, {})
         node[parts[-1]] = _nest(v) if isinstance(v, dict) else v
     return out
+
+
+# --- gates 4-6: kinematics, collisions, planning (from the scenario probes) ---------------
+
+IK_POS_TOL = 1e-3  # m: the solver's own tolerance is far finer
+IK_ANG_TOL = 1e-2  # rad
+GOAL_JOINT_TOL = 1e-2  # rad or m
+GOAL_POS_TOL = 2e-3  # m
+GOAL_ANG_TOL = 2e-2  # rad
+PATH_STEP = 0.02  # rad or m between checked states along a trajectory
+PATH_DEPTH = 0.003  # m: overlap beyond this along a trajectory is a collision
+THRESHOLDS = {"ik": 19 / 20, "joint": 19 / 20, "pose": 19 / 20, "obstacle": 9 / 10}
+
+
+def _pose_m(p: dict[str, Any]) -> np.ndarray:
+    x, y, z, w = p["quat"]
+    r = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                  [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                  [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    m = np.eye(4)
+    m[:3, :3] = r
+    m[:3, 3] = p["xyz"]
+    return m
+
+
+def _probe(obs: dict[str, Any]) -> dict[str, Any] | None:
+    p = (obs.get("init") or {}).get("probe")
+    return p if isinstance(p, dict) and "observer_error" not in p else None
+
+
+def _within(t: Truth, q: dict[str, float]) -> list[str]:
+    bad = []
+    for j, v in t.limits().items():
+        if j in q and not v["lower"] - 1e-6 <= q[j] <= v["upper"] + 1e-6:
+            bad.append(j)
+    return bad
+
+
+def gate4(spec: dict[str, Any], scen: dict[str, Any], obs: dict[str, Any]) -> dict[str, Any]:
+    t = Truth(spec)
+    probe = _probe(obs)
+    if probe is None:
+        err = ((obs.get("init") or {}).get("probe") or {}).get("observer_error", "not probed")
+        return gate([check("fk", None, err), check("ik", None, err)])
+    home = scen["home"]
+    worst_p, worst_a, bad = 0.0, 0.0, []
+    for k, (q, rec) in enumerate(zip(scen["fk"], probe.get("fk", []), strict=False)):
+        truth = t.link_frames({**home, **q})
+        for name in ("tcp", "flange"):
+            got = rec.get("poses", {}).get(name)
+            if got is None:
+                bad.append(f"vector {k}: no {name} pose (code {rec.get('code')})")
+                continue
+            m = _pose_m(got)
+            dp = float(np.linalg.norm(m[:3, 3] - truth[name][:3, 3]))
+            da = g.angle_between(m, truth[name])
+            worst_p, worst_a = max(worst_p, dp), max(worst_a, da)
+            if dp > POS_TOL or da > ANG_TOL:
+                bad.append(f"vector {k} {name}: {dp * 1000:.3f} mm, {da * 1000:.3f} mrad")
+    n_fk = len(scen["fk"])
+    if len(probe.get("fk", [])) < n_fk:
+        bad.append(f"{n_fk - len(probe.get('fk', []))} vectors not answered")
+    checks = [check("fk", not bad, f"{n_fk} vectors through MoveIt's /compute_fk: worst "
+                    f"{worst_p * 1000:.4f} mm, {worst_a * 1000:.4f} mrad",
+                    failures=sorted(set(bad))[:30])]
+    ok_n, fails = 0, []
+    for k, (item, rec) in enumerate(zip(scen["ik"], probe.get("ik", []), strict=False)):
+        sol = rec.get("solution") or {}
+        if rec.get("code") != 1 or not sol:
+            fails.append(f"pose {k}: no solution (code {rec.get('code')})")
+            continue
+        q = {**home, **{j: v for j, v in sol.items() if j in home}}
+        m = t.link_frames(q)["tcp"]
+        target = _pose_m(item["pose"])
+        dp = float(np.linalg.norm(m[:3, 3] - target[:3, 3]))
+        da = g.angle_between(m, target)
+        out_of = _within(t, q)
+        if dp > IK_POS_TOL or da > IK_ANG_TOL or out_of:
+            fails.append(f"pose {k}: the solution reaches {dp * 1000:.2f} mm, {da * 1000:.1f} "
+                         f"mrad off" + (f"; outside limits {out_of}" if out_of else ""))
+            continue
+        ok_n += 1
+    n_ik = len(scen["ik"])
+    checks.append(check("ik", ok_n >= THRESHOLDS["ik"] * n_ik,
+                        f"{ok_n}/{n_ik} reachable TCP poses solved, checked with the ground "
+                        "truth's FK", failures=fails[:30], solved=ok_n, total=n_ik))
+    return gate(checks)
+
+
+def _srdf_disabled(obs_dir: Path) -> list[tuple[str, str, str]]:
+    path = obs_dir / "robot.srdf"
+    if not path.is_file():
+        return []
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError:
+        return []
+    return [(e.get("link1", ""), e.get("link2", ""), e.get("reason", ""))
+            for e in root.findall("disable_collisions")]
+
+
+def gate5(spec: dict[str, Any], scen: dict[str, Any], obs: dict[str, Any],
+          obs_dir: Path, samples_n: int = 1500) -> dict[str, Any]:
+    from .scenarios import DEEP
+    t = Truth(spec)
+    probe = _probe(obs)
+    checks = []
+    if probe is None:
+        checks.append(check("controls", None, "not probed"))
+    else:
+        wrong = []
+        answers = probe.get("controls", [])
+        for k, (c, rec) in enumerate(zip(scen["controls"], answers, strict=False)):
+            if rec.get("valid") is None:
+                wrong.append(f"control {k}: no answer")
+            elif rec["valid"] != c["expect_valid"]:
+                what = ("reported in collision" if c["expect_valid"] else
+                        "reported free though " + ", ".join(c.get("pairs", [])) + " overlap")
+                wrong.append(f"control {k}: {what}" +
+                             (f" ({', '.join(rec['contacts'][:4])})" if rec.get("contacts")
+                              else ""))
+        n = len(scen["controls"])
+        if len(answers) < n:
+            wrong.append(f"{n - len(answers)} controls not answered")
+        free = sum(1 for c in scen["controls"] if c["expect_valid"])
+        checks.append(check("controls", not wrong and bool(probe.get("world_applied")),
+                            f"{n - len(wrong)}/{n} right ({free} clearly free, {n - free} "
+                            f"clearly in collision, workcell "
+                            f"{'in the scene' if probe.get('world_applied') else 'NOT applied'})",
+                            failures=wrong[:30]))
+    # SRDF exclusions: a disabled pair the ground truth finds in collision is unjustified
+    disabled = _srdf_disabled(obs_dir)
+    bodies = set(spec.get("bodies", {}))
+    adjacent = t.adjacent()
+    watch = {frozenset((a, b)): r for a, b, r in disabled
+             if a in bodies and b in bodies and frozenset((a, b)) not in adjacent}
+    hits: dict[frozenset[str], int] = {}
+    if watch:
+        rng = np.random.default_rng(12345)
+        lim = t.limits()
+        home = t.home()
+        for _ in range(samples_n):
+            q = dict(home)
+            q.update({j: float(rng.uniform(v["lower"], v["upper"])) for j, v in lim.items()})
+            boxes = t.boxes(q)
+            for pair in watch:
+                a, b = tuple(pair)
+                if any(g.boxes_overlap(x, y, -DEEP) for la, x in boxes if la == a
+                       for lb, y in boxes if lb == b):
+                    hits[pair] = hits.get(pair, 0) + 1
+    unjust = [f"{'|'.join(sorted(p))} disabled ({watch[p]}) but collides in {n} of "
+              f"{samples_n} sampled states" for p, n in sorted(hits.items(), key=str)]
+    checks.append(check("srdf_exclusions", not unjust if disabled else None,
+                        f"{len(disabled)} disabled pairs; {len(unjust)} can collide"
+                        if disabled else "no SRDF observed", failures=unjust[:30]))
+    return gate(checks)
+
+
+def _path_states(names: list[str], points: list[list[float]]) -> list[dict[str, float]]:
+    out = []
+    for a, b in zip(points, points[1:], strict=False):
+        steps = max(1, int(math.ceil(max(abs(y - x) for x, y in zip(a, b, strict=False))
+                                     / PATH_STEP)))
+        for s in range(steps):
+            f = s / steps
+            out.append({n: x + f * (y - x) for n, x, y in zip(names, a, b, strict=False)})
+    if points:
+        out.append(dict(zip(names, points[-1], strict=False)))
+    return out
+
+
+def gate6(spec: dict[str, Any], scen: dict[str, Any], obs: dict[str, Any]) -> dict[str, Any]:
+    from .scenarios import Labeller, world_boxes
+    t = Truth(spec)
+    probe = _probe(obs)
+    if probe is None:
+        return gate([check("planning", None, "not probed")])
+    lab = Labeller(t, world_boxes(spec))
+    lab.close = set()  # along a path only real overlap counts
+    home = scen["home"]
+    answers = {r["id"]: r for r in probe.get("plans", [])}
+    per: dict[str, list[int]] = {}
+    fails: dict[str, list[str]] = {}
+    for task in scen["plans"]:
+        kind = task["id"].rsplit("-", 1)[0]
+        tally = per.setdefault(kind, [0, 0])
+        tally[1] += 1
+        rec = answers.get(task["id"], {})
+        got = rec.get("code") == 1 and bool(rec.get("points"))
+        if not task["must_succeed"]:
+            if got:
+                fails.setdefault(kind, []).append(f"{task['id']}: a plan was returned for an "
+                                                  "impossible goal")
+            else:
+                tally[0] += 1
+            continue
+        if not got:
+            fails.setdefault(kind, []).append(f"{task['id']}: no plan (code {rec.get('code')}"
+                                              f"{', ' + rec['error'] if 'error' in rec else ''})")
+            continue
+        names = rec["joint_names"]
+        states = [{**home, **s} for s in _path_states(names, rec["points"])]
+        problem = ""
+        start = {**home, **task["start"]}
+        if max(abs(states[0][j] - start[j]) for j in names) > GOAL_JOINT_TOL:
+            problem = "does not start at the start state"
+        end = states[-1]
+        if not problem and task["kind"] == "joint":
+            off = max(abs(end[j] - task["goal"][j]) for j in scen["moving_joints"])
+            if off > GOAL_JOINT_TOL:
+                problem = f"ends {off:.4f} from the goal"
+        if not problem and task["kind"] == "pose":
+            m = t.link_frames(end)["tcp"]
+            target = _pose_m(task["pose"])
+            dp = float(np.linalg.norm(m[:3, 3] - target[:3, 3]))
+            da = g.angle_between(m, target)
+            if dp > GOAL_POS_TOL or da > GOAL_ANG_TOL:
+                problem = f"ends {dp * 1000:.1f} mm, {da * 1000:.0f} mrad from the TCP goal"
+        if not problem:
+            extra = [g.Box.from_dict(task["obstacle"])] if task.get("obstacle") else []
+            for k, q in enumerate(states):
+                out_of = _within(t, q)
+                if out_of:
+                    problem = f"leaves the limits of {out_of}"
+                    break
+                hit = lab.touching(q, extra, -PATH_DEPTH)
+                if hit:
+                    problem = (f"collides at state {k}/{len(states)}: "
+                               + ", ".join(sorted({'|'.join(p) for p in hit}))[:200])
+                    break
+        if problem:
+            fails.setdefault(kind, []).append(f"{task['id']}: {problem}")
+        else:
+            tally[0] += 1
+    checks = []
+    for kind, (ok_n, n) in per.items():
+        need = THRESHOLDS.get(kind)
+        passed = ok_n >= need * n if need else ok_n == n
+        what = ("failed as they must" if need is None else
+                "planned, reached and collision-free along the path")
+        checks.append(check(kind, passed, f"{ok_n}/{n} {what}", failures=fails.get(kind, [])[:30],
+                            passed_n=ok_n, total=n))
+    return gate(checks)

@@ -354,6 +354,20 @@ def stage_init(plan: dict, ws: Path, manifest: dict, out: Path) -> dict:
                            capture_output=True, timeout=30, env=launch.env)
         obs["rviz_alive"] = any(n == "rviz" or n.startswith("rviz_")
                                 for n, _ns in node.get_node_names_and_namespaces())
+        if plan.get("scenarios") and ready:
+            import probe  # beside this file
+            t1 = time.time()
+            try:
+                obs["probe"] = probe.run(node, plan["scenarios"], manifest,
+                                         lambda m: print(f"probe: {m}", flush=True))
+            except Exception as e:
+                import traceback
+                obs["probe"] = {"observer_error": f"{e}",
+                                "trace": traceback.format_exc()[-3000:]}
+            obs["probe_seconds"] = round(time.time() - t1, 1)
+            if plan.get("screenshot"):  # the workcell in the scene
+                subprocess.run(["import", "-window", "root", str(out / "scene.png")],
+                               check=False, capture_output=True, timeout=30, env=launch.env)
     finally:
         node.destroy_node()
         rclpy.shutdown()

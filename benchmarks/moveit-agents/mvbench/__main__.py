@@ -42,13 +42,46 @@ def main(argv: list[str] | None = None) -> int:
     ref.add_argument("--spec", required=True)
     ref.add_argument("--inputs", required=True)
     ref.add_argument("--out", required=True, help="output/ folder to create")
+    sc = sub.add_parser("scenarios", help="draw the hidden scenarios of gates 4-6 (L2-L5)")
+    sc.add_argument("--spec", required=True)
+    sc.add_argument("--out", required=True)
+    pv = sub.add_parser("prevalidate", help="run the scenarios on the reference and freeze them")
+    pv.add_argument("--spec", required=True)
+    pv.add_argument("--inputs", required=True, help="the case's inputs folder")
+    pv.add_argument("--scenarios", required=True, help="drawn scenarios")
+    pv.add_argument("--work", required=True, help="folder to create for the reference run")
+    pv.add_argument("--out", required=True, help="frozen scenario file to write")
+    pv.add_argument("--image", default="mvbench-eval:local")
     ev = sub.add_parser("evaluate", help="freeze, observe in Jazzy and judge a submission")
     ev.add_argument("--spec", required=True)
     ev.add_argument("--submission", required=True, help="the output/ folder")
     ev.add_argument("--out", required=True)
     ev.add_argument("--image", default="mvbench-eval:local")
     ev.add_argument("--stages", default="build,init")
+    ev.add_argument("--scenarios", help="scenario file: probes gates 4-6")
     args = p.parse_args(argv)
+    if args.cmd == "scenarios":
+        from . import scenarios
+        sc_ = scenarios.generate(json.loads(Path(args.spec).read_text()))
+        sc_["digest"] = scenarios.digest(sc_)
+        Path(args.out).write_text(json.dumps(sc_, indent=1) + "\n")
+        print(sc_["counts"], sc_["digest"][:16])
+        return 0
+    if args.cmd == "prevalidate":
+        from . import evaluate, reference, scenarios
+        s = json.loads(Path(args.spec).read_text())
+        scen = json.loads(Path(args.scenarios).read_text())
+        work = Path(args.work)
+        reference.write(s, Path(args.inputs), work / "output")
+        v = evaluate.evaluate(s, work / "output", work / "eval", args.image, scen=scen)
+        frozen = scenarios.freeze(scen, v)
+        Path(args.out).write_text(json.dumps(frozen, indent=1) + "\n")
+        ref = frozen["reference"]
+        print(f"reference gates {ref['gates']}; dropped {len(ref['dropped'])}: "
+              f"{sorted(ref['dropped'])}; counts {frozen['counts']}; digest "
+              f"{frozen['digest'][:16]}")
+        return 1 if ref["blocking"] or any(st != "pass" for k, st in ref["gates"].items()
+                                           if k in ("1", "2", "3", "5")) else 0
     if args.cmd == "reference":
         from . import reference
         s = json.loads(Path(args.spec).read_text())
@@ -57,8 +90,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "evaluate":
         from . import evaluate
         s = json.loads(Path(args.spec).read_text())
+        scen = json.loads(Path(args.scenarios).read_text()) if args.scenarios else None
         v = evaluate.evaluate(s, Path(args.submission), Path(args.out), args.image,
-                              tuple(args.stages.split(",")))
+                              tuple(args.stages.split(",")), scen=scen)
         for k, gate in sorted(v.get("gates", {}).items()):
             print(f"gate {k}: {gate['status']}")
             for c in gate["checks"]:

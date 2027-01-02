@@ -13,7 +13,7 @@ No results exist yet. Nothing here runs a model.
 |---|---|---|
 | M1 Generator, inputs, delivery format, L1-L5 | #551 | done |
 | M2 Reference submission, gates 1-3 | #552 | done for L2-L4 (L1 reference and L5 judging with M5) |
-| M3 Gates 4-6 | #553 | not started |
+| M3 Gates 4-6, scenario prevalidation | #553 | done for L2-L4 |
 | M4 Gates 7-8 | #554 | not started |
 | M5 Negative controls | #555 | not started |
 | M6 Three-arm harness | #556 | not started |
@@ -54,14 +54,18 @@ Tests: `tests/test_moveit_benchmark.py` reads the generated meshes, DH table, li
 properties and gripper file back as the datasheet describes them, and checks that they are the
 specification's robot.
 
-## Evaluation (gates 1-3)
+## Evaluation (gates 1-6)
 
 ```bash
 docker build -t mvbench-eval:local docker          # MoveIt 2 Jazzy + Xvfb, UR and Robotiq packages
 python3 -m mvbench reference --spec /tmp/hidden/L3-0.json --inputs /tmp/trial/inputs \
   --out /tmp/trial/output                          # the evaluator's own delivery, L2-L4
+python3 -m mvbench scenarios --spec /tmp/hidden/L3-0.json --out /tmp/hidden/L3-0.scen.json
+python3 -m mvbench prevalidate --spec /tmp/hidden/L3-0.json --inputs /tmp/trial/inputs \
+  --scenarios /tmp/hidden/L3-0.scen.json --work /tmp/hidden/L3-0.ref \
+  --out /tmp/hidden/L3-0.frozen.json                # before any trial
 python3 -m mvbench evaluate --spec /tmp/hidden/L3-0.json --submission /tmp/trial/output \
-  --out /tmp/trial/eval
+  --out /tmp/trial/eval --scenarios /tmp/hidden/L3-0.frozen.json
 ```
 
 `evaluate` copies the submission to `eval/frozen/` and records its digest, then runs
@@ -84,5 +88,23 @@ observations alone, and writes `eval/verdict.json`:
   planning scene, SRDF groups resolving to the right joints, named states, the IK plugin, home
   free of collisions, RViz alive.
 
-The evaluator never edits a submission. The reference passes all three gates for L2, L3 and L4
-(test key, instance 0).
+- Gate 4, kinematics: MoveIt's `/compute_fk` for the TCP and flange at 100 joint vectors
+  within 0.1 mm and 1 mrad of the ground truth; `/compute_ik` for 20 TCP poses, each solution
+  checked with the ground truth's FK (1 mm, 10 mrad, within limits); at least 19 of 20.
+- Gate 5, collisions: with the workcell added to the scene, `/check_state_validity` for the
+  whole robot must call 20 clearly free states (every gap at least 30 mm) valid and 20 states
+  whose boxes overlap even when shrunk by 10 mm invalid; every SRDF exclusion of two links that
+  the ground truth finds colliding in sampled states is reported.
+- Gate 6, planning (plan only, 5 s, 3 attempts): 20 joint goals, 20 TCP pose goals and 10 goals
+  behind an extra obstacle (at least 19, 19 and 9 planned, reaching the goal, inside the limits
+  and collision-free along the whole path by the ground truth's boxes), and 5 unreachable poses
+  and 5 goals inside the workcell that must all fail.
+
+Scenarios come from `mvbench/scenarios.py`, seeded from the hidden specification. Goals are
+states the ground truth reaches from home by straight, collision-free joint moves, so a plan
+exists for each. `prevalidate` runs them on the reference and drops what the reference misses
+(recorded in the frozen file with its digest): at L2 instance 0 it was one obstacle task, where
+the returned path passed more than 3 mm into the obstacle by the ground truth's boxes.
+
+The evaluator never edits a submission. The reference passes gates 1-6 for L2, L3 and L4
+(test key, instance 0); one evaluation takes about 95 s.

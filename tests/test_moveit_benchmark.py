@@ -330,3 +330,111 @@ def test_gate2_sees_a_collada_mesh_scaled_twice(tmp_path):
     (obs / "robot.urdf").write_text(text[:j] + f"{f:g} {f:g} {f:g}" + text[k:])
     g2, _ = judge.gate2(s, out, obs, None)
     assert any(body in m for m in _failed(g2).get("bodies.placement", []))
+
+
+# --- M3: hidden scenarios and gates 4-6, judged from synthetic MoveIt answers ----------------
+
+from mvbench import scenarios  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def scen_l3():
+    s = spec.generate("L3", 0, KEY)
+    few = {"fk": 10, "ik": 4, "free": 4, "colliding": 4, "joint": 4, "pose": 3,
+           "obstacle": 2, "unreachable": 2, "blocked": 2}
+    return s, scenarios.generate(s, few)
+
+
+def _honest_probe(s: dict, sc: dict) -> dict:
+    """What a correct MoveIt would answer, computed from the ground truth."""
+    t = Truth(s)
+    home = sc["home"]
+
+    def pose(m):
+        return {"xyz": list(m[:3, 3]), "quat": g.quat(m)}
+
+    fk = [{"code": 1, "poses": {n: pose(t.link_frames({**home, **q})[n])
+                                for n in ("tcp", "flange")}} for q in sc["fk"]]
+    ik = [{"code": 1, "solution": {j: item["from"][j] for j in sc["moving_joints"]}}
+          for item in sc["ik"]]
+    controls = [{"valid": c["expect_valid"], "contacts": []} for c in sc["controls"]]
+    plans = []
+    for p in sc["plans"]:
+        rec = {"id": p["id"]}
+        if p["must_succeed"] and "obstacle" not in p:
+            goal = p.get("goal") or p["from"]
+            names = sc["moving_joints"]
+            rec.update(code=1, joint_names=names,
+                       points=[[p["start"][j] for j in names], [goal[j] for j in names]])
+        else:
+            rec.update(code=99999, points=[])
+        plans.append(rec)
+    return {"init": {"probe": {"fk": fk, "ik": ik, "controls": controls, "plans": plans,
+                               "world_applied": True}}}
+
+
+def test_scenarios_are_deterministic_and_labelled_by_the_truth(scen_l3):
+    s, sc = scen_l3
+    assert scenarios.generate(s, {k: len(v) if isinstance(v, list) else v for k, v in
+                                  {"fk": sc["fk"]}.items()})["fk"] == sc["fk"]
+    t = Truth(s)
+    lab = scenarios.Labeller(t, scenarios.world_boxes(s))
+    for c in sc["controls"]:
+        q = {**sc["home"], **c["q"]}
+        assert lab.free(q) if c["expect_valid"] else lab.deep(q)
+    for p in sc["plans"]:
+        if p["id"].startswith("blocked"):
+            assert lab.deep({**sc["home"], **p["goal"]})
+
+
+def test_gates_4_to_6_pass_honest_answers_and_catch_wrong_ones(scen_l3, tmp_path):
+    import copy
+    s, sc = scen_l3
+    obs = _honest_probe(s, sc)
+    assert judge.gate4(s, sc, obs)["status"] == "pass"
+    assert judge.gate5(s, sc, obs, tmp_path)["checks"][0]["status"] == "pass"
+    g6 = judge.gate6(s, sc, obs)
+    by = {c["id"]: c["status"] for c in g6["checks"]}
+    assert by["joint"] == by["pose"] == by["unreachable"] == by["blocked"] == "pass", g6
+    # a TCP 5 mm off in MoveIt's FK
+    bad = copy.deepcopy(obs)
+    bad["init"]["probe"]["fk"][3]["poses"]["tcp"]["xyz"][0] += 0.005
+    assert judge.gate4(s, sc, bad)["status"] == "fail"
+    # a state in collision reported free
+    bad = copy.deepcopy(obs)
+    k = next(i for i, c in enumerate(sc["controls"]) if not c["expect_valid"])
+    bad["init"]["probe"]["controls"][k]["valid"] = True
+    assert judge.gate5(s, sc, bad, tmp_path)["status"] == "fail"
+    # a plan returned for an unreachable pose, and a plan through a collision
+    bad = copy.deepcopy(obs)
+    names = sc["moving_joints"]
+    blocked = next(p for p in sc["plans"] if p["id"].startswith("blocked"))
+    for rec in bad["init"]["probe"]["plans"]:
+        if rec["id"] == blocked["id"]:
+            rec.update(code=1, joint_names=names, points=[[blocked["goal"][j] for j in names]])
+    by = {c["id"]: c["status"] for c in judge.gate6(s, sc, bad)["checks"]}
+    assert by["blocked"] == "fail"
+
+
+def test_gate5_finds_an_unjustified_collision_exclusion(scen_l3, tmp_path):
+    s, sc = scen_l3
+    # a pair of robot links that a control state shows deep in collision
+    robot = set(s["bodies"])
+    a, b = next(p.split("|") for c in sc["controls"] if not c["expect_valid"]
+                for p in c["pairs"] if set(p.split("|")) <= robot)
+    (tmp_path / "robot.srdf").write_text(
+        f'<robot name="x"><disable_collisions link1="{a}" link2="{b}" reason="Never"/>'
+        '</robot>')
+    g5 = judge.gate5(s, sc, _honest_probe(s, sc), tmp_path, samples_n=400)
+    excl = next(c for c in g5["checks"] if c["id"] == "srdf_exclusions")
+    assert excl["status"] == "fail", excl
+
+
+def test_freeze_drops_what_the_reference_missed(scen_l3):
+    s, sc = scen_l3
+    verdict = {"gates": {"4": {"status": "pass", "checks": []}, "6": {"status": "fail", "checks": [
+        {"id": "joint", "failures": ["joint-1: no plan (code 99999)"]}]}}}
+    f = scenarios.freeze(sc, verdict)
+    assert "joint-1" not in {p["id"] for p in f["plans"]}
+    assert f["counts"]["joint"] == sc["counts"]["joint"] - 1
+    assert f["digest"] == scenarios.digest(f) and f["reference"]["blocking"] == []
