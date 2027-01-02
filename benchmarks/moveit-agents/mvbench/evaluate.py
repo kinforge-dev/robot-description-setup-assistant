@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import judge
+from . import judge, scenarios
 from .truth import Truth
 
 HERE = Path(__file__).resolve().parent
@@ -37,7 +37,8 @@ def plan_for(spec: dict[str, Any], stages: list[str], screenshot: bool = True,
     t = Truth(spec)
     home = {k: v for k, v in t.home().items() if k != "finger_left_joint"}
     return {"submission": "/sub", "work": "/work", "stages": stages, "home": home,
-            "screenshot": screenshot, "scenarios": scen}
+            "screenshot": screenshot, "scenarios": scen,
+            "execute": scenarios.execution(spec, scen) if scen else None}
 
 
 def evaluate(spec: dict[str, Any], submission: Path, out: Path, image: str = IMAGE,

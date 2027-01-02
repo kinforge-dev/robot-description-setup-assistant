@@ -596,6 +596,10 @@ def judge(spec: dict[str, Any], submission: Path, obs_dir: Path,
         gates["4"] = gate4(spec, scen, obs)
         gates["5"] = gate5(spec, scen, obs, obs_dir)
         gates["6"] = gate6(spec, scen, obs)
+        from .scenarios import execution
+        plan = execution(spec, scen)
+        gates["7"] = gate7(spec, plan, manifest, obs)
+        gates["8"] = gate8(spec, plan, obs)
     return {"schema": "mvbench-verdict-1", "level": spec["level"], "gates": gates}
 
 
@@ -851,4 +855,120 @@ def gate6(spec: dict[str, Any], scen: dict[str, Any], obs: dict[str, Any]) -> di
                 "planned, reached and collision-free along the path")
         checks.append(check(kind, passed, f"{ok_n}/{n} {what}", failures=fails.get(kind, [])[:30],
                             passed_n=ok_n, total=n))
+    return gate(checks)
+
+
+# --- gates 7-8: mock execution and pick and place ------------------------------------------
+
+EXEC_JOINT_TOL = 1e-2  # rad or m between a goal and the joint states after the move
+REPEAT_TOL = 1e-3  # between two arrivals at the same goal (goals are asked within 1e-4)
+GRIP_TOL = 1e-3  # m
+PP_POS_TOL = 2e-3  # m, TCP at grasp and at place by the ground truth's FK
+PP_ANG_TOL = 2e-2  # rad, up to a half turn about the TCP's z (the jaws are symmetric)
+PART_TOL = 5e-3  # m, MoveIt's idea of where the part was put
+
+
+def _execute(obs: dict[str, Any]) -> dict[str, Any] | None:
+    e = (obs.get("init") or {}).get("execute")
+    return e if isinstance(e, dict) and "observer_error" not in e else None
+
+
+def _grasp_error(t: Truth, joints: dict[str, float], target: dict[str, Any],
+                 home: dict[str, float]) -> tuple[float, float]:
+    q = {**home, **{k: v for k, v in joints.items() if k in home}}
+    m = t.link_frames(q)["tcp"]
+    goal = _pose_m(target)
+    flip = goal @ np.diag([-1.0, -1.0, 1.0, 1.0])
+    dp = float(np.linalg.norm(m[:3, 3] - goal[:3, 3]))
+    return dp, min(g.angle_between(m, goal), g.angle_between(m, flip))
+
+
+def gate7(spec: dict[str, Any], plan: dict[str, Any], manifest: dict[str, Any],
+          obs: dict[str, Any]) -> dict[str, Any]:
+    t = Truth(spec)
+    ex = _execute(obs)
+    if ex is None or not ex.get("ready"):
+        why = ((obs.get("init") or {}).get("execute") or {}).get("observer_error",
+                                                                "move_group or its execution "
+                                                                "action not available")
+        return gate([check("arm", None if ex is None else False, why)])
+    goals = [*plan["joint_goals"]]
+    fails, arrivals = [], {}
+    for rec in ex.get("moves", []):
+        key = rec.get("goal")
+        target = plan["home"] if key == "home" else goals[key]
+        if rec.get("code") != 1:
+            fails.append(f"goal {key}: execution code {rec.get('code')} {rec.get('error', '')}")
+            continue
+        off = max(abs(rec["joints"].get(j, math.inf) - v) for j, v in target.items())
+        if off > EXEC_JOINT_TOL:
+            fails.append(f"goal {key}: joint states {off:.4f} from the goal after the move")
+        if key != "home":
+            arrivals.setdefault(json.dumps(target, sort_keys=True), []).append(rec["joints"])
+    if len(ex.get("moves", [])) < 2 * len(goals):
+        fails.append(f"{2 * len(goals) - len(ex.get('moves', []))} moves not made")
+    repeat = [max(abs(a[j] - b[j]) for j in plan["home"]) for runs in arrivals.values()
+              if len(runs) > 1 for a, b in zip(runs, runs[1:], strict=False)]
+    checks = [check("arm", not fails, f"{len(goals)} joint goals and home between them on the "
+                    "mock controllers", failures=fails[:20]),
+              check("repeat", bool(repeat) and max(repeat) <= REPEAT_TOL,
+                    f"same goal twice: {max(repeat) if repeat else float('nan'):.5f} apart")]
+    lim = t.limits()["finger_left_joint"]
+    want = {"open": lim["upper"], "closed": lim["lower"]}
+    gfails = []
+    for name, rec in (ex.get("gripper") or {}).items():
+        declared = ((manifest.get("gripper") or {}).get(name) or {}).get("finger_left_joint")
+        if declared is None or abs(declared - want[name]) > GRIP_TOL:
+            gfails.append(f"{name}: delivery.json gives {declared}, the datasheet {want[name]}")
+        if rec.get("code") != 1:
+            gfails.append(f"{name}: execution code {rec.get('code')} {rec.get('error', '')}")
+            continue
+        got = rec["joints"].get("finger_left_joint")
+        if got is None or abs(got - want[name]) > GRIP_TOL:
+            gfails.append(f"{name}: finger_left_joint at {got}, should be {want[name]}")
+        if "finger_right_joint" not in rec["joints"]:
+            gfails.append(f"{name}: no finger_right_joint in /joint_states")
+    checks.append(check("gripper", not gfails and bool(ex.get("gripper")),
+                        "open, closed and open again on the mock gripper",
+                        failures=sorted(set(gfails))[:20]))
+    return gate(checks)
+
+
+def gate8(spec: dict[str, Any], plan: dict[str, Any], obs: dict[str, Any]) -> dict[str, Any]:
+    t = Truth(spec)
+    ex = _execute(obs)
+    steps = (ex or {}).get("pick_place") or []
+    if ex is None:
+        return gate([check("steps", None, "not run")])
+    pp = plan["pick_place"]
+    home = {**t.home(), **plan["home"]}
+    done = [s for s in steps if s.get("code") == 1 or s.get("ok") is True]
+    failed = [s for s in steps if s not in done]
+    checks = [check("steps", len(done) == 13, f"{len(done)}/13 steps done" +
+                    (f"; stopped at '{failed[0]['step']}': code {failed[0].get('code')} "
+                     f"{failed[0].get('error', '')}" if failed else ""))]
+    by = {s["step"]: s for s in done}
+    for step_name, target, label in (("approach", pp["grasp"], "grasp"),
+                                     ("descend", pp["place"], "place")):
+        s = by.get(step_name)
+        if s is None:
+            checks.append(check(f"tcp_at_{label}", False, "not reached"))
+            continue
+        dp, da = _grasp_error(t, s["joints"], target, home)
+        checks.append(check(f"tcp_at_{label}", dp <= PP_POS_TOL and da <= PP_ANG_TOL,
+                            f"TCP {dp * 1000:.2f} mm, {da * 1000:.1f} mrad from the {label} pose "
+                            "by the ground truth's FK of the joint states"))
+    s = by.get("close on the part")
+    got = s["joints"].get("finger_left_joint") if s else None
+    want = pp["grip"]["finger_left_joint"]
+    checks.append(check("grip", got is not None and abs(got - want) <= GRIP_TOL,
+                        f"jaws at {got}, the part needs {want:.4f}"))
+    s = by.get("detach part")
+    part = s.get("part_pose") if s else None
+    if part is None:
+        checks.append(check("part_placed", False, "no part in the scene after the release"))
+    else:
+        d = float(np.linalg.norm(np.array(part["xyz"]) - np.array(pp["place"]["xyz"])))
+        checks.append(check("part_placed", d <= PART_TOL,
+                            f"MoveIt has the part {d * 1000:.1f} mm from the place position"))
     return gate(checks)

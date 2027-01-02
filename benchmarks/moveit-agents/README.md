@@ -14,7 +14,7 @@ No results exist yet. Nothing here runs a model.
 | M1 Generator, inputs, delivery format, L1-L5 | #551 | done |
 | M2 Reference submission, gates 1-3 | #552 | done for L2-L4 (L1 reference and L5 judging with M5) |
 | M3 Gates 4-6, scenario prevalidation | #553 | done for L2-L4 |
-| M4 Gates 7-8 | #554 | not started |
+| M4 Gates 7-8, screenshots | #554 | done for L2-L4 |
 | M5 Negative controls | #555 | not started |
 | M6 Three-arm harness | #556 | not started |
 | M7 Report and dashboard | #557 | not started |
@@ -54,7 +54,7 @@ Tests: `tests/test_moveit_benchmark.py` reads the generated meshes, DH table, li
 properties and gripper file back as the datasheet describes them, and checks that they are the
 specification's robot.
 
-## Evaluation (gates 1-6)
+## Evaluation (gates 1-8)
 
 ```bash
 docker build -t mvbench-eval:local docker          # MoveIt 2 Jazzy + Xvfb, UR and Robotiq packages
@@ -100,11 +100,25 @@ observations alone, and writes `eval/verdict.json`:
   and collision-free along the whole path by the ground truth's boxes), and 5 unreachable poses
   and 5 goals inside the workcell that must all fail.
 
+- Gate 7, mock execution: two joint goals and home between them (one goal twice) executed on
+  the delivered controllers; `/joint_states` within 0.01 of each goal and the two arrivals at
+  the same goal within 0.001; the gripper's open and closed states in `delivery.json` equal to
+  the datasheet's stroke, reached on the mock gripper, with the mimic jaw published.
+- Gate 8, pick and place (`mvbench/ros/execute.py`): add the part, open, move above it,
+  straight approach, attach, close on it, lift, move above the place, descend, open, detach,
+  retreat, home. All 13 steps must succeed; the TCP at the grasp and at the place, by the
+  ground truth's FK of the joint states, within 2 mm and 20 mrad (a half turn of the jaws
+  allowed); the jaws at the part's width; MoveIt's part within 5 mm of the place. A
+  free-space move that fails is asked up to 3 times, since OMPL is random.
+
+Screenshots: `init.png` after launch, `scene.png` with the workcell, `placed.png` after the
+pick and place.
+
 Scenarios come from `mvbench/scenarios.py`, seeded from the hidden specification. Goals are
 states the ground truth reaches from home by straight, collision-free joint moves, so a plan
 exists for each. `prevalidate` runs them on the reference and drops what the reference misses
 (recorded in the frozen file with its digest): at L2 instance 0 it was one obstacle task, where
 the returned path passed more than 3 mm into the obstacle by the ground truth's boxes.
 
-The evaluator never edits a submission. The reference passes gates 1-6 for L2, L3 and L4
-(test key, instance 0); one evaluation takes about 95 s.
+The evaluator never edits a submission. The reference passes gates 1-8 for L2, L3 and L4
+(test key, instance 0); one evaluation takes about 2-3 minutes.

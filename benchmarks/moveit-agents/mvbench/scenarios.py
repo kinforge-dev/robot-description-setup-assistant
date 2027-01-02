@@ -262,3 +262,46 @@ def freeze(scen: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
                          for kind in ("joint", "pose", "obstacle", "unreachable", "blocked")}}
     out["digest"] = digest(out)
     return out
+
+
+TOUCH_LINKS = ["palm", "finger_left", "finger_right", "pad_left", "pad_right"]
+
+
+def _grasp_pose(xyz: list[float], yaw: float) -> dict[str, list[float]]:
+    """TCP pose for a top-down grasp: TCP z points down, the jaws close along the part's x."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    m = np.eye(4)
+    m[:3, 0] = [-s, c, 0.0]
+    m[:3, 1] = [c, s, 0.0]
+    m[:3, 2] = [0.0, 0.0, -1.0]
+    m[:3, 3] = xyz
+    return _pose(m)
+
+
+def execution(spec: dict[str, Any], scen: dict[str, Any]) -> dict[str, Any]:
+    """What gates 7 and 8 ask the robot to do, in world coordinates."""
+    moving = scen["moving_joints"]
+    home = {j: scen["home"][j] for j in moving}
+    goals = [{j: p["goal"][j] for j in moving} for p in scen["plans"]
+             if p["id"].startswith("joint-")][:2]
+    wc = spec["workcell"]
+    obj = wc["object"]
+    gr = spec["gripper"]
+    pick, place = wc["pick"], wc["place"]
+    yaw_pick, yaw_place = math.radians(pick["yaw_deg"]), math.radians(place["yaw_deg"])
+
+    def up(p: dict, dz: float) -> dict:
+        return {"xyz": [p["xyz"][0], p["xyz"][1], p["xyz"][2] + dz], "quat": p["quat"]}
+
+    grasp = _grasp_pose(pick["xyz_m"], yaw_pick)
+    put = _grasp_pose(place["xyz_m"], yaw_place)
+    grip = obj["size_m"][0] / 2 - gr["closed_gap_m"] / 2
+    part = {"name": obj["name"], "size_m": obj["size_m"], "xyz_m": pick["xyz_m"],
+            "rpy_rad": [0.0, 0.0, yaw_pick]}
+    return {"home": home, "joint_goals": [*goals, goals[0]] if goals else [],
+            "world": scen["world"],
+            "pick_place": {"part": part, "grip": {"finger_left_joint": round(grip, 9)},
+                           "pre_grasp": up(grasp, wc["approach_m"]), "grasp": grasp,
+                           "lifted": up(grasp, wc["lift_m"]), "pre_place": up(put, wc["lift_m"]),
+                           "place": put, "retreat": up(put, wc["approach_m"]),
+                           "attach_link": "palm", "touch_links": TOUCH_LINKS}}

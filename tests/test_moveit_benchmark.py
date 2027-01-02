@@ -438,3 +438,67 @@ def test_freeze_drops_what_the_reference_missed(scen_l3):
     assert "joint-1" not in {p["id"] for p in f["plans"]}
     assert f["counts"]["joint"] == sc["counts"]["joint"] - 1
     assert f["digest"] == scenarios.digest(f) and f["reference"]["blocking"] == []
+
+
+# --- M4: gates 7 and 8 from synthetic execution records -----------------------------------
+
+def _honest_execution(s: dict, sc: dict) -> tuple[dict, dict, dict]:
+    t = Truth(s)
+    plan = scenarios.execution(s, sc)
+    names = sc["moving_joints"]
+    lim = t.limits()["finger_left_joint"]
+    grip = plan["pick_place"]["grip"]["finger_left_joint"]
+
+    def js(q, finger):
+        return {**{j: q[j] for j in names}, "finger_left_joint": finger,
+                "finger_right_joint": finger}
+
+    moves = []
+    for k, goal in enumerate(plan["joint_goals"]):
+        moves += [{"goal": k, "code": 1, "joints": js(goal, lim["upper"])},
+                  {"goal": "home", "code": 1, "joints": js(plan["home"], lim["upper"])}]
+    gripper = {n: {"code": 1, "joints": js(plan["home"], v)}
+               for n, v in (("open", lim["upper"]), ("closed", lim["lower"]))}
+    # grasp and place where two free states put the TCP, so the joint states are known
+    a, b = sc["ik"][0]["from"], sc["ik"][1]["from"]
+    pp = plan["pick_place"]
+    pp["grasp"] = sc["ik"][0]["pose"]
+    pp["place"] = sc["ik"][1]["pose"]
+    names13 = ["add part", "open gripper", "move above the part", "approach", "attach part",
+               "close on the part", "lift", "move above the place", "descend", "open gripper",
+               "detach part", "retreat", "return home"]
+    steps = []
+    for n in names13:
+        q = a if n in ("approach", "attach part", "close on the part") else b
+        rec = {"step": n, "code": 1, "joints": js(q, grip if n == "close on the part"
+                                                  else lim["upper"])}
+        if n == "detach part":
+            rec["part_pose"] = {"xyz": pp["place"]["xyz"], "quat": [0, 0, 0, 1]}
+        steps.append(rec)
+    manifest = {"gripper": {"open": {"finger_left_joint": lim["upper"]},
+                            "closed": {"finger_left_joint": lim["lower"]}}}
+    obs = {"init": {"execute": {"ready": True, "moves": moves, "gripper": gripper,
+                                "pick_place": steps}}}
+    return plan, manifest, obs
+
+
+def test_gates_7_and_8_pass_an_honest_run_and_catch_a_wrong_tcp(scen_l3):
+    import copy
+    s, sc = scen_l3
+    plan, manifest, obs = _honest_execution(s, sc)
+    assert judge.gate7(s, plan, manifest, obs)["status"] == "pass"
+    g8 = judge.gate8(s, plan, obs)
+    assert g8["status"] == "pass", g8
+    # joints 2 degrees off at the grasp: the TCP misses it by the ground truth's FK
+    bad = copy.deepcopy(obs)
+    bad["init"]["execute"]["pick_place"][3]["joints"]["j2"] += math.radians(2)
+    by = {c["id"]: c["status"] for c in judge.gate8(s, plan, bad)["checks"]}
+    assert by["tcp_at_grasp"] == "fail"
+    # a gripper whose "open" state is not the datasheet's stroke
+    wrong = copy.deepcopy(manifest)
+    wrong["gripper"]["open"]["finger_left_joint"] = 0.02
+    assert judge.gate7(s, plan, wrong, obs)["status"] == "fail"
+    # a stopped run
+    short = copy.deepcopy(obs)
+    short["init"]["execute"]["pick_place"] = short["init"]["execute"]["pick_place"][:5]
+    assert judge.gate8(s, plan, short)["status"] == "fail"

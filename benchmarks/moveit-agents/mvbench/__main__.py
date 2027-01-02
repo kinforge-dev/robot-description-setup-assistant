@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
               f"{sorted(ref['dropped'])}; counts {frozen['counts']}; digest "
               f"{frozen['digest'][:16]}")
         return 1 if ref["blocking"] or any(st != "pass" for k, st in ref["gates"].items()
-                                           if k in ("1", "2", "3", "5")) else 0
+                                           if k in ("1", "2", "3", "5", "7", "8")) else 0
     if args.cmd == "reference":
         from . import reference
         s = json.loads(Path(args.spec).read_text())

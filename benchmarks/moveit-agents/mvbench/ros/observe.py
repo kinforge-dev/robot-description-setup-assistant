@@ -368,6 +368,20 @@ def stage_init(plan: dict, ws: Path, manifest: dict, out: Path) -> dict:
             if plan.get("screenshot"):  # the workcell in the scene
                 subprocess.run(["import", "-window", "root", str(out / "scene.png")],
                                check=False, capture_output=True, timeout=30, env=launch.env)
+        if plan.get("execute") and ready:
+            import execute  # beside this file
+            t1 = time.time()
+            try:
+                obs["execute"] = execute.run(node, plan, manifest,
+                                             lambda m: print(f"execute: {m}", flush=True))
+            except Exception as e:
+                import traceback
+                obs["execute"] = {"observer_error": f"{e}",
+                                  "trace": traceback.format_exc()[-3000:]}
+            obs["execute_seconds"] = round(time.time() - t1, 1)
+            if plan.get("screenshot"):  # the part where it was placed
+                subprocess.run(["import", "-window", "root", str(out / "placed.png")],
+                               check=False, capture_output=True, timeout=30, env=launch.env)
     finally:
         node.destroy_node()
         rclpy.shutdown()
