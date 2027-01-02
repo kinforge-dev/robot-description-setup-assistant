@@ -29,6 +29,8 @@ from .truth import Truth
 SCHEMA = "mvbench-scenarios-1"
 FREE_GAP = 0.03  # m between any two boxes that may not touch, in a "free" state
 DEEP = 0.01  # m: boxes still overlap when each is shrunk by this much
+PROBE_M = 0.04  # m: edge of a probe cube
+PROBE_IN_M = 0.005  # m: how far its centre sits inside the link's surface
 SPAN = 0.85  # fraction of each joint's range the draws use, centred
 STEP = 0.04  # rad or m between the states checked along a straight joint move
 COUNTS = {"fk": 100, "ik": 20, "free": 20, "colliding": 20, "joint": 20, "pose": 20,
@@ -117,20 +119,30 @@ def _pose(m: np.ndarray) -> dict[str, list[float]]:
 
 
 def _probe_cube(t: Truth, lab: Labeller, home: dict[str, float], link: str) -> g.Box | None:
-    """A 10 mm cube inside one of link's boxes at home, at least 5 mm from everything else."""
+    """A 40 mm cube across the outer surface of one of link's boxes at home: 25 mm of it in the
+    link (deep contact, DEEP), 15 mm out, at least 2.5 mm from everything else. Across the
+    surface, not buried inside: a mesh collides only where its triangles cross the cube, so a
+    cube deep inside a correct collision mesh reads as free in MoveIt."""
     mine = [b for lk, b in t.boxes(home) if lk == link]
     others = [b for lk, b in t.boxes(home) if lk != link] + lab.world
-    grid = np.linspace(-0.4, 0.4, 5)
-    for b in mine:
-        if min(b.size) <= 0.015:
+    grid = np.linspace(-0.3, 0.3, 5)
+    for i, b in enumerate(mine):
+        if min(b.size) <= 2 * PROBE_M:
             continue
-        for fx in grid:
-            for fy in grid:
-                for fz in grid:
-                    local = np.array([fx * b.size[0], fy * b.size[1], fz * b.size[2]])
-                    centre = b.pose[:3, :3] @ local + b.pose[:3, 3]
-                    cube = g.Box([0.01, 0.01, 0.01], g.trans(*centre), f"probe_{link}")
-                    if not any(g.boxes_overlap(cube, o, 0.0025) for o in others):
+        rest = mine[:i] + mine[i + 1:]
+        for axis in range(3):
+            for sign in (1.0, -1.0):
+                u, v = [a for a in range(3) if a != axis]
+                for fu in grid:
+                    for fv in grid:
+                        local = np.zeros(3)
+                        local[axis] = sign * (b.size[axis] / 2 - PROBE_IN_M)
+                        local[u], local[v] = fu * b.size[u], fv * b.size[v]
+                        centre = b.pose[:3, :3] @ local + b.pose[:3, 3]
+                        cube = g.Box([PROBE_M] * 3, g.trans(*centre), f"probe_{link}")
+                        # a face inside another box of the same link is no outer surface
+                        if any(g.boxes_overlap(cube, o, 0.0025) for o in rest + others):
+                            continue
                         return cube
     return None
 

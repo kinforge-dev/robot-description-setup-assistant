@@ -388,6 +388,24 @@ def test_scenarios_are_deterministic_and_labelled_by_the_truth(scen_l3):
             assert lab.deep({**sc["home"], **p["goal"]})
 
 
+def test_probe_cubes_cross_their_links_surface(scen_l3):
+    """A probe buried inside a link is free to MoveIt when the link is a mesh (only its
+    triangles collide), so every probe must have corners inside and outside its link."""
+    s, sc = scen_l3
+    t = Truth(s)
+    probes = [c for c in sc["controls"] if c.get("obstacle")]
+    assert probes
+    for c in probes:
+        cube = g.Box.from_dict(c["obstacle"])
+        mine = [b for lk, b in t.boxes({**sc["home"], **c["q"]}) if lk == c["link"]]
+
+        def inside(p):
+            return any(np.all(np.abs((np.linalg.inv(b.pose) @ np.r_[p, 1])[:3]) <= b.size / 2)
+                       for b in mine)
+        n = sum(inside(p) for p in cube.corners())
+        assert 0 < n < 8, (c["link"], n)
+
+
 def test_gates_4_to_6_pass_honest_answers_and_catch_wrong_ones(scen_l3, tmp_path):
     import copy
     s, sc = scen_l3
