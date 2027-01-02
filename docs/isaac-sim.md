@@ -158,7 +158,7 @@ Script: `tools/isaac_gpu_run.sh` on the test branch. The test arm has 4 DOF, one
 - With usd-core kept out of Isaac's venv (2027-01-01), every check passes with no `[Error]`
   line: the test arm fixed and floating, and the catalog UR10e with a Robotiq 2F-85 on its
   pedestal (12 DOF, largest error 6.9e-7 m and 8.4e-7 rad, root moved 7.8e-8 m, all five
-  2F-85 mimic joints follow the knuckle). Pictures: `docs/images/pr/256-isaac-ur10e-*`.
+  2F-85 mimic joints follow the knuckle). Pictures: in [PR #336](https://github.com/tinfoilmoon/robot-description-setup-assistant/pull/336).
 - Isaac Lab v3.0.0 passes too (#259): two cloned environments, 120 steps. Lab 3.0's AppLauncher
   imports every physics backend (`isaaclab_newton`, `isaaclab_ov`, ...), so install the Lab
   checkout with `./isaaclab.sh --install`, not package by package; its package reports version

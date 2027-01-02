@@ -15,8 +15,8 @@ model the catalog does not have yet. Blank issues are off.
 - Fill in every section of the [template](.github/pull_request_template.md): what changes and how it works, pictures,
   and how you tested it. Remove the comment under **Description** and tick every box of the **Checklist**, or
   `validate-pr` fails.
-- Add before and after pictures of everything that looks different. Commit them to `docs/images/pr/`, link them at
-  that commit, and remove them in a later commit, so that they do not stay in the repository.
+- Add before and after pictures of everything that looks different. Upload them, and any video, on the pull
+  request page (drag them into the description), so GitHub hosts them. Do not commit them to the repository.
 - A change of a robot package goes to the repository of that package, with its own issue and pull request.
 - Pull requests are merged with squash once CI passes.
 
