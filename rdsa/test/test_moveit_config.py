@@ -106,11 +106,18 @@ def test_both_packages_are_written_and_the_target_is_registered(cell):
             "moveit_planners_ompl", "moveit_configs_utils"} <= depends
 
 
-def test_the_chain_ends_at_the_flange_and_the_tcp_is_the_tools(cell):
+def test_the_chain_ends_at_the_tcp_of_the_tool_on_the_flange(cell):
+    """#584: the chain ended at the flange, so a pose goal of the TCP needed a tip change; the
+    option tip keeps the flange."""
     path, _ = cell["export"]()
     found = manifest(path)
     assert found["groups"]["arm"]["chain"] == {"base_link": "demo_arm_base_link",
-                                               "tip_link": "demo_arm_flange"}
+                                               "tip_link": "demo_jaws_tcp"}
+    assert found["groups"]["gripper"]["states"] == {
+        "closed": {"demo_jaws_finger_left_joint": 0.0},
+        "open": {"demo_jaws_finger_left_joint": pytest.approx(0.04)}}
+    flange, _ = cell["export"]({"tip": "flange"})
+    assert manifest(flange)["groups"]["arm"]["chain"]["tip_link"] == "demo_arm_flange"
     assert found["groups"]["arm"]["joints"] == [f"demo_arm_j{i}" for i in range(1, 7)]
     assert found["tcp"] == {"frame": "gripper.tcp", "link": "demo_jaws_tcp",
                             "rigid_to": "demo_arm_flange"}
@@ -147,8 +154,14 @@ def test_home_is_checked_against_the_limits(cell):
     problem = refused["diagnostics"][0]
     assert problem["code"] == "PLANNING_HOME_OUT_OF_LIMITS"
     assert problem["expected"] == pytest.approx([-2.0943951023931953, 2.0943951023931953])
-    refused = cell["export"]({"home": {"demo_jaws_finger_left_joint": 0.0}}, status="error")
-    assert refused["diagnostics"][0]["code"] == "PLANNING_HOME_JOINT_UNKNOWN"
+    refused = cell["export"]({"home": {"demo_jaws_finger_right_joint": 0.0}}, status="error")
+    assert refused["diagnostics"][0]["code"] == "PLANNING_HOME_JOINT_UNKNOWN"  # it follows
+    refused = cell["export"]({"home": {"demo_jaws_finger_left_joint": 0.5}}, status="error")
+    assert refused["diagnostics"][0]["code"] == "PLANNING_HOME_OUT_OF_LIMITS"
+    # #584: the gripper's home, beside its open and closed states, is its group's.
+    path, _ = cell["export"]({"home": {"demo_jaws_finger_left_joint": 0.01}})
+    assert manifest(path)["groups"]["gripper"]["states"]["home"] == {
+        "demo_jaws_finger_left_joint": 0.01}
 
 
 def test_limits_come_from_the_urdf_and_no_acceleration_is_made_up(cell):
@@ -287,8 +300,8 @@ def test_the_static_check_names_a_link_the_urdf_does_not_have(cell, tmp_path):
     copy = tmp_path / "copy"
     shutil.copytree(path, copy)
     file = package(copy) / "config" / "demo_cell.srdf.xacro"
-    file.write_text(file.read_text().replace('tip_link="$(arg prefix)demo_arm_flange"',
-                                             'tip_link="$(arg prefix)demo_arm_flang"'))
+    file.write_text(file.read_text().replace('tip_link="$(arg prefix)demo_jaws_tcp"',
+                                             'tip_link="$(arg prefix)demo_jaws_tc"'))
     urdf = (copy / "demo_cell_description" / "urdf" / "demo_cell.urdf").read_text()
     codes = {p.code for p in check_static(package(copy), urdf)}
     assert {"PLANNING_LINK_UNKNOWN", "PACKAGE_FILE_CHANGED"} <= codes
@@ -364,7 +377,7 @@ def test_a_catalog_arm_with_a_coupled_gripper(parts_catalog):
     written = files(setup)
     semantic = ET.fromstring(written[f"config/{model.name}.srdf.xacro"].replace(
         "$(arg prefix)", "r_"))
-    assert semantic.find("group[@name='arm']/chain").get("tip_link") == "r_tool0"
+    assert semantic.find("group[@name='arm']/chain").get("tip_link") == "r_robotiq_2f85_tcp"
 
 
 def test_the_linkage_of_a_2f85_is_proposed_as_coupled():

@@ -371,9 +371,10 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
 
 ### build_robot
 
-- Input: `project`, `id`, `components` (each with `id`, `generator` `dh_table` or
-  `parallel_jaws`, `file`, `folder`, optional `base` and `tool`, `parent` (`component` and
-  `frame`, default `flange`) and a required `transform`), `bodies`, `masses_file`, `edits`
+- Input: `project`, `id`, `components` (each with `id`, `generator` `dh_table`,
+  `parallel_jaws` or `fixed_body`, `file`, `folder`, optional `base`, `tool`, `top` and
+  `prefix`, `parent` (`component` and `frame`, default `flange`) and a required `transform`),
+  `bodies`, `masses_file`, `edits`
   (more `edit_draft` edits, in the same batch), `targets` (default `urdf_bundle`), `profile`,
   `verify` and `deliver`.
 - `bodies` binds each link's mesh in one line: `link` (`<component>/<link>`), `mesh` (relative
@@ -382,6 +383,19 @@ takes the handle once, with `decision` `apply` (and a new `output_name`) or `rej
   A frame or link on another link, such as fingers drawn in the `palm` frame, also needs
   `at_zero: true`, which says the data was drawn with every joint at zero (jaws closed); RDSA
   then places it where it was at zero (#530). `origin` places the drawing frame in that frame.
+  `collision_mesh` (with `collision_unit`) is a separate mesh for `<collision>` in the same
+  frame (#583). Without one the visual mesh is also the collision geometry, and the answer's
+  `collision_from_visual` lists those links.
+- `fixed_body` (#582) is one link named as the component, with no joint and no file, such as
+  a pedestal under the arm. `top` is where the next component mounts, in the body's frame; it
+  is the body's flange, so the arm takes the pedestal as `parent` with the default frame. Its
+  mesh and mass are given like any other link's (`pedestal/pedestal`).
+- `prefix` (#581) starts every link, joint and frame name of the component in the exports.
+  Without it the names are `<component>_<id>`, such as `arm_j1`. An empty prefix gives the
+  generator's own names, such as `j1`, `link_1`, `flange`, `palm`, `finger_left_joint` and
+  `tcp`, when a datasheet or existing code fixes them. The mount link and its two joints, which
+  RDSA adds itself, stay `<component>_mount...`, so that two components never share them. Two
+  names that still collide are refused with `PART_NAME_CONFLICT`.
 - `masses_file` is an input-relative YAML or JSON file mapping `<component>/<link>` to
   `{mass_kg, center_of_mass, inertia}`. RDSA reads it, so the agent copies no number. Each
   entry is in the drawing frame of its link's body, else in the link frame.
@@ -497,8 +511,9 @@ or to choose which steps run.
 
 ### draft_generate
 
-- Input: `project`, `expected_revision`, `id`, `generator` (`dh_table` or `parallel_jaws`),
-  `file`, and for a DH table `base` and optionally `tool`.
+- Input: `project`, `expected_revision`, `id`, `generator` (`dh_table`, `parallel_jaws` or
+  `fixed_body`), `file` (none for `fixed_body`), for a DH table `base` and optionally `tool`,
+  and for a fixed body `top`.
 - Writes one new revision with the component. Its answer lists the component's `frames`: each
   link and named frame with its `link`, `translation_m` and `rpy_rad` in the root link frame
   at zero joint values. They come from the definition that was written.

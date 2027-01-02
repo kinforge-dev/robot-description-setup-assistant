@@ -107,6 +107,12 @@ class PlanningSetup:
     applied: list[Exclusion]
     proposed: list[Exclusion]
     warnings: list[Diagnostic] = field(default_factory=list)
+    tip_link: str = ""  # of the arm chain: the TCP, or the flange (#584)
+    gripper_states: dict[str, dict[str, float]] = field(default_factory=dict)  # open, closed
+    gripper_home: dict[str, float] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.tip_link = self.tip_link or self.flange_link
 
     @property
     def timed(self) -> bool:
@@ -236,17 +242,32 @@ def collision_policy(model: ResolvedModel) -> tuple[list[Exclusion], list[Exclus
     return list(applied.values()), list(proposed.values())
 
 
+def _outside(joint: Joint, value: float, path: str) -> list[Diagnostic]:
+    limit = joint.limit
+    if joint.type == "continuous" or limit is None or None in (limit.lower, limit.upper) or (
+            limit.lower <= value <= limit.upper):  # type: ignore[operator]
+        return []
+    return [_problem("PLANNING_HOME_OUT_OF_LIMITS", f"home of {joint.name} is outside its limits",
+                     path=path, entity=joint.name, expected=[limit.lower, limit.upper],
+                     observed=value, unit="m" if joint.type == "prismatic" else "rad",
+                     evidence="the limit of the joint in the URDF",
+                     next_action="Give a value within the limits.")]
+
+
 def plan_setup(model: ResolvedModel, *, description: str, xacro: str, urdf_links: set[str],
                tcp: str | None = None, home: dict[str, float] | None = None,
                accept: tuple[str, ...] = (),
                declared: tuple[tuple[str, str, str], ...] = (),
-               accelerations: dict[str, float] | None = None) -> PlanningSetup:
+               accelerations: dict[str, float] | None = None, tip: str = "tcp",
+               gripper_states: dict[str, dict[str, float]] | None = None) -> PlanningSetup:
     """Resolve groups, TCP, home, limits and collisions, or raise why not.
 
     urdf_links: the links of the URDF that the description package expands to. A frame of the
     model that the package folds into a joint origin, such as the turn of a tool, is no link
     there, so it is left out of the SRDF. declared: (link1, link2, why) pairs that the user
-    disables, such as two bodies that overlap in every pose.
+    disables, such as two bodies that overlap in every pose. tip: the arm chain ends at the
+    TCP (when there is one, fixed to the flange) or at the flange (#584). gripper_states: named
+    states of the gripper's joints, such as open and closed from its definition.
     """
     problems: list[Diagnostic] = []
     arms = [i for i in model.instances if i.kind == "arm"]
@@ -310,16 +331,27 @@ def plan_setup(model: ResolvedModel, *, description: str, xacro: str, urdf_links
                 "moves relative to the flange, so a pose goal of it depends on the fingers",
                 entity=tcp_link, observed=moving,
                 next_action="Choose a TCP on the palm of the tool, fixed to the flange.")])
-    # Home, against the limits of the URDF.
+    # Home, against the limits of the URDF. A gripper joint's goes in the gripper's home.
     given = dict(home or {})
     values: dict[str, float] = {}
     source: dict[str, str] = {}
+    gripper_home: dict[str, float] = {}
     for name in given:
-        if name not in [j.name for j in chain]:
+        if name in gripper_joints:
+            gripper_home[name] = float(given[name])
+            problems += _outside(joints[name], gripper_home[name], f"options.home.{name}")
+        elif name not in [j.name for j in chain]:
             problems.append(_problem(
-                "PLANNING_HOME_JOINT_UNKNOWN", f"{name} is not a joint of the arm group",
-                path=f"options.home.{name}", entity=name,
-                expected=[j.name for j in chain], next_action="Name a joint of the arm."))
+                "PLANNING_HOME_JOINT_UNKNOWN", f"{name} is not a joint of the arm or the "
+                "gripper group", path=f"options.home.{name}", entity=name,
+                expected=[j.name for j in chain] + gripper_joints,
+                next_action="Name a joint of the arm or of the gripper; a coupled finger "
+                            "follows its leader."))
+    states: dict[str, dict[str, float]] = {}
+    for state, joint_values in (gripper_states or {}).items():
+        kept = {n: float(v) for n, v in joint_values.items() if n in gripper_joints}
+        if kept:
+            states[state] = kept
     for joint in chain:
         if joint.name in given:
             value = float(given[joint.name])
@@ -415,7 +447,9 @@ def plan_setup(model: ResolvedModel, *, description: str, xacro: str, urdf_links
                 for p in accepted]
     proposed = [p for p in proposed if p not in accepted]
     robot = model.name
+    tip_link = tcp_link if tip == "tcp" and tcp_link in urdf_links else flange.link
     return PlanningSetup(
+        tip_link=tip_link, gripper_states=states, gripper_home=gripper_home,
         robot=robot, package=f"{robot}_moveit_config", description=description, xacro=xacro,
         base_link=base, flange_link=flange.link, tcp_frame=chosen.name if chosen else None,
         tcp_link=tcp_link, arm_joints=[j.name for j in chain], gripper_links=above,
@@ -437,7 +471,7 @@ def srdf(setup: PlanningSetup) -> str:
         f'<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name={quoteattr(setup.robot)}>',
         '  <xacro:arg name="prefix" default=""/>',
         '  <group name="arm">',
-        f'    <chain base_link="{P}{setup.base_link}" tip_link="{P}{setup.flange_link}"/>',
+        f'    <chain base_link="{P}{setup.base_link}" tip_link="{P}{setup.tip_link}"/>',
         "  </group>",
     ]
     if setup.gripper_links:
@@ -448,6 +482,13 @@ def srdf(setup: PlanningSetup) -> str:
     lines += [f'    <joint name="{P}{name}" value="{value!r}"/>'
               for name, value in setup.home.items()]
     lines.append("  </group_state>")
+    gripper_states = {**({"home": setup.gripper_home} if setup.gripper_home else {}),
+                      **setup.gripper_states}
+    for state, values in gripper_states.items() if setup.gripper_links else ():
+        lines.append(f'  <group_state name={quoteattr(state)} group="gripper">')
+        lines += [f'    <joint name="{P}{name}" value="{value!r}"/>'
+                  for name, value in values.items()]
+        lines.append("  </group_state>")
     if setup.gripper_links:
         lines.append(f'  <end_effector name="gripper" parent_link="{P}{setup.flange_link}" '
                      'group="gripper" parent_group="arm"/>')
@@ -909,10 +950,13 @@ def manifest(setup: PlanningSetup, generated: dict[str, str],
         "schema": "rdsa.moveit-config", "version": 1, "ros_distro": DISTRO,
         "robot": setup.robot, "package": setup.package, "description": setup.description,
         "groups": {
-            "arm": {"chain": {"base_link": setup.base_link, "tip_link": setup.flange_link},
+            "arm": {"chain": {"base_link": setup.base_link, "tip_link": setup.tip_link},
                     "joints": setup.arm_joints},
             **({"gripper": {"links": setup.gripper_links, "joints": setup.gripper_joints,
-                            "mimic": setup.mimic_joints}} if setup.gripper_links else {}),
+                            "mimic": setup.mimic_joints,
+                            "states": {**({"home": setup.gripper_home} if setup.gripper_home
+                                          else {}), **setup.gripper_states}}}
+               if setup.gripper_links else {}),
         },
         "end_effector": {"name": "gripper", "parent_link": setup.flange_link}
         if setup.gripper_links else None,

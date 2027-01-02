@@ -81,7 +81,7 @@ def plan(setup: PlanningSetup, update_rate_hz: int, controllers: tuple[str, ...]
         limit = setup.limits[name]
         joints.append({"name": name, "command": ["position"] if name in commanded else [],
                        "state": ["position", "velocity"],
-                       "initial": setup.home.get(name, _initial(limit)),
+                       "initial": {**setup.home, **setup.gripper_home}.get(name, _initial(limit)),
                        "lower": limit["lower"], "upper": limit["upper"]})
     for name in setup.mimic_joints:
         joints.append({"name": name, "command": [], "state": ["position", "velocity"],

@@ -405,6 +405,21 @@
           },
           "title": "Frames",
           "type": "object"
+        },
+        "prefix": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An authored component's names (#581): every link, joint and frame is <prefix><id>, such as j1 and link_1 with the prefix empty. None: <component id>_. Its mount link and joints keep <component id>_ after the prefix, so that two components never share them. A catalog or imported part keeps its own names",
+          "title": "Prefix"
         }
       },
       "required": [

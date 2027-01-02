@@ -37,14 +37,25 @@ class Parent(Model):
 
 class ComponentIn(Model):
     id: str = Field(description="Component id: lower case letters, digits and _")
-    generator: Literal["dh_table", "parallel_jaws"]
-    file: str = Field(description="Input-relative CSV (dh_table) or YAML/JSON parameters "
-                      "(parallel_jaws)")
+    generator: Literal["dh_table", "parallel_jaws", "fixed_body"] = Field(description=(
+        "fixed_body: one link named as the component and no joint, such as a pedestal: give "
+        "top and no file; the arm then has it as parent"))
+    file: str | None = Field(default=None, description="Input-relative CSV (dh_table) or "
+                             "YAML/JSON parameters (parallel_jaws); None for fixed_body")
     folder: str = Field(description="Input-relative folder its mesh paths start in")
     base: Placement | None = Field(default=None, description="dh_table, required: where DH "
                                    "frame 0 is in the component's own frame (its mount). "
                                    "Give it even when it is zero: RDSA never assumes it")
     tool: Placement | None = Field(default=None, description="dh_table: flange to tool point")
+    top: Placement | None = Field(default=None, description="fixed_body, required: where the "
+                                  "next component mounts in the body's frame (its frame top), "
+                                  "such as [0, 0, 0.75] on a pedestal 0.75 m high")
+    prefix: str | None = Field(default=None, pattern=r"^[a-z0-9_]*$", max_length=64,
+                               description=(
+        "Of every link, joint and frame name of this component in the exports (#581): empty "
+        "gives the generator's own names, such as j1, link_1, flange, palm and tcp, when a "
+        "datasheet or existing code fixes them. None: <id>_, such as arm_j1. The mount link "
+        "and its joints keep <id>_mount, so two components never share them"))
     parent: Parent | None = Field(default=None, description="None: placed in world")
     transform: Placement = Field(description="Its mount in the parent's frame (in world "
                                  "without a parent). Required, even when it is zero. A "
@@ -60,6 +71,13 @@ class BodyIn(Model):
     unit: str | None = Field(default=None, description="The mesh file's length unit: mm, cm, "
                              "m or in. Required for STL and OBJ, which carry none; "
                              "None for COLLADA and glTF takes the unit the file states")
+    collision_mesh: str | None = Field(default=None, description="A separate mesh for "
+                                       "<collision>, such as a simpler or larger hull, in the "
+                                       "same frame as mesh. None: the visual mesh is also the "
+                                       "collision, and the reply says so (#583)")
+    collision_unit: str | None = Field(default=None, description="collision_mesh's length "
+                                       "unit: mm, cm, m or in. None: the unit the file "
+                                       "states (COLLADA, glTF), else unit")
     in_frame: str | None = Field(default=None, description="The named frame or link the mesh "
                                  "and its mass are drawn in, such as dh_0 (DH frame 0), dh_3, "
                                  "flange or pad_left; None: the link frame. One on another "
@@ -185,6 +203,9 @@ class BuildOut(Model):
     checks: list[Checked] = Field(default_factory=list, description=(
         "Checks of what was written against the inputs, such as each DH table against the "
         "URDF's frames at many joint values"))
+    collision_from_visual: list[str] = Field(default_factory=list, description=(
+        "<component>/<link> of each body with a mesh and no collision_mesh: its visual mesh is "
+        "also its collision geometry"))
     bodies: list[Placed] = Field(default_factory=list, description=(
         "Where each body's mesh and centre of mass are in world with every joint at zero, read "
         "back from the URDF that was written"))
@@ -196,6 +217,14 @@ class BuildOut(Model):
         "hanging from the same one, whether their boxes "
         "overlap or how far apart they are. Boxes, not meshes: a gap is a real gap, an "
         "overlap may not be a collision"))
+
+
+def _prefix(args: BuildInput, component: str) -> str:
+    """What the names of a component's links and joints start with in the exports (#581)."""
+    from rdsa.authoring.emit import prefixes
+
+    given = next((c.prefix for c in args.components if c.id == component), None)
+    return prefixes(component, given)[0]
 
 
 def _level(context: Context, target: str) -> str | None:
@@ -273,19 +302,30 @@ def _body_edits(context: Context, args: BuildInput) -> list[dict[str, Any]]:
                            "<component>/<link> of a component of this call",
                            "Write the link as <component>/<link>, such as demo_arm/link_3.")
         frame_of[body.link] = body
+        if body.mesh is None and body.collision_mesh:
+            raise _refused("ARGUMENT_INVALID", f"bodies.{i}.collision_mesh", f"{body.link} has "
+                           "a collision_mesh and no mesh", "Give the visual mesh as mesh too.")
         if body.mesh is None:
             continue
         unit = body.unit or _stated_unit(context, args, component, body.mesh)
-        mesh: dict[str, Any] = {"path": body.mesh, **({"unit": unit} if unit else {})}
-        entry: dict[str, Any] = {"id": "body", "role": "both", "shape": "mesh", "mesh": mesh,
-                                 "origin": (body.origin.model_dump() if body.origin
-                                            else dict(IDENTITY))}
-        if body.in_frame:
-            entry["in_frame"] = body.in_frame
-            if body.at_zero:
-                entry["at_zero"] = True
+        pieces = [("body", "visual" if body.collision_mesh else "both", body.mesh, unit)]
+        if body.collision_mesh:
+            pieces.append(("collision", "collision", body.collision_mesh, body.collision_unit
+                           or _stated_unit(context, args, component, body.collision_mesh)
+                           or body.unit))
+        value = []
+        for id_, role, path, given in pieces:
+            mesh: dict[str, Any] = {"path": path, **({"unit": given} if given else {})}
+            entry: dict[str, Any] = {"id": id_, "role": role, "shape": "mesh", "mesh": mesh,
+                                     "origin": (body.origin.model_dump() if body.origin
+                                                else dict(IDENTITY))}
+            if body.in_frame:
+                entry["in_frame"] = body.in_frame
+                if body.at_zero:
+                    entry["at_zero"] = True
+            value.append(entry)
         edits.append({"op": "set", "path": f"{component}/links/{link}/geometry",
-                      "value": [entry]})
+                      "value": value})
     for key, value in (_masses(context, args.masses_file) if args.masses_file else {}).items():
         component, _, link = str(key).partition("/")
         if component not in ids or not link or "/" in link:
@@ -319,7 +359,7 @@ def _in_drawing_frame(inertial: dict[str, Any], body: BodyIn) -> dict[str, Any]:
     return inertial
 
 
-GENERATORS = ("dh_table", "parallel_jaws")
+GENERATORS = ("dh_table", "parallel_jaws", "fixed_body")
 
 
 def _as_generated(context: Context, project: str, component: str) -> tuple[str, Any] | None:
@@ -367,7 +407,8 @@ def _drift(context: Context, args: BuildInput, existing: dict[str, Any]) -> list
             continue
         message, before = made
         try:
-            definition, _ = generated(context, c.generator, c.file, c.id, c.base, c.tool)
+            definition, _ = generated(context, c.generator, c.file, c.id, c.base, c.tool,
+                                       c.top)
             now, _ = D.validate(definition.dump())
         except DiagnosticError:
             now = None  # the preflight of this call reports what is wrong with the inputs
@@ -442,7 +483,8 @@ def _preflight(context: Context, args: BuildInput, existing: dict[str, Any]
         if c.id in definitions:
             continue
         try:
-            definitions[c.id], _ = generated(context, c.generator, c.file, c.id, c.base, c.tool)
+            definitions[c.id], _ = generated(context, c.generator, c.file, c.id, c.base, c.tool,
+                                       c.top)
         except DiagnosticError as error:
             problems += [d.model_copy(update={"path": f"components.{c.id}"
                                               + (f".{d.path}" if d.path else "")})
@@ -601,7 +643,8 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
             "project": args.project, "expected_revision": revision, "id": component.id,
             "generator": component.generator, "file": component.file,
             **({"base": component.base.model_dump()} if component.base else {}),
-            **({"tool": component.tool.model_dump()} if component.tool else {})})
+            **({"tool": component.tool.model_dump()} if component.tool else {}),
+            **({"top": component.top.model_dump()} if component.top else {})})
         if made.status != "ok":
             out.revision = revision
             return stop(made)
@@ -632,6 +675,7 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
     spec = {"id": args.id, "instances": [{
         "id": c.id, "source": {"kind": "local", "handle": out.handles[c.id]},
         "transform": c.transform.model_dump(),
+        **({"prefix": c.prefix} if c.prefix is not None else {}),
         **({"parent": {"instance": c.parent.component, "frame": c.parent.frame}}
            if c.parent else {})} for c in args.components]}
     resolved = step("resolve_assembly", {"spec": spec})
@@ -674,6 +718,7 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
                 diagnostics=list(error.diagnostics), result=out)
     found = _check_tables(context, args, out) + _repeated_adapters(context, args)
     out.bodies = _placed(context, args, out)
+    out.collision_from_visual = [b.link for b in args.bodies if b.mesh and not b.collision_mesh]
     out.checks += _delivery(context, out)
     out.boxes, out.neighbours = _boxes(context, out)
     out.status = _verdict(out)
@@ -687,7 +732,9 @@ def build_robot(context: Context, args: BuildInput) -> Envelope:
     return Envelope[BuildOut](status="ok", summary=short(
         f"{lead}{args.id}: {len(out.handles)} components, {len(out.steps)} steps; {done}"
         + "".join(f"; {k} at {v}" for k, v in out.delivered.items())
-        + "".join(f"; {c.id} {c.status}" for c in out.checks)),
+        + "".join(f"; {c.id} {c.status}" for c in out.checks)
+        + (f"; {len(out.collision_from_visual)} links collide by their visual mesh "
+           "(no collision_mesh)" if out.collision_from_visual else "")),
         diagnostics=found, result=out)
 
 
@@ -764,10 +811,11 @@ def _placed(context: Context, args: BuildInput, out: BuildOut) -> list[Placed]:
     placed = []
     for body in args.bodies:
         component, _, link = body.link.partition("/")
-        element = root.find(f"link[@name='{component}_{link}']")
+        name = _prefix(args, component) + link
+        element = root.find(f"link[@name='{name}']")
         if element is None:
             continue
-        pose = K.link_pose(joints, f"{component}_{link}")
+        pose = K.link_pose(joints, name)
         rotation = _matrix(pose.quat)
 
         def world(tag: str, element: Any = element, pose: Any = pose, rotation: Any = rotation
@@ -954,6 +1002,7 @@ def _check_tables(context: Context, args: BuildInput, out: BuildOut) -> list[Any
     written = _urdf_text(context, out) if tables else None
     found: list[Any] = []
     for component in tables:
+        assert component.file is not None  # a dh_table reads one: checked before writing
         if written is None:
             out.checks.append(Checked(id=dh_urdf.CHECK, status="not_run",
                                       summary="no URDF was written to check"))
@@ -967,7 +1016,7 @@ def _check_tables(context: Context, args: BuildInput, out: BuildOut) -> list[Any
             continue
         table = table.model_copy(update={"base": Transform(**component.base.model_dump())
                                          if component.base else None})
-        report = dh_urdf.check(written[1], table, f"{component.id}_", component.file)
+        report = dh_urdf.check(written[1], table, _prefix(args, component.id), component.file)
         out.checks.append(Checked(id=report.id, status=report.status,
                                   summary=f"{written[0]}: {report.summary}"))
         found += report.diagnostics
@@ -1054,7 +1103,8 @@ def build_plan(context: Context, name: str, args: BuildInput) -> Any:
             "project": args.project, "expected_revision": {"$from": f"{last}.revision"},
             "id": component.id, "generator": component.generator, "file": component.file,
             **({"base": component.base.model_dump()} if component.base else {}),
-            **({"tool": component.tool.model_dump()} if component.tool else {})})
+            **({"tool": component.tool.model_dump()} if component.tool else {}),
+            **({"top": component.top.model_dump()} if component.top else {})})
     edits = [*_body_edits(context, args), *(e.model_dump() for e in args.edits)]
     if edits:
         last = add("edit_bodies", "edit_draft", {
@@ -1073,6 +1123,7 @@ def build_plan(context: Context, name: str, args: BuildInput) -> Any:
     spec = {"id": args.id, "instances": [{
         "id": c.id, "source": {"kind": "local", "handle": {"$from": f"finalize_{c.id}.handle"}},
         "transform": c.transform.model_dump(),
+        **({"prefix": c.prefix} if c.prefix is not None else {}),
         **({"parent": {"instance": c.parent.component, "frame": c.parent.frame}}
            if c.parent else {})} for c in args.components]}
     targets = []

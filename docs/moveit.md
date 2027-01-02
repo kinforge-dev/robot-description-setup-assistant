@@ -21,11 +21,12 @@ and its verifier), `rdsa/rdsa/verify/moveit_check.py` (the Jazzy run, ROS Python
 
 | | From | Never |
 |---|---|---|
-| Planning group `arm` | the chain from the parent link of the arm's first moving joint to its flange frame; mimic joints are never in it | |
+| Planning group `arm` | the chain from the parent link of the arm's first moving joint to the TCP, so that pose goals of the TCP need no tip change (#584); option `tip: flange` ends it at the flange. Mimic joints are never in it | |
 | End effector `gripper` | every link above the flange that the URDF has; its parent is the flange | a frame the description folds into a joint origin, such as the turn of a tool |
 | TCP | the named frame `<instance>.tcp` of the tool on the flange (option `tcp`) | a TCP that moves with a finger (`PLANNING_TCP_NOT_RIGID`) or is not on the flange |
 | Prefix | `$(arg prefix)` before every name of the SRDF (a xacro file); the launch files give the same prefix to the description, the SRDF and the joint limits | |
-| Home | option `home`, checked against the limits of the URDF (`PLANNING_HOME_OUT_OF_LIMITS`); else zero or the limit nearest to it | |
+| Home | option `home`, checked against the limits of the URDF (`PLANNING_HOME_OUT_OF_LIMITS`); else zero or the limit nearest to it. A gripper joint's value goes in the gripper group's `home` state (#584) | a coupled finger, which follows its leader |
+| Gripper states | `open` and `closed` from the definition of an authored gripper, such as `parallel_jaws` from its stroke (#584) | states of a catalog gripper, which are not known |
 | Joint limits | positions and velocities of the URDF | accelerations: only those the user gives |
 | Kinematics | `kdl_kinematics_plugin/KDLKinematicsPlugin`: numeric, may miss solutions that exist | an analytic or complete solver claim |
 | Planner | OMPL `RRTConnectkConfigDefault` | |

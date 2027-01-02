@@ -109,6 +109,12 @@ class Instance(Spec):
     parent: Attachment | None = Field(default=None, description="None: placed in world")
     transform: Transform
     frames: dict[str, Frame] = Field(default_factory=dict)
+    prefix: str | None = Field(default=None, pattern=r"^[a-z0-9_]*$", max_length=64,
+                               description=(
+        "An authored component's names (#581): every link, joint and frame is <prefix><id>, "
+        "such as j1 and link_1 with the prefix empty. None: <component id>_. Its mount link "
+        "and joints keep <component id>_ after the prefix, so that two components never share "
+        "them. A catalog or imported part keeps its own names"))
 
 
 class Task(Spec):

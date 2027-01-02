@@ -424,14 +424,15 @@ def groups(node, prefix, cases):
         return step("groups", "fail", "move_group has no robot_description_semantic")
     srdf = ET.fromstring(values[0].string_value)
     chain = srdf.find("group[@name='arm']/chain")
-    expected = {"base_link": prefix + cases["base_link"], "tip_link": prefix + cases["flange_link"]}
+    expected = {"base_link": prefix + cases["base_link"],
+                "tip_link": prefix + cases.get("tip_link", cases["flange_link"])}
     observed = {key: chain.get(key) for key in expected} if chain is not None else None
     problems = []
     if observed != expected:
         problems.append(f"chain {observed} is not {expected}")
     effector = srdf.find("end_effector")
     if cases.get("gripper") and (effector is None or
-                                 effector.get("parent_link") != expected["tip_link"]):
+                                 effector.get("parent_link") != prefix + cases["flange_link"]):
         problems.append("the end effector is not on the flange")
     names = [g.get("name") for g in srdf.findall("group")]
     return step("groups", "fail" if problems else "pass",
