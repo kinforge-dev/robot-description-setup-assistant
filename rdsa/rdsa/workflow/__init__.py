@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 from rdsa.contracts.evidence import digest_of
@@ -115,8 +115,12 @@ class Journal(BaseModel):
     steps: dict[str, StepRecord] = Field(default_factory=dict)
     answers: dict[str, Any] = Field(default_factory=dict, description="Field path -> value")
     transitions: list[Transition] = Field(default_factory=list)
+    writes: int = Field(default=0, description="Saves so far; the log's entries after the "
+                        "snapshot's count are replayed on it (#542)")
 
     model_config = ConfigDict(populate_by_name=True)
+    _saved: int = PrivateAttr(default=0)  # transitions already in the snapshot or the log
+    _log: int = PrivateAttr(default=0)  # bytes in the log since the snapshot
 
 
 class Validation(BaseModel):
@@ -155,6 +159,29 @@ def _refs(value: Any) -> Iterator[str]:
     elif isinstance(value, list):
         for item in value:
             yield from _refs(item)
+
+
+def _ref_paths(value: Any, path: str) -> Iterator[tuple[str, str]]:
+    """Each reference with the path of the argument that takes it."""
+    if isinstance(value, Mapping):
+        if set(value) == {"$from"} and isinstance(value["$from"], str):
+            yield path, value["$from"]
+            return
+        for key, item in value.items():
+            yield from _ref_paths(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for k, item in enumerate(value):
+            yield from _ref_paths(item, f"{path}[{k}]")
+
+
+def result_fields(operation: Any) -> set[str] | None:
+    """The fields of an operation's result, by name and alias; None where they are not fixed
+    (no output model, or one that takes any field)."""
+    model: Any = getattr(operation, "output", None)
+    fields = getattr(model, "model_fields", None)
+    if not fields or (model.model_config or {}).get("extra") == "allow":
+        return None
+    return {n for name, f in fields.items() for n in (name, f.alias) if n}
 
 
 def _literals(value: Any, path: str) -> Iterator[tuple[str, str]]:
@@ -226,6 +253,31 @@ def validate(plan: WorkflowPlan, operations: Mapping[str, Any], context: Any = N
                     "WORKFLOW_REFERENCE_UNKNOWN", f"{step.id} takes {ref!r}, but no earlier "
                     f"step is {source}", path=f"{at}.arguments", entity=step.id,
                     observed=ref, next_action="Name a step that comes before this one."))
+        for path, ref in [*_ref_paths(step.arguments, f"{at}.arguments"),
+                          *_ref_paths(step.expect, f"{at}.expect")]:
+            source, _, field = ref.partition(".")
+            producer = operations.get(plan.steps[seen[source]].operation) \
+                if source in seen else None
+            known = result_fields(producer) if producer is not None else None
+            if producer is not None and known is not None and \
+                    field.split(".", 1)[0] not in known:
+                found.append(_problem(  # #540: it was null at run time, after writes
+                    "WORKFLOW_REFERENCE_FIELD_UNKNOWN", f"{step.id} takes {ref!r}, but the "
+                    f"result of {source} ({producer.name}) has no field "
+                    f"{field.split('.', 1)[0] or '(none)'}", path=path, entity=step.id,
+                    observed=ref, expected=sorted(known)[:60],
+                    next_action=f"Name a field of {producer.name}'s result, such as "
+                                f"{source}.{sorted(known)[0]}."))
+        if operation is not None and step.expect:
+            known = result_fields(operation)
+            for key in step.expect:
+                if known is not None and key not in known:
+                    found.append(_problem(
+                        "WORKFLOW_REFERENCE_FIELD_UNKNOWN", f"{step.id} expects a field {key} "
+                        f"that the result of {step.operation} does not have",
+                        path=f"{at}.expect.{key}", entity=step.id, observed=key,
+                        expected=sorted(known)[:60],
+                        next_action=f"Expect a field of {step.operation}'s result."))
         for path, text in _literals(step.arguments, f"{at}.arguments"):
             if _HANDLE.match(text) or text.startswith("/") or re.match(r"^[A-Za-z]:[\\/]",
                                                                          text):
@@ -285,11 +337,80 @@ def journal_path(outputs: Path, name: str) -> Path:
     return outputs / JOURNALS / f"{name}.json"
 
 
+def plan_path(outputs: Path, name: str) -> Path:
+    """Where the MCP tools store a plan by name (#539): a folder of its own, so that no name's
+    plan is another name's journal. Before #539 the plan of arm was arm.plan.json, which is
+    also the journal of a workflow called arm.plan; such files are still read (legacy_plan)."""
+    return outputs / JOURNALS / "plans" / f"{name}.json"
+
+
+def legacy_plan_path(outputs: Path, name: str) -> Path:
+    return outputs / JOURNALS / f"{name}.plan.json"
+
+
+def _is_plan(text: str) -> bool:
+    try:
+        return json.loads(text).get("schema") == SCHEMA
+    except (ValueError, AttributeError):
+        return False
+
+
+def log_path(outputs: Path, name: str) -> Path:
+    """What changed since the journal's snapshot, one JSON line per save (#542)."""
+    return outputs / JOURNALS / f"{name}.log"
+
+
+def _replayed(journal: Journal, outputs: Path) -> Journal:
+    """The snapshot with the log's later saves made on it. A line cut short by an interrupted
+    write ends the replay: every save before it stands."""
+    path = log_path(outputs, journal.name)
+    if not path.is_file():
+        journal._saved = len(journal.transitions)
+        return journal
+    size = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            entry = json.loads(line)
+            if entry.get("w", 0) <= journal.writes:
+                continue  # in the snapshot already: it was written after this line
+            steps = {k: StepRecord.model_validate(v) for k, v in entry["steps"].items()}
+            moved = [Transition.model_validate(t) for t in entry["transitions"]]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            break
+        journal.steps.update(steps)
+        journal.state = entry["state"]
+        journal.answers = entry["answers"]
+        journal.transitions = journal.transitions[:entry["tn"] - len(moved)] + moved
+        journal.writes = entry["w"]
+        size += len(line) + 1
+    journal._saved, journal._log = len(journal.transitions), size
+    return journal
+
+
+def load_journal(outputs: Path, name: str) -> Journal | None:
+    """The journal of a name as it stands, without checking which plan it records."""
+    path = journal_path(outputs, name)
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+    if _is_plan(text):
+        return None
+    return _replayed(Journal.model_validate_json(text), outputs)
+
+
 def read_journal(outputs: Path, plan: WorkflowPlan) -> Journal | None:
     path = journal_path(outputs, plan.name)
     if not path.is_file():
         return None
-    journal = Journal.model_validate_json(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    if _is_plan(text):  # a plan stored before #539 under this name's journal file
+        raise DiagnosticError([_problem(
+            "WORKFLOW_NAME_COLLISION", f"{JOURNALS}/{path.name} is the stored plan of the "
+            f"workflow {plan.name.removesuffix('.plan')}, from before RDSA kept plans apart, "
+            f"so {plan.name} cannot keep its journal there", entity=plan.name, path="name",
+            category="policy", next_action="Give this plan a name that does not end in .plan; "
+            "the stored plan is left as it is.")])
+    journal = _replayed(Journal.model_validate_json(text), outputs)
     if journal.plan != plan.digest:
         raise DiagnosticError([_problem(
             "WORKFLOW_PLAN_CHANGED", "the journal of this name records another plan",
@@ -299,12 +420,44 @@ def read_journal(outputs: Path, plan: WorkflowPlan) -> Journal | None:
 
 
 def write_journal(outputs: Path, journal: Journal) -> None:
+    """The whole journal as one snapshot; the log it replaces goes."""
     path = journal_path(outputs, journal.name)
     path.parent.mkdir(parents=True, exist_ok=True)
+    journal.writes += 1
     scratch = path.with_suffix(".json.tmp")
     scratch.write_text(journal.model_dump_json(by_alias=True, indent=2) + "\n",
                        encoding="utf-8")
     scratch.replace(path)  # one write: a reader sees the old journal or the new one
+    log_path(outputs, journal.name).unlink(missing_ok=True)  # its saves are all in it now
+    journal._saved, journal._log = len(journal.transitions), 0
+
+
+SNAPSHOT_BYTES = 64 * 1024  # a log shorter than this, or than the snapshot, is not compacted
+
+
+def save(outputs: Path, journal: Journal, changed: set[str]) -> None:
+    """A save during a run (#542): the step records in ``changed``, the state and the new
+    transitions, appended to the log. Rewriting the whole journal before and after each step
+    wrote 51 MB for 400 steps; this writes what changed, and a snapshot once the log is as
+    long as the journal, so the bytes grow with the steps, not with their square."""
+    if not journal_path(outputs, journal.name).is_file():
+        write_journal(outputs, journal)
+        changed.clear()
+        return
+    journal.writes += 1
+    moved = journal.transitions[journal._saved:]
+    line = json.dumps({
+        "w": journal.writes, "state": journal.state, "answers": journal.answers,
+        "tn": len(journal.transitions),
+        "transitions": [t.model_dump(mode="json") for t in moved],
+        "steps": {k: journal.steps[k].model_dump(mode="json") for k in sorted(changed)
+                  if k in journal.steps}}, separators=(",", ":")) + "\n"
+    with log_path(outputs, journal.name).open("a", encoding="utf-8") as log:
+        log.write(line)
+    journal._saved, journal._log = len(journal.transitions), journal._log + len(line)
+    changed.clear()
+    if journal._log > max(SNAPSHOT_BYTES, journal_path(outputs, journal.name).stat().st_size):
+        write_journal(outputs, journal)
 
 
 def _move(journal: Journal, state: State, step: str | None = None) -> None:
@@ -326,14 +479,25 @@ MAX_QUESTIONS = 50  # answered questions one step may save in one run
 SAFE_AGAIN = ("create_draft", "edit_draft", "draft_generate", "finalize_draft", "export_model")
 
 
-def _resolved(value: Any, live: Mapping[str, Mapping[str, Any]]) -> Any:
+def _resolved(value: Any, live: Mapping[str, Mapping[str, Any]],
+              called: set[str] | frozenset[str] = frozenset()) -> Any:
+    """The arguments with each reference replaced by its value. A field missing from the whole
+    result of a step that ran in this process is refused, where it used to become null (#540);
+    a field that is null stays null. A step taken up from its journal reference has only part
+    of its result, so a field it lacks is still null, as before."""
     if isinstance(value, Mapping):
         if set(value) == {"$from"}:
             step, _, field = value["$from"].partition(".")
-            return live.get(step, {}).get(field)
-        return {k: _resolved(v, live) for k, v in value.items()}
+            result = live.get(step, {})
+            if field not in result and step in called:
+                raise DiagnosticError([_problem(
+                    "WORKFLOW_REFERENCE_FIELD_UNKNOWN", f"the result of {step} has no field "
+                    f"{field}", observed=value["$from"], expected=sorted(result)[:60],
+                    next_action="Name a field the step's result has.")])
+            return result.get(field)
+        return {k: _resolved(v, live, called) for k, v in value.items()}
     if isinstance(value, list):
-        return [_resolved(v, live) for v in value]
+        return [_resolved(v, live, called) for v in value]
     return value
 
 
@@ -469,12 +633,23 @@ def _path_form(step: WorkflowStep, arguments: dict[str, Any],
     return arguments
 
 
+def cancel_path(outputs: Path, name: str) -> Path:
+    """The cancellation a caller asked for, apart from the journal (#538): the runner rewrites
+    its journal after each step, and a cancellation written into it during a step was lost."""
+    return outputs / JOURNALS / "cancel" / f"{name}.json"
+
+
 def _cancelled(outputs: Path, name: str) -> bool:
-    path = journal_path(outputs, name)
-    try:
-        return json.loads(path.read_text(encoding="utf-8")).get("state") == "cancelled"
-    except (OSError, ValueError):
-        return False
+    """A journal cancelled before #538 has no marker: its state says it, and run reads that."""
+    return cancel_path(outputs, name).is_file()
+
+
+def _held(outputs: Path, journal: Journal) -> Outcome:
+    """Stop for a cancellation: what finished stays in the journal, nothing more runs."""
+    _move(journal, "cancelled")
+    write_journal(outputs, journal)
+    return _outcome(journal, Next(action="restart", detail="the plan was cancelled; run it "
+                                  "again with restart"))
 
 
 def _answer(call: Call, journal: Journal, step: WorkflowStep, record: StepRecord
@@ -529,6 +704,10 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
     if not checked.ok:  # before anything is written, on every run: permissions change too
         return refusal(plan, checked, journal)
     journal = journal or Journal(plan=plan.digest, name=plan.name)
+    if restart:  # takes back the cancellations asked for until now, and only those
+        cancel_path(outputs, plan.name).unlink(missing_ok=True)
+    elif _cancelled(outputs, plan.name) and journal.state != "cancelled":
+        _move(journal, "cancelled")  # asked while no process ran the plan
     if journal.state == "cancelled" and not restart:
         return _outcome(journal, Next(action="restart", detail="the plan was cancelled; run "
                                       "it again with restart"), [_problem(
@@ -539,6 +718,8 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
     if answers:
         journal.answers.update(answers)
     live: dict[str, dict[str, Any]] = {}
+    called: set[str] = set()  # steps whose whole result is in live: they ran in this process
+    changed: set[str] = set()  # records changed since the last save
     invalid: set[str] = set()
     dropped: dict[str, list[Diagnostic]] = {}  # group -> why (policy subset)
     refused: list[Diagnostic] = []  # preflight refusals (policy all)
@@ -546,6 +727,7 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
     for step in plan.steps:
         record = journal.steps.setdefault(step.id, StepRecord())
         record.group = step.group
+        changed.add(step.id)
         again = step.id in confirm
         if step.group is not None and step.group in dropped and record.status != "done":
             record.status, record.diagnostics = "skipped", []
@@ -602,18 +784,22 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
                 category=refused[0].category or "input", next_action="Fix each refusal, or "
                 "use the policy subset to export the groups that pass."), *refused]
             return _stop(outputs, journal, step, record, "blocked", "pending")
-        if _cancelled(outputs, plan.name) and not restart:
-            journal = read_journal(outputs, plan) or journal
-            return _outcome(journal, Next(action="restart"))
+        if _cancelled(outputs, plan.name):
+            return _held(outputs, journal)
         arguments = _keyed(plan, step, record.attempts)
         if step.operation == "finalize_draft" and record.answered:
             arguments.pop("expected_revision", None)  # the answer made a newer revision
-        arguments = _path_form(step, _resolved(arguments, live), live)
+        try:
+            arguments = _path_form(step, _resolved(arguments, live, called), live)
+        except DiagnosticError as error:
+            record.diagnostics = [d.model_copy(update={"entity": step.id})
+                                  for d in error.diagnostics]
+            return _stop(outputs, journal, step, record, "blocked")
         if adopt:
             arguments["adopt"] = True
         record.status = "running"
         _move(journal, "running", step.id)
-        write_journal(outputs, journal)
+        save(outputs, journal, changed)
         for _ in range(MAX_QUESTIONS):  # questions answered already are saved, then again
             answer = call(step.operation, arguments)
             record.summary = getattr(answer, "summary", "")
@@ -638,12 +824,14 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
             if step.group is not None and plan.policy == "subset":
                 record.status = "failed"
                 dropped[step.group] = record.diagnostics
-                write_journal(outputs, journal)
+                changed.add(step.id)
+                save(outputs, journal, changed)
                 continue
             return _stop(outputs, journal, step, record, "blocked",
                          "failed" if step.group is not None else "blocked")
         result = _result(answer)
         live[step.id] = result
+        called.add(step.id)
         if step.operation == "check_export":
             problems, levels = _preflight(plan, step, result, outputs, journal)
             unavailable.update(levels)
@@ -654,7 +842,8 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
                     dropped[step.group] = problems
                 else:
                     refused.extend(problems)
-                write_journal(outputs, journal)
+                changed.add(step.id)
+                save(outputs, journal, changed)
                 continue
         diverged = [_problem(
             "WORKFLOW_DIVERGED", f"{step.id} gave another {key} than the plan expects",
@@ -667,7 +856,10 @@ def run(plan: WorkflowPlan, call: Call, operations: Mapping[str, Any], outputs: 
             return _stop(outputs, journal, step, record, "blocked")
         record.status = "done"
         record.reference = _reference(step.operation, arguments, result)
-        write_journal(outputs, journal)
+        if _cancelled(outputs, plan.name):  # asked during this step: it stays done (#538)
+            return _held(outputs, journal)
+        changed.add(step.id)
+        save(outputs, journal, changed)
     if refused:  # policy all, and the preflight steps were the last ones
         last = plan.steps[-1]
         record = journal.steps[last.id]
@@ -738,17 +930,21 @@ def _stop(outputs: Path, journal: Journal, step: WorkflowStep, record: StepRecor
     record.status = status or ("awaiting_input" if state == "awaiting_input" else "blocked")
     _move(journal, state, step.id)
     write_journal(outputs, journal)
+    return _outcome(journal, _next(step.id, record, state), list(record.diagnostics))
+
+
+def _next(step: str, record: StepRecord, state: State) -> Next:
+    """What to do about a step that stopped the plan: from its record, so that a status read
+    later, in another process, says the same as the run did (#541)."""
     if state == "awaiting_input" and record.asked:
-        nxt = Next(action="answer", step=step.id, field=record.asked.get("field"),
-                   question=record.asked.get("question"),
-                   options=list(record.asked.get("options") or ()))
-    else:
-        first = record.diagnostics[0] if record.diagnostics else None
-        action: Any = "confirm" if first is not None and first.code in (
-            "WORKFLOW_UNCERTAIN_WRITE", "APPROVAL_NOT_CURRENT") else "permission" \
-            if first is not None and first.category == "policy" else "resume"
-        nxt = Next(action=action, step=step.id, detail=first.next_action if first else None)
-    return _outcome(journal, nxt, list(record.diagnostics))
+        return Next(action="answer", step=step, field=record.asked.get("field"),
+                    question=record.asked.get("question"),
+                    options=list(record.asked.get("options") or ()))
+    first = record.diagnostics[0] if record.diagnostics else None
+    action: Any = "confirm" if first is not None and first.code in (
+        "WORKFLOW_UNCERTAIN_WRITE", "APPROVAL_NOT_CURRENT") else "permission" \
+        if first is not None and first.category == "policy" else "resume"
+    return Next(action=action, step=step, detail=first.next_action if first else None)
 
 
 def _outcome(journal: Journal, nxt: Next, diagnostics: list[Diagnostic] | None = None
@@ -790,16 +986,38 @@ def targets(journal: Journal) -> dict[str, Any]:
 def cancel(plan: WorkflowPlan, outputs: Path) -> Outcome:
     """Stop the plan where it is: nothing more runs until it is run with restart. Work that
     finished stays, with its references."""
+    marker = cancel_path(outputs, plan.name)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps({"name": plan.name, "plan": plan.digest, "at": _now()}) + "\n",
+                      encoding="utf-8")
     journal = read_journal(outputs, plan) or Journal(plan=plan.digest, name=plan.name)
-    _move(journal, "cancelled")
-    write_journal(outputs, journal)
-    return _outcome(journal, Next(action="restart"))
+    if journal.state == "running":  # the running process moves it itself, after its step
+        journal = journal.model_copy(deep=True)
+        _move(journal, "cancelled")
+    else:
+        _move(journal, "cancelled")
+        write_journal(outputs, journal)
+    return _outcome(journal, Next(action="restart", detail="the plan was cancelled; run it "
+                                  "again with restart"))
 
 
 def status(plan: WorkflowPlan, outputs: Path) -> Outcome:
     """The journal as it stands, without running anything."""
     journal = read_journal(outputs, plan) or Journal(plan=plan.digest, name=plan.name)
-    return _outcome(journal, Next(action="none" if journal.state == "completed" else "resume"))
+    if journal.state == "completed":
+        return _outcome(journal, Next(action="none"))
+    if journal.state == "cancelled" or (_cancelled(outputs, plan.name)
+                                        and journal.state != "running"):
+        return _outcome(journal.model_copy(update={"state": "cancelled"}), Next(
+            action="restart", detail="the plan was cancelled; run it again with restart"),
+            [_problem("WORKFLOW_CANCELLED", "this plan was cancelled", entity=plan.name,
+                      category="policy")])
+    last = next((t.step for t in reversed(journal.transitions) if t.step), None)
+    record = journal.steps.get(last or "")
+    if journal.state in ("blocked", "awaiting_input") and record is not None:
+        return _outcome(journal, _next(last, record, journal.state),  # type: ignore[arg-type]
+                        list(record.diagnostics))
+    return _outcome(journal, Next(action="resume"))
 
 
 def plan_of(document: Any) -> WorkflowPlan:

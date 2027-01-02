@@ -164,7 +164,9 @@ output folder, and your exports stay where you put them.
 
 ## What every tool answers
 
-Each tool has a JSON Schema for its input and for its output, both in `tools/list`. Every result
+Each tool has a JSON Schema for its input and for its output, both in `tools/list`. A server
+builds each tool's descriptor once, on its first `tools/list`, and answers later requests with
+copies (#543). Before, every request built all of them again, about 0.3 s for 57 tools. Every result
 has the same envelope:
 
 | Field | Meaning |

@@ -9,8 +9,11 @@ The code is in `rdsa/rdsa/workflow/`. It is part of the core, like `rdsa.operati
 imports no transport. The Python API (`Client.workflow`), the CLI (`rdsa workflow`) and the MCP
 tools `plan_workflow`, `run_workflow`, `workflow_status`, `list_workflows` and `cancel_workflow`
 (#477, [mcp.md](mcp.md#plan_workflow-run_workflow-workflow_status-list_workflows-cancel_workflow))
-call the same functions. The MCP tools also store the plan, as `.rdsa-workflows/<name>.plan.json`,
-so a later call needs only its name.
+call the same functions. The MCP tools also store the plan, as `.rdsa-workflows/plans/<name>.json`,
+so a later call needs only its name. Before #539 it was `.rdsa-workflows/<name>.plan.json`, which
+is also the journal file of a workflow called `<name>.plan`. Such plans are still read. A new
+workflow whose journal file would be one of them is refused with WORKFLOW_NAME_COLLISION, and
+`list_workflows` shows it as `name_collision`.
 
 ```mermaid
 flowchart TD
@@ -72,6 +75,11 @@ not even the journal. It refuses:
 - a step id used twice (WORKFLOW_STEP_DUPLICATE), an operation that does not exist
   (WORKFLOW_OPERATION_UNKNOWN), or a `$from` value that names a later or unknown step
   (WORKFLOW_REFERENCE_UNKNOWN);
+- a `$from` value, or an `expect` key, that names a field the step's result does not have,
+  such as `make.projecct` (WORKFLOW_REFERENCE_FIELD_UNKNOWN, #540), with the path of the
+  argument that takes it. A result without fixed fields is checked when the plan runs: a field
+  missing from the whole result stops the plan at the step that takes it. A field that is
+  there and null stays null;
 - arguments that do not fit the operation's schema (WORKFLOW_ARGUMENT_INVALID). A `$from` value
   stands in for any type;
 - each AssemblySpec's structure: a duplicate instance (SPEC_DUPLICATE_INSTANCE), a parent that
@@ -84,8 +92,13 @@ listed under `deferred`.
 
 ## The journal
 
-The journal is `.rdsa-workflows/<name>.json` under the output folder. Each write replaces the
-whole file, so a reader sees either the old journal or the new one. It holds:
+The journal is `.rdsa-workflows/<name>.json` under the output folder, a snapshot that each
+write replaces whole, so a reader sees either the old snapshot or the new one. During a run, a
+save appends only what changed (the step records, the state and the new transitions) as one
+JSON line to `.rdsa-workflows/<name>.log` (#542). A reader replays the log on the snapshot and
+stops at a line that an interrupted write cut short. The run writes a new snapshot, and removes
+the log, when the log grows as long as the snapshot and whenever the plan stops or completes.
+Before #542, each step rewrote the whole journal twice: 400 steps wrote 51 MB. It holds:
 
 - the plan's digest. A different plan under the same name is WORKFLOW_PLAN_CHANGED;
 - the state: `planned`, `awaiting_input`, `blocked`, `running`, `cancelled`, `interrupted` or
@@ -133,9 +146,14 @@ longer holds, the step and every step that uses it run again. Nothing else runs 
 - **A permission taken away.** Validation runs on every resume, so a build that a restarted
   process may not run is refused before any step. The finished steps stay as they were.
 
-`cancel` (`--cancel`) stops the plan where it is, and a run checks for this before each step.
-A cancelled plan runs again only with `restart` (`--restart`). `status` (`--status`) shows the
-journal without running anything.
+`cancel` (`--cancel`) stops the plan where it is, and a run checks for this before each step and
+after it. The cancellation is kept apart from the journal, in `.rdsa-workflows/cancel/<name>.json`
+(#538): a step that was running when it came stays done, with its evidence, and nothing after it
+runs. A cancelled plan runs again only with `restart` (`--restart`). A restart takes back the
+cancellations asked for before it, and a new one during the restarted run stops it again.
+`status` (`--status`) shows the journal without running anything or writing. It gives the same
+`next` and diagnostics that the run that stopped gave (#541): the step's question, or its first
+diagnostic and recovery step, or `restart` for a cancelled plan.
 
 Each answer carries `next`, which a program can act on: `none`, `answer` (with `step`, `field`,
 `question` and `options`), `resume`, `fix_plan`, `permission`, `confirm` or `restart`.

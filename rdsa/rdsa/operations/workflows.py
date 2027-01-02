@@ -117,29 +117,38 @@ def _plan_of(args: PlanInput) -> Any:
     return workflow.plan_of(document)
 
 
-def _stored(outputs: Path, name: str) -> Any:
+def _stored(outputs: Path, name: str, missing_ok: bool = False) -> Any:
+    """The plan stored by name: in plans/ since #539, else where it was before."""
     from rdsa import workflow
 
-    path = outputs / workflow.JOURNALS / f"{name}.plan.json"
-    if not path.is_file():
-        raise DiagnosticError([Diagnostic(
-            code="WORKFLOW_NOT_FOUND", entity=name, path="name",
-            message=f"there is no workflow {name} in the output folder",
-            next_action="Give the plan to run_workflow once; later calls take its name.")])
-    return workflow.WorkflowPlan.model_validate_json(path.read_text(encoding="utf-8"))
+    for path in (workflow.plan_path(outputs, name), workflow.legacy_plan_path(outputs, name)):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            if workflow._is_plan(text):  # not the journal of a workflow named <name>.plan
+                return workflow.WorkflowPlan.model_validate_json(text)
+    if missing_ok:
+        return None
+    raise DiagnosticError([Diagnostic(
+        code="WORKFLOW_NOT_FOUND", entity=name, path="name",
+        message=f"there is no workflow {name} in the output folder",
+        next_action="Give the plan to run_workflow once; later calls take its name.")])
 
 
 def _store(outputs: Path, plan: Any) -> None:
     from rdsa import workflow
 
-    path = outputs / workflow.JOURNALS / f"{plan.name}.plan.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(plan.model_dump(mode="json", by_alias=True), indent=2) + "\n"
-    if path.is_file() and path.read_text(encoding="utf-8") != text:
-        raise DiagnosticError([Diagnostic(
-            code="WORKFLOW_PLAN_CHANGED", entity=plan.name, path="plan",
-            message=f"a different plan is stored as {plan.name}",
-            next_action="Give the plan another name, or run it by name without a plan.")])
+    before = _stored(outputs, plan.name, missing_ok=True)
+    if before is not None:
+        if before.digest != plan.digest:
+            raise DiagnosticError([Diagnostic(
+                code="WORKFLOW_PLAN_CHANGED", entity=plan.name, path="plan",
+                message=f"a different plan is stored as {plan.name}",
+                next_action="Give the plan another name, or run it by name without a plan.")])
+        return  # the same plan, where it is
+    workflow.read_journal(outputs, plan)  # refuses a name whose journal file is an old plan
+    path = workflow.plan_path(outputs, plan.name)
+    path.parent.mkdir(parents=True, exist_ok=True)
     scratch = path.with_suffix(".tmp")
     scratch.write_text(text, encoding="utf-8")
     scratch.replace(path)
@@ -259,14 +268,20 @@ class WorkflowsOut(Model):
 def list_workflows(context: Context, _args: ListInput) -> Envelope:
     from rdsa import workflow
 
-    folder = _folder(context) / workflow.JOURNALS
+    outputs = _folder(context)
+    folder = outputs / workflow.JOURNALS
+    names = {p.name[: -len(".json")] for p in (folder / "plans").glob("*.json")} | {
+        p.name[: -len(".plan.json")] for p in folder.glob("*.plan.json")
+        if workflow._is_plan(p.read_text(encoding="utf-8"))} if folder.is_dir() else set()
     found = []
-    for path in sorted(folder.glob("*.plan.json")) if folder.is_dir() else ():
-        name = path.name[: -len(".plan.json")]
+    for name in sorted(names):
         journal = folder / f"{name}.json"
-        try:
-            state = json.loads(journal.read_text(encoding="utf-8")).get("state", "planned") \
-                if journal.is_file() else "planned"
+        if journal.is_file() and workflow._is_plan(journal.read_text(encoding="utf-8")):
+            found.append(WorkflowItem(name=name, state="name_collision"))
+            continue
+        try:  # with the saves in its log since its snapshot (#542)
+            loaded = workflow.load_journal(outputs, name)
+            state = loaded.state if loaded is not None else "planned"
         except ValueError:
             state = "unreadable"
         found.append(WorkflowItem(name=name, state=state))
