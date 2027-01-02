@@ -24,23 +24,38 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Choose the commit
-        id: ref
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
           GIVEN: ${{ inputs.ref }}
         run: |
           # The one given, else the latest release (pre-releases such as the mesh bundles do
           # not count).
-          ref="$GIVEN"
-          if [ -z "$ref" ]; then
-            ref="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          name="$GIVEN"
+          if [ -z "$name" ]; then
+            name="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
           fi
-          echo "Publishing $ref"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          # This job runs with the cache scope of master, so it must only build code that was
+          # pushed here: a tag of this repository, or a commit on master. A commit of a pull
+          # request from a fork can be reached by its hash too, and is refused (#579).
+          repo="repos/$GITHUB_REPOSITORY"
+          if gh api "$repo/git/ref/tags/$name" > /dev/null 2>&1; then
+            revision="$(gh api "$repo/commits/tags/$name" --jq .sha)"
+          elif revision="$(gh api "$repo/commits/$name" --jq .sha 2> /dev/null)" \
+              && status="$(gh api "$repo/compare/$revision...master" --jq .status)" \
+              && [[ "$status" == identical || "$status" == ahead ]]; then
+            : # a commit on master
+          else
+            echo "::error::$name is neither a tag of this repository nor a commit on master."
+            exit 1
+          fi
+          echo "Publishing $name ($revision)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.ref.outputs.ref }}
+          ref: ${{ steps.source.outputs.revision }}
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -51,7 +66,7 @@ jobs:
       - name: Build the app and check every catalog entry
         env:
           REQUIRE_BUNDLE: 1 # the website needs all small meshes
-          REF: ${{ steps.ref.outputs.ref }}
+          REF: ${{ steps.source.outputs.name }}
         run: |
           # A release has its image: the website gets the same server and packages (#198).
           # Releases made before the repository moved to an organization (#380) are under the
