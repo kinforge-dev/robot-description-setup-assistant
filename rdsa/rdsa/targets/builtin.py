@@ -8,6 +8,7 @@ from rdsa.contracts.diagnostics import Diagnostic, DiagnosticError
 
 from . import CATALOG_OR_AUTHORED, ExportJob, ExportOutput, Options, Registry, Support, Target
 from .isaac import isaac_sim_usd
+from .isaac_lab import isaac_lab_cfg
 from .planning import moveit_config, ros2_control_mock
 from .portable import ros_verifier, urdf, urdf_bundle, xacro
 from .simulators import gazebo_sdf, mjcf, usd_stage, webots_proto
@@ -104,6 +105,7 @@ def default_registry(offline: Any = None, plugins: Iterable[str] = ()) -> Regist
     registry.register(moveit_config())
     registry.register(ros2_control_mock())
     registry.register(isaac_sim_usd())
+    registry.register(isaac_lab_cfg())
     from rdsa.targets.plugins import load
 
     registry.adapters = load(registry, plugins)

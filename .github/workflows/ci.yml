@@ -231,7 +231,7 @@ jobs:
           fi
           python3 -m venv "$RUNNER_TEMP/meshes"
           "$RUNNER_TEMP/meshes/bin/pip" install --upgrade pip
-          "$RUNNER_TEMP/meshes/bin/pip" install -r tools/mesh-tools.txt pytest
+          "$RUNNER_TEMP/meshes/bin/pip" install -r tools/mesh-tools.txt pytest pyyaml # pyyaml: #550
           "$RUNNER_TEMP/meshes/bin/python" -m pytest -p no:launch_testing -p no:launch_ros tests
 
       # Every call and answer of the acceptance request through a real MCP client (#266).

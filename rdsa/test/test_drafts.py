@@ -866,3 +866,24 @@ def test_build_robot_takes_the_unit_a_collada_file_states(tmp_path):
     asked = server.call(context, TOOLS["build_robot"], args)
     assert asked.status == "needs_input"
     assert [d.path for d in asked.diagnostics] == ["demo_arm/links/link_5/geometry/body/mesh/unit"]
+
+
+def test_build_robot_warns_when_the_mount_repeats_the_adapter(tmp_path):
+    """#561 (benchmark #437, pairs 21-25): two agents mounted the jaws with the adapter of
+    jaws.yaml, which the component already holds, saw the palm 20 mm out and built again. The
+    description now says so, and the answer warns, without refusing: both may be meant."""
+    import yaml
+    from rdsa.mcp import server
+    from rdsa.mcp.tools import TOOLS
+
+    source, work, context = _pair8_context(tmp_path)
+    adapter = yaml.safe_load((source / "gripper" / "jaws.yaml").read_text())["adapter"]
+    assert any(adapter["translation_m"])
+    args = _pair8(source)
+    args["components"][1]["transform"] = adapter
+    built = server.call(context, TOOLS["build_robot"], args)
+    assert built.status == "ok", built.diagnostics
+    [warned] = [d for d in built.diagnostics if d.code == "MOUNT_REPEATS_ADAPTER"]
+    assert warned.severity == "warning" and warned.path == "components.1.transform"
+    again = server.call(context, TOOLS["build_robot"], {**_pair8(source), "project": "zero"})
+    assert not [d for d in again.diagnostics if d.code == "MOUNT_REPEATS_ADAPTER"]
