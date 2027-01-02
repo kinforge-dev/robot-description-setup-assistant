@@ -670,8 +670,8 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
               </button>
             )}
           </div>
-          <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
           {openingNote}
+          <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
           {notice && (
             <p className="notice" role="status">
               {notice}
