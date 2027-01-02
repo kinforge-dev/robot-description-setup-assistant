@@ -30,6 +30,7 @@ SCHEMA = "mvbench-scenarios-1"
 FREE_GAP = 0.03  # m between any two boxes that may not touch, in a "free" state
 DEEP = 0.01  # m: boxes still overlap when each is shrunk by this much
 PROBE_M = 0.04  # m: edge of a probe cube
+PROBE_SMALL_M = 0.02  # m: edge of the probe for a link too short for PROBE_M
 PROBE_IN_M = 0.005  # m: how far its centre sits inside the link's surface
 SPAN = 0.85  # fraction of each joint's range the draws use, centred
 STEP = 0.04  # rad or m between the states checked along a straight joint move
@@ -118,32 +119,49 @@ def _pose(m: np.ndarray) -> dict[str, list[float]]:
             "quat": [round(float(v), 12) for v in g.quat(m)]}
 
 
-def _probe_cube(t: Truth, lab: Labeller, home: dict[str, float], link: str) -> g.Box | None:
+def _probe_cube(t: Truth, lab: Labeller, home: dict[str, float], link: str,
+                grid_half: float = 0.3) -> g.Box | None:
     """A 40 mm cube across the outer surface of one of link's boxes at home: 25 mm of it in the
-    link (deep contact, DEEP), 15 mm out, at least 2.5 mm from everything else. Across the
+    link (deep contact, DEEP), 15 mm out, at least 2.5 mm from everything else. Failing that,
+    a 20 mm cube 15 mm in, or a cube around a thin link. Across the
     surface, not buried inside: a mesh collides only where its triangles cross the cube, so a
     cube deep inside a correct collision mesh reads as free in MoveIt."""
     mine = [b for lk, b in t.boxes(home) if lk == link]
     others = [b for lk, b in t.boxes(home) if lk != link] + lab.world
-    grid = np.linspace(-0.3, 0.3, 5)
-    for i, b in enumerate(mine):
-        if min(b.size) <= 2 * PROBE_M:
+    grid = np.linspace(-grid_half, grid_half, 7)
+    # the 40 mm cube first; the 20 mm one for a link sandwiched between others (an adapter)
+    for edge, thinnest in ((PROBE_M, 0.03), (PROBE_SMALL_M, 0.025)):
+        for i, b in enumerate(mine):
+            if min(b.size) <= thinnest:
+                continue
+            rest = mine[:i] + mine[i + 1:]
+            for axis in range(3):
+                for sign in (1.0, -1.0):
+                    u, v = [a for a in range(3) if a != axis]
+                    for fu in grid:
+                        for fv in grid:
+                            local = np.zeros(3)
+                            local[axis] = sign * (b.size[axis] / 2 - PROBE_IN_M)
+                            local[u], local[v] = fu * b.size[u], fv * b.size[v]
+                            centre = b.pose[:3, :3] @ local + b.pose[:3, 3]
+                            cube = g.Box([edge] * 3, g.trans(*centre), f"probe_{link}")
+                            # a face inside another box of the same link is no outer surface
+                            if any(g.boxes_overlap(cube, o, 0.0025) for o in rest + others):
+                                continue
+                            return cube
+    # a link too thin for that (a finger, a small adapter): a cube around it, so that its
+    # sides cross the cube; at least 5 mm of cube on each side of the thin dimensions
+    for b in mine:
+        if sorted(b.size)[1] > PROBE_M - 0.01:
             continue
-        rest = mine[:i] + mine[i + 1:]
-        for axis in range(3):
-            for sign in (1.0, -1.0):
-                u, v = [a for a in range(3) if a != axis]
-                for fu in grid:
-                    for fv in grid:
-                        local = np.zeros(3)
-                        local[axis] = sign * (b.size[axis] / 2 - PROBE_IN_M)
-                        local[u], local[v] = fu * b.size[u], fv * b.size[v]
-                        centre = b.pose[:3, :3] @ local + b.pose[:3, 3]
-                        cube = g.Box([PROBE_M] * 3, g.trans(*centre), f"probe_{link}")
-                        # a face inside another box of the same link is no outer surface
-                        if any(g.boxes_overlap(cube, o, 0.0025) for o in rest + others):
-                            continue
-                        return cube
+        for f in np.linspace(-grid_half, grid_half, 5):
+            local = np.zeros(3)
+            long = int(np.argmax(b.size))
+            local[long] = f * b.size[long]
+            centre = b.pose[:3, :3] @ local + b.pose[:3, 3]
+            cube = g.Box([PROBE_M] * 3, g.trans(*centre), f"probe_{link}")
+            if not any(g.boxes_overlap(cube, o, 0.0025) for o in others):
+                return cube
     return None
 
 
@@ -198,37 +216,50 @@ def generate(spec: dict[str, Any], counts: dict[str, int] | None = None) -> dict
         q = draw_free()
         out["ik"].append({"pose": _pose(t.link_frames(q)["tcp"]), "from": _vec(q)})
     controls = [{"q": _vec(draw_free()), "expect_valid": True} for _ in range(n["free"])]
-    # colliding states: first one for every link that can collide at all, so that a link
-    # without collision geometry is seen, then random ones
+    # colliding states: first one for every link, in which only that link touches anything,
+    # so that a link without collision geometry makes its state free. A probe cube across
+    # the link's surface, at home or another free state, is such a state by construction;
+    # then random colliding states
     hits = 0
+    # every link gets its own, whatever n["colliding"] says: n counts the random ones
     for link in sorted(spec.get("bodies", {})):
-        if hits >= n["colliding"]:
-            break
-        for _ in range(20000):
-            q = draw()
-            deep = [p for p in lab.deep(q) if link in p]
-            if deep:
+        for k in range(40):
+            q = home if k == 0 else draw_free()
+            cube = _probe_cube(t, lab, q, link, 0.3 if k == 0 else 0.45)
+            if cube is not None:
                 controls.append({"q": _vec(q), "expect_valid": False, "link": link,
-                                 "pairs": sorted({"|".join(sorted(p)) for p in lab.deep(q)})})
+                                 "obstacle": cube.to_dict(), "pairs": [f"{link}|{cube.name}"]})
                 hits += 1
                 break
         else:
-            # no state brings this link into deep contact: put a small box inside it at home
-            cube = _probe_cube(t, lab, home, link)
-            if cube is None:
-                continue
-            controls.append({"q": _vec(home), "expect_valid": False, "link": link,
-                             "obstacle": cube.to_dict(), "pairs": [f"{link}|{cube.name}"]})
-            hits += 1
-    for _ in range(50000):
+            # too small for a probe (a finger): a state where only this link touches anything
+            for _ in range(5000):
+                q = draw()
+                deep = [p for p in lab.deep(q) if link in p]
+                if deep and all(link in p for p in lab.touching(q)):
+                    controls.append({"q": _vec(q), "expect_valid": False, "link": link,
+                                     "pairs": sorted({"|".join(sorted(p)) for p in deep})})
+                    hits += 1
+                    break
+    # a link enclosed by its neighbours (a short link_6) can get no state of its own: the
+    # scenario file says so, and gate 5 cannot see that link's collision geometry missing
+    out["uncovered_links"] = sorted(set(spec.get("bodies", {})) -
+                                    {c["link"] for c in controls if c.get("link")})
+    # random colliding states, a quarter of them at least the robot against itself
+    robot = set(spec.get("bodies", {}))
+    selfs = hits = 0
+    for k in range(50000):
         if hits >= n["colliding"]:
             break
         q = draw()
         deep = lab.deep(q)
-        if deep:
+        own = any(set(p) <= robot for p in deep)
+        if deep and (own or k >= 40000 or selfs >= n["colliding"] // 4 or
+                     n["colliding"] - hits > n["colliding"] // 4 - selfs):
             controls.append({"q": _vec(q), "expect_valid": False,
                              "pairs": sorted({"|".join(sorted(p)) for p in deep})})
             hits += 1
+            selfs += own
     out["controls"] = controls
     plans = []
     for k in range(n["joint"]):
