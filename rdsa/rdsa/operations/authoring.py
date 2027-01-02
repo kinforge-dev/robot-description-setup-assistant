@@ -532,16 +532,26 @@ class GenerateInput(Model):
     project: str
     expected_revision: int
     id: str = Field(description="Component id")
-    generator: Literal["dh_table", "parallel_jaws"]
-    file: str = Field(description="Input-relative CSV (dh_table) or YAML/JSON parameters "
-                      "(parallel_jaws: closed_gap_m, open_gap_m, pad_height_m, palm_to_tcp, ...)")
+    generator: Literal["dh_table", "parallel_jaws", "fixed_body"] = Field(description=(
+        "fixed_body: one link named as the component, with no joint, such as a pedestal under "
+        "the arm; it needs top and no file"))
+    file: str | None = Field(default=None, description="Input-relative CSV (dh_table) or "
+                             "YAML/JSON parameters (parallel_jaws: closed_gap_m, open_gap_m, "
+                             "pad_height_m, palm_to_tcp, ...); None for fixed_body")
     base: Placement | None = Field(default=None, description="dh_table: mount to joint 1's frame")
     tool: Placement | None = Field(default=None, description="dh_table: flange to tool point")
+    flange: Placement | None = Field(default=None, description="dh_table: where the flange is "
+                                     "in the last DH frame, such as turned about z; None: the "
+                                     "flange is the last DH frame")
+    top: Placement | None = Field(default=None, description="fixed_body: where the next "
+                                  "component mounts (its frame top, role flange), in the body's "
+                                  "frame, such as [0, 0, height] for a pedestal's top face")
     idempotency_key: str | None = None
 
 
-def generated(context: Context, generator: str, file: str, id: str,
-              base: Placement | None = None, tool: Placement | None = None
+def generated(context: Context, generator: str, file: str | None, id: str,
+              base: Placement | None = None, tool: Placement | None = None,
+              top: Placement | None = None, flange: Placement | None = None
               ) -> tuple[Any, list[Diagnostic]]:
     """The definition draft_generate writes, made in memory only: build_robot checks every
     argument against it before anything is written (#530). Raises DiagnosticError."""
@@ -552,6 +562,23 @@ def generated(context: Context, generator: str, file: str, id: str,
     from rdsa.contracts.diagnostics import DiagnosticError
     from rdsa.contracts.spec import Transform
 
+    if generator == "fixed_body":
+        from rdsa.authoring.fixed import fixed_body
+
+        if file is not None:
+            raise DiagnosticError([Diagnostic(
+                code="ARGUMENT_CONFLICT", path="file", observed=file,
+                message="a fixed body is read from no file",
+                next_action="Leave file out; give top, and its mesh and mass as for any link.")])
+        definition, found = fixed_body(id, top=Transform(**top.model_dump()) if top else None)
+        if definition is None:
+            raise DiagnosticError(found)
+        return definition, found
+    if file is None:
+        raise DiagnosticError([Diagnostic(
+            code="ARGUMENT_MISSING", path="file", message=f"{generator} reads a file",
+            next_action="Give the input-relative file: a DH table CSV for dh_table, the "
+                        "parameters for parallel_jaws.")])
     text = context.folders(write=False).input_path(file).read_text(encoding="utf-8")
     if generator == "dh_table":
         table, found = dh_.read_csv(text)
@@ -560,6 +587,7 @@ def generated(context: Context, generator: str, file: str, id: str,
         table = table.model_copy(update={
             "base": Transform(**base.model_dump()) if base else None,
             "tool": Transform(**tool.model_dump()) if tool else None,
+            "flange": Transform(**flange.model_dump()) if flange else None,
             "source": file})
         definition, found = dh_.build(table, id=id)
     else:
@@ -586,14 +614,14 @@ def draft_generate(context: Context, args: GenerateInput) -> Envelope:
     from rdsa.authoring import drafts
 
     definition, found = generated(context, args.generator, args.file, args.id, args.base,
-                                  args.tool)
+                                  args.tool, args.top, args.flange)
     store = _store(context, write=True)
     applied = drafts.edit(store, args.project, args.expected_revision, [
         drafts.Edit("create", args.id, definition.dump())], key=args.idempotency_key,
-        message=f"{args.generator} {args.file}")
+        message=f"{args.generator} {args.file or ''}".strip())
     frames = _frames(definition)
     return Envelope[GenerateOut](status="ok", summary=short(
-        f"{args.id} from {args.file}: revision {applied.revision}; "
+        f"{args.id} from {args.file or args.generator}: revision {applied.revision}; "
         f"{sum(f.kind == 'link' for f in frames)} link frames in result.frames; set meshes at "
         f"{args.id}/links/<link>/geometry and masses at {args.id}/links/<link>/inertial "
         "with edit_draft. Which frame is your data in: question:mesh_frame"),

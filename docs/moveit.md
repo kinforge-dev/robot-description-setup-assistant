@@ -21,12 +21,14 @@ and its verifier), `rdsa/rdsa/verify/moveit_check.py` (the Jazzy run, ROS Python
 
 | | From | Never |
 |---|---|---|
-| Planning group `arm` | the chain from the parent link of the arm's first moving joint to its flange frame; mimic joints are never in it | |
+| Planning group `arm` | the chain from the parent link of the arm's first moving joint to the TCP, so that pose goals of the TCP need no tip change (#584); option `tip: flange` ends it at the flange. Mimic joints are never in it | |
 | End effector `gripper` | every link above the flange that the URDF has; its parent is the flange | a frame the description folds into a joint origin, such as the turn of a tool |
 | TCP | the named frame `<instance>.tcp` of the tool on the flange (option `tcp`) | a TCP that moves with a finger (`PLANNING_TCP_NOT_RIGID`) or is not on the flange |
 | Prefix | `$(arg prefix)` before every name of the SRDF (a xacro file); the launch files give the same prefix to the description, the SRDF and the joint limits | |
-| Home | option `home`, checked against the limits of the URDF (`PLANNING_HOME_OUT_OF_LIMITS`); else zero or the limit nearest to it | |
+| Home | option `home`, checked against the limits of the URDF (`PLANNING_HOME_OUT_OF_LIMITS`); else zero or the limit nearest to it. A gripper joint's value goes in the gripper group's `home` state (#584) | a coupled finger, which follows its leader |
+| Gripper states | `open` and `closed` from the definition of an authored gripper, such as `parallel_jaws` from its stroke (#584) | states of a catalog gripper, which are not known |
 | Joint limits | positions and velocities of the URDF | accelerations: only those the user gives |
+| Motion checks | OMPL's `longest_valid_segment_fraction` 0.005 per group, the MoveIt Setup Assistant's value; OMPL's own 0.01 stepped a finger through a 30 mm wall (#550) | |
 | Kinematics | `kdl_kinematics_plugin/KDLKinematicsPlugin`: numeric, may miss solutions that exist | an analytic or complete solver claim |
 | Planner | OMPL `RRTConnectkConfigDefault` | |
 | Timing | with `acceleration_limits` for every planned joint, `AddTimeOptimalParameterization` | a made-up acceleration |
@@ -69,7 +71,7 @@ verify_artifact(artifact=<handle>, level="execution")   # needs Jazzy, MoveIt an
 - MoveIt loads the control xacro as its description: the description plus its `ros2_control` tag.
   `launch/execute.launch.py` starts robot_state_publisher, the controller manager and the
   spawner of the mock. Once the spawner has activated the controllers, it starts move_group with
-  execution on and without publishing a second description, then RViz (`rviz:=false` leaves it
+  execution on and without publishing a second description, then RViz (`rviz:=false`, or `use_rviz:=false` as MoveIt's own launch files name it, leaves it
   out). So a single description, with its tag, reaches the controller manager.
 - `demo.launch.py` and `move_group.launch.py` stay planning only.
 

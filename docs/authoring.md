@@ -208,7 +208,10 @@ missing or escaping mesh, a foreign workspace and a missing frame.
 `export_model` with the target `ros2_description` writes a package of xacro source when every
 instance of the assembly is an authored component. `rdsa.authoring.package.files` writes it:
 
-- One macro per component, `urdf/<id>.xacro`, with the params `parent *origin prefix:=''`.
+- One macro per component, `urdf/<id>.xacro`, with the params
+  `parent *origin prefix:='' mount_prefix:=''`. `mount_prefix` goes after `prefix` in the names
+  of the mount link and its joints: an instance with its own prefix, such as none (#581), passes
+  `<id>_` there, so that its mount is still `<id>_mount`.
 - An entry, `urdf/<assembly>.urdf.xacro`, that uses each macro once per instance with an explicit
   parent link and origin. The entry has the argument `prefix`, which goes before every link and
   joint except `world`. The launch file passes it through, as `prefix:=left_`.

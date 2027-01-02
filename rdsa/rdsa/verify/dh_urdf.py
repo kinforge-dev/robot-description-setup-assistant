@@ -123,7 +123,8 @@ def check(urdf: str, table: Table, prefix: str, file: str,
                     if link not in joints:
                         continue
                     got = link_pose(joints, link, q)
-                    xyz, quat = _split(at)
+                    xyz, quat = _split(chain(at, from_transform(table.flange))
+                                       if link.endswith("flange") and table.flange else at)
                     off, turn = distance(got.xyz, xyz), angle_between(got.quat, quat)
                     worst_m, worst_rad = max(worst_m, off), max(worst_rad, turn)
                     if off > POSITION_M or turn > ANGLE_RAD:
