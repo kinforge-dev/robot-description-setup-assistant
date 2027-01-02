@@ -192,12 +192,16 @@ function afterDelete(d: RobotDefinition, id: string): string {
   return (d.joints ?? []).find((j) => j.child === id)?.parent ?? COMPONENT;
 }
 
+/** The reason an opening was stopped by its Cancel button, not by another file. */
+const CANCELLED = "cancelled";
+
 type Opened = { definition: RobotDefinition; revision: number | null; meshes: Map<string, Uint8Array>; note?: string; origin?: ProjectOrigin; review?: DatasheetReview };
 
-async function readFile(file: File, profile: string): Promise<Opened[]> {
+async function readFile(file: File, profile: string, signal?: AbortSignal): Promise<Opened[]> {
   const bytes = new Uint8Array(await file.arrayBuffer());
+  signal?.throwIfAborted();
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
-    const archive = await openArchive(bytes);
+    const archive = await openArchive(bytes, signal);
     const meshes = new Map(Object.entries(archive.embedded));
     const note = archive.diagnostics.map((d) => d.message).join(" ");
     const review = readReview(archive.evidence);
@@ -344,17 +348,37 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
     );
   };
 
+  // A file being opened (#333): a big project takes seconds to check, and can be cancelled.
+  const [opening, setOpening] = useState<{ name: string; controller: AbortController } | null>(null);
   const onFile = async (file: File | undefined) => {
     if (!file) return;
+    const controller = new AbortController();
+    setOpening((before) => {
+      before?.controller.abort();
+      return { name: file.name, controller };
+    });
     try {
-      const found = await readFile(file, profile);
+      const found = await readFile(file, profile, controller.signal);
+      controller.signal.throwIfAborted();
       if (!found.length) setNotice("This project holds no component yet.");
       else if (found.length === 1) open(found[0]);
       else setChoosing(found);
     } catch (e) {
-      setNotice(e instanceof ArchiveError ? `The project cannot be opened: ${e.diagnostic.message}.` : (e as Error).message);
+      if (controller.signal.aborted) {
+        if (controller.signal.reason === CANCELLED) setNotice(`Opening ${file.name} was cancelled. Nothing changed.`);
+      } else setNotice(e instanceof ArchiveError ? `The project cannot be opened: ${e.diagnostic.message}.` : (e as Error).message);
+    } finally {
+      setOpening((now) => (now?.controller === controller ? null : now));
     }
   };
+  const openingNote = opening && (
+    <p className="notice designer-opening" role="status">
+      Opening {opening.name}: reading and checking its files.{" "}
+      <button type="button" className="button small" onClick={() => opening.controller.abort(CANCELLED)}>
+        Cancel
+      </button>
+    </p>
+  );
 
   const change = useCallback((label: string, make: (d: RobotDefinition) => { definition: RobotDefinition; selected?: string }) => {
     setHistory((h) => {
@@ -647,6 +671,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
             )}
           </div>
           <SampleList onOpen={(sample) => open({ definition: sample.definition, revision: null, meshes: new Map(), note: `${sample.known.fix}` })} />
+          {openingNote}
           {notice && (
             <p className="notice" role="status">
               {notice}
@@ -919,6 +944,7 @@ export function Designer({ compare = false, onCompare }: { compare?: boolean; on
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => void onFile(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         </div>
       </div>
+      {openingNote}
       {notice && (
         <p className="designer-notice" role="status">
           {notice}
