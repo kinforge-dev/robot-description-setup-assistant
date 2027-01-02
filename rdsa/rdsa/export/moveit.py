@@ -571,10 +571,18 @@ def joint_limits(setup: PlanningSetup) -> str:
                      "joint_limits": limits}))
 
 
+# How finely OMPL checks a motion between two states, as a fraction of the state space: the
+# MoveIt Setup Assistant's value. OMPL's own default, 0.01, stepped a finger through a wall 30 mm
+# thick in the MoveIt benchmark pilot (#550), and ValidateSolution then refused every path.
+SEGMENT_FRACTION = 0.005
+
+
 def ompl(setup: PlanningSetup) -> str:
-    groups = {"arm": {"planner_configs": [PLANNER], "default_planner_config": PLANNER}}
+    group = {"planner_configs": [PLANNER], "default_planner_config": PLANNER,
+             "longest_valid_segment_fraction": SEGMENT_FRACTION}
+    groups = {"arm": dict(group)}
     if setup.gripper_joints:
-        groups["gripper"] = {"planner_configs": [PLANNER], "default_planner_config": PLANNER}
+        groups["gripper"] = dict(group)
     return _yaml({
         "planning_plugins": ["ompl_interface/OMPLPlanner"],
         "request_adapters": [

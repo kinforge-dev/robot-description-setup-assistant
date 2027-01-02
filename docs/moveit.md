@@ -28,6 +28,7 @@ and its verifier), `rdsa/rdsa/verify/moveit_check.py` (the Jazzy run, ROS Python
 | Home | option `home`, checked against the limits of the URDF (`PLANNING_HOME_OUT_OF_LIMITS`); else zero or the limit nearest to it. A gripper joint's value goes in the gripper group's `home` state (#584) | a coupled finger, which follows its leader |
 | Gripper states | `open` and `closed` from the definition of an authored gripper, such as `parallel_jaws` from its stroke (#584) | states of a catalog gripper, which are not known |
 | Joint limits | positions and velocities of the URDF | accelerations: only those the user gives |
+| Motion checks | OMPL's `longest_valid_segment_fraction` 0.005 per group, the MoveIt Setup Assistant's value; OMPL's own 0.01 stepped a finger through a 30 mm wall (#550) | |
 | Kinematics | `kdl_kinematics_plugin/KDLKinematicsPlugin`: numeric, may miss solutions that exist | an analytic or complete solver claim |
 | Planner | OMPL `RRTConnectkConfigDefault` | |
 | Timing | with `acceleration_limits` for every planned joint, `AddTimeOptimalParameterization` | a made-up acceleration |

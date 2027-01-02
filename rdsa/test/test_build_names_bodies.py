@@ -148,6 +148,10 @@ def test_moveit_export_ends_the_arm_at_the_tcp_with_gripper_states_and_home(tmp_
     assert srdf.find("end_effector").get("parent_link") == "flange"
     assert srdf.find("disable_collisions[@link1='pedestal_pedestal']") is not None or \
         srdf.find("disable_collisions[@link2='pedestal_pedestal']") is not None
+    import yaml
+
+    ompl = yaml.safe_load((package / "config" / "ompl_planning.yaml").read_text())
+    assert ompl["arm"]["longest_valid_segment_fraction"] == 0.005  # a thin wall stays a wall
     from rdsa.export.moveit import check_static
 
     urdf = next((work / exported.result.path).rglob("demo.urdf")).read_text()
