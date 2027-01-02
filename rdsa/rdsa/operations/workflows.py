@@ -279,6 +279,7 @@ def list_workflows(context: Context, _args: ListInput) -> Envelope:
         if journal.is_file() and workflow._is_plan(journal.read_text(encoding="utf-8")):
             found.append(WorkflowItem(name=name, state="name_collision"))
             continue
+        state: str
         try:  # with the saves in its log since its snapshot (#542)
             loaded = workflow.load_journal(outputs, name)
             state = loaded.state if loaded is not None else "planned"
