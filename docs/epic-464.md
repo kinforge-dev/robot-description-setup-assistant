@@ -138,6 +138,6 @@ that #467 had to remove are gone.
 | #474 Several exports of one approved robot | Done, PR 522 |
 | #475 Engineering handover | Done, PR 518 |
 | #476 Conformance across interfaces | Done, PR 517 |
-| #477 Workflow tools for agents | Tools done (PR 522, #521). The benchmark task that compares the workflow path with the granular path is PR 528 (#526). #477 stays open until the paid runs that publish the comparison are approved |
+| #477 Workflow tools for agents | Tools done (PR 522, #521). The benchmark task that compares the workflow path with the granular path is PR 528 (#526). The comparison, 5 trials per route on 2027-01-02, is in [benchmarks/mcp-agents/RESULTS.md](../benchmarks/mcp-agents/RESULTS.md) (#569). Every route succeeded. On that case, agents given the workflow tools without `build_robot` built the robot with the granular tools |
 | #478 Target adapters from installed packages | Done, PR 525 |
 | #479 This exit test | This page and `tests/acceptance/epic_464.py` |

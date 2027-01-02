@@ -204,6 +204,9 @@ price. It pairs each two routes by case, repeat and model, with McNemar's exact 
 median seconds the first route saved on the pairs where both succeeded. The routes run the
 cases of the current set: a route is a condition of the MCP arm, not a new task.
 
+The routes' first published comparison, and the runs against the baseline, are in
+[RESULTS.md](RESULTS.md).
+
 ```bash
 python3 benchmarks/mcp-agents/bench.py run --case custom-arm-valid --arm mcp \
   --route workflow --repeats 1 --first-repeat 0 ... --out /tmp/rdsa-trials

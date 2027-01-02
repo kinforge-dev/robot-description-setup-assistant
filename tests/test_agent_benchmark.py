@@ -887,6 +887,13 @@ def test_routes_are_counted_apart_and_paired_with_each_other():
     text = report.markdown(result)
     assert "## RDSA's routes" in text and "| granular |" in text
     assert "## RDSA's routes" not in report.markdown(report.report(rows[:2], set_))
+    # #569: replies are counted as replies, seconds rounded, a missing p or pair explained
+    assert "| 8 of 44 replies, 4 trials |" in text and "| not recorded |" in text
+    assert "workflow vs granular: 4 matched pairs, p = 1.0, median 50.0 s saved" in text
+    rows += [{**_row("x", "mcp", 9, True), "mcp_route": "build_robot"}]
+    text = report.markdown(report.report(rows, set_))
+    assert "all vs build_robot: no matched pairs" in text
+    assert "| build_robot | 1/1 (100 %, 21-100) | 60.0 s |" in text
 
 
 # ------------------------------------------------- the operator's own plugins (#546)
