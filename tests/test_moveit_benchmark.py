@@ -399,10 +399,8 @@ def test_probe_cubes_cross_their_links_surface(scen_l3):
         cube = g.Box.from_dict(c["obstacle"])
         mine = [b for lk, b in t.boxes({**sc["home"], **c["q"]}) if lk == c["link"]]
 
-        def inside(p):
-            return any(np.all(np.abs((np.linalg.inv(b.pose) @ np.r_[p, 1])[:3]) <= b.size / 2)
-                       for b in mine)
-        n = sum(inside(p) for p in cube.corners())
+        n = sum(any(np.all(np.abs((np.linalg.inv(b.pose) @ np.r_[p, 1])[:3]) <= b.size / 2)
+                    for b in mine) for p in cube.corners())
         assert 0 < n < 8, (c["link"], n)
 
 
