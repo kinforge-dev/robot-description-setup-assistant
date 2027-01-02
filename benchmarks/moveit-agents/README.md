@@ -163,7 +163,11 @@ python3 -m mvbench score --trial TRIALS/B-1 --spec CASE/spec.json --scenarios CA
   top-level `docs/*.md` in `/opt/rdsa/docs`; B's session gets the `rdsa-mcp` server. No arm
   gets the repository, its tests, its cases or this benchmark.
 - The prompt is `mvbench/assets/prompt.md` for every arm, plus one line for B and C that names
-  their tools (`ARM_NOTE`).
+  their tools and tells them to build the robot with them (`ARM_NOTE`). In the estimate run,
+  which only named the tools, neither RDSA arm used RDSA; since then the benchmark measures
+  agents told to use RDSA, and the report states the line. B's server runs with
+  `--allow-build`, so RDSA can build and launch what it exports; C's note names the same
+  option of the `rdsa` command line.
 - The container's only network is internal; its one way out is a tinyproxy that lets through
   the model API hosts and nothing else. `net-test` checks both directions.
 - Claude Code runs with `--strict-mcp-config`, `--setting-sources project,local`,

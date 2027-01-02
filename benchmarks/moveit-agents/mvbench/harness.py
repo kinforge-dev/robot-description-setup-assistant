@@ -36,11 +36,16 @@ ARMS = ("A", "B", "C")
 ARM_NAMES = {"A": "vanilla", "B": "rdsa-mcp", "C": "rdsa-sdk"}
 # the one line of the prompt that differs between arms: it names the tools and nothing else
 ARM_NOTE = {
+    # Shah 2027-01-02: the RDSA arms are told to build with RDSA (the pilot measures RDSA,
+    # not whether an agent picks it up unprompted); the report states these lines
     "A": "",
-    "B": "The RDSA MCP server `rdsa` is connected to this session. Its documentation is in "
-         "`/opt/rdsa/docs/`.",
+    "B": "The RDSA MCP server `rdsa` is connected to this session, started with --allow-build "
+         "so that it may build and launch exports here. Build the robot with the RDSA MCP "
+         "tools. Its documentation is in `/opt/rdsa/docs/`.",
     "C": "The RDSA Python package (`import rdsa`, client `rdsa.api.Client`) and its command "
-         "line `rdsa` are installed. Its documentation is in `/opt/rdsa/docs/`.",
+         "line `rdsa` are installed; `rdsa --allow-build` may build and launch exports here. "
+         "Build the robot with the RDSA SDK or its command line. Its documentation is in "
+         "`/opt/rdsa/docs/`.",
 }
 NETWORK = "mvbench-int"
 PROXY = "mvbench-proxy"
@@ -159,7 +164,7 @@ def mcp_config(arm: str) -> dict[str, Any]:
         return {"mcpServers": {}}
     return {"mcpServers": {"rdsa": {
         "command": "rdsa-mcp",
-        "args": ["--input", "/work/inputs", "--output", "/work/output",
+        "args": ["--input", "/work/inputs", "--output", "/work/output", "--allow-build",
                  "--record-replies", "/work/.trial/rdsa-replies.jsonl"]}}}
 
 
