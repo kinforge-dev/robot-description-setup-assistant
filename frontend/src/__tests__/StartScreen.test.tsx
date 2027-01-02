@@ -42,10 +42,33 @@ describe("StartScreen", () => {
     const steps = screen.getByRole("list", { name: /ways to start/i });
     expect(steps).toHaveTextContent(/pick/i);
     expect(steps).toHaveTextContent(/ros2 launch/);
+    fireEvent.click(screen.getByRole("button", { name: "About this app" }));
     expect(screen.getByRole("link", { name: /moveit/i })).toHaveAttribute(
       "href",
       expect.stringContaining("docs/next-steps.md"),
     );
+  });
+
+  it("keeps what works here and the notes behind two icons, opened by a tap", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    show();
+    const works = screen.getByRole("button", { name: "What works here" });
+    const about = screen.getByRole("button", { name: "About this app" });
+    expect(screen.queryByRole("region", { name: "What works here" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /moveit/i })).toBeNull();
+    fireEvent.click(works);
+    expect(works).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "What works here" })).toBeInTheDocument();
+    fireEvent.click(about);
+    expect(works).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "What works here" })).toBeNull();
+    expect(screen.getByRole("link", { name: /moveit/i })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(about).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(works);
+    fireEvent.click(works);
+    expect(screen.queryByRole("region", { name: "What works here" })).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("moves the robots, in the colors of the theme", () => {
@@ -90,6 +113,7 @@ describe("StartScreen on the website", () => {
       <OnWebsite onBegin={vi.fn()} onBuild={vi.fn()} theme="light" onThemeToggle={vi.fn()} />,
     );
     vi.doUnmock("../site");
+    fireEvent.click(screen.getByRole("button", { name: "About this website" }));
     expect(screen.getByText(/UR20 and UR30 are only in the app/)).toBeInTheDocument();
   });
 });

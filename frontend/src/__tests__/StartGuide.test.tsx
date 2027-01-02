@@ -1,7 +1,7 @@
 // The three ways in, what the page can check, and resuming a draft (#332).
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StartPaths } from "../StartGuide";
+import { Capabilities, StartPaths } from "../StartGuide";
 
 afterEach(() => {
   cleanup();
@@ -11,7 +11,12 @@ afterEach(() => {
 const service = () => within(screen.getByRole("region", { name: "What works here" })).getByText("RDSA service.").parentElement!.parentElement!;
 const show = (props: Partial<Parameters<typeof StartPaths>[0]> = {}) => {
   const handlers = { onBrowse: vi.fn(), onBuild: vi.fn(), onDesign: vi.fn() };
-  render(<StartPaths {...handlers} {...props} />);
+  render(
+    <>
+      <StartPaths {...handlers} {...props} />
+      <Capabilities />
+    </>,
+  );
   return handlers;
 };
 
@@ -93,8 +98,8 @@ describe("start paths on the website", () => {
     vi.doMock("../site", async (actual) => ({ ...(await actual<typeof import("../site")>()), HOSTED: true }));
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
-    const { StartPaths: OnWebsite } = await import("../StartGuide");
-    render(<OnWebsite onBrowse={vi.fn()} onBuild={vi.fn()} onDesign={vi.fn()} />);
+    const { Capabilities: OnWebsite } = await import("../StartGuide");
+    render(<OnWebsite />);
     vi.doUnmock("../site");
     expect(service()).toHaveTextContent(/^NOT_RUN.*This website has no RDSA service/);
     expect(fetch).not.toHaveBeenCalled();
