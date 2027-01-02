@@ -112,6 +112,7 @@ def cases(oracle: dict, turn: float, links: dict[str, str]) -> dict[str, Any]:
     goal = expected(by_label["combined reach"])[links["tcp"]]
     return {
         "prefixes": PREFIXES, "tcp_link": links["tcp"], "flange_link": links["flange"],
+        "tip_link": links["tip"],
         "base_link": links["base"], "gripper": True, "root": oracle["root_frame"],
         "tolerance": {"position_m": tolerance["position_m"], "angle_rad": tolerance["angle_rad"],
                       "goal_position_m": 1e-3, "goal_angle_rad": 1e-2},
@@ -208,7 +209,8 @@ def main(argv: list[str] | None = None) -> int:
     exported = export()
     manifest = json.loads(next(exported["path"].glob("*_moveit_config/rdsa_moveit.json"))
                           .read_text())
-    links = {"flange": manifest["groups"]["arm"]["chain"]["tip_link"],
+    links = {"flange": manifest["tcp"]["rigid_to"],
+             "tip": manifest["groups"]["arm"]["chain"]["tip_link"],
              "base": manifest["groups"]["arm"]["chain"]["base_link"],
              "tcp": manifest["tcp"]["link"]}
     planned = cases(json.loads(ORACLE.read_text()), options.turn, links)
